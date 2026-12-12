@@ -21,7 +21,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain from rust-toolchain.toml
-        run: rustup show active-toolchain || rustup toolchain install
+        shell: bash
+        run: |
+          # Self-hosted runners may not come with Rust: install rustup for the runner's user.
+          # It stays in ~/.cargo, so later runs skip this.
+          if ! command -v rustup >/dev/null 2>&1; then
+            if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup show active-toolchain || rustup toolchain install
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
