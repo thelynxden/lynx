@@ -28,7 +28,9 @@ jobs:
           tool: cargo-fuzz
       - name: Fuzz for 10 minutes
         working-directory: fuzz
-        run: cargo +nightly fuzz run ${{ matrix.target }} -- -max_total_time=600
+        # cargo-fuzz defaults --target to the platform its own binary was built for, and the
+        # prebuilt cargo-fuzz is a musl build; address sanitizer cannot work with musl.
+        run: cargo +nightly fuzz run ${{ matrix.target }} --target x86_64-unknown-linux-gnu -- -max_total_time=600
       - name: Keep crashing inputs
         if: failure()
         uses: actions/upload-artifact@v4
