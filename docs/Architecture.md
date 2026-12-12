@@ -1,0 +1,384 @@
+# Lynx — Architecture
+
+**Status:** Draft 0.2  
+**Language:** Lynx ([Specification.md](Specification.md), [Grammar.md](Grammar.md))  
+**Package manager and build orchestrator:** Den  
+**Source extension:** `.lynx`  
+**Tooling:** [CODE.md](CODE.md)  
+**Work plan:** [TASKS.md](TASKS.md)
+
+## 1. Vision
+
+Lynx is a statically typed, compiled programming language designed to combine:
+
+- Native-code performance, with value structs and unboxed generics for hot paths.
+- Java-inspired readability, object-oriented programming, and type-first declarations.
+- Modern conveniences: null safety, type inference, closures, `async`/`await`, and JavaScript-inspired imports.
+- A small compiler, with most general-purpose functionality implemented in the Lynx standard library.
+
+Memory is garbage-collected for objects and stored inline for structs (Specification §9). That makes Lynx closer to C#, Go, or Swift than to C or Rust: struct-heavy code can approach C performance, while object-heavy code pays for allocation and collection like any managed language. Performance is a design target, not a guarantee.
+
+## 2. Ecosystem components
+
+### 2.1 Lynx compiler (`lynxc`)
+
+The compiler translates Lynx source code into native machine code. Its responsibilities stay focused on the language:
+
+- Lexing and parsing.
+- Abstract syntax tree construction.
+- Name and module resolution.
+- Type checking, null checking, and definite-assignment analysis.
+- Generic instantiation (monomorphization) and overload resolution.
+- Lowering of closures, `async` functions, exceptions, and `switch` into simpler constructs.
+- Intermediate representation generation and optimization.
+- Code generation through a backend (§4).
+- Diagnostics, debug information, and compiler metadata.
+- Integration with the linker and the Lynx runtime ABI.
+
+The compiler does not implement library features. Networking, filesystem APIs, collections, JSON, and most other reusable functionality belong in the standard library or external packages.
+
+The compiler is written in Rust until Lynx can compile itself; see [CODE.md](CODE.md).
+
+### 2.2 Den
+
+Den is Lynx's package manager and build orchestrator. Its responsibilities include:
+
+- Creating and inspecting projects.
+- Resolving, downloading, and updating dependencies.
+- Maintaining `lynx.lock`.
+- Managing the `.lynx` storage directory.
+- Running build tasks.
+- Invoking the compiler with resolved build information.
+- Running applications and tests (`@Test` functions, Specification §22).
+- Cleaning generated artifacts.
+- Publishing packages, once a registry exists.
+
+Proposed commands:
+
+```sh
+den new MyApplication
+den build
+den run
+den test
+den add sqlite
+den remove sqlite
+den update
+den clean
+den publish
+```
+
+These are proposed command names, not an implemented CLI contract.
+
+Den is written in Go. Its work is networking, file handling, archives, hashing, and running processes, which Go's standard library covers well, and Go produces a single static binary per platform with simple cross-compilation.
+
+Den and `lynxc` are separate programs that talk through files and process exit codes, never through shared libraries:
+
+1. Den resolves the project and writes a build plan, `build-plan.json`, into `.lynx`: entry point, source roots, dependency locations, target, optimization level, and output path.
+2. Den runs `lynxc build --plan <path> --message-format json`.
+3. `lynxc` writes diagnostics to standard output as one JSON object per line, and exits with `0` on success, `1` for compile errors, or `2` for internal errors.
+4. Den prints the diagnostics and reports the output artifact.
+
+The build-plan format and the diagnostic format are versioned, with JSON Schema files kept in the compiler repository. Because the contract is plain JSON, `lynxc` can also be run directly, without Den, for single-file programs: `lynxc run hello.lynx`.
+
+### 2.3 Standard library
+
+The standard library is written in Lynx, on top of a small set of compiler intrinsics and runtime functions. Modules use the reserved `lynx:` prefix:
+
+| Module | Contents |
+|---|---|
+| `lynx:core` | Built-in type methods, `Object`, exceptions, `Task<T>`, core interfaces. Its main names form the prelude (Specification §5.3). |
+| `lynx:collections` | `List<T>`, `Map<K, V>`, `Set<T>`, and friends |
+| `lynx:strings` | String building, formatting, parsing |
+| `lynx:math` | `Math`, numeric helpers |
+| `lynx:filesystem` | Files, directories, paths, `IOException` |
+| `lynx:networking` | Sockets and addresses |
+| `lynx:http` | HTTP client and server |
+| `lynx:json` | JSON parsing and serialization |
+| `lynx:threading` | Threads and synchronization |
+| `lynx:async` | Executor control and `Task` combinators |
+| `lynx:testing` | `@Test` and assertions, used by `den test` |
+
+Library APIs are designed for predictable costs: no hidden allocations, no hidden copies of large structs, and no accidental dynamic dispatch in performance-sensitive APIs. Generic APIs over structs use constrained type parameters instead of interface parameters, which would box (Specification §12.2).
+
+## 3. Compilation pipeline
+
+1. **Project discovery:** Den locates the project and reads its configuration.
+2. **Storage initialization:** Den determines the active `.lynx` storage location.
+3. **Dependency resolution:** Den resolves packages and verifies locked versions and checksums.
+4. **Build configuration:** Den loads `lynx.yaml`, or compiles and runs `lynx.build.lynx` (§8).
+5. **Build information:** The build produces `LynxBuildInformation`.
+6. **Source discovery:** The compiler receives source roots, entry point, target, and options.
+7. **Front end:** Lexing, parsing, name resolution, type checking, and null checking.
+8. **Lowering:** The checked AST becomes Lynx IR. Generics are instantiated; closures, `async` functions, and exceptions are lowered.
+9. **Optimization:** Lynx-specific optimizations run on the IR (devirtualization of `final` methods, bounds-check and null-check elimination, escape analysis).
+10. **Code generation:** The backend turns IR into object files (§4).
+11. **Linking:** Application objects, standard-library objects, the runtime, and dependencies are linked.
+12. **Output:** Den reports the resulting executable or library.
+
+```text
+Project
+  |
+  v
+Den
+  |-- configuration
+  |-- storage and dependency resolution
+  |-- build script (compiled and run by Den)
+  |       |
+  |       v
+  |   LynxBuildInformation
+  |
+  v
+lynxc
+  |-- lexer / parser                       -> AST
+  |-- resolution / type and null checking  -> typed AST
+  |-- lowering                             -> Lynx IR
+  |-- Lynx IR optimizations
+  |-- backend: C (bootstrap) or LLVM (release)
+  |
+  v
+Linker + standard library + runtime
+  |
+  v
+Native output
+```
+
+## 4. Compiler backend
+
+The compiler keeps its own IR, and backends consume only that IR. The language specification does not depend on any backend.
+
+Backends are introduced in stages:
+
+| Stage | Backend | Why |
+|---|---|---|
+| 1. Bootstrap | Generate C source and compile it with Clang or GCC | Easiest to build and debug: the output is readable, and every platform has a C compiler. Exceptions use `setjmp`/`longjmp` at this stage. |
+| 2. Release | LLVM, through the Rust `inkwell` bindings | Full optimization, debug information, zero-cost exception tables, and many targets. |
+| 3. Optional | Cranelift | Much faster compilation than LLVM for debug builds, at lower code quality. |
+
+Because both stages consume the same Lynx IR, the C backend stays useful as a portable fallback and as a reference for testing the LLVM backend: both must produce the same program output.
+
+## 5. Compiler, runtime, and standard-library boundary
+
+The compiler defines a small, documented set of intrinsics and runtime functions. Illustrative examples:
+
+```java
+// Illustrative runtime functions used by lynx:core; not ordinary library APIs.
+native isize lynx_write(integer fd, usize address, usize length);
+native long lynx_timestamp_nanos();
+```
+
+Allocation, write barriers, and stack walking are emitted directly by the compiler rather than declared as `native` functions.
+
+| Layer | Owns |
+|---|---|
+| Language/compiler | Syntax, type system, semantic rules, lowering, intrinsics |
+| Runtime | Startup, garbage collector, exception unwinding, stack traces, async executor core, minimal platform I/O |
+| Standard library | Strings, collections, filesystem, networking, HTTP, JSON, higher-level concurrency |
+| External packages | Reusable functionality outside the standard library |
+
+The runtime is a small C library (later possibly Lynx) linked into every program. Its startup sequence:
+
+1. Initialize the garbage collector and the executor.
+2. Run module initializers in dependency order (Specification §19.6).
+3. Call `main`, waiting for its task if it is `async`.
+4. Report uncaught exceptions to standard error and set the exit code (Specification §5.2).
+
+## 6. Memory management
+
+The language requires a tracing garbage collector (Specification §9). The implementation is staged:
+
+| Stage | Collector | Compiler support needed |
+|---|---|---|
+| 1 | Boehm–Demers–Weiser conservative collector (`libgc`) | None: allocations call `GC_malloc`, and the collector scans stacks and heap conservatively. |
+| 2 | Precise, generational, moving collector owned by the Lynx runtime | Stack maps from the backend (LLVM statepoints), object layout metadata, and write barriers. |
+
+Stage 1 gets a working language quickly. Stage 2 is needed for short pauses and good throughput on allocation-heavy programs; since the language never exposes object addresses, the switch does not change Lynx semantics.
+
+Independent of the collector:
+
+- Structs, primitives, and enums never allocate unless boxed to an interface type.
+- Escape analysis lets the compiler place non-escaping objects on the stack.
+- `Closeable` with try-with-resources gives deterministic cleanup of non-memory resources.
+
+## 7. Storage model
+
+Lynx uses a directory named `.lynx` for caches, downloaded dependencies, compiled dependency artifacts, temporary files, metadata, and toolchain data.
+
+### Global mode
+
+The default location is the user's home directory:
+
+- Windows: `%USERPROFILE%\.lynx\`
+- Linux/macOS: `$HOME/.lynx/`
+
+A possible layout:
+
+```text
+.lynx/
+├── cache/
+│   ├── compiler/
+│   ├── dependencies/
+│   └── artifacts/
+├── packages/
+├── toolchains/
+├── metadata/
+└── tmp/
+```
+
+Global storage lets projects share downloaded packages and reusable cache entries.
+
+### Project mode
+
+The directory is placed inside the project:
+
+```text
+MyApplication/
+├── .lynx/
+│   ├── cache/
+│   ├── dependencies/
+│   ├── artifacts/
+│   └── metadata/
+├── src/
+├── lynx.yaml
+└── lynx.lock
+```
+
+Project storage is useful for isolated builds and CI environments.
+
+### Configuration
+
+```yaml
+Storage:
+  Mode: Global
+  Directory: null
+```
+
+Or:
+
+```yaml
+Storage:
+  Mode: Project
+  Directory: .lynx
+```
+
+Precedence, from highest to lowest: the `LYNX_HOME` environment variable, then project configuration, then the default global location.
+
+**Bootstrap requirement:** Den must determine the storage location before downloading dependencies or running the build script. A build script may change storage for later build operations, but it cannot change where its own dependencies were bootstrapped from.
+
+## 8. Build system
+
+A project is configured by one of:
+
+- `lynx.yaml`: declarative configuration with PascalCase keys.
+- `lynx.build.lynx`: Lynx code for custom build logic.
+
+If both exist, `lynx.build.lynx` takes precedence.
+
+### 8.1 Build API
+
+The build file exposes one function:
+
+```java
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    ctx.project()
+        .setName("ExampleApplication")
+        .setVersion("1.0.0");
+
+    ctx.addTask("generate", task ->
+    {
+        println("Generating sources...");
+    });
+
+    ctx.addTask("prepare", new BuildTask()
+    {
+        @Override
+        public void run(BuildTaskContext task)
+        {
+            println("Preparing the project...");
+        }
+    }).dependsOn("generate");
+
+    return ctx.createInformation();
+}
+```
+
+- `LynxBuildContext` is the mutable API for configuring the build.
+- `LynxBuildInformation` is the frozen result consumed by Den and the compiler.
+- `BuildTask` is a functional interface, `void run(BuildTaskContext task)`, so a task is a lambda or an anonymous class.
+- `addTask(name, task)` registers a named task and returns a handle for declaring ordering with `dependsOn`.
+
+### 8.2 Running the build file
+
+Den compiles `lynx.build.lynx` with `lynxc` into a small executable, caches it in `.lynx`, and runs it. The executable serializes `LynxBuildInformation` to standard output as JSON for Den to read. This keeps Den simple: it never embeds the compiler or an interpreter.
+
+Because the build file needs a working compiler, Den supports `lynx.yaml` first; `lynx.build.lynx` follows once the compiler is stable.
+
+### 8.3 Lifecycle
+
+1. Read enough configuration to identify the project and bootstrap storage.
+2. Resolve dependencies needed by the build file, if any.
+3. Compile and run `lynx.build.lynx` if present.
+4. Validate the returned `LynxBuildInformation`.
+5. Run registered tasks in dependency order. A failing task stops the build.
+6. Pass the final configuration to the compiler.
+7. Store reusable artifacts and metadata in `.lynx`.
+
+Build scripts run arbitrary code, so they need a trust model. Den announces when a build script is about to run, and should eventually support restricted permissions or sandboxing.
+
+**Open:** task inputs and outputs for incremental builds, cancellation, logging, and asynchronous tasks.
+
+## 9. Caching and reproducibility
+
+Cache keys account for every input that affects output:
+
+- Compiler version.
+- Target triple and target features.
+- Optimization and debug settings.
+- Source content and the imported module graph.
+- Dependency identities and versions.
+- Relevant build-script outputs.
+- Standard-library version.
+- Relevant environment inputs.
+
+`lynx.lock` records resolved dependency versions and integrity hashes. It belongs in source control.
+
+## 10. Distribution and installers
+
+A Lynx release is one toolchain directory per platform, packaged with each platform's native installer technology:
+
+```text
+lynx-<version>-<target>/
+├── bin/
+│   ├── lynxc(.exe)
+│   └── den(.exe)
+├── lib/
+│   ├── runtime/        # Lynx runtime and garbage collector, as static libraries
+│   └── stdlib/         # standard-library sources and precompiled metadata
+└── share/
+    └── doc/
+```
+
+| Platform | Installer | Built with | Installs to | Puts tools on PATH by |
+|---|---|---|---|---|
+| Windows (x64, ARM64) | `.exe` setup wizard | NSIS (`makensis`) | `%ProgramFiles%\Lynx` (all users) or `%LOCALAPPDATA%\Programs\Lynx` (current user) | Adding `bin` to the system or user `Path` |
+| macOS (Apple silicon, Intel) | `.pkg` | `pkgbuild` and `productbuild` | `/usr/local/lynx` | A file in `/etc/paths.d` |
+| Linux (x64, ARM64) | `.deb`, `.rpm`, `.apk`, Arch package | nFPM | `/usr/lib/lynx` | Symbolic links in `/usr/bin` |
+| Any | `.tar.gz` / `.zip` archive | The release script | Anywhere | The user |
+
+- Every installer registers an uninstaller: Windows "Apps & features", the package manager on Linux, and an uninstall script on macOS.
+- Generated programs need a system linker and C runtime. Until Lynx ships its own linker, installers check for one and explain what to install: Build Tools for Visual Studio on Windows, Xcode Command Line Tools on macOS, and `gcc` or `clang` on Linux (declared as a package dependency).
+- Releases are built by CI on each operating system, because macOS packages can only be built on macOS.
+- Windows binaries and installers are signed with Authenticode. macOS packages are signed and notarized.
+
+## 11. Open architecture decisions
+
+- Precise GC design: generations, moving or not, concurrent marking.
+- ABI and FFI guarantees.
+- Unwinding strategy details per platform.
+- Async executor design: thread pool size, work stealing, I/O integration (epoll, kqueue, IOCP).
+- Standard-library bootstrap: which parts are intrinsics, runtime C, or Lynx.
+- Target support and linker strategy, including cross-compilation.
+- Incremental compilation granularity (per module or per function).
+- Package registry protocol and security model.
+- Bundling a linker (LLD) and platform libraries so Lynx works without a system C toolchain.
+- Build-script sandbox and permissions.

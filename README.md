@@ -1,0 +1,113 @@
+# Lynx
+
+The performant, memory-safe and flexible programming language.
+
+Lynx is a statically typed language that compiles to native code. It reads like Java, is shaped like C#, and imports like JavaScript: garbage-collected classes for productivity, value structs for performance, and null safety by default.
+
+```java
+import { List } from "lynx:collections";
+
+struct Vector3
+{
+    double x;
+    double y;
+    double z = 0.0;
+}
+
+class Player
+{
+    private string name;
+    private string? nickname;
+
+    public Player(string name, string? nickname)
+    {
+        this.name = name;
+        this.nickname = nickname;
+    }
+
+    public string displayName()
+    {
+        return nickname ?? name;
+    }
+}
+
+void main()
+{
+    var players = new List<Player>();
+    players.add(new Player("Steve", null));
+
+    for (Player player : players)
+    {
+        println("Hello, " + player.displayName());
+    }
+}
+```
+
+## Status
+
+**Early development. Lynx cannot compile programs yet.**
+
+The language design is written down, and the compiler is being built one tested phase at a time:
+
+- [x] Phase 0: project setup, diagnostics, test harness
+- [x] Phase 1: lexer (`lynxc lex <file>`)
+- [ ] Phase 2: parser
+- [ ] Phases 3–5: type checking, IR, and a C backend, ending with the first native "Hello, Lynx!"
+
+The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [Specification](docs/Specification.md) | The language: types, null safety, classes, structs, generics, modules, exceptions, async, annotations |
+| [Grammar](docs/Grammar.md) | The full grammar and how its ambiguities are resolved |
+| [Architecture](docs/Architecture.md) | Compiler pipeline, runtime, garbage collection, Den, storage, installers |
+| [Code and tooling](docs/CODE.md) | What each part is written in, and how to set up a development machine |
+| [Tasks](docs/TASKS.md) | The work plan and testing strategy |
+| [Examples](docs/examples) | Example programs for each language feature |
+
+## Repository
+
+| Path | What it is |
+|---|---|
+| `crates/` | The compiler, `lynxc`, written in Rust |
+| `den/` | Den, the package manager and build orchestrator, written in Go |
+| `xtask/` | Repository automation (`cargo xtask test-all`) |
+| `fuzz/` | Fuzz targets for the lexer and parser |
+| `docs/` | Specification, design, and plans |
+
+## Building from source
+
+You need Rust (stable), Go, and a C toolchain. [docs/CODE.md](docs/CODE.md) lists everything for Windows, macOS, and Linux.
+
+```sh
+cargo build
+cargo xtask test-all                       # all Rust and Go tests
+cargo run -p lynxc -- lex docs/examples/01-hello-world.lynx
+```
+
+## Built with AI
+
+Lynx is developed with AI assistance, and we say so openly.
+
+The language design, documentation, and code are written together with Claude, an AI model made by Anthropic, working under the direction of the project's maintainer. The maintainer decides what Lynx should be (its syntax, its semantics, and its priorities), and Claude helps write the specification and the implementation. Commits that Claude contributed to carry a `Co-Authored-By: Claude` line, so you can see exactly which ones they are.
+
+AI-written code is held to the same bar as any other code here:
+
+- Every task in [docs/TASKS.md](docs/TASKS.md) lists the tests it needs, and nothing is marked done without them.
+- Formatting, lints (with warnings as errors), and tests run on Windows, macOS, and Linux for every change.
+- Compiler output that can be inspected (tokens, diagnostics, and later syntax trees and IR) is checked with reviewed snapshot tests.
+
+If you find a problem, whoever or whatever wrote the code, please open an issue.
+
+## License
+
+Lynx is licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE) or <https://www.apache.org/licenses/LICENSE-2.0>)
+- MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in Lynx by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

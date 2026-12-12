@@ -1,0 +1,37 @@
+void main()
+{
+    // Explicit, type-first declarations are mutable by default.
+    string username = "Abdullah";
+    integer age = 18;
+    double version = 1.0;
+    boolean isDeveloper = true;
+    character initial = 'A';
+
+    // final prevents reassignment.
+    final long worldPopulation = 8_100_000_000L;
+    final ubyte flags = 0b0000_0101;
+
+    // var infers the type from the initializer.
+    var score = 0;               // integer
+    final var language = "Lynx"; // string
+
+    // Nullable types are marked with ?.
+    string? nickname = null;
+
+    age += 1;
+    score = score + 10;
+
+    println(username);
+    println(age);
+    println(version);
+    println(isDeveloper);
+    println(initial);
+    println(worldPopulation);
+    println(flags);
+    println(language + " score: " + score);
+    println(nickname ?? "(no nickname)");
+
+    // Conversions that can lose information use as.
+    integer truncated = 9.99 as integer;
+    println(truncated);
+}

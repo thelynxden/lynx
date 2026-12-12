@@ -1,0 +1,17 @@
+integer add(integer a, integer b)
+{
+    return a + b;
+}
+
+string greet(string name)
+{
+    return "Hello, " + name;
+}
+
+void main()
+{
+    integer result = add(10, 20);
+
+    println(result);
+    println(greet("Lynx developer"));
+}

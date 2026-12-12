@@ -1,0 +1,48 @@
+void main()
+{
+    integer health = 35;
+
+    if (health <= 0)
+    {
+        println("Defeated");
+    }
+    else if (health < 50)
+    {
+        println("Low health");
+    }
+    else
+    {
+        println("Healthy");
+    }
+
+    string status = health > 0 ? "alive" : "defeated";
+    println(status);
+
+    for (integer i = 1; i <= 10; i++)
+    {
+        if (i % 2 == 0)
+        {
+            continue;
+        }
+
+        println(i);
+    }
+
+    integer countdown = 3;
+    while (countdown > 0)
+    {
+        println(countdown);
+        countdown--;
+    }
+
+    string[] names = ["Ada", "Grace", "Linus"];
+    for (string name : names)
+    {
+        if (name == "Linus")
+        {
+            break;
+        }
+
+        println("Hello, " + name);
+    }
+}

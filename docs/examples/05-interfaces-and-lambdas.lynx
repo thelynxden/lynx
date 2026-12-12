@@ -1,0 +1,22 @@
+interface BuildAction
+{
+    void execute();
+}
+
+interface IntegerOperation
+{
+    integer apply(integer a, integer b);
+}
+
+void main()
+{
+    BuildAction action = () ->
+    {
+        println("Build action executed.");
+    };
+
+    IntegerOperation addition = (a, b) -> a + b;
+
+    action.execute();
+    println(addition.apply(10, 20));
+}

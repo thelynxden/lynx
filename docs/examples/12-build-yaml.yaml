@@ -1,0 +1,32 @@
+Project:
+  Name: ExampleApplication
+  Version: 1.0.0
+  Description: An example Lynx project
+
+Compiler:
+  Target: Native
+  Optimization: Release
+  Output: build/
+
+Source:
+  Entry: src/main.lynx
+  Directories:
+    - src/
+
+Storage:
+  Mode: Global
+  Directory: null
+
+Dependencies:
+  - Name: sqlite
+    Version: 1.0.0
+
+Build:
+  Clean: true
+  DebugSymbols: false
+  Warnings: true
+  Parallel: true
+
+Output:
+  Type: Executable
+  Name: ExampleApplication

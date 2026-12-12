@@ -1,0 +1,11 @@
+---
+source: crates/lynx_diagnostics/tests/render.rs
+expression: "render_human(&diagnostic, &sources, false)"
+---
+Error: cannot find `x` in this scope
+   ╭─[ windows.lynx:3:5 ]
+   │
+ 3 │     x = 1;
+   │     ┬  
+   │     ╰── not found
+───╯

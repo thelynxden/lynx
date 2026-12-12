@@ -1,0 +1,70 @@
+abstract class Shape
+{
+    public abstract double area();
+
+    public string describe()
+    {
+        return "Shape with area " + area();
+    }
+}
+
+class Circle extends Shape
+{
+    private double radius;
+
+    public Circle(double radius)
+    {
+        this.radius = radius;
+    }
+
+    public double getRadius()
+    {
+        return radius;
+    }
+
+    @Override
+    public double area()
+    {
+        return 3.14159 * radius * radius;
+    }
+}
+
+final class Square extends Shape
+{
+    private double side;
+
+    public Square(double side)
+    {
+        this.side = side;
+    }
+
+    @Override
+    public double area()
+    {
+        return side * side;
+    }
+
+    @Override
+    public string describe()
+    {
+        return "Square: " + super.describe();
+    }
+}
+
+void main()
+{
+    Shape[] shapes = [new Circle(1.0), new Square(2.0)];
+
+    for (Shape shape : shapes)
+    {
+        println(shape.describe());
+
+        if (shape is Circle circle)
+        {
+            println("Radius: " + circle.getRadius());
+        }
+    }
+
+    Circle first = shapes[0] as Circle;   // throws CastException if it is not a Circle
+    println(first.area());
+}

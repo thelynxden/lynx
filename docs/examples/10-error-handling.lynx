@@ -1,0 +1,49 @@
+import * as Files from "lynx:filesystem";
+import { IOException, FileNotFoundException } from "lynx:filesystem";
+
+class ConfigException extends Exception
+{
+    public ConfigException(string message, Exception? cause)
+    {
+        super(message, cause);
+    }
+}
+
+string loadConfig(string path)
+{
+    try
+    {
+        return Files.read(path);
+    }
+    catch (FileNotFoundException error)
+    {
+        println("No configuration found, using defaults.");
+        return "{}";
+    }
+    catch (IOException error)
+    {
+        throw new ConfigException("Could not read " + path, error);
+    }
+    finally
+    {
+        println("Read attempt finished.");
+    }
+}
+
+void main()
+{
+    try
+    {
+        println(loadConfig("config.json"));
+    }
+    catch (ConfigException error)
+    {
+        println("Configuration error: " + error.message);
+    }
+
+    // try-with-resources closes the file even if an exception is thrown.
+    try (Files.File file = Files.open("log.txt"))
+    {
+        file.writeLine("Started.");
+    }
+}

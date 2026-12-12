@@ -1,0 +1,15 @@
+---
+source: crates/lynx_diagnostics/tests/render.rs
+expression: "render_human(&diagnostic, &sources, false)"
+---
+[E0002] Error: mismatched types
+   ╭─[ main.lynx:3:21 ]
+   │
+ 3 │     integer count = "three";
+   │     ───┬───         ───┬───  
+   │        │               ╰───── expected `integer`, found `string`
+   │        │                     
+   │        ╰───────────────────── declared as `integer` here
+   │ 
+   │ Help: use `"three".length()` or a number literal
+───╯

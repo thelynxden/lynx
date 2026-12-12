@@ -1,0 +1,53 @@
+enum Direction
+{
+    NORTH,
+    EAST,
+    SOUTH,
+    WEST
+}
+
+Direction turnRight(Direction direction)
+{
+    // A switch expression must cover every case.
+    return switch (direction)
+    {
+        case NORTH -> Direction.EAST;
+        case EAST -> Direction.SOUTH;
+        case SOUTH -> Direction.WEST;
+        case WEST -> Direction.NORTH;
+    };
+}
+
+string describeStatus(integer code)
+{
+    return switch (code)
+    {
+        case 200 -> "OK";
+        case 404 -> "Not Found";
+        case 500, 503 -> "Server Error";
+        default -> "Unknown";
+    };
+}
+
+void main()
+{
+    Direction heading = Direction.NORTH;
+
+    for (integer i = 0; i < 4; i++)
+    {
+        println(heading.name() + " (" + heading.ordinal() + ")");
+        heading = turnRight(heading);
+    }
+
+    // A switch statement does not need to be exhaustive and never falls through.
+    switch (heading)
+    {
+        case NORTH, SOUTH -> println("Vertical");
+        case EAST, WEST ->
+        {
+            println("Horizontal");
+        }
+    }
+
+    println(describeStatus(404));
+}

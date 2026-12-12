@@ -1,0 +1,23 @@
+# Build output
+/target/
+/dist/
+/den/bin/
+
+# Lynx storage and build artifacts
+.lynx/
+
+# Snapshot review leftovers
+*.snap.new
+*.pending-snap
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+
+# cargo-fuzz output
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/

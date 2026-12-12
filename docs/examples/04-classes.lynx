@@ -1,0 +1,36 @@
+class Player
+{
+    private string name;
+    private integer health;
+
+    public Player(string name)
+    {
+        this.name = name;
+        this.health = 100;
+    }
+
+    public void damage(integer amount)
+    {
+        health -= amount;
+    }
+
+    public integer getHealth()
+    {
+        return health;
+    }
+
+    public string getName()
+    {
+        return name;
+    }
+}
+
+void main()
+{
+    Player player = new Player("Steve");
+
+    player.damage(20);
+
+    println(player.getName());
+    println(player.getHealth());
+}

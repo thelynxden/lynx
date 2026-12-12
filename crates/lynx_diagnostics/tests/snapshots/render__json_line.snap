@@ -1,0 +1,38 @@
+---
+source: crates/lynx_diagnostics/tests/render.rs
+expression: value
+---
+{
+  "code": "E0002",
+  "help": [
+    "use `\"three\".length()` or a number literal"
+  ],
+  "labels": [
+    {
+      "column": 21,
+      "end": 41,
+      "end_column": 28,
+      "end_line": 3,
+      "file": "main.lynx",
+      "line": 3,
+      "message": "expected `integer`, found `string`",
+      "primary": true,
+      "start": 34
+    },
+    {
+      "column": 5,
+      "end": 25,
+      "end_column": 12,
+      "end_line": 3,
+      "file": "main.lynx",
+      "line": 3,
+      "message": "declared as `integer` here",
+      "primary": false,
+      "start": 18
+    }
+  ],
+  "message": "mismatched types",
+  "notes": [],
+  "severity": "error",
+  "version": 1
+}

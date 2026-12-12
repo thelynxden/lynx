@@ -1,0 +1,59 @@
+import { Test } from "lynx:testing";
+
+// Declaring an annotation uses the annotation keyword (Java uses @interface).
+@Target([ElementType.FUNCTION, ElementType.METHOD])
+@Retention(RetentionPolicy.METADATA)
+annotation Benchmark
+{
+    integer iterations() default 1000;
+    string name() default "";
+}
+
+// A single element named value can be set without its name.
+@Target([ElementType.CLASS])
+annotation Owner
+{
+    string value();
+}
+
+@Owner("platform-team")
+class Calculator
+{
+    public integer add(integer a, integer b)
+    {
+        return a + b;
+    }
+
+    @Deprecated(message = "Use add instead", since = "1.1.0")
+    public integer plus(integer a, integer b)
+    {
+        return add(a, b);
+    }
+
+    // Override is a built-in annotation declared in lynx:core.
+    @Override
+    public string toString()
+    {
+        return "Calculator";
+    }
+}
+
+@Benchmark(iterations = 50, name = "addition")
+void benchmarkAddition()
+{
+    Calculator calculator = new Calculator();
+    calculator.add(1, 2);
+}
+
+// Found and run by den test.
+@Test
+void addsNumbers()
+{
+    Calculator calculator = new Calculator();
+    println(calculator.add(2, 3) == 5);
+}
+
+void main()
+{
+    println(new Calculator());
+}

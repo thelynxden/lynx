@@ -1,0 +1,31 @@
+struct Vector3
+{
+    double x;
+    double y;
+    double z = 0.0;   // fields may have defaults
+
+    Vector3 plus(Vector3 other)
+    {
+        return Vector3 { x: x + other.x, y: y + other.y, z: z + other.z };
+    }
+}
+
+void main()
+{
+    Vector3 position = Vector3
+    {
+        x: 10.0,
+        y: 20.0,
+        z: 30.0
+    };
+
+    // Structs are values: assignment copies.
+    Vector3 copy = position;
+    copy.x = 99.0;
+
+    println(position.x);   // 10.0
+    println(copy.x);       // 99.0
+
+    Vector3 flat = Vector3 { x: 1.0, y: 2.0 };   // z uses its default
+    println(position.plus(flat));                // Vector3 { x: 11.0, y: 22.0, z: 30.0 }
+}

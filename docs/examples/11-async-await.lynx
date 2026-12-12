@@ -1,0 +1,27 @@
+import { Http, HttpResponse, NetworkException } from "lynx:http";
+
+async Task<string> fetchData()
+{
+    HttpResponse response = await Http.get(
+        "https://example.com/api"
+    );
+
+    return response.body;
+}
+
+async Task<void> main()
+{
+    try
+    {
+        string result = await fetchData();
+        println(result);
+    }
+    catch (NetworkException error)
+    {
+        println(error.message);
+    }
+    finally
+    {
+        println("Request finished.");
+    }
+}

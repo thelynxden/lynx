@@ -1,0 +1,1263 @@
+# Lynx — Language Specification
+
+**Status:** Draft 0.2. Core semantics decided; details open.  
+**Source extension:** `.lynx`  
+**Package manager:** Den  
+**Grammar:** [Grammar.md](Grammar.md)
+
+This document defines the Lynx language. Rules stated plainly are decisions. Items marked **Open** need a design decision before they become normative. Examples are illustrative, and standard-library APIs such as `lynx:http` or `lynx:filesystem` are proposed interfaces.
+
+## 1. Design goals
+
+Lynx is a Java-readable, C#-shaped language that compiles to native code: garbage-collected classes for productivity, value structs for performance, and null safety by default.
+
+Lynx is intended to be:
+
+- Compiled to native executables and libraries.
+- Statically and strongly typed.
+- Familiar to Java developers through type-first declarations and object-oriented features.
+- Modern through closures, type inference, null safety, and JavaScript-inspired imports.
+- Asynchronous through `async` and `await`.
+- Suitable for performance-sensitive code through value structs, unboxed generics, and predictable costs.
+- Supported by a standard library primarily implemented in Lynx.
+
+Performance is a goal, not an unconditional guarantee.
+
+## 2. Core decisions
+
+| Area | Decision | Section |
+|---|---|---|
+| Memory | Tracing garbage collection for objects, arrays, strings, and closures. Structs are value types stored inline. | §9 |
+| Null | Types are non-null by default. `T?` is nullable. | §7 |
+| Variables | Mutable by default. `final` prevents reassignment. `var` infers the type. | §6 |
+| Integers | Fixed widths, two's complement. Overflow throws in Debug builds and wraps in Release builds. | §4 |
+| Text | `string` is immutable UTF-8. `character` is a Unicode scalar value. | §4 |
+| Classes | Single inheritance, multiple interfaces, methods virtual unless `final`, `private`, or `static`. | §11 |
+| Generics | Monomorphized: each instantiation is compiled separately, primitives are never boxed. | §15 |
+| Modules | One file is one module. Declarations are private unless exported. | §19 |
+| Errors | Unchecked exceptions with `try`, `catch`, `finally`, and try-with-resources. | §20 |
+| Async | `async`/`await` over `Task<T>`, compiled to state machines. | §21 |
+| Annotations | Java-style, declared with the `annotation` keyword. `@Override` is a built-in annotation. | §22 |
+
+## 3. Lexical structure
+
+### 3.1 Source text
+
+Source files are UTF-8. Line endings may be LF or CRLF. Whitespace is insignificant except as a separator.
+
+### 3.2 Comments
+
+```java
+// Line comment
+
+/* Block comment. Block comments do not nest. */
+
+/** Documentation comment, attached to the next declaration. */
+```
+
+### 3.3 Identifiers
+
+An identifier starts with an ASCII letter or `_`, followed by ASCII letters, digits, or `_`. Identifiers are case-sensitive.
+
+**Open:** Unicode identifiers.
+
+### 3.4 Keywords
+
+Reserved:
+
+```text
+abstract   annotation as         async      await      boolean    break
+byte       case       catch      character  class      continue   default
+do         double     else       enum       export     extends    false
+final      finally    float      for        if         implements import
+integer    interface  is         isize      long       native     new
+null       private    protected  public     return     short      static
+string     struct     super      switch     this       throw      true
+try        ubyte      uinteger   ulong      ushort     usize      var
+void       while
+```
+
+Contextual (a keyword only in one position): `from`, in imports and re-exports.
+
+### 3.5 Literals
+
+| Literal | Examples | Type |
+|---|---|---|
+| Integer | `42`, `1_000_000`, `0xFF`, `0b1010` | `integer` by default; see below |
+| Long | `42L` | `long` |
+| Unsigned | `42u`, `42uL` | `uinteger`, `ulong` |
+| Floating | `1.0`, `2.5e-3` | `double` |
+| Float | `1.0f` | `float` |
+| Character | `'A'`, `'\n'`, `'\u{1F600}'` | `character` |
+| String | `"Hello\n"` | `string` |
+| Boolean | `true`, `false` | `boolean` |
+| Null | `null` | Any nullable type |
+
+An integer literal without a suffix takes its target's type when the value fits: `byte b = 10;` and `long n = 10;` are valid, `byte b = 300;` is a compile error. Without a target type (for example with `var`), it is `integer`.
+
+Escape sequences: `\n`, `\r`, `\t`, `\0`, `\\`, `\'`, `\"`, and `\u{XXXX}` (1 to 6 hex digits).
+
+**Open:** string interpolation and multi-line string literals.
+
+### 3.6 Statements and braces
+
+Statements end with `;`. Brace placement is free; the house style, used in all examples, puts braces on their own line.
+
+## 4. Built-in types
+
+All built-in type names are lowercase.
+
+| Type | Meaning |
+|---|---|
+| `void` | The unit type: exactly one value, carries no data |
+| `boolean` | `true` or `false` |
+| `byte` | 8-bit signed integer |
+| `short` | 16-bit signed integer |
+| `integer` | 32-bit signed integer |
+| `long` | 64-bit signed integer |
+| `ubyte` | 8-bit unsigned integer (raw data) |
+| `ushort` | 16-bit unsigned integer |
+| `uinteger` | 32-bit unsigned integer |
+| `ulong` | 64-bit unsigned integer |
+| `isize` | Pointer-sized signed integer |
+| `usize` | Pointer-sized unsigned integer (sizes and indexes in native APIs) |
+| `float` | 32-bit IEEE 754 floating point |
+| `double` | 64-bit IEEE 754 floating point |
+| `character` | One Unicode scalar value (32-bit) |
+| `string` | Immutable UTF-8 text |
+
+Library-defined types keep PascalCase names, for example `Task<T>` and `List<T>`.
+
+### 4.1 Integer arithmetic
+
+- Integers use two's complement.
+- Overflow throws `OverflowException` in Debug builds and wraps in Release builds. `lynx:core` provides explicit wrapping, checked, and saturating operations for code that needs the same behavior in every build.
+- Integer division or remainder by zero always throws `ArithmeticException`.
+- Floating-point arithmetic follows IEEE 754: infinities and NaN, no exceptions.
+
+### 4.2 Conversions
+
+Implicit conversions happen only when no information can be lost:
+
+- A signed integer to a wider signed integer (`integer` to `long`).
+- An unsigned integer to a wider unsigned integer, or to a strictly wider signed integer (`ubyte` to `short`).
+- `float` to `double`.
+- `byte`, `short`, `integer`, and their unsigned counterparts to `double`.
+
+Every other numeric conversion uses `as`:
+
+```java
+double price = 9.99;
+integer cents = (price * 100) as integer;   // truncates toward zero
+ubyte low = 300 as ubyte;                   // keeps the low 8 bits: 44
+```
+
+Floating-point to integer conversion truncates toward zero and saturates at the target's range; NaN converts to `0`. Integer narrowing keeps the low bits.
+
+There are no implicit conversions to or from `boolean`.
+
+### 4.3 Strings and characters
+
+- `string` is an immutable sequence of UTF-8 bytes, managed by the garbage collector.
+- `==` on strings compares contents.
+- `+` concatenates. If either operand of `+` is a `string`, the other operand is converted with `toString()`.
+- `length()` returns the length in bytes. `chars()` iterates characters. Strings cannot be indexed with `[]`, because byte positions and character positions differ.
+- `character` holds one Unicode scalar value, not a UTF-16 code unit.
+
+### 4.4 `void`
+
+`void` is a real type with a single value, so it can be a type argument (`Task<void>`). A `void` function may use `return;` or reach the end of its body.
+
+### 4.5 Methods on built-in types
+
+Built-in types have methods (`name.trim()`, `age.toString()`). Their method sets are declared in `lynx:core` and implemented with compiler intrinsics. User code cannot add methods to built-in types.
+
+**Open:** extension methods.
+
+### 4.6 Default values
+
+Some contexts need a default value: array creation, omitted struct fields, and implicit constructors.
+
+| Type | Default |
+|---|---|
+| Numeric types | `0` |
+| `boolean` | `false` |
+| `character` | `'\0'` |
+| `string` | `""` |
+| Any `T?` | `null` |
+| Struct | Each field's default, if every field has one |
+| Enum, non-null class or interface | None. These types have no default value. |
+
+## 5. Program structure
+
+### 5.1 Source files
+
+A source file contains imports followed by top-level declarations: functions, classes, interfaces, structs, enums, and variables. No class wrapper is required.
+
+### 5.2 Entry point
+
+The entry module contains a top-level `main` function with one of these signatures:
+
+```java
+void main()
+integer main()
+void main(string[] args)
+integer main(string[] args)
+async Task<void> main()
+async Task<integer> main()
+async Task<void> main(string[] args)
+async Task<integer> main(string[] args)
+```
+
+- `args` holds the command-line arguments, excluding the program name.
+- An `integer` result is the process exit code. Otherwise the exit code is `0`.
+- An uncaught exception prints its type, message, and stack trace to standard error and exits with code `1`.
+- Module initialization (§19.6) completes before `main` runs.
+
+### 5.3 Prelude
+
+These `lynx:core` names are available in every module without an import:
+
+- `print`, `println`
+- `Object`, `Exception`, and the built-in exception types (§20.2)
+- `Task<T>`
+- `Iterable<T>`, `Iterator<T>`, `Comparable<T>`, `Closeable`
+- `Action`, `Function<T, R>`, `Predicate<T>`, `Supplier<T>`, `Consumer<T>`
+- The built-in annotations `Override`, `Deprecated`, `Target`, and `Retention`, with the enums `ElementType` and `RetentionPolicy` (§22)
+
+`print` and `println` accept a value of any type and print its `toString()`. A local or imported declaration with the same name shadows a prelude name.
+
+## 6. Variables and constants
+
+### 6.1 Declarations
+
+```java
+string username = "Abdullah";       // mutable, explicit type
+final integer maxPlayers = 16;      // cannot be reassigned
+var score = 0;                      // mutable, inferred as integer
+final var title = "Lynx";           // immutable, inferred as string
+integer count;                      // declared now, assigned before use
+```
+
+General forms:
+
+```text
+[final] <Type> <name> [= <expression>];
+[final] var <name> = <expression>;
+```
+
+- Variables are mutable unless declared `final`.
+- `final` means the variable cannot be reassigned. It does not make the referenced object immutable.
+- A local must be definitely assigned before it is read. A `final` local must be assigned exactly once.
+
+### 6.2 Type inference with `var`
+
+- `var` requires an initializer.
+- The inferred type is the initializer's static type: `var name = "Lynx";` infers `string`, and `var player = findPlayer();` infers whatever `findPlayer` returns, including `Player?`.
+- `var x = null;` and `var f = () -> 1;` are compile errors: there is nothing to infer from.
+- `var` is allowed for locals and for-each variables. Fields, parameters, and return types are always written explicitly.
+
+### 6.3 Scope and shadowing
+
+Variables are block-scoped. A local cannot shadow another local or parameter of the same function; this is a compile error. Locals and parameters may shadow fields, which stay reachable through `this`.
+
+### 6.4 Constants and top-level variables
+
+Constants are `final` top-level variables or `static final` fields, named in UPPER_SNAKE_CASE by convention:
+
+```java
+final integer MAX_PLAYERS = 64;
+```
+
+When the initializer is a constant expression, the compiler folds it. Top-level variables are module state, initialized before `main` (§19.6).
+
+## 7. Null safety
+
+### 7.1 Nullable types
+
+Every type is non-null unless marked with `?`:
+
+```java
+string name = "Steve";      // can never be null
+string? nickname = null;    // may be null
+```
+
+`null` can only be assigned to a nullable type. A `T` converts implicitly to `T?`, never the reverse.
+
+### 7.2 Working with nullable values
+
+Members cannot be accessed directly on a `T?`. Use one of:
+
+| Syntax | Meaning |
+|---|---|
+| `a?.b` | `null` if `a` is `null`, otherwise `a.b` |
+| `a ?? b` | `a` if it is not `null`, otherwise `b` |
+| `a ??= b` | Assigns `b` to `a` if `a` is `null` |
+| `a!!` | `a` as non-null; throws `NullException` if it is `null` |
+
+```java
+string? nickname = findNickname(player);
+
+integer length = nickname?.length() ?? 0;
+string display = nickname ?? player.getName();
+```
+
+Lynx uses `!!` rather than a single postfix `!` so the assertion stays visible and cannot be confused with `!=`.
+
+### 7.3 Narrowing
+
+After a check, the compiler treats a nullable local or parameter as non-null wherever the check guarantees it:
+
+```java
+void greet(string? name)
+{
+    if (name == null)
+    {
+        return;
+    }
+
+    println(name.toUpperCase());   // name is string here
+}
+```
+
+Narrowing applies to locals and parameters that are not reassigned between the check and the use, and are not modified by a lambda. Fields are not narrowed, because another method could change them; copy a field into a local first.
+
+### 7.4 Arrays and generics
+
+- `Player?[]` is an array of nullable players. `Player[]?` is a nullable array of players.
+- A type parameter `T` may be instantiated with a nullable type. `T?` where `T` is already nullable is the same type.
+
+### 7.5 Representation
+
+Nullable references use the null pointer. Nullable value types (`integer?`, `Vector3?`) are stored as the value plus a presence flag; they do not allocate.
+
+## 8. Operators
+
+### 8.1 Precedence
+
+From highest to lowest:
+
+| Level | Operators | Associativity |
+|---|---|---|
+| 1 | Postfix: `()` `[]` `.` `?.` `!!` `++` `--` | Left |
+| 2 | Prefix: `-` `+` `!` `~` `++` `--` `await` | Right |
+| 3 | `as` | Left |
+| 4 | `*` `/` `%` | Left |
+| 5 | `+` `-` | Left |
+| 6 | `<<` `>>` | Left |
+| 7 | `<` `<=` `>` `>=` `is` | Left |
+| 8 | `==` `!=` | Left |
+| 9 | `&` | Left |
+| 10 | `^` | Left |
+| 11 | `\|` | Left |
+| 12 | `&&` | Left |
+| 13 | `\|\|` | Left |
+| 14 | `??` | Right |
+| 15 | `? :` | Right |
+| 16 | `=` `+=` `-=` `*=` `/=` `%=` `&=` `\|=` `^=` `<<=` `>>=` `??=` | Right |
+| 17 | Lambda `->` | Right |
+
+### 8.2 Rules
+
+- `&&`, `||`, `??`, and `?.` short-circuit.
+- `==` compares values for primitives, strings, structs, and enums. For class instances it compares identity; use `equals()` for logical equality.
+- `>>` is an arithmetic shift for signed types and a logical shift for unsigned types. The shift count is masked to the operand's bit width.
+- `++` and `--` apply to integer variables, fields, and array elements.
+- Assignment is an expression whose value is the assigned value.
+- `x is T` tests the runtime type. `x is T name` also binds `name` as a `T` when the test succeeds.
+- `x as T` converts a numeric value (§4.2) or downcasts a reference, throwing `CastException` if the object is not a `T`.
+
+Casts use `as` instead of Java's `(Type) value`, which is ambiguous with a parenthesized expression.
+
+**Open:** operator overloading for user types.
+
+## 9. Memory model
+
+### 9.1 Reference and value types
+
+| Kind | Types | Behavior |
+|---|---|---|
+| Reference types | Classes, interfaces, arrays, strings, closures | Allocated on the garbage-collected heap. Assignment copies the reference. |
+| Value types | Primitives, structs, enums | Stored inline. Assignment copies the value. |
+
+```java
+Player a = new Player("Steve");
+Player b = a;          // b and a refer to the same object
+b.damage(10);          // a sees the change
+
+Vector3 p = Vector3 { x: 1.0, y: 2.0, z: 3.0 };
+Vector3 q = p;         // q is an independent copy
+q.x = 5.0;             // p.x is still 1.0
+```
+
+### 9.2 Garbage collection
+
+- Unreachable objects are reclaimed automatically. There is no `delete` and there are no destructors.
+- The language does not fix a collection algorithm; see Architecture §6.
+- The compiler may allocate an object on the stack when it can prove the object does not escape. This is an optimization and never changes behavior.
+
+### 9.3 Deterministic cleanup
+
+Resources such as files and sockets are released with `Closeable` and try-with-resources (§20.5), not by the garbage collector.
+
+**Open:** unsafe code, raw pointers, manual allocation, pinning for FFI, weak references, and finalization.
+
+## 10. Functions
+
+### 10.1 Declarations
+
+```java
+integer add(integer a, integer b)
+{
+    return a + b;
+}
+
+void printMessage(string message)
+{
+    println(message);
+}
+```
+
+General form:
+
+```text
+<ReturnType> <name>[<TypeParameters>](<ParameterType> <parameterName>, ...)
+{
+    ...
+}
+```
+
+### 10.2 Parameters
+
+Arguments are passed by value: a reference type passes a copy of the reference, a struct passes a copy of the struct. Parameters are mutable locals unless declared `final`.
+
+### 10.3 Overloading
+
+Functions and methods may be overloaded by parameter count and types, not by return type alone. Resolution prefers an exact match, then implicit conversions (§4.2). If more than one candidate remains, the call is a compile error.
+
+### 10.4 Generic functions
+
+Type parameters follow the function name:
+
+```java
+T identity<T>(T value)
+{
+    return value;
+}
+
+integer n = identity(5);               // T inferred as integer
+string s = identity<string>("Lynx");   // explicit type argument
+```
+
+**Open:** default parameters, named arguments, varargs, and local functions.
+
+## 11. Classes
+
+### 11.1 Members
+
+```java
+class Player
+{
+    private string name;
+    private integer health = 100;
+    private static integer created = 0;
+
+    public Player(string name)
+    {
+        this.name = name;
+        created++;
+    }
+
+    public void damage(integer amount)
+    {
+        health -= amount;
+    }
+
+    public integer getHealth()
+    {
+        return health;
+    }
+
+    public static integer getCreatedCount()
+    {
+        return created;
+    }
+}
+```
+
+- Fields may have initializers, which run before the constructor body.
+- Inside a class, members can be used without `this.` unless a local shadows them.
+- `static` members belong to the class and have no `this`.
+
+### 11.2 Visibility
+
+| Modifier | Visible to |
+|---|---|
+| `public` | Any code that can see the class |
+| `protected` | The class and its subclasses |
+| `private` | The class only |
+| (none) | Same as `private` |
+
+Whether a top-level declaration is visible to other modules is controlled by `export` (§19), not by these modifiers.
+
+### 11.3 Constructors
+
+- A constructor has the class's name and no return type. Constructors may be overloaded.
+- The first statement may call another constructor (`this(...)`) or the superclass constructor (`super(...)`). Otherwise `super()` is called implicitly.
+- Every non-null field without a default value (§4.6) must be definitely assigned on every path through every constructor. This is what keeps non-null fields safe.
+- A class that declares no constructor gets a public no-argument constructor. That is only valid when every field has an initializer or a default value.
+
+### 11.4 Inheritance
+
+```java
+abstract class Shape
+{
+    public abstract double area();
+
+    public string describe()
+    {
+        return "Shape with area " + area();
+    }
+}
+
+class Circle extends Shape
+{
+    private double radius;
+
+    public Circle(double radius)
+    {
+        this.radius = radius;
+    }
+
+    @Override
+    public double area()
+    {
+        return 3.14159 * radius * radius;
+    }
+}
+```
+
+- A class extends at most one class and implements any number of interfaces.
+- Every class implicitly extends `Object`, which provides `toString()`, `equals(Object? other)`, and `hashCode()`.
+- Instance methods are virtual unless they are `final`, `private`, or `static`.
+- A `final` class cannot be extended. A `final` method cannot be overridden.
+- An `abstract` class cannot be instantiated. An `abstract` method has no body and must be implemented by concrete subclasses.
+- `super.method(...)` calls the superclass implementation.
+- `@Override` is required on a method that overrides a superclass method or implements an interface method, and is an error anywhere else.
+
+**Open:** nested and inner classes, properties (get/set accessors), and object layout guarantees.
+
+## 12. Interfaces
+
+### 12.1 Declarations
+
+```java
+interface Drawable
+{
+    void draw();
+
+    default void drawTwice()
+    {
+        draw();
+        draw();
+    }
+}
+```
+
+- Methods without a body are abstract and implicitly `public`.
+- `default` methods have a body and may be overridden.
+- `static` methods and `static final` constants are allowed.
+- An interface may extend several interfaces: `interface Shape extends Drawable, Named`.
+- If a class inherits conflicting default methods, it must override that method.
+
+### 12.2 Implementing interfaces
+
+Classes and structs implement interfaces with `implements`. Converting a struct to an interface type copies it to the heap (boxing). Generic code with a constrained type parameter (§15.2) avoids the copy.
+
+### 12.3 Functional interfaces and anonymous classes
+
+An interface with exactly one abstract method (inherited ones included, `default` and `static` methods excluded) is a functional interface and can be implemented with a lambda (§18).
+
+Any interface can be implemented, and any non-final class extended, with an anonymous class:
+
+```java
+interface BuildTask
+{
+    void run();
+    string getName();
+}
+
+BuildTask task = new BuildTask()
+{
+    @Override
+    public void run()
+    {
+        println("Running task");
+    }
+
+    @Override
+    public string getName()
+    {
+        return "compile";
+    }
+};
+```
+
+## 13. Structs
+
+### 13.1 Declarations and literals
+
+```java
+struct Vector3
+{
+    double x;
+    double y;
+    double z = 0.0;
+
+    double length()
+    {
+        return Math.sqrt(x * x + y * y + z * z);
+    }
+}
+
+Vector3 position = Vector3 { x: 10.0, y: 20.0, z: 30.0 };
+Vector3 flat = Vector3 { x: 1.0, y: 2.0 };   // z uses its default
+```
+
+- A struct literal names the struct and initializes fields by name. Every field without a default must be given.
+- Struct members are `public` by default, while class members are `private` by default. A struct with `private` fields is created through a constructor or a static method.
+- Structs may declare methods, constructors, and static members.
+
+### 13.2 Semantics
+
+- Structs are value types: assignment, argument passing, and returning all copy the value (§9.1).
+- Structs cannot extend or be extended. They may implement interfaces (§12.2).
+- `==` compares structs field by field when every field supports `==`.
+- The default `toString()` prints the fields: `Vector3 { x: 10.0, y: 20.0, z: 30.0 }`.
+- A struct cannot contain itself by value, directly or indirectly.
+- Fields of a `final` struct variable cannot be assigned.
+
+### 13.3 Layout
+
+Struct fields are laid out in declaration order with the platform's natural C alignment, so a struct of primitive fields has the same layout as the equivalent C struct.
+
+**Open:** methods that mutate a struct (for example Swift-style `mutating` methods), passing structs by reference (`ref` parameters), and packed layouts.
+
+## 14. Enums
+
+```java
+enum Direction
+{
+    NORTH,
+    EAST,
+    SOUTH,
+    WEST
+}
+
+Direction heading = Direction.NORTH;
+println(heading.name());      // NORTH
+println(heading.ordinal());   // 0
+```
+
+- Enums are value types.
+- Each enum has `name()`, `ordinal()`, and a static `values()` method.
+- Enums compare with `==` and work with `switch` (§16.5).
+
+**Open:** enums with fields and methods, tagged unions (data-carrying variants), sealed class hierarchies, and full pattern matching.
+
+## 15. Generics
+
+### 15.1 Declarations
+
+Classes, interfaces, structs, and functions can be generic:
+
+```java
+class Box<T>
+{
+    private T value;
+
+    public Box(T value)
+    {
+        this.value = value;
+    }
+
+    public T get()
+    {
+        return value;
+    }
+}
+
+Box<integer> number = new Box<integer>(100);
+Box<string> text = new Box<>("Hello");    // type argument taken from the target
+var other = new Box<double>(1.5);
+```
+
+### 15.2 Constraints
+
+```java
+T max<T extends Comparable<T>>(T a, T b)
+{
+    return a.compareTo(b) >= 0 ? a : b;
+}
+```
+
+`extends` names a class or interfaces that the type argument must satisfy; several are joined with `&`: `<T extends Comparable<T> & Closeable>`.
+
+### 15.3 Implementation
+
+Generics are monomorphized: each distinct set of type arguments produces specialized code. Unlike Java, `Box<integer>` stores an `integer` directly, with no boxing and no type erasure. The cost is larger binaries when there are many instantiations.
+
+- Generic types are invariant: `List<Circle>` is not a `List<Shape>`.
+- There are no raw types: a generic type always has type arguments, written or inferred.
+
+**Open:** declaration-site variance and specialization.
+
+## 16. Control flow
+
+### 16.1 Conditionals
+
+```java
+if (health <= 0)
+{
+    println("Defeated");
+}
+else if (health < 20)
+{
+    println("Low health");
+}
+else
+{
+    println("Healthy");
+}
+
+string status = health > 0 ? "alive" : "defeated";
+```
+
+### 16.2 Loops
+
+```java
+while (queue.hasNext())
+{
+    process(queue.next());
+}
+
+do
+{
+    line = readLine();
+}
+while (line != null);
+
+for (integer i = 0; i < 10; i++)
+{
+    println(i);
+}
+
+for (string name : names)
+{
+    println(name);
+}
+```
+
+The for-each loop accepts arrays and any `Iterable<T>`. Its loop variable is a fresh variable on each iteration, so a lambda that captures it sees that iteration's value.
+
+### 16.3 Jumps
+
+- `break` exits the innermost loop or `switch` statement.
+- `continue` skips to the next iteration of the innermost loop.
+- `return` exits the function, running any enclosing `finally` blocks first.
+
+**Open:** labeled `break` and `continue`.
+
+### 16.4 Conditions
+
+Conditions in `if`, `while`, `do`, `for`, and `? :` must have type `boolean`. There is no truthiness: `if (count)` is a compile error.
+
+### 16.5 Switch
+
+`switch` uses arrows and never falls through. It can be a statement or an expression:
+
+```java
+switch (direction)
+{
+    case NORTH, SOUTH -> println("Vertical");
+    case EAST, WEST ->
+    {
+        println("Horizontal");
+    }
+}
+
+string label = switch (code)
+{
+    case 200 -> "OK";
+    case 404 -> "Not Found";
+    default -> "Unknown";
+};
+
+string kind = switch (shape)
+{
+    case Circle c -> "circle with radius " + c.getRadius();
+    case null -> "nothing";
+    default -> "some other shape";
+};
+```
+
+- A case matches constants, enum constants (written without the enum name), `null`, or a type pattern (`Circle c`) that binds the value when it matches.
+- A switch expression must be exhaustive: it covers every enum constant or has a `default`. A switch statement does not need to be.
+- A switch over a nullable value with no `case null` throws `NullException` when the value is `null`.
+
+## 17. Arrays and collections
+
+### 17.1 Arrays
+
+```java
+integer[] numbers = [1, 2, 3];
+double[] samples = new double[256];        // filled with 0.0
+string[][] grid = [["a", "b"], ["c", "d"]];
+
+numbers[0] = 10;
+println(numbers.length());
+```
+
+- `T[]` is a fixed-length, garbage-collected reference type.
+- Every access is bounds-checked and throws `IndexOutOfBoundsException` when out of range. The optimizer may remove checks it can prove unnecessary.
+- `new T[n]` fills the array with default values (§4.6), so it only works for element types that have one. `new Player[10]` is a compile error; use `Player?[]`, an array literal, or a `List<Player>`.
+- Array types are invariant: a `Circle[]` is not a `Shape[]`.
+
+### 17.2 Collections
+
+Growable collections live in `lynx:collections`: `List<T>`, `Map<K, V>`, `Set<T>`, and others. They implement `Iterable<T>` and work with for-each.
+
+```java
+import { List, Map } from "lynx:collections";
+
+List<string> names = new List<>();
+names.add("Ada");
+
+Map<string, integer> scores = new Map<>();
+scores.put("Ada", 100);
+integer? score = scores.get("Bob");    // null when the key is missing
+```
+
+## 18. Lambdas and closures
+
+### 18.1 Syntax
+
+```java
+Action action = () ->
+{
+    println("Hello");
+};
+
+IntegerOperation explicit = (integer a, integer b) ->
+{
+    return a + b;
+};
+
+IntegerOperation concise = (a, b) -> a + b;
+Function<string, integer> length = s -> s.length();
+```
+
+- A lambda's type always comes from its target, which must be a functional interface (§12.3). Parameter types are inferred from that interface.
+- A lambda body is a single expression or a block.
+
+### 18.2 Capture
+
+- Lambdas capture enclosing locals by reference: they see later changes and may modify them. The compiler moves captured variables that are modified to the heap.
+- `this` inside a lambda refers to the enclosing instance.
+- Captured variables stay alive as long as the closure is reachable (§9.2).
+
+**Open:** method references (`Player::getName`) and structural function types such as `(integer) -> integer`.
+
+## 19. Modules
+
+### 19.1 Modules
+
+Each `.lynx` file is a module. Top-level declarations are private to their module unless exported.
+
+### 19.2 Imports
+
+```java
+import { Http, HttpResponse } from "lynx:http";            // named
+import { HttpClient as Client } from "lynx:http";          // aliased
+import * as Files from "lynx:filesystem";                 // namespace
+import Database from "./database.lynx";                   // default
+import { Player } from "./models/player.lynx";            // relative
+import { Logger } from "../utils/logger.lynx";
+import { Connection } from "sqlite";                      // package dependency
+import "./initialization.lynx";                           // side effect only
+```
+
+Module specifiers:
+
+| Specifier | Resolves to |
+|---|---|
+| `lynx:<name>` | A standard-library module. The `lynx:` prefix is reserved. |
+| `./...` or `../...` | A file relative to the importing file. The `.lynx` extension is required. |
+| `<package>` or `<package>/<path>` | A dependency declared in the project configuration and resolved by Den. |
+
+Absolute file paths are not allowed.
+
+### 19.3 Exports
+
+```java
+export string formatName(string name)
+{
+    return name.trim().toUpperCase();
+}
+
+export class Logger
+{
+    public void info(string message)
+    {
+        println("[INFO] " + message);
+    }
+}
+
+export default class Database
+{
+    public void connect()
+    {
+        println("Connected.");
+    }
+}
+
+export { Player, Team as Squad } from "./models/player.lynx";   // re-export
+```
+
+- Functions, classes, interfaces, structs, enums, and top-level variables can be exported. Importers can read an exported variable but not reassign it.
+- A module has at most one default export. The importer chooses its local name.
+- An exported declaration cannot expose a non-exported type in its signature.
+
+### 19.4 Names
+
+- Importing two declarations under the same local name is a compile error; rename one with `as`.
+- Members of a namespace import are accessed with a dot: `Files.read("config.json")`.
+
+### 19.5 Cycles
+
+Modules may import each other in cycles. Types and functions in a cycle can refer to each other freely.
+
+### 19.6 Initialization
+
+- Top-level variables are initialized once, before `main` runs.
+- Imported modules are initialized before the modules that import them. A side-effect import exists to force this for a module whose exports are not used.
+- Within an import cycle, initialization follows the dependencies between top-level initializers. If two initializers depend on each other, directly or indirectly, it is a compile error.
+
+## 20. Exceptions
+
+### 20.1 Throwing and catching
+
+```java
+import * as Files from "lynx:filesystem";
+import { IOException, FileNotFoundException, PermissionException } from "lynx:filesystem";
+
+void loadConfig()
+{
+    try
+    {
+        string content = Files.read("config.json");
+        println(content);
+    }
+    catch (FileNotFoundException | PermissionException error)
+    {
+        println("Cannot open configuration: " + error.message);
+    }
+    catch (IOException error)
+    {
+        throw new ConfigException("Configuration unreadable", error);
+    }
+    finally
+    {
+        println("Operation completed.");
+    }
+}
+```
+
+- `throw` takes a non-null value of a type that extends `Exception`.
+- Catch clauses are tried in order. A clause that can never match, because an earlier clause catches a supertype, is a compile error.
+- `catch (A | B error)` catches either type. The catch variable is `final`.
+- `finally` always runs: after normal completion, after an exception, and on `return`, `break`, or `continue`. A `return` inside `finally` is a compile error, because it would silently discard an exception.
+
+### 20.2 Exception types
+
+`Exception` (in `lynx:core`) has `message: string`, `cause: Exception?`, and a stack trace. Built-in subclasses include `ArithmeticException`, `OverflowException`, `NullException`, `IndexOutOfBoundsException`, `CastException`, and `InvalidStateException`. Library modules define their own, such as `IOException` in `lynx:filesystem`.
+
+### 20.3 Unchecked exceptions
+
+All exceptions are unchecked. Functions do not declare what they throw.
+
+### 20.4 Fatal errors
+
+Running out of memory and stack overflow terminate the process. They are not exceptions and cannot be caught.
+
+### 20.5 Try-with-resources
+
+```java
+try (File file = Files.open("data.bin"))
+{
+    process(file);
+}
+```
+
+Each resource must implement `Closeable`. Resources are closed in reverse order of declaration when the block exits, normally or by an exception. If `close()` throws while another exception is already propagating, the original exception wins.
+
+## 21. Asynchronous programming
+
+### 21.1 Async functions
+
+```java
+import { Http, HttpResponse, NetworkException } from "lynx:http";
+
+async Task<string> fetchData()
+{
+    HttpResponse response = await Http.get("https://example.com/api");
+    return response.body;
+}
+
+async Task<void> main()
+{
+    try
+    {
+        string data = await fetchData();
+        println(data);
+    }
+    catch (NetworkException error)
+    {
+        println(error.message);
+    }
+}
+```
+
+- An `async` function's declared return type is `Task<T>`. Its body returns a `T`.
+- `await` can only be used inside an `async` function. It suspends the function until the task completes, then yields the task's value or rethrows its exception.
+- Calling an `async` function starts it immediately and returns a running `Task<T>`, as in C# and JavaScript (unlike Rust, where futures do nothing until awaited).
+- Synchronous code can block on a task with `task.wait()`. Doing so inside an `async` function produces a warning.
+- The compiler turns each `async` function into a state machine; suspending does not block a thread.
+
+### 21.2 Executor
+
+The runtime starts a default executor when the first task is created. An `async main` runs on it, and the program exits when `main`'s task completes. Combinators such as `Task.all` and `Task.delay` live in `lynx:async`.
+
+**Open:** threads and thread pools, the data-race memory model, task cancellation, structured concurrency, and thread affinity.
+
+## 22. Annotations
+
+Annotations attach metadata to declarations, as in Java. The one difference is the declaration keyword: Lynx uses `annotation` where Java uses `@interface`.
+
+### 22.1 Using annotations
+
+```java
+import { Test } from "lynx:testing";
+
+class Account
+{
+    @Override
+    public string toString()
+    {
+        return "Account";
+    }
+
+    @Deprecated(message = "Use connectAsync instead", since = "1.2.0")
+    public void connect()
+    {
+    }
+}
+
+@Test
+void addsNumbers()
+{
+}
+```
+
+An annotation use has one of three forms:
+
+| Form | Example | Meaning |
+|---|---|---|
+| Marker | `@Override` | No elements given |
+| Single value | `@Retention(RetentionPolicy.SOURCE)` | Sets the element named `value` |
+| Named elements | `@Deprecated(message = "...", since = "1.2.0")` | Sets elements by name |
+
+- Array-valued elements take an array literal: `@Target([ElementType.METHOD, ElementType.FUNCTION])`.
+- Element values must be compile-time constants: literals, constant expressions, enum constants, other annotations, or arrays of these.
+- An annotation can be named through a namespace import: `@Testing.Ignore`.
+- Annotations may appear on classes, interfaces, structs, enums, annotation declarations, functions, methods, constructors, fields, parameters, and local or top-level variables. They are written before the other modifiers by convention.
+- Applying the same annotation twice to one declaration is a compile error.
+
+### 22.2 Declaring annotations
+
+```java
+@Target([ElementType.FUNCTION, ElementType.METHOD])
+@Retention(RetentionPolicy.METADATA)
+export annotation Benchmark
+{
+    integer iterations() default 1000;
+    string name() default "";
+}
+
+@Benchmark(iterations = 50)
+void sortLargeList()
+{
+}
+```
+
+- An annotation is declared with the `annotation` keyword. It is a top-level declaration and is exported and imported like any other.
+- Each element is declared like a method with no parameters and no body. `default` gives a value used when the element is omitted. An element without a default must be supplied at every use.
+- Element types are limited to primitives, `string`, enums, annotation types, and one-dimensional arrays of these.
+- Annotations cannot extend anything, cannot be extended, and contain only elements: no fields, constructors, or methods with bodies.
+
+### 22.3 Meta-annotations
+
+Two built-in annotations configure an annotation declaration:
+
+| Meta-annotation | Values | Default when omitted |
+|---|---|---|
+| `@Target` | One or more `ElementType` constants: `CLASS`, `INTERFACE`, `STRUCT`, `ENUM`, `ANNOTATION`, `FUNCTION`, `METHOD`, `CONSTRUCTOR`, `FIELD`, `PARAMETER`, `VARIABLE` | Every kind of declaration |
+| `@Retention` | One `RetentionPolicy` constant (below) | `METADATA` |
+
+| `RetentionPolicy` | Kept until |
+|---|---|
+| `SOURCE` | Compilation of the current module only. Discarded afterwards. |
+| `METADATA` | Stored in the compiled package's metadata, so the compiler sees it when compiling dependent packages and tools such as Den can read it. Not present in the executable. |
+| `RUNTIME` | Reserved. It will keep the annotation in the executable once reflection is designed; using it today is a compile error. |
+
+Using an annotation on a declaration kind its `@Target` does not list is a compile error.
+
+### 22.4 Built-in annotations
+
+| Annotation | Declared in | Target | Retention | Meaning |
+|---|---|---|---|---|
+| `@Override` | `lynx:core` | `METHOD` | `SOURCE` | Required on a method that overrides a superclass method or implements an interface method; an error anywhere else (§11.4). |
+| `@Deprecated(message, since)` | `lynx:core` | All | `METADATA` | Every use of the declaration produces a warning, including from other packages. Both elements default to `""`. |
+| `@Target` | `lynx:core` | `ANNOTATION` | `SOURCE` | See §22.3. |
+| `@Retention` | `lynx:core` | `ANNOTATION` | `SOURCE` | See §22.3. |
+| `@Test` | `lynx:testing` | `FUNCTION`, `METHOD` | `METADATA` | Marks a parameterless `void` function as a test for `den test`. |
+
+`@Override` itself is an ordinary annotation declaration in `lynx:core`; the compiler gives it its meaning:
+
+```java
+@Target([ElementType.METHOD])
+@Retention(RetentionPolicy.SOURCE)
+export annotation Override
+{
+}
+```
+
+### 22.5 Meaning
+
+Annotations never change what a program does on their own. The compiler acts on the built-in annotations; user-defined annotations are metadata for tools such as Den, test runners, and linters.
+
+**Open:** reflection and `RUNTIME` retention, annotation processors (compile-time code generation), repeatable annotations, and annotations on enum constants and import declarations.
+
+## 23. Native interop
+
+`native` declares a function implemented outside Lynx with the C ABI:
+
+```java
+native integer abs(integer value);
+```
+
+Until pointers and the unsafe model are designed, only primitive types and structs of primitives may appear in `native` signatures.
+
+**Open:** pointer types, `unsafe` blocks, linking options, callbacks from C, and exact ABI guarantees.
+
+## 24. Build configuration
+
+A project uses either `lynx.yaml` for declarative configuration or `lynx.build.lynx` for programmatic configuration. They are alternatives; if both exist, `lynx.build.lynx` takes precedence. See Architecture §8 for how build files run.
+
+### 24.1 YAML
+
+```yaml
+Project:
+  Name: MyApplication
+  Version: 1.0.0
+
+Compiler:
+  Target: Native
+  Optimization: Release
+  Output: build/
+
+Source:
+  Entry: src/main.lynx
+  Directories:
+    - src/
+
+Storage:
+  Mode: Global
+  Directory: null
+
+Dependencies:
+  - Name: sqlite
+    Version: 1.0.0
+
+Build:
+  Clean: true
+  DebugSymbols: false
+  Warnings: true
+  Parallel: true
+
+Output:
+  Type: Executable
+  Name: MyApplication
+```
+
+Configuration keys use PascalCase. `Optimization: Debug` enables integer overflow checks (§4.1); `Release` disables them.
+
+### 24.2 Programmatic build
+
+```java
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    ctx.project()
+        .setName("MyApplication")
+        .setVersion("1.0.0");
+
+    ctx.addTask("prepare", task ->
+    {
+        println("Preparing the project...");
+    });
+
+    return ctx.createInformation();
+}
+```
+
+`BuildTask` is a functional interface with one method, `void run(BuildTaskContext task)`, so a task can be a lambda or an anonymous class. The full build API is defined together with Den.
+
+## 25. Storage, Den, and project layout
+
+Storage modes, Den commands, and caching are described in [Architecture.md](Architecture.md). A typical project:
+
+```text
+MyApplication/
+├── .lynx/                 # Optional project-local storage
+├── src/
+│   ├── main.lynx
+│   └── models/
+│       └── player.lynx
+├── lynx.yaml              # Optional declarative configuration
+├── lynx.build.lynx        # Optional programmatic build file
+└── lynx.lock              # Resolved dependency lock information
+```
+
+Neither configuration file is required if Den's defaults suffice.
+
+## 26. Open decisions
+
+These must be designed before the specification is stable:
+
+- Unsafe code, pointer types, manual allocation, and pinning.
+- FFI and ABI guarantees beyond §23.
+- Mutating struct methods and `ref` parameters.
+- Enums with data, sealed types, and full pattern matching.
+- Generic variance and specialization.
+- Operator overloading.
+- String interpolation and multi-line strings.
+- Unicode identifiers.
+- Default parameters, named arguments, and varargs.
+- Nested classes, inner classes, and local functions.
+- Method references and structural function types.
+- Properties (get/set accessors).
+- Extension methods.
+- Labeled `break` and `continue`.
+- Threads, the data-race memory model, task cancellation, and structured concurrency.
+- Weak references and finalization.
+- Reflection, `RUNTIME` annotation retention, and annotation processors.

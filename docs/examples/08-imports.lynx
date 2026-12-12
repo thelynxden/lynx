@@ -1,0 +1,25 @@
+// Named imports from the standard library
+import { Http, HttpResponse } from "lynx:http";
+
+// Aliased imports
+import { HttpClient as Client } from "lynx:http";
+
+// Namespace imports
+import * as Files from "lynx:filesystem";
+
+// Default imports
+import Database from "./database.lynx";
+
+// Relative imports (the .lynx extension is required)
+import { Player } from "./models/player.lynx";
+
+// Package imports, resolved by Den from the project's dependencies
+import { Connection } from "sqlite";
+
+// Side-effect imports: run the module's initializers only
+import "./initialization.lynx";
+
+void main()
+{
+    println("Imports are resolved by the Lynx module system.");
+}

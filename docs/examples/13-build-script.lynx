@@ -1,0 +1,31 @@
+// lynx.build.lynx
+//
+// Illustrative API example. The exact Den build API is still to be specified.
+
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    ctx.project()
+        .setName("ExampleApplication")
+        .setVersion("1.0.0");
+
+    ctx.compiler()
+        .setTarget(CompilerTarget.NATIVE)
+        .setOptimization(Optimization.RELEASE);
+
+    // BuildTask is a functional interface: void run(BuildTaskContext task).
+    ctx.addTask("generate", task ->
+    {
+        println("Running a task implemented with a closure.");
+    });
+
+    ctx.addTask("prepare", new BuildTask()
+    {
+        @Override
+        public void run(BuildTaskContext task)
+        {
+            println("Preparing the project...");
+        }
+    }).dependsOn("generate");
+
+    return ctx.createInformation();
+}

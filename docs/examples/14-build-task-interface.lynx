@@ -1,0 +1,48 @@
+// Simplified copies of the Den build interfaces, to show the two ways of
+// implementing an interface.
+
+interface BuildTaskContext
+{
+    string getProjectName();
+}
+
+// One abstract method: a functional interface, implementable with a lambda.
+interface BuildTask
+{
+    void run(BuildTaskContext context);
+}
+
+// Two abstract methods (run is inherited): needs an anonymous class.
+interface NamedBuildTask extends BuildTask
+{
+    string getName();
+}
+
+void main()
+{
+    BuildTaskContext context = () -> "ExampleApplication";
+
+    BuildTask quick = ctx ->
+    {
+        println("Building " + ctx.getProjectName() + " with a closure.");
+    };
+
+    NamedBuildTask compile = new NamedBuildTask()
+    {
+        @Override
+        public void run(BuildTaskContext ctx)
+        {
+            println("Compiling " + ctx.getProjectName() + ".");
+        }
+
+        @Override
+        public string getName()
+        {
+            return "compile";
+        }
+    };
+
+    quick.run(context);
+    println("Task: " + compile.getName());
+    compile.run(context);
+}

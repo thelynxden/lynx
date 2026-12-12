@@ -1,0 +1,34 @@
+import { List, Map } from "lynx:collections";
+
+void main()
+{
+    // Arrays have a fixed length and are bounds-checked.
+    integer[] numbers = [5, 3, 8];
+    double[] samples = new double[4];      // filled with 0.0
+    string?[] slots = new string?[3];      // filled with null
+
+    numbers[0] = 10;
+    samples[1] = 0.5;
+    slots[2] = "reserved";
+
+    integer total = 0;
+    for (integer n : numbers)
+    {
+        total += n;
+    }
+    println("Total: " + total + " from " + numbers.length() + " numbers");
+
+    // Growable collections come from lynx:collections.
+    List<string> names = new List<>();
+    names.add("Ada");
+    names.add("Grace");
+
+    Map<string, integer> scores = new Map<>();
+    scores.put("Ada", 100);
+
+    for (string name : names)
+    {
+        integer? score = scores.get(name);   // null when the key is missing
+        println(name + ": " + (score ?? 0));
+    }
+}

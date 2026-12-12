@@ -1,0 +1,34 @@
+class Box<T>
+{
+    private T value;
+
+    public Box(T value)
+    {
+        this.value = value;
+    }
+
+    public T get()
+    {
+        return value;
+    }
+}
+
+// A generic function with a constraint. Type parameters follow the name.
+T max<T extends Comparable<T>>(T a, T b)
+{
+    return a.compareTo(b) >= 0 ? a : b;
+}
+
+void main()
+{
+    Box<integer> number = new Box<integer>(100);
+    Box<string> text = new Box<>("Hello");   // type argument taken from the target
+    var ratio = new Box<double>(0.75);
+
+    println(number.get());
+    println(text.get());
+    println(ratio.get());
+
+    println(max(3, 7));                // T inferred as integer
+    println(max<string>("a", "b"));    // explicit type argument
+}

@@ -1,0 +1,51 @@
+class Player
+{
+    private string name;
+    private string? nickname;
+
+    public Player(string name, string? nickname)
+    {
+        this.name = name;
+        this.nickname = nickname;
+    }
+
+    public string getName()
+    {
+        return name;
+    }
+
+    public string? getNickname()
+    {
+        return nickname;
+    }
+}
+
+Player? findPlayer(string name)
+{
+    return name == "Steve" ? new Player("Steve", null) : null;
+}
+
+void main()
+{
+    Player? player = findPlayer("Steve");
+
+    // ?. returns null instead of failing; ?? supplies a fallback.
+    string display = player?.getNickname() ?? player?.getName() ?? "unknown";
+    println(display);
+
+    // After a null check, player is treated as non-null.
+    if (player != null)
+    {
+        println(player.getName().toUpperCase());
+    }
+
+    // is with a binding narrows and names the value.
+    string? nickname = player?.getNickname();
+    if (nickname is string known)
+    {
+        println("Nickname: " + known);
+    }
+
+    // !! asserts non-null and throws NullException if it is null.
+    Player missing = findPlayer("Alex")!!;
+}

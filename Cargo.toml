@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/thelynxden/lynx"
+
+[workspace.dependencies]
+lynx_diagnostics = { path = "crates/lynx_diagnostics" }
+lynx_syntax = { path = "crates/lynx_syntax" }
+lynx_sema = { path = "crates/lynx_sema" }
+lynx_ir = { path = "crates/lynx_ir" }
+lynx_codegen_c = { path = "crates/lynx_codegen_c" }
+lynx_driver = { path = "crates/lynx_driver" }
+lynx_testkit = { path = "crates/lynx_testkit" }
+
+ariadne = "0.6"
+clap = { version = "4", features = ["derive"] }
+insta = { version = "1", features = ["json"] }
+libtest-mimic = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.dev.package.insta]
+opt-level = 3
+
+[profile.dev.package.similar]
+opt-level = 3

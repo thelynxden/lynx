@@ -1,0 +1,6 @@
+---
+source: crates/lynx_diagnostics/tests/render.rs
+expression: "render_human(&diagnostic, &sources, false)"
+---
+Error: no `main` function found
+    Help: add `void main()` to the entry file

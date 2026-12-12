@@ -1,0 +1,6 @@
+// The entry point is a top-level function. No class wrapper is required.
+
+void main()
+{
+    println("Hello, Lynx!");
+}

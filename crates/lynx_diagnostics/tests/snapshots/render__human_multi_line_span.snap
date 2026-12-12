@@ -1,0 +1,15 @@
+---
+source: crates/lynx_diagnostics/tests/render.rs
+expression: "render_human(&diagnostic, &sources, false)"
+---
+Warning: this block is never executed
+   ╭─[ block.lynx:2:1 ]
+   │
+ 2 │ ╭─▶ {
+   ┆ ┆   
+ 4 │ ├─▶ }
+   │ │       
+   │ ╰─────── unreachable block
+   │ │   
+   │ │   Note: `ready` is always false here
+───╯

@@ -1,0 +1,369 @@
+# Lynx — Tasks
+
+**Status:** Draft 0.3  
+**Tooling:** [CODE.md](CODE.md) · **Language:** [Specification.md](Specification.md) · **Design:** [Architecture.md](Architecture.md)
+
+The complete work plan for the compiler (Rust), runtime (C), standard library (Lynx), Den (Go), and installers. Phases are ordered so every phase ends with programs that compile, run, and are tested. Den (Phase 17) can be built in parallel once Phase 5 is done.
+
+## How to use this file
+
+- Each task has an ID (`T5.3`) used in commit messages and pull requests.
+- Each task lists its tests. A task is done when:
+  1. The code is merged with the tests listed.
+  2. CI is green on Windows, macOS, and Linux.
+  3. Any behavior that differs from the specification is reflected in the spec in the same change.
+- Tick the box when the task is done.
+
+## Testing strategy
+
+| Kind | Where | Tool | What it checks |
+|---|---|---|---|
+| Unit tests | Next to the code (`#[cfg(test)]`, `_test.go`) | `cargo nextest`, `go test` | Single functions and data structures |
+| Snapshot tests | `crates/*/tests/snapshots/` | `insta` | Token streams, ASTs, types, IR, and diagnostics as reviewed text |
+| Run tests | `tests/run/*.lynx` + `.out` | Custom harness (`libtest-mimic`) | The program compiles, runs, and prints exactly the expected output |
+| Error tests | `tests/errors/*.lynx` | Same harness | The program fails with the expected diagnostics |
+| Example tests | `tests/examples/` | Same harness | Every file in `docs/examples` behaves as documented |
+| Fuzz tests | `fuzz/` | `cargo fuzz` (Linux CI, nightly) | The lexer and parser never panic or hang |
+| Differential tests | Run tests | Harness | The IR interpreter, C backend, and LLVM backend agree, in Debug and Release |
+| CLI tests | `den/testdata/*.txtar` | `testscript` | Den commands end to end |
+| Installer tests | CI release job | Shell / PowerShell | Install, use, and uninstall on clean machines |
+
+### Run test format
+
+`tests/run/arithmetic.lynx`:
+
+```java
+void main()
+{
+    println(1 + 2);
+}
+```
+
+`tests/run/arithmetic.out`:
+
+```text
+3
+```
+
+Optional header comments control the test: `// exit-code: 1`, `// mode: debug`, `// stderr-contains: OverflowException`. Output is compared after converting `\r\n` to `\n`.
+
+### Error test format
+
+Expected diagnostics are written on the line they refer to, with their error code:
+
+```java
+void main()
+{
+    string? name = null;
+    println(name.length());    //~ ERROR E0402
+}
+```
+
+The harness fails if an expected diagnostic is missing or an unexpected one appears.
+
+## Examples by phase
+
+| Example | Fully passing after |
+|---|---|
+| 01 hello world, 03 functions | Phase 5 |
+| 15 control flow | Phase 9 |
+| 06 structs, 18 enums and switch | Phase 7 |
+| 04 classes, 17 inheritance | Phase 8 |
+| 02 variables and types, 16 null safety | Phase 10 |
+| 05 interfaces and lambdas, 14 build task interface | Phase 12 |
+| 07 generics | Phase 13 |
+| 08 imports, 09 exports | Phase 14 (with fixture modules) |
+| 20 annotations | Phase 15 |
+| 10 error handling, 19 arrays and collections | Phase 16 |
+| 12 build YAML | Phase 17 |
+| 11 async/await | Phase 19 |
+| 13 build script | Phase 20 |
+
+---
+
+## Phase 0 — Project setup and infrastructure
+
+- [x] **T0.1** `git init`; add `.gitattributes` (`* text=auto eol=lf`), `.gitignore` (`target/`, `dist/`, `.lynx/`), `LICENSE`, and a root `README.md`.
+- [x] **T0.2** Create the Cargo workspace with the crates from CODE.md §5 as empty libraries, plus `lynxc` printing `lynxc --version`. *Test:* integration test runs `lynxc --version` and checks the output.
+- [x] **T0.3** Create the `den/` Go module with a cobra root command and `den --version`. *Test:* `go test` checks the version output.
+- [x] **T0.4** Create the `xtask` crate with `cargo xtask test-all` (runs Rust tests, then Go tests) and a `dist` stub. *Test:* `cargo xtask test-all` passes locally.
+- [ ] **T0.5** CI workflow for Windows, macOS, and Linux: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo nextest run`, `gofmt -l`, `go vet`, `go test`. *Test:* a pull request with a formatting error fails CI.
+- [x] **T0.6** `lynx_diagnostics` crate: file IDs, byte-offset spans, line/column lookup, a `Diagnostic` type (code, severity, message, labeled spans, notes), a human renderer (`ariadne`), and a JSON renderer. *Test:* snapshot tests of both renderings, including multi-line spans and CRLF sources.
+- [x] **T0.7** Error-code registry: one table of codes with short descriptions, so codes are never reused. *Test:* unit test that codes are unique.
+- [x] **T0.8** Test harness: discovers `tests/run`, `tests/errors`, and `tests/examples`; parses header comments and `//~` annotations; compares output with newline normalization. *Test:* harness self-tests using a fake compiler that returns canned results.
+
+## Phase 1 — Lexer
+
+- [x] **T1.1** Token kinds for every keyword (Spec §3.4), identifiers, and all operators and punctuation including `?.`, `??`, `??=`, `!!`, `->`, `@`. *Test:* snapshot of a file using every token.
+- [x] **T1.2** Integer literals: decimal, `0x`, `0b`, `_` separators, `L`, `u`, `uL` suffixes; error when a value does not fit in 64 bits. *Test:* snapshots plus error tests for bad digits and overflow.
+- [x] **T1.3** Floating-point literals with exponents and the `f` suffix. *Test:* snapshots and malformed-literal errors.
+- [x] **T1.4** Character and string literals with all escapes, including `\u{...}`; errors for unknown escapes, unterminated literals, empty or multi-character `''`, and invalid code points (surrogates, above `10FFFF`). *Test:* one error test per case.
+- [x] **T1.5** Comments: line, block (non-nesting), and doc comments kept for later attachment; error for an unterminated block comment. *Test:* snapshots.
+- [x] **T1.6** Emit `>` as single tokens with a "joined to next" flag (Grammar §2). *Test:* `List<List<integer>>` and `a >> b` lex as expected.
+- [x] **T1.7** Error recovery: an unknown character produces one diagnostic and lexing continues. *Test:* a file with three bad characters reports three errors.
+- [x] **T1.8** Accept a UTF-8 BOM and CRLF line endings; reject invalid UTF-8 with a clear error. *Test:* fixtures with BOM, CRLF, and invalid bytes.
+- [ ] **T1.9** Fuzz target for the lexer. *Test:* runs 10 minutes in nightly CI without panics.
+- [x] **T1.10** `lynxc lex --dump <file>` for debugging. *Test:* all `docs/examples` files lex with no errors.
+
+## Phase 2 — Parser and AST
+
+- [ ] **T2.1** AST types for every construct in Grammar §3, stored in arenas with typed IDs and spans. *Test:* compiles; unit tests for arena helpers.
+- [ ] **T2.2** Parser infrastructure: token cursor, checkpoints for speculative parsing and rewinding, "expected X, found Y" errors, and recovery at `;` and `}`. *Test:* unit tests for checkpoint and rewind.
+- [ ] **T2.3** Imports and exports: named, aliased, namespace, default, side-effect, re-export. *Test:* snapshot per form; error tests for malformed imports.
+- [ ] **T2.4** Types: primitives, qualified names, type arguments, `?`, arrays, `Player?[]` versus `Player[]?`, and closing `>>`. *Test:* snapshots.
+- [ ] **T2.5** Functions, parameters, type parameters with `extends` and `&`, modifiers, and annotations with arguments (Grammar §4.6). *Test:* snapshots.
+- [ ] **T2.6** Class, interface, struct, enum, and annotation declarations; telling constructors, methods, and fields apart. *Test:* snapshots of examples 04, 06, 17, 18, 20.
+- [ ] **T2.7** Statements: blocks, local declarations using the declaration-or-expression rule (Grammar §4.1), `if`, `while`, `do`, `for`, for-each, `return`, `throw`, `break`, `continue`, `try` with multi-catch, `finally`, and resources. *Test:* snapshots, including `a < b > c;` parsing as a declaration.
+- [ ] **T2.8** Expressions by precedence climbing following Spec §8.1: prefix, postfix, `as`, `is` with binding, `? :`, assignment operators, right-associative `??`. *Test:* snapshot of a precedence table test that parenthesizes every expression.
+- [ ] **T2.9** Primary expressions: literals, `new` (objects, anonymous classes, arrays, `<>`), array literals, struct literals (Grammar §4.4), switch expressions with patterns, generic calls (§4.3), lambdas (§4.2). *Test:* snapshots plus ambiguity tests for each rule.
+- [ ] **T2.10** Source printer that turns an AST back into formatted Lynx. *Test:* property test: parse, print, parse again gives the same AST for every test file.
+- [ ] **T2.11** Error recovery quality: several independent syntax errors in one file are all reported, without cascades. *Test:* error tests with three errors each.
+- [ ] **T2.12** `lynxc parse --dump-ast <file>`; fuzz target for the parser. *Test:* every `docs/examples` file parses; fuzz runs in nightly CI.
+
+## Phase 3 — Semantic analysis core
+
+Covers a single module with top-level functions, primitives, and statements. Later phases extend it.
+
+- [ ] **T3.1** Scopes and name resolution for locals, parameters, and top-level functions; the no-shadowing rule (Spec §6.3); a stub prelude with `println`. *Test:* error tests for undefined names and illegal shadowing.
+- [ ] **T3.2** Type representation and interning: all primitives, `void` as unit, nullable wrapper, arrays, named and generic types (shapes only for now). *Test:* unit tests for equality and interning.
+- [ ] **T3.3** Expression typing: literals with target typing (Spec §3.5), arithmetic, comparison, logical, bitwise, assignment, compound assignment, `++`/`--`. *Test:* `--dump-types` snapshots; error tests for mismatches and `byte b = 300;`.
+- [ ] **T3.4** Implicit widening conversions (§4.2) and `as` numeric conversions. *Test:* table-driven tests of every allowed and rejected conversion.
+- [ ] **T3.5** Statement checking: `boolean` conditions, return types, "not all paths return", `break`/`continue` outside loops, unreachable-code warnings. *Test:* error tests for each.
+- [ ] **T3.6** Definite assignment and `final` rules (§6.1). *Test:* error tests: read before assignment, `final` assigned twice, assignment in one branch only.
+- [ ] **T3.7** `var` inference, including the errors for `var x = null;` and `var f = () -> 1;` (§6.2). *Test:* snapshots and error tests.
+- [ ] **T3.8** Function overloading and resolution (§10.3), including ambiguity errors. *Test:* tests of exact matches, widening matches, and ambiguous calls.
+- [ ] **T3.9** Constant evaluation for constant expressions; integer literal range checks. *Test:* unit tests of the evaluator.
+- [ ] **T3.10** Entry-point validation for all eight `main` signatures (§5.2). *Test:* error tests for a missing or invalid `main`.
+- [ ] **T3.11** `lynxc check <file>`: runs everything up to semantic analysis and prints diagnostics. *Test:* error tests run through this command.
+
+## Phase 4 — Lynx IR and lowering
+
+- [ ] **T4.1** Define Lynx IR: typed, non-SSA, with explicit locals and basic blocks. Simple to emit as C and to give to LLVM, whose `mem2reg` pass builds SSA. *Test:* unit tests constructing IR by hand.
+- [ ] **T4.2** IR validator: type-consistent instructions, every block terminated, no use of undefined locals. *Test:* unit tests with deliberately broken IR.
+- [ ] **T4.3** Lower expressions and statements: short-circuit operators, `? :`, all loops, `break`/`continue`. *Test:* IR snapshots.
+- [ ] **T4.4** Insert overflow checks in Debug mode and division-by-zero checks in all modes (§4.1). *Test:* IR snapshots in both modes.
+- [ ] **T4.5** `lynxc build --dump-ir`. *Test:* snapshots for every run test.
+- [ ] **T4.6** IR interpreter, used as the reference for semantics. *Test:* all run tests produce the expected output under the interpreter.
+
+## Phase 5 — C backend, runtime, and driver
+
+**Milestone 1:** `01-hello-world.lynx` becomes a native executable on Windows, macOS, and Linux.
+
+- [ ] **T5.1** C emitter: map types to `<stdint.h>` types, functions, locals, blocks as labels and `goto`. Define the name-mangling scheme (module path, name, parameter types). *Test:* snapshots of generated C; the generated C compiles warning-free with Clang, GCC, and MSVC.
+- [ ] **T5.2** Runtime v0 in C: process entry, calling Lynx `main`, exit codes, `println` for primitives and strings, string representation (pointer and byte length, UTF-8), and a fatal-error path. *Test:* C unit tests built by CMake.
+- [ ] **T5.3** `lynx_runtime_build`: builds the runtime as a static library for the current target from `build.rs`. *Test:* builds in CI on all three platforms.
+- [ ] **T5.4** Driver: find a C compiler (Clang first; on Windows fall back to MSVC through the Visual Studio installation), compile the generated C, link with the runtime, and produce an executable. Clear errors when no C compiler or linker is found. *Test:* integration test builds and runs hello world.
+- [ ] **T5.5** Commands `lynxc build <file> -o <out>` and `lynxc run <file> [args]`. *Test:* run tests use `lynxc run`.
+- [ ] **T5.6** Build-plan input (`--plan <file>`) and JSON diagnostics (`--message-format json`), with JSON Schema files in `schemas/` (Architecture §2.2). *Test:* schema validation of produced JSON; a plan-based build test.
+- [ ] **T5.7** Debug and Release modes: optimization flags for the C compiler, overflow checks on or off. *Test:* the same program in both modes, including one that overflows.
+- [ ] **T5.8** Turn on the run-test harness in CI for all three platforms. *Test:* examples 01 and 03 pass everywhere.
+
+## Phase 6 — Primitives, strings, and operators
+
+- [ ] **T6.1** All integer types including unsigned, `isize`, and `usize`; `float`, `double`, `character`. *Test:* run tests printing limits and arithmetic for each type.
+- [ ] **T6.2** Bitwise operators and shifts: arithmetic for signed, logical for unsigned, count masked to width (§8.2). *Test:* table-driven run tests.
+- [ ] **T6.3** `toString()` for every primitive. Floating-point uses shortest round-trip formatting implemented in the runtime, because C's `printf` formats differently on each platform and would break golden tests. *Test:* run tests with tricky values (`0.1`, `1e21`, NaN, infinities, `-0.0`).
+- [ ] **T6.4** Strings: concatenation with automatic `toString()`, content `==`, `length()`, and core methods (`trim`, `toUpperCase`, `toLowerCase`, `contains`, `startsWith`, `substring`). *Test:* run tests, including non-ASCII text.
+- [ ] **T6.5** `print` and `println` accepting any type, as a compiler intrinsic until generics exist (T13.8). *Test:* run tests for each type.
+- [ ] **T6.6** Overflow and division by zero stop the program with a clear message (they become exceptions in T11.8). *Test:* run tests with `exit-code` and `stderr-contains`.
+
+## Phase 7 — Structs, enums, and switch
+
+- [ ] **T7.1** Struct declarations, literals with named fields, field defaults, and the "missing field" error. *Test:* run and error tests.
+- [ ] **T7.2** Value semantics: copies on assignment, argument passing, and return; `final` struct variables reject field assignment. *Test:* run test proving copies are independent.
+- [ ] **T7.3** Struct methods, constructors, and static members; `public`-by-default fields. *Test:* run tests.
+- [ ] **T7.4** Generated `==` and `toString()` for structs (§13.2). *Test:* run tests.
+- [ ] **T7.5** C-compatible layout (§13.3) and the error for structs that contain themselves. *Test:* a C test checks `sizeof` and field offsets match an equivalent C struct.
+- [ ] **T7.6** Enums: declarations, `name()`, `ordinal()`, `values()`, `==`. *Test:* run tests.
+- [ ] **T7.7** Switch statements and expressions: constants, enum constants, several labels per case, `default`, no fallthrough, exhaustiveness checking. *Test:* example 18; error tests for non-exhaustive switch expressions.
+
+## Phase 8 — Classes, interfaces, and inheritance
+
+- [ ] **T8.1** Integrate Boehm GC (git submodule, CMake build in `lynx_runtime_build`), initialize it at startup, and allocate every object with it. *Test:* stress run test allocating 10 million short-lived objects; memory stays bounded.
+- [ ] **T8.2** Classes: fields, field initializers, methods, `this`, implicit `this`, static members. *Test:* run tests.
+- [ ] **T8.3** Visibility checks for `public`, `protected`, `private`, and the default (§11.2). *Test:* error tests.
+- [ ] **T8.4** Constructors: overloads, `this(...)`, `super(...)`, implicit constructors, and definite assignment of non-null fields (§11.3). *Test:* run and error tests.
+- [ ] **T8.5** Object layout and runtime type information: header with type pointer, vtable, type name, and parent type. *Test:* IR and C snapshots.
+- [ ] **T8.6** Inheritance: `extends`, virtual dispatch, `final` classes and methods, `abstract` classes and methods, `super.method()`, and the implicit `Object` root with `toString`, `equals`, and `hashCode`. *Test:* example 17; error tests for instantiating abstract classes and overriding `final` methods.
+- [ ] **T8.7** The `@Override` rule as a compiler-known annotation (generalized in Phase 15). *Test:* error tests for a missing and a misplaced `@Override`.
+- [ ] **T8.8** Interfaces: abstract methods, `default` and `static` methods, interfaces extending interfaces, and default-method conflicts. Choose and document the interface dispatch strategy (recommended: per-class interface tables found by interface ID). *Test:* run and error tests.
+- [ ] **T8.9** Structs implementing interfaces, with boxing on conversion. *Test:* run test; IR snapshot shows the allocation.
+- [ ] **T8.10** `is` (with binding), `as` downcasts, and type patterns in `switch`. A failed cast stops the program (becomes `CastException` in T11.8). *Test:* run tests.
+- [ ] **T8.11** Example 04 passes. *Test:* example test.
+
+## Phase 9 — Arrays
+
+- [ ] **T9.1** Array types, array literals with target typing, `new T[n]` with the default-value rule (§17.1). *Test:* run tests; error test for `new Player[10]`.
+- [ ] **T9.2** Indexing with bounds checks, `length()`, multi-dimensional arrays, array invariance. *Test:* run tests; out-of-bounds test with expected exit code.
+- [ ] **T9.3** For-each over arrays, with a fresh variable per iteration. *Test:* example 15 passes.
+
+## Phase 10 — Null safety and nullable values
+
+- [ ] **T10.1** Nullable types, `null` assignability, and the error for member access on `T?` (§7.1, §7.2). *Test:* error tests.
+- [ ] **T10.2** `?.`, `??`, `??=`, and `!!`, with `!!` failing on null (becomes `NullException` in T11.8). *Test:* run tests.
+- [ ] **T10.3** Flow-sensitive narrowing after `== null`, `!= null`, and `is` checks, for locals and parameters only (§7.3). *Test:* run tests and error tests (narrowing a field must fail).
+- [ ] **T10.4** Nullable value types stored as value plus flag, without allocation (§7.5). *Test:* IR snapshot shows no allocation.
+- [ ] **T10.5** Nullable arrays and arrays of nullable elements. *Test:* run tests.
+- [ ] **T10.6** Examples 02 and 16 pass. *Test:* example tests.
+
+## Phase 11 — Exceptions
+
+- [ ] **T11.1** Built-in `Exception` hierarchy in `lynx:core` (§20.2), with `message` and `cause`. *Test:* run tests constructing and inspecting exceptions.
+- [ ] **T11.2** `throw`, and `try`/`catch`/`finally` in the C backend using a runtime stack of `setjmp` handlers. Locals that are changed inside `try` and read in `catch` or `finally` must be `volatile` in the generated C, or values are lost. *Test:* run tests, including a value changed in `try` and printed in `catch`.
+- [ ] **T11.3** `finally` on normal exit, exception, `return`, `break`, and `continue`. *Test:* run test for each path.
+- [ ] **T11.4** Multi-catch, catch ordering, the unreachable-catch error, `final` catch variables, and the error for `return` inside `finally`. *Test:* run and error tests.
+- [ ] **T11.5** Try-with-resources with `Closeable`: reverse closing order, and the original exception wins when `close()` also throws. *Test:* run tests.
+- [ ] **T11.6** Uncaught exceptions print type, message, and stack trace to standard error and exit with code 1 (§5.2). *Test:* run test with `exit-code: 1` and `stderr-contains`.
+- [ ] **T11.7** Stack traces in Debug builds (DbgHelp on Windows, `backtrace` on POSIX). *Test:* stderr contains function names.
+- [ ] **T11.8** Convert earlier fatal errors into exceptions: `OverflowException`, `ArithmeticException`, `IndexOutOfBoundsException`, `NullException`, `CastException`. *Test:* each is caught in a run test.
+
+## Phase 12 — Lambdas, closures, and anonymous classes
+
+- [ ] **T12.1** Functional-interface detection (§12.3). *Test:* unit tests, including inherited and default methods.
+- [ ] **T12.2** Lambdas with target typing and parameter-type inference, in expression and block forms. *Test:* run tests; error tests for lambdas without a functional target.
+- [ ] **T12.3** Closure conversion: an environment object per lambda; capture by reference, moving captured variables that are modified to the heap (§18.2); capturing `this`. *Test:* run tests where a lambda changes a captured counter.
+- [ ] **T12.4** Anonymous classes implementing interfaces or extending classes, including capture. *Test:* example 14.
+- [ ] **T12.5** Exclude variables modified by lambdas from null narrowing (§7.3). *Test:* error test.
+- [ ] **T12.6** Example 05 passes. *Test:* example test.
+
+## Phase 13 — Generics
+
+- [ ] **T13.1** Generic classes, interfaces, structs, and functions, with type parameters in scope. *Test:* run tests.
+- [ ] **T13.2** Constraints with `extends` and `&`, checked at use sites. *Test:* error tests for unsatisfied constraints.
+- [ ] **T13.3** Type-argument inference for generic calls and `<>` diamond construction. *Test:* run tests; error test when inference fails.
+- [ ] **T13.4** Explicit generic calls (`max<string>(...)`). *Test:* run tests.
+- [ ] **T13.5** Monomorphization with an instantiation cache and mangled names. Report an error for unbounded instantiation (for example `T` creating `Box<Box<T>>` recursively). *Test:* IR snapshots; error test.
+- [ ] **T13.6** Invariance and nullable type arguments (§7.4, §15.3). *Test:* error tests.
+- [ ] **T13.7** Generic types with primitives store them unboxed. *Test:* IR snapshot of `Box<integer>`.
+- [ ] **T13.8** Move `print` and `println` from the intrinsic to generic functions in `lynx:core`. *Test:* all existing run tests still pass.
+- [ ] **T13.9** Example 07 passes. *Test:* example test.
+
+## Phase 14 — Modules and packages
+
+- [ ] **T14.1** Module graph built from the entry file, with specifier resolution: `lynx:` from the toolchain's `lib/stdlib`, relative paths with `.lynx` required, packages from the build plan (§19.2). *Test:* multi-file fixtures under `tests/run/<name>/`.
+- [ ] **T14.2** All import forms, exports, default exports, and re-exports. *Test:* examples 08 and 09 with fixture modules.
+- [ ] **T14.3** Visibility: non-exported declarations are private; read-only exported variables; error when an export exposes a non-exported type. *Test:* error tests.
+- [ ] **T14.4** Name conflicts between imports and the `as` fix. *Test:* error test.
+- [ ] **T14.5** Import cycles, and module initialization ordered by initializer dependencies, with the cycle error (§19.6). *Test:* run test printing initialization order; error test for a cyclic initializer.
+- [ ] **T14.6** The prelude imported implicitly into every module; shadowing prelude names. *Test:* run tests.
+- [ ] **T14.7** Compile whole programs from source first. Write down when per-package metadata becomes necessary (for compile speed) as a follow-up. *Test:* a 50-module generated project compiles.
+
+## Phase 15 — Annotations
+
+- [ ] **T15.1** `annotation` declarations with elements, `default` values, and the element-type restrictions (§22.2). *Test:* error tests for invalid element types and methods with bodies.
+- [ ] **T15.2** Annotation uses: marker, single `value`, and named forms, with constant evaluation of values and required elements. *Test:* run tests; error tests for missing and unknown elements.
+- [ ] **T15.3** `@Target` and `@Retention` checking, duplicate annotations, and the error for `RUNTIME` retention (§22.3). *Test:* error tests.
+- [ ] **T15.4** Declare `Override`, `Deprecated`, `Target`, `Retention`, `ElementType`, and `RetentionPolicy` in `lynx:core` source; switch `@Override` checking (T8.7) to the real declaration. *Test:* existing `@Override` tests still pass.
+- [ ] **T15.5** `@Deprecated` warnings at every use, including from other modules. *Test:* error tests expecting warnings.
+- [ ] **T15.6** `lynxc list-tests --plan <file>`: prints `@Test` functions as JSON for Den. *Test:* snapshot of the JSON.
+- [ ] **T15.7** Example 20 passes. *Test:* example test.
+
+## Phase 16 — Standard library
+
+- [ ] **T16.1** `lynx:core`: `Object`, string and numeric methods, wrapping/checked/saturating arithmetic, `Iterable`, `Iterator`, `Comparable`, `Closeable`, functional interfaces. *Test:* `@Test` tests inside the library, plus run tests.
+- [ ] **T16.2** For-each over `Iterable<T>`, and `string.chars()`. *Test:* run tests.
+- [ ] **T16.3** `lynx:collections`: `List<T>`, `Map<K, V>` (hash map using `hashCode` and `equals`), `Set<T>`. *Test:* library tests, including growth, removal, and iteration order rules.
+- [ ] **T16.4** `lynx:strings`: `StringBuilder`, formatting, number parsing. *Test:* library tests.
+- [ ] **T16.5** `lynx:math`. *Test:* library tests.
+- [ ] **T16.6** Runtime platform layer for files (Win32 and POSIX), then `lynx:filesystem`: read, write, open, directories, paths, and the `IOException` family. *Test:* tests using temporary directories on all three platforms.
+- [ ] **T16.7** `lynx:testing`: `@Test`, `assertEquals`, `assertTrue`, `assertThrows`, and a test runner entry point. *Test:* a failing assertion reports the expected and actual values.
+- [ ] **T16.8** Examples 10 and 19 pass. *Test:* example tests.
+- [ ] **T16.9** `lynx:json` (parse and serialize). *Test:* library tests against a JSON conformance suite.
+
+## Phase 17 — Den (Go)
+
+Can start once Phase 5 is complete.
+
+- [ ] **T17.1** Commands with cobra: `new`, `build`, `run`, `test`, `clean`, `add`, `remove`, `update`, `publish` (stub), `--version`, `--help`. *Test:* testscript for help output.
+- [ ] **T17.2** `lynx.yaml` parsing and validation with `go.yaml.in/yaml/v4`: PascalCase keys, defaults, unknown-key errors with line numbers. *Test:* table-driven tests of valid and invalid files.
+- [ ] **T17.3** Project discovery (search upward for `lynx.yaml`) and `den new` templates. *Test:* testscript creating and building a project.
+- [ ] **T17.4** Storage: global and project modes, `LYNX_HOME` precedence, directory layout (Architecture §7). *Test:* tests with temporary home directories, including Windows paths.
+- [ ] **T17.5** Toolchain discovery: `lynxc` next to `den`, then on `PATH`; version compatibility check. *Test:* tests with fake `lynxc` binaries.
+- [ ] **T17.6** Write `build-plan.json`, run `lynxc`, render its JSON diagnostics, and map exit codes. *Test:* testscript with a real `lynxc`, for success and for a compile error.
+- [ ] **T17.7** `den run` (builds, then runs with arguments, forwarding the exit code) and `den clean`. *Test:* testscript.
+- [ ] **T17.8** `den test`: `lynxc list-tests`, build a test runner, report passes and failures. *Test:* testscript with passing and failing tests.
+- [ ] **T17.9** Dependencies from local paths. *Test:* testscript with two local packages.
+- [ ] **T17.10** Dependencies from git repositories, at tags or commits. *Test:* test using a local bare git repository.
+- [ ] **T17.11** Version resolution. Recommended: minimal version selection (as in Go modules), which is simple and reproducible. *Test:* table-driven resolver tests, including conflicts.
+- [ ] **T17.12** `lynx.lock`: deterministic output, SHA-256 integrity hashes, verification on every build. *Test:* the same inputs produce a byte-identical lock file; a tampered package fails verification.
+- [ ] **T17.13** `den add`, `den remove`, `den update`, editing `lynx.yaml` while preserving comments (yaml v4 node API). *Test:* golden files of edited YAML.
+- [ ] **T17.14** Build caching with the keys from Architecture §9; skip unchanged builds. *Test:* second build reports "up to date"; changing a source file rebuilds.
+- [ ] **T17.15** Registry protocol design document, then a registry client with a fake server (`httptest`), then `den publish`. *Test:* client tests against the fake registry.
+- [ ] **T17.16** Example 12 drives a real build. *Test:* testscript.
+
+## Phase 18 — LLVM backend
+
+- [ ] **T18.1** Build or install LLVM with `llvm-config` (CODE.md §3.5) on every CI platform, with caching. *Test:* CI job builds `lynx_codegen_llvm`.
+- [ ] **T18.2** Lower Lynx IR to LLVM IR for everything the C backend supports, sharing the runtime ABI. *Test:* LLVM module verification on every run test.
+- [ ] **T18.3** Emit object files for the host target and link with the system linker. *Test:* all run tests pass with `--backend llvm`.
+- [ ] **T18.4** Zero-cost exceptions: landing pads and a personality function in the runtime, replacing `setjmp` for this backend. *Test:* all exception tests pass.
+- [ ] **T18.5** Optimization pipeline for Release builds. *Test:* benchmark suite shows no regressions against the C backend.
+- [ ] **T18.6** Debug information (DWARF, and CodeView on Windows). *Test:* a debugger can set a breakpoint on a Lynx source line (manual check documented in the test plan).
+- [ ] **T18.7** Differential testing: every run test executes under the IR interpreter, the C backend, and the LLVM backend, in Debug and Release. *Test:* harness mode in CI.
+- [ ] **T18.8** Cross-compilation for the release targets (x64 and ARM64 on each OS). *Test:* CI builds for each target.
+- [ ] **T18.9** Make LLVM the default backend for Release builds. *Test:* full suite.
+
+## Phase 19 — Async and concurrency
+
+- [ ] **T19.1** `Task<T>`, `async` functions lowered to state machines, `await`, exceptions passing through `await`, and tasks starting immediately (§21.1). *Test:* run tests with a deterministic single-threaded executor.
+- [ ] **T19.2** Runtime executor: single-threaded first, then a thread pool; `async main`. Register threads with the GC. *Test:* stress test with 100,000 tasks.
+- [ ] **T19.3** `task.wait()`, and the warning for using it inside `async` functions. *Test:* run and warning tests.
+- [ ] **T19.4** `lynx:async`: `Task.all`, `Task.delay`, timers. *Test:* library tests.
+- [ ] **T19.5** `lynx:threading`: threads, mutexes, atomics. Write down the data-race rules (open in Spec §21.2) before this task. *Test:* library tests.
+- [ ] **T19.6** `lynx:networking`: non-blocking sockets on IOCP (Windows), kqueue (macOS), and epoll (Linux). *Test:* loopback echo-server tests on all three platforms.
+- [ ] **T19.7** `lynx:http` client and server. Decide how TLS is provided before starting. *Test:* tests against a local server; example 11 against a local endpoint.
+
+## Phase 20 — Programmatic builds
+
+- [ ] **T20.1** Build API module (`LynxBuildContext`, `LynxBuildInformation`, `BuildTask`, `BuildTaskContext`). *Test:* library tests.
+- [ ] **T20.2** Den compiles `lynx.build.lynx`, caches the executable, runs it, and reads the JSON it prints (Architecture §8.2). *Test:* testscript.
+- [ ] **T20.3** Run tasks in dependency order, stopping on the first failure; detect dependency cycles. *Test:* testscript with failing and cyclic tasks.
+- [ ] **T20.4** Notice before running a build script for the first time; `lynx.build.lynx` takes precedence over `lynx.yaml`. *Test:* testscript.
+- [ ] **T20.5** Example 13 drives a real build. *Test:* testscript.
+
+## Phase 21 — Installers and releases
+
+A first installer can be produced as soon as Phase 5 and T17.1 to T17.7 work.
+
+- [ ] **T21.1** `cargo xtask dist`: Release builds of `lynxc` and the runtime, `go build` of Den, staged in the layout from Architecture §10 with the standard library and license. *Test:* script checks that every expected file exists in the staged directory.
+- [ ] **T21.2** One version number for everything: read from the workspace `Cargo.toml`, passed to Den with `-ldflags "-X main.version=..."`. *Test:* `lynxc --version` and `den --version` match.
+- [ ] **T21.3** Windows installer `installers/windows/lynx.nsi`: Modern UI pages, choice between current user and all users, install to the directories in Architecture §10, `Path` edited with the EnVar plugin, an uninstaller registered in "Apps & features", a check for the Visual C++ build tools with instructions if missing, x64 and ARM64 builds. *Test:* T21.8.
+- [ ] **T21.4** macOS installer: a universal binary (`lipo`) or one package per architecture, `pkgbuild` component package, `productbuild` distribution, a `postinstall` script writing `/etc/paths.d/lynx`, an uninstall script, and a check for Xcode Command Line Tools. *Test:* T21.8.
+- [ ] **T21.5** Linux packages `installers/linux/nfpm.yaml`: `.deb`, `.rpm`, `.apk`, and Arch packages, installing to `/usr/lib/lynx` with links in `/usr/bin`, depending on a C compiler; plus a `.tar.gz` with an `install.sh`. *Test:* T21.8.
+- [ ] **T21.6** Code signing: Authenticode for Windows binaries and the installer; Developer ID signing and notarization for macOS. Keys stored as CI secrets. *Test:* CI verifies signatures (`signtool verify`, `spctl --assess`).
+- [ ] **T21.7** Release workflow on a version tag: build every target, build installers on their own OS, generate `SHA256SUMS`, publish a GitHub Release. *Test:* a dry-run tag on a fork produces all artifacts.
+- [ ] **T21.8** Installer smoke tests on clean CI machines: silent install (`/S` on Windows), open a new shell, run `lynxc --version`, `den new hello`, `den run`, then uninstall and check that files and the `Path` entry are gone. *Test:* this is the test, for every installer.
+- [ ] **T21.9** Package-manager listings: winget manifest, Homebrew tap, optionally a scoop bucket. *Test:* install through each one in CI.
+
+## Phase 22 — Developer experience
+
+- [ ] **T22.1** VS Code extension with a TextMate grammar for syntax highlighting. *Test:* grammar snapshot tests on the example files.
+- [ ] **T22.2** `lynxc fmt` using the source printer (T2.10). *Test:* formatting is idempotent on every test file.
+- [ ] **T22.3** `lynxc --explain E0001` for every error code. *Test:* every registered code has an explanation.
+- [ ] **T22.4** Language server (`lynx-lsp`, Rust, reusing the front end): diagnostics, go to definition, hover types, completion. *Test:* LSP protocol tests with recorded sessions.
+
+## Phase 23 — Performance and a precise garbage collector
+
+- [ ] **T23.1** Benchmark suite in `tests/bench`, with equivalent C, Rust, Go, and Java programs for comparison. *Test:* results tracked per commit in CI.
+- [ ] **T23.2** Optimizations: devirtualization of `final` methods, bounds-check and null-check elimination, escape analysis with stack allocation (Architecture §3). *Test:* IR snapshots and benchmark gains.
+- [ ] **T23.3** Precise, generational garbage collector with LLVM stack maps, replacing Boehm for the LLVM backend (Architecture §6). *Test:* the full suite plus GC stress tests; pause times measured.
+
+## Phase 24 — Self-hosting
+
+- [ ] **T24.1** Port the lexer and parser to Lynx and check them against the Rust versions on every test file. *Test:* differential tests between the two implementations.
+- [ ] **T24.2** Port the rest of the compiler to Lynx. *Test:* the full suite passes with the Lynx-written compiler.
+- [ ] **T24.3** Bootstrap chain in CI: the Rust compiler builds compiler stage 1 from Lynx source, stage 1 builds stage 2, and stages 1 and 2 produce identical output. *Test:* CI bootstrap job.
+
+## Design decisions to make along the way
+
+Each must be settled, and the specification updated, before the task that needs it:
+
+| Decision | Spec | Needed before |
+|---|---|---|
+| Interface dispatch strategy | §12 | T8.8 |
+| Data-race memory model | §21.2 | T19.5 |
+| TLS provider for `lynx:http` | — | T19.7 |
+| Registry protocol | Architecture §11 | T17.15 |
+| Mutating struct methods | §13.3 | Before `lynx:collections` needs struct-heavy APIs (T16.3) |
+| Enums with data and pattern matching | §14 | Optional; after Phase 16 |
+| String interpolation | §3.5 | Optional; any time after Phase 6 |

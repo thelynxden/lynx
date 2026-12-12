@@ -1,0 +1,25 @@
+# Fuzz targets (T1.9, T2.12). Not part of the workspace: cargo-fuzz needs a nightly toolchain.
+# Run on Linux with: cargo +nightly fuzz run lexer -- -max_total_time=600
+[package]
+name = "lynx_fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+lynx_diagnostics = { path = "../crates/lynx_diagnostics" }
+lynx_syntax = { path = "../crates/lynx_syntax" }
+
+[[bin]]
+name = "lexer"
+path = "fuzz_targets/lexer.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

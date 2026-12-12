@@ -1,0 +1,101 @@
+//! The registry of diagnostic codes.
+//!
+//! Every user-facing error and warning has a stable code. Rules:
+//! - Add new codes at the end, with the next free number.
+//! - Never remove, renumber, or reuse a code. Retire one by starting its title with "retired:".
+//! - Every code needs a test in `tests/errors/`.
+
+use std::fmt;
+
+/// A stable diagnostic code such as `E0001`, with a short title.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ErrorCode {
+    pub code: &'static str,
+    pub title: &'static str,
+}
+
+impl fmt::Display for ErrorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.code)
+    }
+}
+
+macro_rules! error_codes {
+    ($($name:ident: $title:literal,)*) => {
+        $(
+            #[doc = $title]
+            pub const $name: ErrorCode = ErrorCode { code: stringify!($name), title: $title };
+        )*
+
+        /// Every registered code, in order.
+        pub const ALL: &[ErrorCode] = &[$($name,)*];
+    };
+}
+
+error_codes! {
+    E0001: "source file is not valid UTF-8",
+    E0002: "unknown character",
+    E0003: "integer literal is too large",
+    E0004: "invalid number literal",
+    E0005: "unterminated string literal",
+    E0006: "unterminated character literal",
+    E0007: "invalid escape sequence",
+    E0008: "invalid character literal",
+    E0009: "unterminated block comment",
+}
+
+/// Looks up a code by its text, such as `"E0001"`.
+pub fn lookup(code: &str) -> Option<ErrorCode> {
+    ALL.iter().copied().find(|entry| entry.code == code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn number(code: &str) -> u32 {
+        assert!(
+            code.len() == 5
+                && code.starts_with('E')
+                && code[1..].bytes().all(|b| b.is_ascii_digit()),
+            "`{code}` is not of the form E0000"
+        );
+        code[1..].parse().unwrap()
+    }
+
+    #[test]
+    fn codes_are_well_formed_unique_and_in_order() {
+        let numbers: Vec<u32> = ALL.iter().map(|entry| number(entry.code)).collect();
+        for pair in numbers.windows(2) {
+            assert!(
+                pair[0] < pair[1],
+                "codes must be unique and in ascending order: E{:04} then E{:04}",
+                pair[0],
+                pair[1]
+            );
+        }
+    }
+
+    #[test]
+    fn titles_are_lowercase_sentences_without_final_period() {
+        for entry in ALL {
+            assert!(!entry.title.is_empty(), "{} has no title", entry.code);
+            assert!(
+                !entry.title.ends_with('.'),
+                "{} title ends with a period",
+                entry.code
+            );
+            assert!(
+                !entry.title.starts_with(char::is_uppercase),
+                "{} title should start lowercase, like compiler messages",
+                entry.code
+            );
+        }
+    }
+
+    #[test]
+    fn lookup_finds_registered_codes() {
+        assert_eq!(lookup("E0002"), Some(E0002));
+        assert_eq!(lookup("E9999"), None);
+    }
+}
