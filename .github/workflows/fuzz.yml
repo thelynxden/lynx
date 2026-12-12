@@ -17,6 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install nightly Rust
         run: rustup toolchain install nightly --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # The fuzz crate is its own workspace with its own target directory.
+          workspaces: fuzz -> target
+          # Nightly changes every day, so the key would not see it otherwise.
+          key: nightly
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz

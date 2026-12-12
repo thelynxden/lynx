@@ -34,6 +34,14 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
           rustup show active-toolchain || rustup toolchain install
+      # After the toolchain step: the cache key includes the rustc version.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # The default cleanup deletes files that were already in ~/.cargo/bin, which on
+          # lynx-runner includes the rustup and cargo installed above.
+          cache-bin: "false"
+          # Only main writes the cache; pull requests restore it without overwriting it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
