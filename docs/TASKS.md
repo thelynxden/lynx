@@ -87,7 +87,7 @@ The harness fails if an expected diagnostic is missing or an unexpected one appe
 - [x] **T0.2** Create the Cargo workspace with the crates from CODE.md §5 as empty libraries, plus `lynxc` printing `lynxc --version`. *Test:* integration test runs `lynxc --version` and checks the output.
 - [x] **T0.3** Create the `den/` Go module with a cobra root command and `den --version`. *Test:* `go test` checks the version output.
 - [x] **T0.4** Create the `xtask` crate with `cargo xtask test-all` (runs Rust tests, then Go tests) and a `dist` stub. *Test:* `cargo xtask test-all` passes locally.
-- [ ] **T0.5** CI workflow for Windows, macOS, and Linux: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo nextest run`, `gofmt -l`, `go vet`, `go test`. *Test:* a pull request with a formatting error fails CI.
+- [x] **T0.5** CI workflow for Windows, macOS, and Linux: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo nextest run`, `gofmt -l`, `go vet`, `go test`. *Test:* a pull request with a formatting error fails CI.
 - [x] **T0.6** `lynx_diagnostics` crate: file IDs, byte-offset spans, line/column lookup, a `Diagnostic` type (code, severity, message, labeled spans, notes), a human renderer (`ariadne`), and a JSON renderer. *Test:* snapshot tests of both renderings, including multi-line spans and CRLF sources.
 - [x] **T0.7** Error-code registry: one table of codes with short descriptions, so codes are never reused. *Test:* unit test that codes are unique.
 - [x] **T0.8** Test harness: discovers `tests/run`, `tests/errors`, and `tests/examples`; parses header comments and `//~` annotations; compares output with newline normalization. *Test:* harness self-tests using a fake compiler that returns canned results.

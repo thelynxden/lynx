@@ -14,7 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # Linux runs on the self-hosted lynx-runner, except for pull requests from forks: those
+        # use GitHub-hosted Ubuntu so code from outside the project never runs on our machine.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["windows-latest", "macos-latest", "ubuntu-latest"]' || '["windows-latest", "macos-latest", "lynx-runner"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +39,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # Linux runs on the self-hosted lynx-runner, except for pull requests from forks: those
+        # use GitHub-hosted Ubuntu so code from outside the project never runs on our machine.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && '["windows-latest", "macos-latest", "ubuntu-latest"]' || '["windows-latest", "macos-latest", "lynx-runner"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
