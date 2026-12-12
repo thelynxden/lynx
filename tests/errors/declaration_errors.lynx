@@ -1,0 +1,14 @@
+import "first.lynx";
+
+public public void twice() //~ ERROR E0011
+{
+}
+
+class Outer
+{
+    class Inner //~ ERROR E0014 nested type
+    {
+    }
+}
+
+import "late.lynx"; //~ ERROR E0015

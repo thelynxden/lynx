@@ -1,8 +1,13 @@
 //! Lynx tokens, lexer, parser, and AST.
 //!
-//! Phase 1 (lexer) is implemented; the parser and AST arrive in Phase 2 of docs/TASKS.md.
+//! - [`lex`] turns source text into [`Token`]s.
+//! - [`parse`] lexes and parses a file into an [`ast::Module`].
+//! - [`print_module`] turns a module back into source.
 
+pub mod ast;
 mod lexer;
+mod parser;
+mod printer;
 mod token;
 
 use std::fmt::Write as _;
@@ -10,6 +15,8 @@ use std::fmt::Write as _;
 use lynx_diagnostics::{Diagnostic, FileId, SourceMap, Span, codes};
 
 pub use lexer::{Lexed, lex};
+pub use parser::{MAX_NESTING, Parsed, parse};
+pub use printer::{PrintMode, print_module};
 pub use token::{FloatSuffix, IntSuffix, Keyword, StringId, Token, TokenKind};
 
 /// Adds a file's bytes to the source map, checking that they are UTF-8.

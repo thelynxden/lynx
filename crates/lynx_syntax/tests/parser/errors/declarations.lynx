@@ -1,0 +1,10 @@
+class Player
+{
+    private string name
+    public void damage(integer amount
+    {
+        health -= amount;
+    }
+    public integer getHealth() { return health; }
+    integer = 5;
+}

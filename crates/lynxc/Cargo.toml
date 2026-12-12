@@ -19,6 +19,7 @@ lynx_syntax.workspace = true
 [dev-dependencies]
 lynx_testkit.workspace = true
 libtest-mimic.workspace = true
+serde_json.workspace = true
 
 [[test]]
 name = "lang"

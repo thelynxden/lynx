@@ -1,0 +1,47 @@
+---
+source: crates/lynx_syntax/tests/parser.rs
+expression: dump(&text)
+---
+void main()
+{
+    Box<integer> a = new Box<integer>(1);
+    var b = new Box<>("x");
+    var c = new integer[10];
+    var d = new Player?[3];
+    var e = new string[2][];
+    var f = [1, 2, 3];
+    var g = [[1], []];
+    var h = Vector3 { x: 1.0, y: 2.0 };
+    var i = Pair<integer> { first: 1, second: 2 };
+    var j = Geometry.Point { x: 0 };
+    var k = Vector3 {};
+    var l = switch (code)
+    {
+        case 200 -> "OK";
+        case -1 -> "negative";
+        case null -> "none";
+        case Circle c -> "circle";
+        default -> "other";
+    };
+    Action m = () -> println("hi");
+    Function<integer, integer> n = x -> x * 2;
+    IntegerOperation o = (a, b) -> a + b;
+    IntegerOperation p = (integer a, integer b) ->
+    {
+        return a + b;
+    };
+    var q = new BuildTask()
+    {
+        @Override
+        public void run()
+        {
+        }
+    };
+    var r = identity<string>("s");
+    var s = list.get<integer>(0);
+    var t = '\'';
+    var u = "tab\tquote\" é";
+    var v = 1000.5e3f;
+    var w = 42uL;
+    var z = this.value + super.value;
+}

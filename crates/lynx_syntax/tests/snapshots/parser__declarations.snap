@@ -1,0 +1,81 @@
+---
+source: crates/lynx_syntax/tests/parser.rs
+expression: dump(&text)
+---
+import { Http, HttpResponse as Response } from "lynx:http";
+import * as Files from "lynx:filesystem";
+import Database from "./database.lynx";
+import "./setup.lynx";
+
+export { Player, Team as Squad } from "./models/player.lynx";
+
+export final integer MAX = 64;
+
+List<List<integer>> grid = new List<>();
+
+Map<string, Player?[]>? lookup = null;
+
+Files.File handle;
+
+export default class Box<T extends Comparable<T> & Closeable> extends Base implements Shape, Named
+{
+    private T value;
+
+    private static integer count = 0;
+
+    public Box(T value)
+    {
+        this.value = value;
+    }
+
+    public T get()
+    {
+        return value;
+    }
+
+    public abstract void draw();
+
+    public static U convert<U>(T input)
+    {
+        return input as U;
+    }
+}
+
+interface Drawable extends Shape, Named
+{
+    void draw();
+
+    default void drawTwice()
+    {
+        draw();
+        draw();
+    }
+}
+
+struct Vector3 implements Printable
+{
+    double x;
+
+    double z = 0.0;
+}
+
+enum Direction
+{
+    NORTH,
+    SOUTH
+}
+
+@Target([ElementType.METHOD])
+@Retention(RetentionPolicy.SOURCE)
+annotation Benchmark
+{
+    integer iterations() default 1000;
+    string name();
+}
+
+@Deprecated(message = "old", since = "1.0")
+async Task<void> main(final string[] args, @Unused integer count)
+{
+}
+
+native integer abs(integer value);

@@ -1,0 +1,21 @@
+---
+source: crates/lynx_syntax/tests/parser.rs
+expression: dump(&text)
+---
+void main()
+{
+    a<b> c;
+    Foo? x = y;
+    max<integer>(1, 2);
+    x = (a < b) && (c > d);
+    x = a < b;
+    List<List<integer>> nested = null;
+    x = a >> b;
+    x = (y is Foo) ? 1 : 2;
+    x = a -> a;
+    x = a + b;
+    if (v == Vector3 { x: 1.0 })
+    {
+    }
+    x = flag ? Point { x: 1 } : origin;
+}

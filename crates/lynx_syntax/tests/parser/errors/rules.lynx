@@ -1,0 +1,10 @@
+import "a.lynx";
+void main() {}
+import "b.lynx";
+public public void twice() {}
+void f()
+{
+    try
+    {
+    }
+}

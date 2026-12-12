@@ -107,17 +107,17 @@ The harness fails if an expected diagnostic is missing or an unexpected one appe
 
 ## Phase 2 — Parser and AST
 
-- [ ] **T2.1** AST types for every construct in Grammar §3, stored in arenas with typed IDs and spans. *Test:* compiles; unit tests for arena helpers.
-- [ ] **T2.2** Parser infrastructure: token cursor, checkpoints for speculative parsing and rewinding, "expected X, found Y" errors, and recovery at `;` and `}`. *Test:* unit tests for checkpoint and rewind.
-- [ ] **T2.3** Imports and exports: named, aliased, namespace, default, side-effect, re-export. *Test:* snapshot per form; error tests for malformed imports.
-- [ ] **T2.4** Types: primitives, qualified names, type arguments, `?`, arrays, `Player?[]` versus `Player[]?`, and closing `>>`. *Test:* snapshots.
-- [ ] **T2.5** Functions, parameters, type parameters with `extends` and `&`, modifiers, and annotations with arguments (Grammar §4.6). *Test:* snapshots.
-- [ ] **T2.6** Class, interface, struct, enum, and annotation declarations; telling constructors, methods, and fields apart. *Test:* snapshots of examples 04, 06, 17, 18, 20.
-- [ ] **T2.7** Statements: blocks, local declarations using the declaration-or-expression rule (Grammar §4.1), `if`, `while`, `do`, `for`, for-each, `return`, `throw`, `break`, `continue`, `try` with multi-catch, `finally`, and resources. *Test:* snapshots, including `a < b > c;` parsing as a declaration.
-- [ ] **T2.8** Expressions by precedence climbing following Spec §8.1: prefix, postfix, `as`, `is` with binding, `? :`, assignment operators, right-associative `??`. *Test:* snapshot of a precedence table test that parenthesizes every expression.
-- [ ] **T2.9** Primary expressions: literals, `new` (objects, anonymous classes, arrays, `<>`), array literals, struct literals (Grammar §4.4), switch expressions with patterns, generic calls (§4.3), lambdas (§4.2). *Test:* snapshots plus ambiguity tests for each rule.
-- [ ] **T2.10** Source printer that turns an AST back into formatted Lynx. *Test:* property test: parse, print, parse again gives the same AST for every test file.
-- [ ] **T2.11** Error recovery quality: several independent syntax errors in one file are all reported, without cascades. *Test:* error tests with three errors each.
+- [x] **T2.1** AST types for every construct in Grammar §3, stored in arenas with typed IDs and spans. *Test:* compiles; unit tests for arena helpers.
+- [x] **T2.2** Parser infrastructure: token cursor, checkpoints for speculative parsing and rewinding, "expected X, found Y" errors, and recovery at `;` and `}`. *Test:* unit tests for checkpoint and rewind.
+- [x] **T2.3** Imports and exports: named, aliased, namespace, default, side-effect, re-export. *Test:* snapshot per form; error tests for malformed imports.
+- [x] **T2.4** Types: primitives, qualified names, type arguments, `?`, arrays, `Player?[]` versus `Player[]?`, and closing `>>`. *Test:* snapshots.
+- [x] **T2.5** Functions, parameters, type parameters with `extends` and `&`, modifiers, and annotations with arguments (Grammar §4.6). *Test:* snapshots.
+- [x] **T2.6** Class, interface, struct, enum, and annotation declarations; telling constructors, methods, and fields apart. *Test:* snapshots of examples 04, 06, 17, 18, 20.
+- [x] **T2.7** Statements: blocks, local declarations using the declaration-or-expression rule (Grammar §4.1), `if`, `while`, `do`, `for`, for-each, `return`, `throw`, `break`, `continue`, `try` with multi-catch, `finally`, and resources. *Test:* snapshots, including `a < b > c;` parsing as a declaration.
+- [x] **T2.8** Expressions by precedence climbing following Spec §8.1: prefix, postfix, `as`, `is` with binding, `? :`, assignment operators, right-associative `??`. *Test:* snapshot of a precedence table test that parenthesizes every expression.
+- [x] **T2.9** Primary expressions: literals, `new` (objects, anonymous classes, arrays, `<>`), array literals, struct literals (Grammar §4.4), switch expressions with patterns, generic calls (§4.3), lambdas (§4.2). *Test:* snapshots plus ambiguity tests for each rule.
+- [x] **T2.10** Source printer that turns an AST back into formatted Lynx. *Test:* property test: parse, print, parse again gives the same AST for every test file.
+- [x] **T2.11** Error recovery quality: several independent syntax errors in one file are all reported, without cascades. *Test:* error tests with three errors each.
 - [ ] **T2.12** `lynxc parse --dump-ast <file>`; fuzz target for the parser. *Test:* every `docs/examples` file parses; fuzz runs in nightly CI.
 
 ## Phase 3 — Semantic analysis core

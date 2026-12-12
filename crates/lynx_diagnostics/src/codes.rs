@@ -42,6 +42,12 @@ error_codes! {
     E0007: "invalid escape sequence",
     E0008: "invalid character literal",
     E0009: "unterminated block comment",
+    E0010: "syntax error",
+    E0011: "duplicate modifier",
+    E0012: "`try` without `catch` or `finally`",
+    E0013: "code is nested too deeply",
+    E0014: "construct is not supported yet",
+    E0015: "imports must come before declarations",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

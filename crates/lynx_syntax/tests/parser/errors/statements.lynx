@@ -1,0 +1,7 @@
+void main()
+{
+    integer x = ;
+    foo(1, 2;
+    string s = "a" +;
+    println("still parsed");
+}

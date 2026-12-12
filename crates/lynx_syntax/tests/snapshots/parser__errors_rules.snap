@@ -1,0 +1,35 @@
+---
+source: crates/lynx_syntax/tests/parser.rs
+expression: output
+---
+[E0015] Error: imports must come before declarations
+   ╭─[ rules.lynx:3:1 ]
+   │
+ 3 │ import "b.lynx";
+   │ ────────┬───────  
+   │         ╰───────── move this import to the top of the file
+───╯
+
+[E0011] Error: duplicate modifier `public`
+   ╭─[ rules.lynx:4:8 ]
+   │
+ 4 │ public public void twice() {}
+   │ ───┬── ───┬──  
+   │    │      ╰──── remove this
+   │    │           
+   │    ╰─────────── already given here
+───╯
+
+[E0012] Error: `try` without `catch` or `finally`
+   ╭─[ rules.lynx:7:5 ]
+   │
+ 7 │ ╭─▶     try
+   │ │       ─┬─  
+   │ │        ╰─── this `try` handles nothing
+   ┆ ┆   
+ 9 │ ├─▶     }
+   │ │           
+   │ ╰─────────── add a `catch` or `finally` block after this
+   │     
+   │     Note: only a `try` with resources may stand alone
+───╯

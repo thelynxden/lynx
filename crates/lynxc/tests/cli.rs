@@ -64,3 +64,39 @@ fn missing_file_is_an_error() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("cannot read"));
 }
+
+#[test]
+fn parse_dump_ast_shows_grouping() {
+    let path = temp_file("expr.lynx", b"void main()\n{\n    x = a + b * c;\n}\n");
+    let output = lynxc(&["parse", "--dump-ast", path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("x = a + (b * c);"));
+}
+
+#[test]
+fn check_prints_json_diagnostics_on_stdout() {
+    let path = temp_file("bad_syntax.lynx", b"void main()\n{\n    integer x = ;\n}\n");
+    let output = lynxc(&["check", "--message-format", "json", path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(output.status.code(), Some(1));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let first: serde_json::Value = serde_json::from_str(stdout.lines().next().unwrap()).unwrap();
+    assert_eq!(first["code"], "E0010");
+    assert_eq!(first["labels"][0]["line"], 3);
+}
+
+#[test]
+fn check_succeeds_on_a_valid_file() {
+    let path = temp_file(
+        "good.lynx",
+        b"void main()\n{\n    println(\"Hello, Lynx!\");\n}\n",
+    );
+    let output = lynxc(&["check", path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

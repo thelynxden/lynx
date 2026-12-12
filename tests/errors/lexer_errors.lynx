@@ -1,0 +1,13 @@
+void main()
+{
+    integer big = 18446744073709551616; //~ ERROR E0003 too large
+    integer bad = 0b102; //~ ERROR E0004 binary
+    character pair = 'ab'; //~ ERROR E0008
+    string escape = "\q"; //~ ERROR E0007
+    integer x = 1; # //~ ERROR E0002
+    string open = "abc //~ ERROR E0005
+    //~^ ERROR E0010 expected `;`
+    character letter = 'a //~ ERROR E0006
+    //~^ ERROR E0010 expected `;`
+}
+/* never closed //~ ERROR E0009

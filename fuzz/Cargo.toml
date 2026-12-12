@@ -23,3 +23,10 @@ doc = false
 bench = false
 
 [workspace]
+
+[[bin]]
+name = "parser"
+path = "fuzz_targets/parser.rs"
+test = false
+doc = false
+bench = false

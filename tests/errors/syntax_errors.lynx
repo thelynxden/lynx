@@ -1,0 +1,11 @@
+void main()
+{
+    integer a = 1 //~ ERROR E0010 expected `;`
+    integer b = ; //~ ERROR E0010 expected an expression
+    println(a + b;
+    //~^ ERROR E0010 expected `)`
+    try //~ ERROR E0012
+    {
+    }
+    void helper() {} //~ ERROR E0014 local functions
+}

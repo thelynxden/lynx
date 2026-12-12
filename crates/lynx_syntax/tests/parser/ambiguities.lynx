@@ -1,0 +1,22 @@
+void main()
+{
+    // Grammar 4.1: a type followed by a name is a declaration, as in C#.
+    a < b > c;
+    Foo? x = y;
+    // Grammar 4.3: a generic call only when `<...>` is followed by `(`.
+    max<integer>(1, 2);
+    x = a < b && c > d;
+    x = a < b;
+    List<List<integer>> nested = null;
+    x = a >> b;
+    // Grammar 4.5: no nullable `?` after `is`, so this stays a conditional.
+    x = y is Foo ? 1 : 2;
+    // Grammar 4.2: lambda only when `)` is followed by `->`.
+    x = (a) -> a;
+    x = (a) + b;
+    // Grammar 4.4: a name followed by `{` in an expression is a struct literal.
+    if (v == Vector3 { x: 1.0 })
+    {
+    }
+    x = flag ? Point { x: 1 } : origin;
+}

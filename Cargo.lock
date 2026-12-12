@@ -280,6 +280,7 @@ dependencies = [
  "lynx_diagnostics",
  "lynx_syntax",
  "lynx_testkit",
+ "serde_json",
 ]
 
 [[package]]

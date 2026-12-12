@@ -186,11 +186,12 @@ BitXor          = BitAnd { "^" BitAnd } ;
 BitAnd          = Equality { "&" Equality } ;
 Equality        = Relational { ( "==" | "!=" ) Relational } ;
 Relational      = Shift { ( "<" | "<=" | ">" | ">=" ) Shift
-                        | "is" Type [ Identifier ] } ;
+                        | "is" CastType [ Identifier ] } ;
 Shift           = Additive { ( "<<" | ">>" ) Additive } ;
 Additive        = Multiplicative { ( "+" | "-" ) Multiplicative } ;
 Multiplicative  = Cast { ( "*" | "/" | "%" ) Cast } ;
-Cast            = Unary { "as" Type } ;
+Cast            = Unary { "as" CastType } ;
+CastType        = BaseType { "[" "]" } ;                     (* no `?`: see §4.5 *)
 Unary           = ( "-" | "+" | "!" | "~" | "++" | "--" | "await" ) Unary
                 | Postfix ;
 
@@ -225,7 +226,7 @@ FieldInit       = Identifier ":" Expression ;
 SwitchExpression = "switch" "(" Expression ")" "{" { SwitchArm } "}" ;
 SwitchArm       = ( "case" Pattern { "," Pattern } | "default" ) "->" ArmBody ;
 ArmBody         = Block | "throw" Expression ";" | Expression ";" ;
-Pattern         = Literal                          (* includes null *)
+Pattern         = [ "-" ] Literal                  (* includes null; `-` only before numbers *)
                 | Identifier                       (* enum constant *)
                 | Type Identifier ;                (* type pattern with binding *)
 ```
@@ -254,6 +255,8 @@ A `QualifiedName` followed by `{` in expression position is a struct literal. Th
 
 In type position, `?` after a type marks it nullable. A statement such as `Foo? x = y;` is handled by §4.1: `Foo?` parses as a type followed by the identifier `x`, so it is a declaration. A conditional expression is never a valid statement on its own, so no valid program is affected.
 
+The type after `is` and `as` cannot end in `?` (`CastType`), so `x is Foo ? a : b` is a conditional expression. Testing against or converting to a nullable type is not useful: `is` already fails for `null`.
+
 ### 4.6 Annotation arguments
 
 Inside an annotation's parentheses, an identifier followed by `=` starts a named element (`message = "..."`), not an assignment expression. Anything else is the single `value` element. Assignment expressions are never valid annotation values, so nothing is lost.
@@ -261,3 +264,12 @@ Inside an annotation's parentheses, an identifier followed by `=` starts a named
 ### 4.7 Switch as statement or expression
 
 A `switch` at the start of a statement is a switch statement, and its arm expressions are evaluated for their side effects. In any other position it is a switch expression and must be exhaustive.
+
+### 4.8 Prefix `!!`
+
+The lexer always reads `!!` as one token. In postfix position it is the non-null assertion (`value!!`); in prefix position the parser reads it as two `!` operators, so `!!flag` is `!(!flag)`.
+
+## 5. Implementation limits
+
+- Expressions, statements, and types may nest at most 100 levels deep (error E0013). An `else if` chain does not count as nesting, however long it is.
+- Nested type declarations and local functions are recognized and reported as not supported yet (error E0014); see Specification §26.

@@ -1,0 +1,6 @@
+void main()
+{
+    integer a = 1
+    integer b = 2
+    println(a + b)
+}

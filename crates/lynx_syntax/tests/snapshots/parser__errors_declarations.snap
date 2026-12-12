@@ -1,0 +1,33 @@
+---
+source: crates/lynx_syntax/tests/parser.rs
+expression: output
+---
+[E0010] Error: expected `;`, found keyword `public`
+   ╭─[ declarations.lynx:3:24 ]
+   │
+ 3 │     private string name
+   │                        │ 
+   │                        ╰─ add `;` here
+───╯
+
+[E0010] Error: expected `)`, found `{`
+   ╭─[ declarations.lynx:5:5 ]
+   │
+ 5 │     {
+   │     ┬  
+   │     ╰── expected `)`
+   │
+   ├─[ declarations.lynx:5:5 ]
+   │
+ 4 │     public void damage(integer amount
+   │                       ┬  
+   │                       ╰── to close this
+───╯
+
+[E0010] Error: expected an identifier, found `=`
+   ╭─[ declarations.lynx:9:13 ]
+   │
+ 9 │     integer = 5;
+   │             ┬  
+   │             ╰── expected an identifier
+───╯
