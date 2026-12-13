@@ -179,7 +179,7 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 8 — Classes, interfaces, and inheritance
 
-- [ ] **T8.1** Integrate Boehm GC (git submodule, CMake build in `lynx_runtime_build`), initialize it at startup, and allocate every object with it. *Test:* stress run test allocating 10 million short-lived objects; memory stays bounded.
+- [x] **T8.1** Integrate Boehm GC (git submodule at `runtime/bdwgc`, embedded in `lynxc` and compiled once per C compiler into a cache; Architecture §5), initialize it at startup, and allocate every object with it. *Test:* stress run test allocating 10 million short-lived objects; memory stays bounded.
 - [ ] **T8.2** Classes: fields, field initializers, methods, `this`, implicit `this`, static members. *Test:* run tests.
 - [ ] **T8.3** Visibility checks for `public`, `protected`, `private`, and the default (§11.2). *Test:* error tests.
 - [ ] **T8.4** Constructors: overloads, `this(...)`, `super(...)`, implicit constructors, and definite assignment of non-null fields (§11.3). *Test:* run and error tests.

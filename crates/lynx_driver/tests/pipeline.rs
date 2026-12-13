@@ -55,10 +55,13 @@ impl Checker {
         let mut command = Command::new(&self.program);
         command.envs(self.envs.iter().map(|(k, v)| (k, v)));
         command.args(&self.args).current_dir(dir);
-        command
-            .arg(if self.msvc { "/I" } else { "-I" })
-            .arg(include)
-            .arg(source);
+        // The runtime includes the garbage collector's header.
+        for include in [include.to_path_buf(), dir.join("bdwgc/include")] {
+            command
+                .arg(if self.msvc { "/I" } else { "-I" })
+                .arg(include);
+        }
+        command.arg(source);
         command.output().unwrap()
     }
 }
@@ -127,11 +130,9 @@ fn generated_c_has_no_warnings() {
     );
 
     let dir = lynx_driver::TempDir::new("warnings").unwrap();
+    lynx_driver::write_runtime_sources(dir.path()).unwrap();
     let include = dir.path().join("include");
-    std::fs::create_dir_all(&include).unwrap();
-    std::fs::write(include.join("lynx.h"), lynx_runtime_build::LYNX_H).unwrap();
     let runtime = dir.path().join("lynx_runtime.c");
-    std::fs::write(&runtime, lynx_runtime_build::RUNTIME_C).unwrap();
 
     let mut sources = vec![runtime];
     for path in run_tests() {

@@ -175,7 +175,7 @@ Allocation, write barriers, and stack walking are emitted directly by the compil
 | Standard library | Strings, collections, filesystem, networking, HTTP, JSON, higher-level concurrency |
 | External packages | Reusable functionality outside the standard library |
 
-The runtime is a small C library (later possibly Lynx) linked into every program. Until the garbage collector arrives (Phase 8), its source is embedded in `lynxc` and compiled together with each program; after that it becomes a prebuilt static library shipped in `lib/runtime`. Its startup sequence:
+The runtime is a small C library (later possibly Lynx) linked into every program, together with the Boehm garbage collector (`runtime/bdwgc`). Both are embedded in `lynxc` as source. The first build with a given C compiler compiles them (a few seconds) into a per-user cache: `LYNX_CACHE_DIR` if set, otherwise `%LOCALAPPDATA%\lynx`, `~/Library/Caches/lynx`, or `$XDG_CACHE_HOME/lynx` (`~/.cache/lynx`). Later builds only link the cached objects. Compiling with the program's own compiler avoids mixing C runtimes and object formats, for example MSVC libraries with MinGW GCC. The cache key covers the runtime's sources and the compiler, so a new `lynxc` or compiler gets a fresh build. Installers may ship prebuilt objects for the default compiler in the same layout (Phase 21). Its startup sequence:
 
 1. Initialize the garbage collector and the executor.
 2. Run module initializers in dependency order (Specification §19.6).

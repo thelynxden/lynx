@@ -282,20 +282,157 @@ pub fn executable_path(output: &Path) -> PathBuf {
     }
 }
 
-/// Generates C for `program`, compiles it with the runtime, and writes the executable.
-/// Returns the path of the executable (see [`executable_path`]).
+/// Writes the runtime's sources into `dir`: `include/lynx.h`, `lynx_runtime.c`, and the
+/// garbage collector under `bdwgc/`.
+pub fn write_runtime_sources(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir.join("include"))?;
+    std::fs::write(dir.join("include/lynx.h"), lynx_runtime_build::LYNX_H)?;
+    std::fs::write(dir.join("lynx_runtime.c"), lynx_runtime_build::RUNTIME_C)?;
+    for (relative, bytes) in lynx_runtime_build::BDWGC_FILES {
+        let path = dir.join("bdwgc").join(relative);
+        std::fs::create_dir_all(path.parent().expect("files are in a directory"))?;
+        std::fs::write(path, bytes)?;
+    }
+    Ok(())
+}
+
+/// Where compiled runtimes are kept: `LYNX_CACHE_DIR`, or the platform's cache directory.
+fn cache_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("LYNX_CACHE_DIR") {
+        return dir.into();
+    }
+    let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let base = if cfg!(windows) {
+        env("LOCALAPPDATA")
+    } else if cfg!(target_os = "macos") {
+        env("HOME").map(|home| home.join("Library/Caches"))
+    } else {
+        env("XDG_CACHE_HOME").or_else(|| env("HOME").map(|home| home.join(".cache")))
+    };
+    base.map_or_else(
+        || std::env::temp_dir().join("lynx-cache"),
+        |b| b.join("lynx"),
+    )
+}
+
+/// FNV-1a, for cache keys.
+fn fnv(parts: &[&[u8]]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for part in parts {
+        for &byte in *part {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0100_0000_01b3);
+        }
+        hash = hash.wrapping_mul(0x0100_0000_01b3); // separates the parts
+    }
+    hash
+}
+
+fn run(mut command: Command) -> Result<(), BuildError> {
+    let result = command.output()?;
+    if result.status.success() {
+        return Ok(());
+    }
+    Err(BuildError::CCompilerFailed {
+        command: format!("{command:?}"),
+        output: format!(
+            "{}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        ),
+    })
+}
+
+/// The runtime and garbage collector compiled by `compiler`: from the cache, or compiled
+/// now (a few seconds, once per compiler and runtime version).
+pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError> {
+    let extension = match compiler.flavor {
+        Flavor::Gnu => "o",
+        Flavor::Msvc => "obj",
+    };
+    let names = [
+        format!("lynx_runtime.{extension}"),
+        format!("gc.{extension}"),
+    ];
+    let key = fnv(&[
+        lynx_runtime_build::RUNTIME_HASH.as_bytes(),
+        compiler.program.to_string_lossy().as_bytes(),
+    ]);
+    let root = cache_dir().join("runtime");
+    let dir = root.join(format!("{key:016x}"));
+    let objects: Vec<PathBuf> = names.iter().map(|name| dir.join(name)).collect();
+    if objects.iter().all(|object| object.exists()) {
+        return Ok(objects);
+    }
+
+    // Compile into a private directory, then move it into place, so parallel builds that
+    // both find no runtime do not see each other's half-written files.
+    std::fs::create_dir_all(&root)?;
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let staging = root.join(format!(
+        ".staging-{}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let result = (|| -> Result<(), BuildError> {
+        let sources = staging.join("src");
+        let out = staging.join("out");
+        write_runtime_sources(&sources)?;
+        std::fs::create_dir_all(&out)?;
+        let units = [
+            ("lynx_runtime.c", true, &names[0]),
+            ("bdwgc/extra/gc.c", false, &names[1]),
+        ];
+        for (source, is_runtime, object) in units {
+            let mut command = compiler.command();
+            command.current_dir(&sources);
+            match compiler.flavor {
+                Flavor::Gnu => {
+                    // The collector uses platform extensions, so only the runtime is strict C11.
+                    if is_runtime {
+                        command.arg("-std=c11");
+                    }
+                    command.args(["-c", "-O2", "-w", "-DNO_MSGBOX_ON_ERROR"]);
+                    command.args(["-D_CRT_SECURE_NO_WARNINGS", "-Iinclude", "-Ibdwgc/include"]);
+                    command.arg("-o").arg(out.join(object)).arg(source);
+                }
+                Flavor::Msvc => {
+                    if is_runtime {
+                        command.arg("/std:c11");
+                    }
+                    command.args(["/nologo", "/c", "/O2", "/w", "/DNO_MSGBOX_ON_ERROR"]);
+                    command.args(["/D_CRT_SECURE_NO_WARNINGS", "/Iinclude", "/Ibdwgc/include"]);
+                    let mut fo = OsString::from("/Fo:");
+                    fo.push(out.join(object));
+                    command.arg(fo).arg(source);
+                }
+            }
+            run(command)?;
+        }
+        // Another build may have finished first; its objects are just as good.
+        if std::fs::rename(&out, &dir).is_err() && !objects.iter().all(|o| o.exists()) {
+            std::fs::rename(&out, &dir)?;
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&staging);
+    result?;
+    Ok(objects)
+}
+
+/// Generates C for `program`, compiles it, links it with the runtime, and writes the
+/// executable. Returns the path of the executable (see [`executable_path`]).
 pub fn build_executable(
     program: &Program,
     mode: Mode,
     output: &Path,
 ) -> Result<PathBuf, BuildError> {
     let compiler = find_c_compiler().map_err(BuildError::NoCompiler)?;
+    let runtime = runtime_objects(&compiler)?;
     let dir = TempDir::new("build")?;
     let include = dir.path().join("include");
     std::fs::create_dir_all(&include)?;
     std::fs::write(include.join("lynx.h"), lynx_runtime_build::LYNX_H)?;
-    let runtime = dir.path().join("lynx_runtime.c");
-    std::fs::write(&runtime, lynx_runtime_build::RUNTIME_C)?;
     let source = dir.path().join("program.c");
     std::fs::write(&source, lynx_codegen_c::emit(program))?;
     if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
@@ -318,7 +455,7 @@ pub fn build_executable(
                 .arg("-o")
                 .arg(&output)
                 .arg(&source)
-                .arg(&runtime);
+                .args(&runtime);
             if !cfg!(windows) {
                 command.arg("-lm");
             }
@@ -336,20 +473,10 @@ pub fn build_executable(
                 .arg(&include)
                 .arg(fe)
                 .arg(&source)
-                .arg(&runtime);
+                .args(&runtime);
         }
     }
-    let result = command.output()?;
-    if !result.status.success() {
-        return Err(BuildError::CCompilerFailed {
-            command: format!("{command:?}"),
-            output: format!(
-                "{}{}",
-                String::from_utf8_lossy(&result.stdout),
-                String::from_utf8_lossy(&result.stderr)
-            ),
-        });
-    }
+    run(command)?;
     Ok(output)
 }
 

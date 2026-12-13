@@ -31,6 +31,11 @@ LYNX_NORETURN void lynx_overflow(void);
 LYNX_NORETURN void lynx_division_by_zero(void);
 LYNX_NORETURN void lynx_unreachable(void);
 
+/* Zeroed, garbage-collected memory for objects and boxed values. */
+void *lynx_alloc_object(size_t size);
+/* The collector's heap size in bytes, for tests that check memory stays bounded. */
+int64_t lynx_heap_size(void);
+
 lynx_str lynx_str_lit(const char *data, int64_t len);
 lynx_str lynx_str_concat(lynx_str a, lynx_str b);
 bool lynx_str_eq(lynx_str a, lynx_str b);

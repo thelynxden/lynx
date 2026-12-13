@@ -87,6 +87,7 @@ The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.m
 You need Rust (stable), Go, and a C compiler (Clang, GCC, or MSVC). [docs/CODE.md](docs/CODE.md) lists everything for Windows, macOS, and Linux.
 
 ```sh
+git clone --recursive https://github.com/thelynxden/lynx   # or: git submodule update --init
 cargo build
 cargo xtask test-all                                         # all Rust and Go tests
 cargo run -p lynxc -- run docs/examples/01-hello-world.lynx  # prints Hello, Lynx!

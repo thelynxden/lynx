@@ -5,10 +5,12 @@
  * Its observable behaviour must match the IR interpreter (crates/lynx_ir/src/interp.rs):
  * the run tests execute every program through both and compare the output.
  *
- * shortcut: strings are allocated with malloc and never freed; the garbage collector
- * replaces this in Phase 8.
+ * Memory comes from the Boehm-Demers-Weiser garbage collector (runtime/bdwgc), which finds
+ * pointers conservatively in the stack, registers, globals, and heap objects.
  */
 #include "lynx.h"
+
+#include "gc.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -36,13 +38,24 @@ void lynx_division_by_zero(void) { lynx_fatal("Uncaught ArithmeticException: div
 
 void lynx_unreachable(void) { lynx_fatal("Internal error: reached unreachable code"); }
 
+/* Memory for string bytes: the collector does not scan it for pointers. */
 static char *lynx_alloc(size_t size) {
-    char *memory = (char *)malloc(size == 0 ? 1 : size);
+    char *memory = (char *)GC_MALLOC_ATOMIC(size == 0 ? 1 : size);
     if (memory == NULL) {
         lynx_fatal("Fatal error: out of memory");
     }
     return memory;
 }
+
+void *lynx_alloc_object(size_t size) {
+    void *memory = GC_MALLOC(size == 0 ? 1 : size);
+    if (memory == NULL) {
+        lynx_fatal("Fatal error: out of memory");
+    }
+    return memory;
+}
+
+int64_t lynx_heap_size(void) { return (int64_t)GC_get_heap_size(); }
 
 lynx_str lynx_str_lit(const char *data, int64_t len) {
     lynx_str s;
@@ -450,6 +463,9 @@ void lynx_println(lynx_str text) {
 void lynx_println_empty(void) { fputc('\n', stdout); }
 
 int main(int argc, char **argv) {
+    /* Substrings point into the middle of their text, which must keep it alive. */
+    GC_set_all_interior_pointers(1);
+    GC_INIT();
 #if defined(_WIN32)
     /* Same bytes on every platform: no "\n" to "\r\n" translation, UTF-8 console output. */
     _setmode(_fileno(stdout), _O_BINARY);
