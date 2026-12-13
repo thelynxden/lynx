@@ -37,6 +37,13 @@ fn Object.new(%0: object) -> void [lx_6Object_new__]
 bb0:
   return
 
+fn println() -> void [lx_println__]
+  %0: str
+bb0:
+  %0 = const ""
+  println %0
+  return
+
 fn __raise(%0: i32, %1: str) -> void [lx___raise__i32_str]
   %2: i32
   %3: i32
@@ -196,20 +203,16 @@ fn main() -> void [lx_main__]
   %41: bool
   %42: str
   %43: str
-  %44: str
-  %45: bool
+  %44: bool
+  %45: str
   %46: str
   %47: str
-  %48: str
-  %49: str
-  %50: char
+  %48: char
+  %49: char
+  %50: str
   %51: str
-  %52: char
+  %52: str
   %53: str
-  %54: str
-  %55: str
-  %56: str
-  %57: str
 bb0:
   %1 = const "Lynx"
   %0 = %1
@@ -218,7 +221,7 @@ bb0:
   %4 = concat %2, %3
   %5 = const "!"
   %6 = concat %4, %5
-  println %6
+  call println<string>(%6)
   %7 = const "count: "
   %8 = const 3
   %9 = to_string %8
@@ -233,7 +236,7 @@ bb0:
   %18 = const 'x'
   %19 = to_string %18
   %20 = concat %17, %19
-  println %20
+  call println<string>(%20)
   %21 = const 1
   %22 = const 2
   %23 = add.trap %21, %22
@@ -246,7 +249,7 @@ bb0:
   %30 = const 2
   %31 = to_string %30
   %32 = concat %29, %31
-  println %32
+  call println<string>(%32)
   %34 = const "Hello"
   %33 = %34
   %35 = %33
@@ -254,38 +257,34 @@ bb0:
   %37 = concat %35, %36
   %33 = %37
   %38 = %33
-  println %38
+  call println<string>(%38)
   %39 = %0
   %40 = const "Lynx"
   %41 = eq %39, %40
-  %42 = to_string %41
-  println %42
-  %43 = %0
-  %44 = const "Lynx"
-  %45 = ne %43, %44
-  %46 = to_string %45
-  println %46
-  %47 = const "tab:\tend"
-  println %47
-  %48 = const "quote: \" backslash: \\"
-  println %48
-  %49 = const "unicode: é ü 日本 😀"
-  println %49
-  %50 = const 'é'
-  %51 = to_string %50
-  println %51
-  %52 = const '😀'
-  %53 = to_string %52
-  println %53
-  %54 = const "no newline, "
-  print %54
-  %55 = const "then newline"
-  println %55
-  %56 = const ""
-  println %56
-  println
-  %57 = const "done"
-  println %57
+  call println<boolean>(%41)
+  %42 = %0
+  %43 = const "Lynx"
+  %44 = ne %42, %43
+  call println<boolean>(%44)
+  %45 = const "tab:\tend"
+  call println<string>(%45)
+  %46 = const "quote: \" backslash: \\"
+  call println<string>(%46)
+  %47 = const "unicode: é ü 日本 😀"
+  call println<string>(%47)
+  %48 = const 'é'
+  call println<character>(%48)
+  %49 = const '😀'
+  call println<character>(%49)
+  %50 = const "no newline, "
+  call print<string>(%50)
+  %51 = const "then newline"
+  call println<string>(%51)
+  %52 = const ""
+  call println<string>(%52)
+  call println()
+  %53 = const "done"
+  call println<string>(%53)
   return
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -405,4 +404,36 @@ fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
+  return
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<character>(%0: char) -> void [lx_println__char__G_char]
+  %1: char
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn print<string>(%0: str) -> void [lx_print__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  print %1
   return

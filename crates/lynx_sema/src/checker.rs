@@ -6,6 +6,7 @@ mod arrays;
 mod classes;
 mod closures;
 mod exceptions;
+mod generics;
 mod interfaces;
 mod nulls;
 mod patterns;
@@ -22,6 +23,7 @@ use crate::types::{
     IntInfo, Ty, TyKind, Types, as_allowed, common_numeric, int_info, is_float, is_integer,
     is_numeric, widens,
 };
+use generics::TypeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LocalId(pub u32);
@@ -90,6 +92,8 @@ pub enum BuiltinMethod {
     Ordinal,
     /// `Enum.values()`: every constant, in order.
     Values,
+    /// `compareTo(other)` of numbers, characters, and strings: -1, 0, or 1.
+    CompareTo,
 }
 
 impl BuiltinMethod {
@@ -99,7 +103,13 @@ impl BuiltinMethod {
         ("ordinal", BuiltinMethod::Ordinal),
     ];
 
-    const STRING: [(&'static str, BuiltinMethod); 11] = [
+    const ORDERED: [(&'static str, BuiltinMethod); 2] = [
+        ("toString", BuiltinMethod::ToString),
+        ("compareTo", BuiltinMethod::CompareTo),
+    ];
+
+    const STRING: [(&'static str, BuiltinMethod); 12] = [
+        ("compareTo", BuiltinMethod::CompareTo),
         ("toString", BuiltinMethod::ToString),
         ("length", BuiltinMethod::Length),
         ("isEmpty", BuiltinMethod::IsEmpty),
@@ -118,7 +128,8 @@ impl BuiltinMethod {
         match receiver {
             P::Void => &[],
             P::String => &Self::STRING,
-            _ => &Self::STRING[..1],
+            p if crate::types::is_numeric(p) || p == P::Character => &Self::ORDERED,
+            _ => &Self::ORDERED[..1],
         }
     }
 }
@@ -170,6 +181,17 @@ pub struct FnSig {
     pub slot: Option<u32>,
     /// Written by the compiler: `Object`'s methods and implicit constructors.
     pub implicit: bool,
+    /// The function's own type parameters; a method also has its owner's.
+    pub type_params: Vec<u32>,
+}
+
+/// A type parameter of a generic declaration.
+#[derive(Debug)]
+pub struct TypeParamDef {
+    pub name: String,
+    pub span: Span,
+    /// What the type argument must extend or implement (Specification §15.2).
+    pub bounds: Vec<Ty>,
 }
 
 #[derive(Debug)]
@@ -206,6 +228,10 @@ pub struct TypeDef {
     pub ty: Ty,
     /// The superclass of a class (`Object` for classes without `extends`).
     pub parent: Option<DefId>,
+    /// The superclass with its type arguments.
+    pub parent_ty: Option<Ty>,
+    /// The interfaces with their type arguments.
+    pub interface_tys: Vec<Ty>,
     /// Interfaces a class or struct implements, or an interface extends.
     pub interfaces: Vec<DefId>,
     pub is_abstract: bool,
@@ -229,6 +255,11 @@ pub struct TypeDef {
     /// For the class of a lambda or anonymous class: the enclosing locals its code uses,
     /// which each object holds (Specification §18.2). `this` counts as a local.
     pub captures: Vec<LocalId>,
+    /// Type parameters. Closure classes have those of the code around them.
+    pub type_params: Vec<u32>,
+    /// Every superclass and interface, directly or not, with type arguments written in this
+    /// definition's own type parameters: `ArrayList<T>`'s include `List<T>`.
+    pub supertypes: Vec<Ty>,
 }
 
 impl TypeDef {
@@ -275,6 +306,12 @@ pub struct Options {
 #[derive(Debug, Default)]
 pub struct Checked {
     pub types: Types,
+    /// Type parameters, by the `id` of `TyKind::Param`.
+    pub type_params: Vec<TypeParamDef>,
+    /// The type arguments of each call of a generic function or method, and of each `new`
+    /// of a generic class or struct: the owner's type parameters first, then the
+    /// function's own. Keyed like `resolutions`: by the callee, or by the `new` expression.
+    pub type_args: HashMap<ExprId, Vec<Ty>>,
     /// The class each lambda and anonymous class expression creates an object of.
     pub closures: HashMap<ExprId, DefId>,
     /// Locals some lambda or anonymous class uses.
@@ -321,6 +358,10 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         closures: Vec::new(),
         closure_modified: HashSet::new(),
         closure_count: 0,
+        type_scope: Vec::new(),
+        infer_owner: false,
+        lambda_unknowns: Vec::new(),
+        bound_checks: Vec::new(),
         scopes: Vec::new(),
         flow: Flow::default(),
         loops: Vec::new(),
@@ -507,6 +548,16 @@ struct Checker<'a> {
     closure_modified: HashSet<String>,
     /// Numbers the generated names of closure classes.
     closure_count: u32,
+    /// Type parameters that are in scope, by name.
+    type_scope: Vec<(String, Ty)>,
+    /// Set by `new Box<>(...)`: the next overload resolution infers the class's type
+    /// arguments.
+    infer_owner: bool,
+    /// Type parameters of a generic call that the next lambda checked may decide.
+    lambda_unknowns: Vec<u32>,
+    /// Written generic types whose arguments must satisfy their bounds, checked once every
+    /// bound is known.
+    bound_checks: Vec<(Ty, Span)>,
     /// Locals of the current function, one list per block scope.
     scopes: Vec<Vec<LocalId>>,
     flow: Flow,
@@ -594,6 +645,14 @@ impl Checker<'_> {
             }
         }
 
+        // Bounds of the definitions' type parameters, which may name any type.
+        for &(decl, id) in &structs {
+            self.enter_def(id);
+            let ids = self.out.defs[id.0 as usize].type_params.clone();
+            self.resolve_bounds(&decl.type_params, &ids);
+        }
+        self.type_scope.clear();
+
         // Then signatures, so functions can call functions declared later.
         let mut functions = Vec::new();
         let mut variables = Vec::new();
@@ -635,6 +694,9 @@ impl Checker<'_> {
             .collect();
         let class_order = self.resolve_parents(&classes);
         self.resolve_interfaces(&structs);
+        for index in 0..self.out.defs.len() {
+            self.compute_supertypes(DefId(index as u32));
+        }
         let mut members = Vec::new();
         for &(decl, id) in &structs {
             members.extend(self.declare_members(&decl.members, id));
@@ -656,6 +718,8 @@ impl Checker<'_> {
         for &class in &class_order {
             self.check_implicit_constructor(class);
         }
+        self.type_scope.clear();
+        self.check_bounds();
 
         // Static fields are globals too, so this checks every top-level and static variable.
         let statics: Vec<GlobalId> = (0..self.out.globals.len() as u32)
@@ -679,6 +743,7 @@ impl Checker<'_> {
                 }
             }
         }
+        self.check_bounds();
         if options.require_main {
             self.check_main(module);
         }
@@ -728,17 +793,17 @@ impl Checker<'_> {
                     .with_note("only `native` functions are declared without a body"),
             );
         }
-        if !function.type_params.is_empty() {
-            let span = function.type_params[0].span;
-            self.unsupported(span, "generic functions", "Phase 13");
-        }
-
+        self.type_scope.clear();
+        let own = self.declare_type_params(&function.type_params);
+        self.push_type_params(&own);
+        self.resolve_bounds(&function.type_params, &own);
         let params: Vec<Ty> = function
             .params
             .iter()
             .map(|param| self.resolve_type(param.ty))
             .collect();
         let ret = self.resolve_type(function.return_type);
+        self.type_scope.clear();
         let id = FnId(self.out.functions.len() as u32);
         self.out.functions.push(FnSig {
             name: function.name.name.clone(),
@@ -753,6 +818,7 @@ impl Checker<'_> {
             is_final: false,
             slot: None,
             implicit: false,
+            type_params: own,
         });
 
         match self.names.get(&function.name.name).cloned() {
@@ -920,6 +986,7 @@ impl Checker<'_> {
             | TyKind::Null
             | TyKind::Enum { .. }
             | TyKind::Class { .. }
+            | TyKind::Param { .. }
             | TyKind::Interface { .. } => false,
         }
     }
@@ -1004,18 +1071,35 @@ impl Checker<'_> {
                 let element = self.resolve_type(*element);
                 self.out.types.array(element)
             }
-            TypeKind::Named { name, .. } => {
+            TypeKind::Named { name, args } => {
                 let first = &name.parts[0].name;
                 if name.parts.len() > 1 {
                     self.unsupported(name.span, "types from other modules", "Phase 14");
-                } else if let Some(found) = self.type_decls.get(first).copied() {
-                    if matches!(&ast[id].kind, TypeKind::Named { args: Some(_), .. }) {
-                        self.unsupported(name.span, "generic types", "Phase 13");
+                } else if let Some(param) = self.find_type_param(first) {
+                    if args.is_some() {
+                        self.error(
+                            codes::E0141,
+                            name.span,
+                            format!("type parameter `{first}` takes no type arguments"),
+                            "remove the `<...>`",
+                        );
                         return self.error_ty();
                     }
+                    return param;
+                } else if let Some(found) = self.type_decls.get(first).copied() {
                     return match found {
-                        TypeRef::Def(d) => self.out.defs[d.0 as usize].ty,
-                        TypeRef::Enum(e) => self.out.enums[e.0 as usize].ty,
+                        TypeRef::Def(d) => self.apply_type_args(d, args, ast[id].span),
+                        TypeRef::Enum(e) => {
+                            if args.is_some() {
+                                self.error(
+                                    codes::E0141,
+                                    name.span,
+                                    format!("enum `{first}` takes no type arguments"),
+                                    "remove the `<...>`",
+                                );
+                            }
+                            self.out.enums[e.0 as usize].ty
+                        }
                     };
                 } else if self.type_names.contains(first) || PRELUDE_TYPES.contains(&first.as_str())
                 {
@@ -1065,6 +1149,7 @@ impl Checker<'_> {
             let sig = &self.out.functions[id.0 as usize];
             (sig.params.clone(), sig.ret, sig.kind, sig.owner)
         };
+        self.enter_function(id);
         self.return_type = Some(ret);
         self.flow = Flow::start();
         self.loops.clear();
@@ -1557,11 +1642,7 @@ impl Checker<'_> {
             }
             None => {}
         }
-        match name {
-            "print" => Some(Resolution::Intrinsic(Intrinsic::Print)),
-            "println" => Some(Resolution::Intrinsic(Intrinsic::Println)),
-            _ => None,
-        }
+        None
     }
 
     fn not_found(&mut self, name: &Ident) {
@@ -1580,7 +1661,6 @@ impl Checker<'_> {
                     .collect::<Vec<_>>()
             }))
             .chain(self.names.keys().cloned())
-            .chain(["print".to_string(), "println".to_string()])
             .collect();
         candidates.sort();
         candidates.dedup();
@@ -1657,15 +1737,18 @@ impl Checker<'_> {
             } => self.new_array(*element, *len, *extra_dims),
             ExprKind::Array(elements) => self.array_literal(elements, span, expected),
             ExprKind::New { ty, args, body } => {
-                self.new_value(id, *ty, args, body.as_deref(), span)
+                self.new_value(id, *ty, args, body.as_deref(), span, expected)
             }
             ExprKind::Struct {
                 name,
                 type_args,
                 fields,
-            } => self.struct_literal(name, type_args, fields, span),
+            } => self.struct_literal(name, type_args, fields, span, expected),
             ExprKind::Switch(switch) => self.switch_expression(switch, span, expected),
-            ExprKind::Lambda { params, body } => self.lambda(id, params, body, span, expected),
+            ExprKind::Lambda { params, body } => {
+                let unknowns = std::mem::take(&mut self.lambda_unknowns);
+                self.lambda(id, params, body, span, &unknowns, expected)
+            }
             ExprKind::Error => self.error_ty(),
         }
     }
@@ -2116,7 +2199,7 @@ impl Checker<'_> {
                     && (matches!(lp, Some(P::Boolean | P::Character | P::String))
                         || matches!(
                             self.out.types.kind(left),
-                            TyKind::Struct { .. } | TyKind::Enum { .. }
+                            TyKind::Struct { .. } | TyKind::Enum { .. } | TyKind::Param { .. }
                         ));
                 // References compare by identity when one type converts to the other.
                 let related = self.is_heap(left)
@@ -2463,22 +2546,14 @@ impl Checker<'_> {
 
     fn call(&mut self, callee: ExprId, args: &[ExprId], span: Span) -> Ty {
         let ast = self.ast;
-        let name = match &ast[callee].kind {
-            ExprKind::Name { name, type_args } if type_args.is_empty() => name,
-            ExprKind::Name { .. } => {
-                self.unsupported(span, "generic calls", "Phase 13");
-                return self.error_ty();
-            }
+        let (name, explicit) = match &ast[callee].kind {
+            ExprKind::Name { name, type_args } => (name, type_args.as_slice()),
             ExprKind::Member {
                 object,
                 name,
-                type_args,
                 null_safe,
+                ..
             } => {
-                if !type_args.is_empty() {
-                    self.unsupported(span, "generic calls", "Phase 13");
-                    return self.error_ty();
-                }
                 return self.method_call(callee, *object, name, *null_safe, args, span);
             }
             ExprKind::This => return self.constructor_call(callee, false, args, span),
@@ -2495,6 +2570,8 @@ impl Checker<'_> {
             }
         };
         let core_intrinsic = match name.name.as_str() {
+            "writeText" => Some(Intrinsic::Print),
+            "writeLine" => Some(Intrinsic::Println),
             "printError" => Some(Intrinsic::PrintError),
             "typeName" => Some(Intrinsic::TypeName),
             "stackTrace" => Some(Intrinsic::StackTrace),
@@ -2513,6 +2590,14 @@ impl Checker<'_> {
             }
             return self.error_ty();
         };
+        if !explicit.is_empty() && !matches!(resolution, Resolution::Function(_)) {
+            self.error(
+                codes::E0141,
+                name.span,
+                format!("`{}` takes no type arguments", name.name),
+                "only generic functions do",
+            );
+        }
         match resolution {
             Resolution::Local(_) | Resolution::Global(_) | Resolution::Field(..) => {
                 self.push(
@@ -2531,21 +2616,25 @@ impl Checker<'_> {
                 unreachable!("plain names never resolve to methods or enum constants")
             }
             Resolution::Function(function) => {
-                let overloads = match self.out.functions[function.0 as usize].owner {
+                let (overloads, receiver) = match self.out.functions[function.0 as usize].owner {
                     Some(_) => {
                         let here = self
                             .context
                             .as_ref()
                             .expect("methods by name are in a type")
                             .id;
-                        self.find_methods(here, &name.name)
+                        (
+                            self.find_methods(here, &name.name),
+                            Some(self.out.defs[here.0 as usize].ty),
+                        )
                     }
                     None => match self.names.get(&name.name) {
-                        Some(TopLevel::Functions(overloads)) => overloads.clone(),
+                        Some(TopLevel::Functions(overloads)) => (overloads.clone(), None),
                         _ => unreachable!("functions resolve through the overload set"),
                     },
                 };
-                let ret = self.overloaded_call(callee, name, &overloads, args, span);
+                let ret =
+                    self.overloaded_call(callee, name, &overloads, args, span, receiver, explicit);
                 self.check_chosen_access(callee, name);
                 if let Some(&Resolution::Function(chosen)) = self.out.resolutions.get(&callee) {
                     if self.out.functions[chosen.0 as usize].kind == FnKind::Method {
@@ -2585,8 +2674,9 @@ impl Checker<'_> {
         span: Span,
     ) -> Ty {
         let (min, max) = match intrinsic {
-            Intrinsic::Print | Intrinsic::PrintError | Intrinsic::TypeName => (1, 1),
-            Intrinsic::Println => (0, 1),
+            Intrinsic::Print | Intrinsic::Println | Intrinsic::PrintError | Intrinsic::TypeName => {
+                (1, 1)
+            }
             Intrinsic::StackTrace => (0, 0),
         };
         if args.len() < min || args.len() > max {
@@ -2631,6 +2721,10 @@ impl Checker<'_> {
 
     /// Overload resolution (Specification §10.3): an exact match beats an implicit
     /// conversion; if no single candidate is best, the call is ambiguous.
+    /// Picks an overload and checks the arguments against it. `receiver` is the type whose
+    /// member is called (or whose constructor runs), giving the owner's type arguments;
+    /// `explicit` holds type arguments written at the call, as in `max<string>(a, b)`.
+    #[allow(clippy::too_many_arguments)]
     fn overloaded_call(
         &mut self,
         callee: ExprId,
@@ -2638,13 +2732,18 @@ impl Checker<'_> {
         overloads: &[FnId],
         args: &[ExprId],
         span: Span,
+        receiver: Option<Ty>,
+        explicit: &[TypeId],
     ) -> Ty {
+        let explicit: Vec<Ty> = explicit.iter().map(|&t| self.resolve_type(t)).collect();
+        // `new Box<>(...)` infers the class's type arguments too.
+        let infer_owner = std::mem::take(&mut self.infer_owner);
         // Unsuffixed integer constants are typed by the chosen parameter, so `f(5)` can call
-        // `f(byte)`; everything else is typed on its own first.
-        // Lambdas are typed by the chosen parameter too; their parameter count picks it.
+        // `f(byte)`; lambdas are typed by it too, and their parameter count picks it.
+        // Everything else is typed on its own first.
         let mut natural: Vec<Option<Ty>> = Vec::new();
         let mut literal_values: Vec<Option<i128>> = Vec::new();
-        let lambda_params: Vec<Option<usize>> = args
+        let mut lambda_params: Vec<Option<usize>> = args
             .iter()
             .map(|&arg| match &self.ast[arg].kind {
                 ExprKind::Lambda { params, .. } => Some(params.len()),
@@ -2674,8 +2773,56 @@ impl Checker<'_> {
             .copied()
             .filter(|&f| self.out.functions[f.0 as usize].params.len() == args.len())
             .collect();
+        // Each candidate's parameter types with type arguments applied, or why it has none.
+        let mut instances: HashMap<FnId, Result<(Vec<Ty>, TypeMap), String>> = HashMap::new();
+        for &f in &candidates {
+            let instance = self.instantiate_candidate(
+                f,
+                receiver,
+                &explicit,
+                infer_owner,
+                &natural,
+                &literal_values,
+            );
+            instances.insert(f, instance);
+        }
+        // Type arguments that only lambdas can decide: with one candidate, check each lambda
+        // against what is known, then learn the rest from its body.
+        if let [only] = candidates.as_slice() {
+            if instances[only].is_err() && lambda_params.iter().any(Option::is_some) {
+                let (partial, unknowns) = self.partial_instance(
+                    *only,
+                    receiver,
+                    &explicit,
+                    infer_owner,
+                    &natural,
+                    &literal_values,
+                );
+                for (i, &arg) in args.iter().enumerate() {
+                    if lambda_params[i].is_none() {
+                        continue;
+                    }
+                    let param = self.out.functions[only.0 as usize].params[i];
+                    let target = self.subst(param, &partial);
+                    self.lambda_unknowns = unknowns.clone();
+                    let ty = self.check_expr(arg, Some(target));
+                    self.lambda_unknowns.clear();
+                    natural[i] = Some(ty);
+                    lambda_params[i] = None;
+                }
+                let instance = self.instantiate_candidate(
+                    *only,
+                    receiver,
+                    &explicit,
+                    infer_owner,
+                    &natural,
+                    &literal_values,
+                );
+                instances.insert(*only, instance);
+            }
+        }
         let costs = |checker: &Self, f: FnId| -> Option<Vec<u8>> {
-            let params = &checker.out.functions[f.0 as usize].params;
+            let params = &instances[&f].as_ref().ok()?.0;
             params
                 .iter()
                 .enumerate()
@@ -2714,7 +2861,7 @@ impl Checker<'_> {
                             let inner = checker.inner_of(param).expect("nullable");
                             let from = checker.inner_of(ty).unwrap_or(ty);
                             let is_null = matches!(checker.out.types.kind(ty), TyKind::Null);
-                            (is_null || checker.converts(from, inner)).then_some(1)
+                            (is_null || from == inner || checker.converts(from, inner)).then_some(1)
                         }
                         (Some(ty), _) if checker.upcast_distance(ty, param).is_some() => checker
                             .upcast_distance(ty, param)
@@ -2751,7 +2898,7 @@ impl Checker<'_> {
                 None
             }
         } else {
-            let best: Vec<FnId> = applicable
+            let mut best: Vec<FnId> = applicable
                 .iter()
                 .filter(|(_, mine)| {
                     !applicable.iter().any(|(_, other)| {
@@ -2761,6 +2908,15 @@ impl Checker<'_> {
                 })
                 .map(|(f, _)| *f)
                 .collect();
+            // A function that is not generic beats a generic one that matches as well.
+            let plain: Vec<FnId> = best
+                .iter()
+                .copied()
+                .filter(|&f| self.out.functions[f.0 as usize].type_params.is_empty())
+                .collect();
+            if plain.len() == 1 && best.len() > 1 {
+                best = plain;
+            }
             if let [single] = best.as_slice() {
                 Some(*single)
             } else {
@@ -2793,14 +2949,238 @@ impl Checker<'_> {
         self.out
             .resolutions
             .insert(callee, Resolution::Function(chosen));
-        let params = self.out.functions[chosen.0 as usize].params.clone();
+        let (params, map) = match instances.remove(&chosen).expect("a candidate") {
+            Ok(instance) => instance,
+            Err(reason) => {
+                self.push(
+                    Diagnostic::error(format!(
+                        "cannot infer the type arguments of `{}`",
+                        name.name
+                    ))
+                    .with_code(codes::E0142)
+                    .with_primary(span, reason)
+                    .with_help(format!("write them: `{}<...>(...)`", name.name)),
+                );
+                self.check_args(args);
+                return self.error_ty();
+            }
+        };
+        if !map.is_empty() {
+            // The owner's type arguments were checked where its type was written.
+            let own = &self.out.functions[chosen.0 as usize].type_params;
+            let own_args: TypeMap = map
+                .iter()
+                .copied()
+                .filter(|(p, _)| own.contains(p))
+                .collect();
+            self.check_args_bounds(&own_args, span);
+            let values: Vec<Ty> = map.iter().map(|&(_, t)| t).collect();
+            self.out.type_args.insert(callee, values);
+        }
         for (i, (&arg, &param)) in args.iter().zip(&params).enumerate() {
             if natural[i].is_none() {
                 self.check_expr(arg, Some(param));
             }
             self.coerce(arg, param, "the parameter's type");
         }
-        self.out.functions[chosen.0 as usize].ret
+        let ret = self.out.functions[chosen.0 as usize].ret;
+        self.subst(ret, &map)
+    }
+
+    /// The type arguments known for a candidate without its lambdas, and those still unknown.
+    fn partial_instance(
+        &mut self,
+        f: FnId,
+        receiver: Option<Ty>,
+        explicit: &[Ty],
+        infer_owner: bool,
+        natural: &[Option<Ty>],
+        literal_values: &[Option<i128>],
+    ) -> (TypeMap, Vec<u32>) {
+        let sig = &self.out.functions[f.0 as usize];
+        let (owner, kind, own, params) = (
+            sig.owner,
+            sig.kind,
+            sig.type_params.clone(),
+            sig.params.clone(),
+        );
+        let mut map: TypeMap = Vec::new();
+        let mut unknowns: Vec<u32> = Vec::new();
+        if let (Some(owner), Some(receiver)) = (owner, receiver) {
+            if kind != FnKind::Static {
+                if infer_owner {
+                    unknowns.extend(self.out.defs[owner.0 as usize].type_params.iter().copied());
+                } else {
+                    map = self.owner_map(receiver, owner);
+                }
+            }
+        }
+        if explicit.len() == own.len() && !explicit.is_empty() {
+            map.extend(own.iter().copied().zip(explicit.iter().copied()));
+        } else {
+            unknowns.extend(own.iter().copied());
+        }
+        let mut found: TypeMap = Vec::new();
+        for (i, &param) in params.iter().enumerate() {
+            let param = self.subst(param, &map);
+            if let Some(arg) = natural[i] {
+                self.unify(param, arg, &unknowns, &mut found);
+            } else if let Some(value) = literal_values[i] {
+                let integer = if int_info(P::Integer).is_some_and(|info| info.contains(value)) {
+                    self.prim(P::Integer)
+                } else {
+                    self.prim(P::Long)
+                };
+                self.unify(param, integer, &unknowns, &mut found);
+            }
+        }
+        unknowns.retain(|u| !found.iter().any(|(p, _)| p == u));
+        map.extend(found);
+        (map, unknowns)
+    }
+
+    /// A candidate's parameter types with its type arguments: the owner's, from `receiver`
+    /// (or inferred, for `new Box<>(...)`), then its own, written or inferred.
+    fn instantiate_candidate(
+        &mut self,
+        f: FnId,
+        receiver: Option<Ty>,
+        explicit: &[Ty],
+        infer_owner: bool,
+        natural: &[Option<Ty>],
+        literal_values: &[Option<i128>],
+    ) -> Result<(Vec<Ty>, TypeMap), String> {
+        let sig = &self.out.functions[f.0 as usize];
+        let (owner, kind, own, params) = (
+            sig.owner,
+            sig.kind,
+            sig.type_params.clone(),
+            sig.params.clone(),
+        );
+        let mut map: TypeMap = Vec::new();
+        let mut unknowns: Vec<u32> = Vec::new();
+        if let (Some(owner), Some(receiver)) = (owner, receiver) {
+            if kind != FnKind::Static {
+                if infer_owner {
+                    unknowns.extend(self.out.defs[owner.0 as usize].type_params.iter().copied());
+                } else {
+                    map = self.owner_map(receiver, owner);
+                }
+            }
+        }
+        if !explicit.is_empty() {
+            if explicit.len() != own.len() {
+                return Err(format!(
+                    "`{}` takes {} type argument{}",
+                    self.out.functions[f.0 as usize].name,
+                    own.len(),
+                    if own.len() == 1 { "" } else { "s" }
+                ));
+            }
+            map.extend(own.iter().copied().zip(explicit.iter().copied()));
+        } else {
+            unknowns.extend(own.iter().copied());
+        }
+        if !unknowns.is_empty() {
+            let mut found: TypeMap = Vec::new();
+            let known: Vec<Ty> = params.iter().map(|&p| self.subst(p, &map)).collect();
+            for (i, &param) in known.iter().enumerate() {
+                if let Some(arg) = natural[i] {
+                    if !self.unify(param, arg, &unknowns, &mut found) {
+                        let shown = found
+                            .iter()
+                            .find(|(p, _)| unknowns.contains(p) && self.out.types.has_params(param))
+                            .map(|&(p, t)| {
+                                format!(
+                                    "`{}` could be {} or {}",
+                                    self.out.type_params[p as usize].name,
+                                    self.show(t),
+                                    self.show(arg)
+                                )
+                            })
+                            .unwrap_or_else(|| "the arguments disagree".to_string());
+                        return Err(shown);
+                    }
+                }
+            }
+            // An integer constant passed as `T` makes `T` an `integer` (or `long`), unless
+            // another argument already made it a number, which the constant then becomes.
+            for (i, &param) in known.iter().enumerate() {
+                if let (None, Some(value)) = (natural[i], literal_values[i]) {
+                    let integer = if int_info(P::Integer).is_some_and(|info| info.contains(value)) {
+                        self.prim(P::Integer)
+                    } else {
+                        self.prim(P::Long)
+                    };
+                    let mut attempt = found.clone();
+                    if self.unify(param, integer, &unknowns, &mut attempt) {
+                        // Keep a type the other arguments chose: `f(aByte, 3)` stays `byte`.
+                        for (p, t) in attempt {
+                            if !found.iter().any(|(q, _)| *q == p) {
+                                found.push((p, t));
+                            }
+                        }
+                    } else if let TyKind::Param { id, .. } = self.out.types.kind(param).clone() {
+                        let known = found.iter().find(|(p, _)| *p == id).map(|&(_, t)| t);
+                        if let Some(known) = known.filter(|&t| {
+                            self.out
+                                .types
+                                .primitive(t)
+                                .is_none_or(|p| !crate::types::is_numeric(p))
+                        }) {
+                            return Err(format!(
+                                "`{}` could be {} or {}",
+                                self.out.type_params[id as usize].name,
+                                self.show(known),
+                                self.show(integer)
+                            ));
+                        }
+                    }
+                }
+            }
+            let has_error = natural.iter().flatten().any(|&t| self.is_error(t));
+            let has_null = natural
+                .iter()
+                .flatten()
+                .any(|&t| matches!(self.out.types.kind(t), TyKind::Null));
+            for &unknown in &unknowns {
+                match found.iter().find(|(p, _)| *p == unknown) {
+                    Some(&(p, t)) if self.out.types.is(t, P::Void) => {
+                        let _ = p;
+                        return Err("`void` has no values to pass".to_string());
+                    }
+                    Some(&pair) => map.push(pair),
+                    // An argument that failed to check was reported already.
+                    None if has_error => {
+                        let error = self.error_ty();
+                        map.push((unknown, error));
+                    }
+                    // Only `null` was passed: `T` is `Object?`, like any nullable object.
+                    None if has_null => {
+                        let object = self.out.defs[classes::OBJECT.0 as usize].ty;
+                        let nullable = self.out.types.nullable(object);
+                        map.push((unknown, nullable));
+                    }
+                    None => {
+                        return Err(format!(
+                            "nothing here says what `{}` is",
+                            self.out.type_params[unknown as usize].name
+                        ));
+                    }
+                }
+            }
+        }
+        // The owner's type arguments come first, then the function's own.
+        let order: Vec<u32> = owner
+            .filter(|_| kind != FnKind::Static)
+            .map(|o| self.out.defs[o.0 as usize].type_params.clone())
+            .unwrap_or_default()
+            .into_iter()
+            .chain(own)
+            .collect();
+        map.sort_by_key(|(p, _)| order.iter().position(|q| q == p));
+        let params = params.iter().map(|&p| self.subst(p, &map)).collect();
+        Ok((params, map))
     }
 
     fn signature(&self, f: FnId) -> String {

@@ -89,6 +89,9 @@ error_codes! {
     E0138: "invalid throw or resource",
     E0139: "`return` inside `finally`",
     E0140: "lambda without a functional interface",
+    E0141: "invalid type arguments or bounds",
+    E0142: "cannot infer type arguments",
+    E0143: "unbounded generic instantiation",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

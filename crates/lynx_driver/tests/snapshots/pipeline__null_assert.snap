@@ -193,14 +193,14 @@ bb0:
   %1 = call find(%0)
   check_not_null %1
   %2 = unwrap %1
-  println %2
+  call println<string>(%2)
   %3 = const false
   %4 = call find(%3)
   check_not_null %4
   %5 = unwrap %4
-  println %5
+  call println<string>(%5)
   %6 = const "not reached"
-  println %6
+  call println<string>(%6)
   return
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -320,4 +320,11 @@ fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
+  return
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
   return

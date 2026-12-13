@@ -259,96 +259,89 @@ fn main() -> void [lx_main__]
   %8: object
   %9: object
   %10: bool
-  %11: str
-  %12: object
-  %13: bool
-  %14: str
+  %11: object
+  %12: bool
+  %13: object
+  %14: bool
   %15: object
   %16: bool
-  %17: str
-  %18: object
-  %19: bool
-  %20: str
-  %21: object
-  %22: bool
-  %23: str
-  %24: object
-  %25: bool
-  %26: object (c)
-  %27: str
-  %28: object
-  %29: f64
-  %30: str
+  %17: object
+  %18: bool
+  %19: object
+  %20: bool
+  %21: object (c)
+  %22: str
+  %23: object
+  %24: f64
+  %25: str
+  %26: str
+  %27: object
+  %28: bool
+  %29: Square (c)
+  %30: Square
   %31: str
-  %32: object
-  %33: bool
-  %34: Square (c)
-  %35: Square
-  %36: str
-  %37: Square
-  %38: f64
-  %39: str
-  %40: str
-  %41: bool
-  %42: object
+  %32: Square
+  %33: f64
+  %34: str
+  %35: str
+  %36: bool
+  %37: object
+  %38: bool
+  %39: object (r)
+  %40: object
+  %41: f64
+  %42: f64
   %43: bool
-  %44: object (r)
-  %45: object
-  %46: f64
-  %47: f64
-  %48: bool
-  %49: str
+  %44: str
+  %45: f64
+  %46: object
+  %47: bool
+  %48: object (small)
+  %49: object
   %50: f64
-  %51: object
-  %52: bool
-  %53: object (small)
-  %54: object
-  %55: f64
-  %56: f64
-  %57: f64
+  %51: f64
+  %52: f64
+  %53: object
+  %54: str
+  %55: object
+  %56: str
+  %57: object
   %58: str
-  %59: object
-  %60: str
-  %61: object
-  %62: str
+  %59: object (any)
+  %60: object
+  %61: object (back)
+  %62: object
   %63: object
-  %64: str
-  %65: object (any)
+  %64: f64
+  %65: Square (unboxed)
   %66: object
-  %67: object (back)
-  %68: object
-  %69: object
+  %67: Square
+  %68: f64
+  %69: Square
   %70: f64
   %71: str
-  %72: Square (unboxed)
-  %73: object
-  %74: Square
+  %72: str
+  %73: str
+  %74: object
   %75: f64
-  %76: Square
-  %77: f64
-  %78: str
-  %79: str
-  %80: str
-  %81: object
-  %82: f64
-  %83: str
-  %84: str
-  %85: object
-  %86: bool
-  %87: Square (s)
-  %88: Square
+  %76: str
+  %77: str
+  %78: object
+  %79: bool
+  %80: Square (s)
+  %81: Square
+  %82: str
+  %83: bool
+  %84: object (s)
+  %85: str
+  %86: object
+  %87: f64
+  %88: str
   %89: str
-  %90: bool
-  %91: object (s)
-  %92: str
-  %93: object
-  %94: f64
-  %95: str
-  %96: str
-  %97: str
-  %98: object (wrong)
-  %99: object
-  %100: str
+  %90: str
+  %91: object (wrong)
+  %92: object
+  %93: str
 bb0:
   %1 = const 1.0
   %2 = new Circle
@@ -364,50 +357,45 @@ bb0:
   %5 = %8
   %9 = %0
   %10 = %9 is Circle
-  %11 = to_string %10
-  println %11
-  %12 = %0
-  %13 = %12 is Ring
-  %14 = to_string %13
-  println %14
-  %15 = %3
+  call println<boolean>(%10)
+  %11 = %0
+  %12 = %11 is Ring
+  call println<boolean>(%12)
+  %13 = %3
+  %14 = %13 is Circle
+  call println<boolean>(%14)
+  %15 = %5
   %16 = %15 is Circle
-  %17 = to_string %16
-  println %17
-  %18 = %5
-  %19 = %18 is Circle
-  %20 = to_string %19
-  println %20
-  %21 = %5
-  %22 = %21 is Square
-  %23 = to_string %22
-  println %23
-  %24 = %0
-  %25 = %24 is Circle
-  branch %25, bb1, bb2
+  call println<boolean>(%16)
+  %17 = %5
+  %18 = %17 is Square
+  call println<boolean>(%18)
+  %19 = %0
+  %20 = %19 is Circle
+  branch %20, bb1, bb2
 bb1:
-  %26 = %24
+  %21 = %19
   goto bb2
 bb2:
-  branch %25, bb5, bb6
+  branch %20, bb5, bb6
 bb3:
   unreachable
 bb4:
   unreachable
 bb5:
-  %27 = const "radius "
-  %28 = %26
-  %29 = %28->radius
-  %30 = to_string %29
-  %31 = concat %27, %30
-  println %31
+  %22 = const "radius "
+  %23 = %21
+  %24 = %23->radius
+  %25 = to_string %24
+  %26 = concat %22, %25
+  call println<string>(%26)
   goto bb7
 bb6:
   goto bb7
 bb7:
-  %32 = %5
-  %33 = %32 is Square
-  branch %33, bb11, bb12
+  %27 = %5
+  %28 = %27 is Square
+  branch %28, bb11, bb12
 bb8:
   unreachable
 bb9:
@@ -415,29 +403,29 @@ bb9:
 bb10:
   unreachable
 bb11:
-  %35 = %32->value
-  %34 = %35
+  %30 = %27->value
+  %29 = %30
   goto bb12
 bb12:
-  branch %33, bb15, bb16
+  branch %28, bb15, bb16
 bb13:
   unreachable
 bb14:
   unreachable
 bb15:
-  %36 = const "side "
-  %37 = %34
-  %38 = %37.side
-  %39 = to_string %38
-  %40 = concat %36, %39
-  println %40
+  %31 = const "side "
+  %32 = %29
+  %33 = %32.side
+  %34 = to_string %33
+  %35 = concat %31, %34
+  call println<string>(%35)
   goto bb17
 bb16:
   goto bb17
 bb17:
-  %42 = %3
-  %43 = %42 is Circle
-  branch %43, bb21, bb22
+  %37 = %3
+  %38 = %37 is Circle
+  branch %38, bb21, bb22
 bb18:
   unreachable
 bb19:
@@ -445,38 +433,38 @@ bb19:
 bb20:
   unreachable
 bb21:
-  %44 = %42
+  %39 = %37
   goto bb22
 bb22:
-  %41 = %43
-  branch %43, bb25, bb26
+  %36 = %38
+  branch %38, bb25, bb26
 bb23:
   unreachable
 bb24:
   unreachable
 bb25:
-  %45 = %44
-  %46 = %45->radius
-  %47 = const 2.0
-  %48 = gt %46, %47
-  %41 = %48
+  %40 = %39
+  %41 = %40->radius
+  %42 = const 2.0
+  %43 = gt %41, %42
+  %36 = %43
   goto bb26
 bb26:
-  branch %41, bb29, bb30
+  branch %36, bb29, bb30
 bb27:
   unreachable
 bb28:
   unreachable
 bb29:
-  %49 = const "big ring"
-  println %49
+  %44 = const "big ring"
+  call println<string>(%44)
   goto bb31
 bb30:
   goto bb31
 bb31:
-  %51 = %0
-  %52 = %51 is Circle
-  branch %52, bb35, bb36
+  %46 = %0
+  %47 = %46 is Circle
+  branch %47, bb35, bb36
 bb32:
   unreachable
 bb33:
@@ -484,64 +472,62 @@ bb33:
 bb34:
   unreachable
 bb35:
-  %53 = %51
+  %48 = %46
   goto bb36
 bb36:
-  branch %52, bb39, bb40
+  branch %47, bb39, bb40
 bb37:
   unreachable
 bb38:
   unreachable
 bb39:
-  %54 = %53
-  %55 = %54->radius
-  %50 = %55
+  %49 = %48
+  %50 = %49->radius
+  %45 = %50
   goto bb41
 bb40:
-  %56 = const 1.0
-  %57 = neg %56
-  %50 = %57
+  %51 = const 1.0
+  %52 = neg %51
+  %45 = %52
   goto bb41
 bb41:
-  %58 = to_string %50
-  println %58
-  %59 = %0
-  %60 = call describe(%59)
-  println %60
-  %61 = %3
-  %62 = call describe(%61)
-  println %62
-  %63 = %5
-  %64 = call describe(%63)
-  println %64
-  %66 = %3
-  %65 = %66
-  %68 = %65
-  check %68 is Circle
-  %67 = %68
-  %69 = %67
-  %70 = %69->radius
-  %71 = to_string %70
-  println %71
-  %73 = %5
-  check %73 is Square
-  %74 = %73->value
-  %72 = %74
-  %75 = const 9.0
-  %72.side = %75
-  %76 = %72
-  %77 = call Square.area(%76)
-  %78 = const " "
-  %79 = to_string %77
-  %80 = concat %79, %78
-  %81 = %5
-  %82 = call Shape#0(%81)
-  %83 = to_string %82
-  %84 = concat %80, %83
-  println %84
-  %85 = %65
-  %86 = %85 is Square
-  branch %86, bb46, bb49
+  call println<double>(%45)
+  %53 = %0
+  %54 = call describe(%53)
+  call println<string>(%54)
+  %55 = %3
+  %56 = call describe(%55)
+  call println<string>(%56)
+  %57 = %5
+  %58 = call describe(%57)
+  call println<string>(%58)
+  %60 = %3
+  %59 = %60
+  %62 = %59
+  check %62 is Circle
+  %61 = %62
+  %63 = %61
+  %64 = %63->radius
+  call println<double>(%64)
+  %66 = %5
+  check %66 is Square
+  %67 = %66->value
+  %65 = %67
+  %68 = const 9.0
+  %65.side = %68
+  %69 = %65
+  %70 = call Square.area(%69)
+  %71 = const " "
+  %72 = to_string %70
+  %73 = concat %72, %71
+  %74 = %5
+  %75 = call Shape#0(%74)
+  %76 = to_string %75
+  %77 = concat %73, %76
+  call println<string>(%77)
+  %78 = %59
+  %79 = %78 is Square
+  branch %79, bb46, bb49
 bb42:
   unreachable
 bb43:
@@ -549,39 +535,39 @@ bb43:
 bb44:
   unreachable
 bb45:
-  %99 = %5
-  check %99 is Circle
-  %98 = %99
-  %100 = const "not reached"
-  println %100
+  %92 = %5
+  check %92 is Circle
+  %91 = %92
+  %93 = const "not reached"
+  call println<string>(%93)
   return
 bb46:
-  %88 = %85->value
-  %87 = %88
-  %89 = const "square"
-  println %89
+  %81 = %78->value
+  %80 = %81
+  %82 = const "square"
+  call println<string>(%82)
   goto bb45
 bb47:
-  %91 = %85
-  %92 = const "a shape with area "
-  %93 = %91
-  %94 = call Shape#0(%93)
-  %95 = to_string %94
-  %96 = concat %92, %95
-  println %96
+  %84 = %78
+  %85 = const "a shape with area "
+  %86 = %84
+  %87 = call Shape#0(%86)
+  %88 = to_string %87
+  %89 = concat %85, %88
+  call println<string>(%89)
   goto bb45
 bb48:
   unreachable
 bb49:
-  %90 = %85 is Shape
-  branch %90, bb47, bb52
+  %83 = %78 is Shape
+  branch %83, bb47, bb52
 bb50:
   unreachable
 bb51:
   unreachable
 bb52:
-  %97 = const "not a shape"
-  println %97
+  %90 = const "not a shape"
+  call println<string>(%90)
   goto bb45
 bb53:
   unreachable
@@ -776,6 +762,31 @@ bb0:
   return %2
 bb1:
   unreachable
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn println<double>(%0: f64) -> void [lx_println__f64__G_f64]
+  %1: f64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
 
 fn Square.toString(%0: Square) -> str [lx__str_S0]
   %1: str

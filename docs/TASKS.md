@@ -231,15 +231,15 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 13 — Generics
 
-- [ ] **T13.1** Generic classes, interfaces, structs, and functions, with type parameters in scope. *Test:* run tests.
-- [ ] **T13.2** Constraints with `extends` and `&`, checked at use sites. *Test:* error tests for unsatisfied constraints.
-- [ ] **T13.3** Type-argument inference for generic calls and `<>` diamond construction. *Test:* run tests; error test when inference fails.
-- [ ] **T13.4** Explicit generic calls (`max<string>(...)`). *Test:* run tests.
-- [ ] **T13.5** Monomorphization with an instantiation cache and mangled names. Report an error for unbounded instantiation (for example `T` creating `Box<Box<T>>` recursively). *Test:* IR snapshots; error test.
-- [ ] **T13.6** Invariance and nullable type arguments (§7.4, §15.3). *Test:* error tests.
-- [ ] **T13.7** Generic types with primitives store them unboxed. *Test:* IR snapshot of `Box<integer>`.
-- [ ] **T13.8** Move `print` and `println` from the intrinsic to generic functions in `lynx:core`. *Test:* all existing run tests still pass.
-- [ ] **T13.9** Example 07 passes. *Test:* example test.
+- [x] **T13.1** Generic classes, interfaces, structs, and functions, with type parameters in scope. *Test:* run tests.
+- [x] **T13.2** Constraints with `extends` and `&`, checked at use sites. *Test:* error tests for unsatisfied constraints.
+- [x] **T13.3** Type-argument inference for generic calls and `<>` diamond construction. *Test:* run tests; error test when inference fails.
+- [x] **T13.4** Explicit generic calls (`max<string>(...)`). *Test:* run tests.
+- [x] **T13.5** Monomorphization with an instantiation cache and mangled names. Report an error for unbounded instantiation (for example `T` creating `Box<Box<T>>` recursively). *Test:* IR snapshots; error test.
+- [x] **T13.6** Invariance and nullable type arguments (§7.4, §15.5). *Test:* error tests.
+- [x] **T13.7** Generic types with primitives store them unboxed. *Test:* IR snapshot of `Box<integer>`.
+- [x] **T13.8** Move `print` and `println` from the intrinsic to generic functions in `lynx:core`. *Test:* all existing run tests still pass.
+- [x] **T13.9** Example 07 passes. *Test:* example test.
 
 ## Phase 14 — Modules and packages
 

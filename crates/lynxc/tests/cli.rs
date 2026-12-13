@@ -355,3 +355,18 @@ fn build_can_emit_c_and_dump_ir() {
             .contains("static int32_t lx_add__i32_i32(int32_t l0, int32_t l1)")
     );
 }
+
+/// T13.5: generic code that makes ever deeper type arguments is reported, not compiled
+/// for ever.
+#[test]
+fn unbounded_instantiation_is_an_error() {
+    let dir = Scratch::new("unbounded");
+    let source = dir.file(
+        "grow.lynx",
+        "class Node<T>\n{\n    public void grow(integer n)\n    {\n        if (n > 0)\n        {\n            new Node<Node<T>>().grow(n - 1);\n        }\n    }\n}\n\nvoid main()\n{\n    new Node<integer>().grow(3);\n}\n",
+    );
+    let output = lynxc(&["run", "--backend", "interp", source.to_str().unwrap()]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("E0143"), "{stderr}");
+}

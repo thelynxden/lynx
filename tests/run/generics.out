@@ -1,0 +1,35 @@
+42 hello 0.5
+Box(42)
+Box(5)
+Box(true)
+Box(5)
+2
+Box(Box(1))
+name: Box(Lynx)
+LYNX
+20
+Pair<integer, string> { first: 1, second: one }
+one1
+Pair<double, character> { first: 2.5, second: x }
+8
+7
+7.5
+banana
+z
+1.10
+150
+9
+plum
+10.1
+5.0
+visit a
+visit b
+6
+true false
+true false
+empty
+full
+nothing, something: 5
+nothing
+fixed
+true false

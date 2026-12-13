@@ -159,99 +159,80 @@ fn main() -> void [lx_main__]
   %4: i32
   %5: i32
   %6: i32
-  %7: str
+  %7: i32
   %8: i32
   %9: i32
   %10: i32
-  %11: str
+  %11: i32
   %12: i32
   %13: i32
   %14: i32
-  %15: str
+  %15: i32
   %16: i32
   %17: i32
   %18: i32
-  %19: str
+  %19: i32
   %20: i32
   %21: i32
   %22: i32
-  %23: str
+  %23: i32
   %24: i32
   %25: i32
   %26: i32
-  %27: str
+  %27: i32
   %28: i32
   %29: i32
   %30: i32
-  %31: str
+  %31: i32
   %32: i32
   %33: i32
   %34: i32
-  %35: str
-  %36: i32
+  %35: i32
+  %36: i32 (i)
   %37: i32
   %38: i32
-  %39: str
+  %39: i32
   %40: i32
   %41: i32
   %42: i32
-  %43: str
+  %43: i32
   %44: i32
   %45: i32
-  %46: str
-  %47: i32 (i)
+  %46: i32
+  %47: i32
   %48: i32
   %49: i32
   %50: i32
   %51: i32
-  %52: i32
-  %53: str
-  %54: i32
-  %55: i32
-  %56: i32
-  %57: i32
-  %58: i32
-  %59: i32
-  %60: i32
-  %61: i32
-  %62: i32
-  %63: i32
-  %64: str
-  %65: i8 (b)
-  %66: i8
-  %67: i8 (c)
-  %68: i8
-  %69: i8
-  %70: i8
-  %71: i8
-  %72: str
-  %73: u32 (big)
-  %74: u32
-  %75: u32
-  %76: str
-  %77: i64 (mixed)
-  %78: u32
-  %79: u32
-  %80: u32
-  %81: i64
-  %82: i64
-  %83: str
-  %84: u64 (huge)
-  %85: u64
-  %86: u64
-  %87: str
-  %88: i32 (one)
-  %89: i32
-  %90: i32
-  %91: i32
-  %92: i32
-  %93: str
-  %94: u8 (shifted)
-  %95: u8
-  %96: u8
-  %97: u8
-  %98: u8
-  %99: str
+  %52: i8 (b)
+  %53: i8
+  %54: i8 (c)
+  %55: i8
+  %56: i8
+  %57: i8
+  %58: i8
+  %59: u32 (big)
+  %60: u32
+  %61: u32
+  %62: i64 (mixed)
+  %63: u32
+  %64: u32
+  %65: u32
+  %66: i64
+  %67: i64
+  %68: u64 (huge)
+  %69: u64
+  %70: u64
+  %71: i32 (one)
+  %72: i32
+  %73: i32
+  %74: i32
+  %75: i32
+  %76: u8 (shifted)
+  %77: u8
+  %78: u8
+  %79: u8
+  %80: u8
 bb0:
   %0 = const 1
   %1 = const 2
@@ -260,122 +241,103 @@ bb0:
   %4 = add.trap %0, %3
   %5 = const 4
   %6 = sub.trap %4, %5
-  %7 = to_string %6
-  println %7
-  %8 = const 7
-  %9 = const 2
-  %10 = div.trap %8, %9
-  %11 = to_string %10
-  println %11
-  %12 = const -7
-  %13 = const 2
-  %14 = div.trap %12, %13
-  %15 = to_string %14
-  println %15
-  %16 = const 7
+  call println<integer>(%6)
+  %7 = const 7
+  %8 = const 2
+  %9 = div.trap %7, %8
+  call println<integer>(%9)
+  %10 = const -7
+  %11 = const 2
+  %12 = div.trap %10, %11
+  call println<integer>(%12)
+  %13 = const 7
+  %14 = const 3
+  %15 = rem.trap %13, %14
+  call println<integer>(%15)
+  %16 = const -7
   %17 = const 3
   %18 = rem.trap %16, %17
-  %19 = to_string %18
-  println %19
-  %20 = const -7
-  %21 = const 3
-  %22 = rem.trap %20, %21
-  %23 = to_string %22
-  println %23
-  %24 = const 1
-  %25 = const 10
-  %26 = shl %24, %25
-  %27 = to_string %26
-  println %27
-  %28 = const -16
-  %29 = const 2
-  %30 = shr %28, %29
-  %31 = to_string %30
-  println %31
-  %32 = const 240
-  %33 = const 60
-  %34 = and %32, %33
-  %35 = to_string %34
-  println %35
-  %36 = const 240
-  %37 = const 15
-  %38 = or %36, %37
-  %39 = to_string %38
-  println %39
-  %40 = const 255
-  %41 = const 15
-  %42 = xor %40, %41
-  %43 = to_string %42
-  println %43
-  %44 = const 0
-  %45 = bitnot %44
-  %46 = to_string %45
-  println %46
-  %48 = const 41
-  %47 = %48
-  %49 = %47
-  %50 = const 1
-  %51 = add.trap %49, %50
-  %47 = %51
-  %52 = %47
-  %53 = to_string %52
-  println %53
-  %54 = %47
-  %55 = const 8
-  %56 = add.trap %54, %55
-  %47 = %56
-  %57 = %47
-  %58 = const 2
-  %59 = mul.trap %57, %58
-  %47 = %59
-  %60 = %47
-  %61 = const 1
-  %62 = sub.trap %60, %61
-  %47 = %62
-  %63 = %47
-  %64 = to_string %63
-  println %64
-  %66 = const 100
-  %65 = %66
-  %68 = %65
-  %69 = const 27
-  %70 = add.trap %68, %69
-  %67 = %70
-  %71 = %67
-  %72 = to_string %71
-  println %72
-  %74 = const 4000000000
-  %73 = %74
-  %75 = %73
-  %76 = to_string %75
-  println %76
-  %78 = const 3
-  %79 = %73
-  %80 = add.trap %78, %79
-  %81 = convert %80
-  %77 = %81
-  %82 = %77
-  %83 = to_string %82
-  println %83
-  %85 = const 18446744073709551615
-  %84 = %85
-  %86 = %84
-  %87 = to_string %86
-  println %87
-  %89 = const 1
-  %88 = %89
-  %90 = %88
-  %91 = const 33
-  %92 = shl %90, %91
-  %93 = to_string %92
-  println %93
-  %95 = const 129
-  %94 = %95
-  %96 = %94
-  %97 = const 1
-  %98 = shr %96, %97
-  %99 = to_string %98
-  println %99
+  call println<integer>(%18)
+  %19 = const 1
+  %20 = const 10
+  %21 = shl %19, %20
+  call println<integer>(%21)
+  %22 = const -16
+  %23 = const 2
+  %24 = shr %22, %23
+  call println<integer>(%24)
+  %25 = const 240
+  %26 = const 60
+  %27 = and %25, %26
+  call println<integer>(%27)
+  %28 = const 240
+  %29 = const 15
+  %30 = or %28, %29
+  call println<integer>(%30)
+  %31 = const 255
+  %32 = const 15
+  %33 = xor %31, %32
+  call println<integer>(%33)
+  %34 = const 0
+  %35 = bitnot %34
+  call println<integer>(%35)
+  %37 = const 41
+  %36 = %37
+  %38 = %36
+  %39 = const 1
+  %40 = add.trap %38, %39
+  %36 = %40
+  %41 = %36
+  call println<integer>(%41)
+  %42 = %36
+  %43 = const 8
+  %44 = add.trap %42, %43
+  %36 = %44
+  %45 = %36
+  %46 = const 2
+  %47 = mul.trap %45, %46
+  %36 = %47
+  %48 = %36
+  %49 = const 1
+  %50 = sub.trap %48, %49
+  %36 = %50
+  %51 = %36
+  call println<integer>(%51)
+  %53 = const 100
+  %52 = %53
+  %55 = %52
+  %56 = const 27
+  %57 = add.trap %55, %56
+  %54 = %57
+  %58 = %54
+  call println<byte>(%58)
+  %60 = const 4000000000
+  %59 = %60
+  %61 = %59
+  call println<uinteger>(%61)
+  %63 = const 3
+  %64 = %59
+  %65 = add.trap %63, %64
+  %66 = convert %65
+  %62 = %66
+  %67 = %62
+  call println<long>(%67)
+  %69 = const 18446744073709551615
+  %68 = %69
+  %70 = %68
+  call println<ulong>(%70)
+  %72 = const 1
+  %71 = %72
+  %73 = %71
+  %74 = const 33
+  %75 = shl %73, %74
+  call println<integer>(%75)
+  %77 = const 129
+  %76 = %77
+  %78 = %76
+  %79 = const 1
+  %80 = shr %78, %79
+  call println<ubyte>(%80)
   return
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -495,4 +457,58 @@ fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
+  return
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<byte>(%0: i8) -> void [lx_println__i8__G_i8]
+  %1: i8
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<uinteger>(%0: u32) -> void [lx_println__u32__G_u32]
+  %1: u32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<long>(%0: i64) -> void [lx_println__i64__G_i64]
+  %1: i64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<ulong>(%0: u64) -> void [lx_println__u64__G_u64]
+  %1: u64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<ubyte>(%0: u8) -> void [lx_println__u8__G_u8]
+  %1: u8
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
   return

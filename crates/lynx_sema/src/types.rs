@@ -13,18 +13,27 @@ pub enum TyKind {
     Primitive(P),
     Nullable(Ty),
     Array(Ty),
-    /// A struct, by its index in `Checked::defs`.
+    /// A struct, by its index in `Checked::defs`, with its type arguments.
     Struct {
         id: u32,
         name: String,
+        args: Vec<Ty>,
     },
-    /// A class (a reference to one of its objects), by its index in `Checked::defs`.
+    /// A class (a reference to one of its objects), by its index in `Checked::defs`, with
+    /// its type arguments.
     Class {
         id: u32,
         name: String,
+        args: Vec<Ty>,
     },
-    /// An interface, by its index in `Checked::defs`.
+    /// An interface, by its index in `Checked::defs`, with its type arguments.
     Interface {
+        id: u32,
+        name: String,
+        args: Vec<Ty>,
+    },
+    /// A type parameter, by its index in `Checked::type_params`.
+    Param {
         id: u32,
         name: String,
     },
@@ -41,7 +50,7 @@ pub enum TyKind {
 }
 
 /// The type interner.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Types {
     kinds: Vec<TyKind>,
     ids: HashMap<TyKind, Ty>,
@@ -113,6 +122,98 @@ impl Types {
         }
     }
 
+    /// The type arguments of a struct, class, or interface type.
+    pub fn args(&self, ty: Ty) -> &[Ty] {
+        match self.kind(ty) {
+            TyKind::Struct { args, .. }
+            | TyKind::Class { args, .. }
+            | TyKind::Interface { args, .. } => args,
+            _ => &[],
+        }
+    }
+
+    /// The struct, class, or interface definition of a type.
+    pub fn def_of(&self, ty: Ty) -> Option<u32> {
+        match self.kind(ty) {
+            TyKind::Struct { id, .. } | TyKind::Class { id, .. } | TyKind::Interface { id, .. } => {
+                Some(*id)
+            }
+            _ => None,
+        }
+    }
+
+    /// The same struct, class, or interface type with other type arguments.
+    pub fn with_args(&mut self, ty: Ty, new_args: Vec<Ty>) -> Ty {
+        let kind = match self.kind(ty).clone() {
+            TyKind::Struct { id, name, .. } => TyKind::Struct {
+                id,
+                name,
+                args: new_args,
+            },
+            TyKind::Class { id, name, .. } => TyKind::Class {
+                id,
+                name,
+                args: new_args,
+            },
+            TyKind::Interface { id, name, .. } => TyKind::Interface {
+                id,
+                name,
+                args: new_args,
+            },
+            _ => return ty,
+        };
+        self.intern(kind)
+    }
+
+    /// Replaces type parameters: `map` gives a parameter's type, or `None` to keep it.
+    pub fn substitute(&mut self, ty: Ty, map: &dyn Fn(u32) -> Option<Ty>) -> Ty {
+        match self.kind(ty).clone() {
+            TyKind::Param { id, .. } => map(id).unwrap_or(ty),
+            TyKind::Nullable(inner) => {
+                let inner = self.substitute(inner, map);
+                self.nullable(inner)
+            }
+            TyKind::Array(element) => {
+                let element = self.substitute(element, map);
+                self.array(element)
+            }
+            TyKind::Struct { args, .. }
+            | TyKind::Class { args, .. }
+            | TyKind::Interface { args, .. }
+                if !args.is_empty() =>
+            {
+                let args = args.iter().map(|&a| self.substitute(a, map)).collect();
+                self.with_args(ty, args)
+            }
+            _ => ty,
+        }
+    }
+
+    /// Whether a type mentions a type parameter.
+    pub fn has_params(&self, ty: Ty) -> bool {
+        match self.kind(ty) {
+            TyKind::Param { .. } => true,
+            TyKind::Nullable(inner) | TyKind::Array(inner) => self.has_params(*inner),
+            TyKind::Struct { args, .. }
+            | TyKind::Class { args, .. }
+            | TyKind::Interface { args, .. } => args.iter().any(|&a| self.has_params(a)),
+            _ => false,
+        }
+    }
+
+    /// How deeply type arguments nest: `Box<Box<integer>>` is 2.
+    pub fn depth(&self, ty: Ty) -> usize {
+        match self.kind(ty) {
+            TyKind::Nullable(inner) | TyKind::Array(inner) => self.depth(*inner),
+            TyKind::Struct { args, .. }
+            | TyKind::Class { args, .. }
+            | TyKind::Interface { args, .. } => {
+                1 + args.iter().map(|&a| self.depth(a)).max().unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
+
     pub fn is_error(&self, ty: Ty) -> bool {
         matches!(self.kind(ty), TyKind::Error)
     }
@@ -126,9 +227,18 @@ impl Types {
             TyKind::Primitive(p) => p.as_str().to_string(),
             TyKind::Nullable(inner) => format!("{}?", self.display(*inner)),
             TyKind::Array(element) => format!("{}[]", self.display(*element)),
+            TyKind::Struct { name, args, .. }
+            | TyKind::Class { name, args, .. }
+            | TyKind::Interface { name, args, .. }
+                if !args.is_empty() =>
+            {
+                let args: Vec<String> = args.iter().map(|&a| self.display(a)).collect();
+                format!("{name}<{}>", args.join(", "))
+            }
             TyKind::Struct { name, .. }
             | TyKind::Class { name, .. }
             | TyKind::Interface { name, .. }
+            | TyKind::Param { name, .. }
             | TyKind::Enum { name, .. } => name.clone(),
             TyKind::Null => "null".to_string(),
             TyKind::Error => "{error}".to_string(),

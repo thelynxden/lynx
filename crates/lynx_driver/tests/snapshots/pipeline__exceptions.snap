@@ -250,7 +250,7 @@ bb3:
   %8 = %0
   %9 = to_string %8
   %10 = concat %7, %9
-  println %10
+  call println<string>(%10)
   return %6
 bb4:
   goto bb5
@@ -273,7 +273,7 @@ bb10:
   %14 = %0
   %15 = to_string %14
   %16 = concat %13, %15
-  println %16
+  call println<string>(%16)
   goto bb1
 bb11:
   unreachable
@@ -286,14 +286,14 @@ bb12:
   %22 = %0
   %23 = to_string %22
   %24 = concat %21, %23
-  println %24
+  call println<string>(%24)
   return %20
 bb13:
   %34 = const "finally for "
   %35 = %0
   %36 = to_string %35
   %37 = concat %34, %36
-  println %37
+  call println<string>(%37)
   throw %17
 bb14:
   goto bb13
@@ -307,7 +307,7 @@ bb17:
   %31 = %0
   %32 = to_string %31
   %33 = concat %30, %32
-  println %33
+  call println<string>(%33)
   throw %29
 bb18:
   end_try
@@ -315,7 +315,7 @@ bb18:
   %26 = %0
   %27 = to_string %26
   %28 = concat %25, %27
-  println %28
+  call println<string>(%28)
   goto bb1
 bb19:
   unreachable
@@ -421,312 +421,267 @@ fn main() -> void [lx_main__]
   %35: str
   %36: str
   %37: object
-  %38: str
-  %39: bool
-  %40: str
-  %41: str
-  %42: object (general)
+  %38: object (general)
+  %39: object
+  %40: object
+  %41: bool
+  %42: object
   %43: object
-  %44: object
+  %44: bool
   %45: bool
-  %46: str
-  %47: object
-  %48: object
-  %49: bool
-  %50: bool
-  %51: object (error)
+  %46: object (error)
+  %47: str
+  %48: bool
+  %49: object (error)
+  %50: str
+  %51: object
   %52: str
-  %53: bool
-  %54: object (error)
-  %55: str
-  %56: object
-  %57: str
-  %58: str
-  %59: i32 (progress)
+  %53: str
+  %54: i32 (progress)
+  %55: i32
+  %56: i32
+  %57: i32
+  %58: i32
+  %59: i32
   %60: i32
   %61: i32
   %62: i32
-  %63: i32
-  %64: i32
-  %65: i32
-  %66: i32
+  %63: object
+  %64: bool
+  %65: object (error)
+  %66: str
   %67: i32
-  %68: object
-  %69: bool
-  %70: object (error)
+  %68: str
+  %69: str
+  %70: str
   %71: str
-  %72: i32
+  %72: object
   %73: str
   %74: str
-  %75: str
+  %75: object
   %76: str
-  %77: object
-  %78: str
-  %79: str
+  %77: i32
+  %78: i32
+  %79: i32
   %80: object
-  %81: str
+  %81: i32
   %82: i32
   %83: i32
   %84: i32
-  %85: object
+  %85: i32
   %86: i32
   %87: i32
   %88: i32
   %89: i32
   %90: i32
   %91: i32
-  %92: i32
-  %93: str
+  %92: i32 (i)
+  %93: i32
   %94: i32
   %95: i32
-  %96: str
+  %96: bool
   %97: i32
   %98: i32
-  %99: str
-  %100: i32 (i)
+  %99: bool
+  %100: str
   %101: i32
-  %102: i32
-  %103: i32
-  %104: bool
+  %102: str
+  %103: str
+  %104: i32
   %105: i32
-  %106: i32
-  %107: bool
-  %108: str
-  %109: i32
+  %106: bool
+  %107: str
+  %108: i32
+  %109: str
   %110: str
   %111: str
   %112: i32
-  %113: i32
-  %114: bool
+  %113: str
+  %114: str
   %115: str
   %116: i32
   %117: str
   %118: str
-  %119: str
-  %120: i32
-  %121: str
+  %119: object
+  %120: str
+  %121: i32
   %122: str
   %123: str
   %124: i32
-  %125: str
-  %126: str
-  %127: object
-  %128: str
-  %129: i32
-  %130: str
-  %131: str
-  %132: i32
-  %133: i32
-  %134: i32
-  %135: str
-  %136: object
-  %137: str
-  %138: object
-  %139: bool
-  %140: object (error)
-  %141: str
-  %142: object
-  %143: object
-  %144: str
-  %145: object
+  %125: i32
+  %126: i32
+  %127: str
+  %128: object
+  %129: str
+  %130: object
+  %131: bool
+  %132: object (error)
+  %133: str
+  %134: object
+  %135: object
+  %136: str
+  %137: object
+  %138: str
+  %139: str
+  %140: object
+  %141: bool
+  %142: object (error)
+  %143: str
+  %144: object
+  %145: str
   %146: str
   %147: str
-  %148: object
-  %149: bool
-  %150: object (error)
+  %148: str
+  %149: object
+  %150: object
   %151: str
-  %152: object
+  %152: bool
   %153: str
   %154: str
   %155: str
-  %156: str
-  %157: object
-  %158: object
-  %159: str
-  %160: bool
-  %161: str
-  %162: str
-  %163: str
-  %164: i32 (zero)
-  %165: i32
-  %166: i32 (big)
+  %156: i32 (zero)
+  %157: i32
+  %158: i32 (big)
+  %159: i32
+  %160: i32[] (numbers)
+  %161: i32
+  %162: i32
+  %163: i32
+  %164: i32
+  %165: i32[]
+  %166: i32
   %167: i32
-  %168: i32[] (numbers)
-  %169: i32
-  %170: i32
-  %171: i32
-  %172: i32
-  %173: i32[]
-  %174: i32
+  %168: i32
+  %169: str? (missing)
+  %170: str?
+  %171: object (animal)
+  %172: str
+  %173: object
+  %174: object
   %175: i32
   %176: i32
-  %177: str? (missing)
-  %178: str?
-  %179: object (animal)
-  %180: str
+  %177: i32
+  %178: object
+  %179: bool
+  %180: object (e)
   %181: object
-  %182: object
+  %182: i32
   %183: i32
   %184: i32
-  %185: i32
-  %186: str
-  %187: object
-  %188: bool
-  %189: object (e)
-  %190: object
-  %191: str
-  %192: bool
-  %193: str
-  %194: str
-  %195: i32
-  %196: i32
-  %197: i32
-  %198: str
+  %185: object
+  %186: bool
+  %187: object (e)
+  %188: object
+  %189: i32[]
+  %190: i32
+  %191: i32
+  %192: object
+  %193: bool
+  %194: object (e)
+  %195: object
+  %196: str?
+  %197: str
+  %198: i32
   %199: object
   %200: bool
   %201: object (e)
   %202: object
-  %203: str
+  %203: object
   %204: bool
-  %205: str
-  %206: str
-  %207: i32[]
-  %208: i32
-  %209: i32
-  %210: str
-  %211: object
-  %212: bool
-  %213: object (e)
-  %214: object
-  %215: str
-  %216: bool
-  %217: str
-  %218: str
-  %219: str?
-  %220: str
-  %221: i32
-  %222: str
+  %205: object
+  %206: bool
+  %207: object (e)
+  %208: object
+  %209: str
+  %210: i32
+  %211: i32
+  %212: str
+  %213: object
+  %214: bool
+  %215: object (e)
+  %216: object
+  %217: i32[] (none)
+  %218: i32
+  %219: i32[]
+  %220: object
+  %221: bool
+  %222: object (e)
   %223: object
-  %224: bool
-  %225: object (e)
-  %226: object
+  %224: i32
+  %225: str
+  %226: i32
   %227: str
-  %228: bool
-  %229: str
-  %230: str
+  %228: object
+  %229: bool
+  %230: object (e)
   %231: object
-  %232: bool
+  %232: object (first)
   %233: str
-  %234: object
-  %235: bool
-  %236: object (e)
-  %237: object
-  %238: str
-  %239: bool
+  %234: bool
+  %235: object
+  %236: object (second)
+  %237: str
+  %238: bool
+  %239: object
   %240: str
-  %241: str
-  %242: str
-  %243: i32
-  %244: i32
-  %245: str
+  %241: object
+  %242: object
+  %243: object
+  %244: object
+  %245: object
   %246: object
-  %247: bool
-  %248: object (e)
-  %249: object
+  %247: object
+  %248: object
+  %249: object (only)
   %250: str
   %251: bool
-  %252: str
+  %252: object
   %253: str
-  %254: i32[] (none)
-  %255: i32
-  %256: i32[]
+  %254: object
+  %255: object
+  %256: object
   %257: object
-  %258: bool
-  %259: object (e)
-  %260: object
-  %261: str
-  %262: bool
-  %263: str
+  %258: object
+  %259: object
+  %260: bool
+  %261: object (e)
+  %262: str
+  %263: object
   %264: str
-  %265: i32
-  %266: str
-  %267: i32
-  %268: str
+  %265: str
+  %266: object (failing)
+  %267: str
+  %268: bool
   %269: object
-  %270: bool
-  %271: object (e)
+  %270: str
+  %271: object
   %272: object
-  %273: str
-  %274: bool
-  %275: str
-  %276: str
-  %277: object (first)
-  %278: str
-  %279: bool
+  %273: object
+  %274: object
+  %275: object
+  %276: object
+  %277: bool
+  %278: object (e)
+  %279: str
   %280: object
-  %281: object (second)
+  %281: str
   %282: str
-  %283: bool
-  %284: object
-  %285: str
+  %283: object (failing)
+  %284: str
+  %285: bool
   %286: object
-  %287: object
+  %287: str
   %288: object
   %289: object
   %290: object
   %291: object
   %292: object
-  %293: object
-  %294: object (only)
+  %293: bool
+  %294: object (e)
   %295: str
-  %296: bool
-  %297: object
+  %296: object
+  %297: str
   %298: str
-  %299: object
-  %300: object
-  %301: object
-  %302: object
-  %303: object
-  %304: object
-  %305: bool
-  %306: object (e)
-  %307: str
-  %308: object
-  %309: str
-  %310: str
-  %311: object (failing)
-  %312: str
-  %313: bool
-  %314: object
-  %315: str
-  %316: object
-  %317: object
-  %318: object
-  %319: object
-  %320: object
-  %321: object
-  %322: bool
-  %323: object (e)
-  %324: str
-  %325: object
-  %326: str
-  %327: str
-  %328: object (failing)
-  %329: str
-  %330: bool
-  %331: object
-  %332: str
-  %333: object
-  %334: object
-  %335: object
-  %336: object
-  %337: object
-  %338: bool
-  %339: object (e)
-  %340: str
-  %341: object
-  %342: str
-  %343: str
 bb0:
   %1 = new Exception
   call Exception.new(%1)
@@ -759,7 +714,7 @@ bb2:
   goto bb3
 bb3:
   %20 = concat %14, %16
-  println %20
+  call println<string>(%20)
   %21 = %5
   %22 = %21->message
   %23 = const " / "
@@ -789,10 +744,17 @@ bb8:
   goto bb9
 bb9:
   %36 = concat %29, %32
-  println %36
+  call println<string>(%36)
   %37 = %5
-  %39 = is_null %37
-  branch %39, bb13, bb14
+  call println<ConfigException>(%37)
+  %39 = %5
+  %38 = %39
+  %40 = %38
+  %41 = %40 is ConfigException
+  call println<boolean>(%41)
+  try bb14
+  %42 = %5
+  throw %42
 bb10:
   unreachable
 bb11:
@@ -800,72 +762,65 @@ bb11:
 bb12:
   unreachable
 bb13:
-  %40 = const "null"
-  %38 = %40
-  goto bb15
+  %55 = const 0
+  %54 = %55
+  try bb33
+  %56 = const 1
+  %54 = %56
+  %57 = const 2
+  %54 = %57
+  %58 = const 3
+  call thrower(%58)
+  %59 = const 99
+  %54 = %59
+  end_try
+  %60 = %54
+  %61 = const 1
+  %62 = add.trap %60, %61
+  %54 = %62
+  goto bb32
 bb14:
-  %41 = call virtual #0(%37)
-  %38 = %41
-  goto bb15
+  %43 = caught
+  %44 = %43 is IndexOutOfBoundsException
+  branch %44, bb17, bb19
 bb15:
-  println %38
-  %43 = %5
-  %42 = %43
-  %44 = %42
-  %45 = %44 is ConfigException
-  %46 = to_string %45
-  println %46
-  try bb20
-  %47 = %5
-  throw %47
+  end_try
+  goto bb13
 bb16:
   unreachable
 bb17:
-  unreachable
+  %46 = %43
+  %47 = const "not this one"
+  call println<string>(%47)
+  goto bb13
 bb18:
-  unreachable
+  %48 = %43 is Exception
+  branch %48, bb25, bb27
 bb19:
-  %60 = const 0
-  %59 = %60
-  try bb39
-  %61 = const 1
-  %59 = %61
-  %62 = const 2
-  %59 = %62
-  %63 = const 3
-  call thrower(%63)
-  %64 = const 99
-  %59 = %64
-  end_try
-  %65 = %59
-  %66 = const 1
-  %67 = add.trap %65, %66
-  %59 = %67
-  goto bb38
+  %45 = %43 is NullException
+  branch %45, bb17, bb21
 bb20:
-  %48 = caught
-  %49 = %48 is IndexOutOfBoundsException
-  branch %49, bb23, bb25
+  unreachable
 bb21:
-  end_try
-  goto bb19
+  goto bb18
 bb22:
   unreachable
 bb23:
-  %51 = %48
-  %52 = const "not this one"
-  println %52
-  goto bb19
-bb24:
-  %53 = %48 is Exception
-  branch %53, bb31, bb33
-bb25:
-  %50 = %48 is NullException
-  branch %50, bb23, bb27
-bb26:
   unreachable
+bb24:
+  unreachable
+bb25:
+  %49 = %43
+  %50 = const "caught "
+  %51 = %49
+  %52 = %51->message
+  %53 = concat %50, %52
+  call println<string>(%53)
+  goto bb13
+bb26:
+  throw %43
 bb27:
-  goto bb24
+  goto bb26
 bb28:
   unreachable
 bb29:
@@ -873,360 +828,355 @@ bb29:
 bb30:
   unreachable
 bb31:
-  %54 = %48
-  %55 = const "caught "
-  %56 = %54
-  %57 = %56->message
-  %58 = concat %55, %57
-  println %58
-  goto bb19
+  unreachable
 bb32:
-  throw %48
+  %87 = %54
+  call println<integer>(%87)
+  %88 = const 5
+  %89 = call withFinally(%88)
+  call println<integer>(%89)
+  %90 = const -5
+  %91 = call withFinally(%90)
+  call println<integer>(%91)
+  %93 = const 0
+  %92 = %93
+  goto bb44
 bb33:
-  goto bb32
+  %63 = caught
+  %64 = %63 is InvalidStateException
+  branch %64, bb35, bb37
 bb34:
   unreachable
 bb35:
-  unreachable
-bb36:
-  unreachable
-bb37:
-  unreachable
-bb38:
-  %92 = %59
-  %93 = to_string %92
-  println %93
-  %94 = const 5
-  %95 = call withFinally(%94)
-  %96 = to_string %95
-  println %96
-  %97 = const -5
-  %98 = call withFinally(%97)
-  %99 = to_string %98
-  println %99
-  %101 = const 0
-  %100 = %101
-  goto bb50
-bb39:
-  %68 = caught
-  %69 = %68 is InvalidStateException
-  branch %69, bb41, bb43
-bb40:
-  unreachable
-bb41:
-  %70 = %68
-  try bb46
-  %71 = const "progress "
-  %72 = %59
-  %73 = to_string %72
+  %65 = %63
+  try bb40
+  %66 = const "progress "
+  %67 = %54
+  %68 = to_string %67
+  %69 = concat %66, %68
+  %70 = const ": "
+  %71 = concat %69, %70
+  %72 = %65
+  %73 = %72->message
   %74 = concat %71, %73
-  %75 = const ": "
-  %76 = concat %74, %75
-  %77 = %70
-  %78 = %77->message
-  %79 = concat %76, %78
-  println %79
-  %80 = %70
-  %81 = call virtual #3(%80)
-  println %81
+  call println<string>(%74)
+  %75 = %65
+  %76 = call virtual #3(%75)
+  call println<string>(%76)
   end_try
-  %82 = %59
-  %83 = const 1
-  %84 = add.trap %82, %83
-  %59 = %84
-  goto bb38
+  %77 = %54
+  %78 = const 1
+  %79 = add.trap %77, %78
+  %54 = %79
+  goto bb32
+bb36:
+  %84 = %54
+  %85 = const 1
+  %86 = add.trap %84, %85
+  %54 = %86
+  throw %63
+bb37:
+  goto bb36
+bb38:
+  unreachable
+bb39:
+  unreachable
+bb40:
+  %80 = caught
+  %81 = %54
+  %82 = const 1
+  %83 = add.trap %81, %82
+  %54 = %83
+  throw %80
+bb41:
+  unreachable
 bb42:
-  %89 = %59
-  %90 = const 1
-  %91 = add.trap %89, %90
-  %59 = %91
-  throw %68
+  unreachable
 bb43:
-  goto bb42
+  unreachable
 bb44:
-  unreachable
+  %94 = %92
+  %95 = const 4
+  %96 = lt %94, %95
+  branch %96, bb45, bb47
 bb45:
-  unreachable
+  try bb51
+  %97 = %92
+  %98 = const 1
+  %99 = eq %97, %98
+  branch %99, bb52, bb53
 bb46:
-  %85 = caught
-  %86 = %59
-  %87 = const 1
-  %88 = add.trap %86, %87
-  %59 = %88
-  throw %85
+  %124 = %92
+  %125 = const 1
+  %126 = add.trap %124, %125
+  %92 = %126
+  goto bb44
 bb47:
-  unreachable
+  try bb71
+  try bb73
+  %127 = const "inner"
+  %128 = new NullException
+  call NullException.new(%128, %127)
+  throw %128
 bb48:
   unreachable
 bb49:
   unreachable
 bb50:
-  %102 = %100
-  %103 = const 4
-  %104 = lt %102, %103
-  branch %104, bb51, bb53
+  goto bb46
 bb51:
-  try bb57
-  %105 = %100
-  %106 = const 1
-  %107 = eq %105, %106
-  branch %107, bb58, bb59
+  %119 = caught
+  %120 = const "finally "
+  %121 = %92
+  %122 = to_string %121
+  %123 = concat %120, %122
+  call println<string>(%123)
+  throw %119
 bb52:
-  %132 = %100
-  %133 = const 1
-  %134 = add.trap %132, %133
-  %100 = %134
-  goto bb50
+  end_try
+  %100 = const "finally "
+  %101 = %92
+  %102 = to_string %101
+  %103 = concat %100, %102
+  call println<string>(%103)
+  goto bb46
 bb53:
-  try bb77
-  try bb79
-  %135 = const "inner"
-  %136 = new NullException
-  call NullException.new(%136, %135)
-  throw %136
+  goto bb54
 bb54:
-  unreachable
+  %104 = %92
+  %105 = const 3
+  %106 = eq %104, %105
+  branch %106, bb59, bb60
 bb55:
   unreachable
 bb56:
-  goto bb52
+  goto bb54
 bb57:
-  %127 = caught
-  %128 = const "finally "
-  %129 = %100
-  %130 = to_string %129
-  %131 = concat %128, %130
-  println %131
-  throw %127
+  unreachable
 bb58:
-  end_try
-  %108 = const "finally "
-  %109 = %100
-  %110 = to_string %109
-  %111 = concat %108, %110
-  println %111
-  goto bb52
+  unreachable
 bb59:
-  goto bb60
+  end_try
+  %107 = const "finally "
+  %108 = %92
+  %109 = to_string %108
+  %110 = concat %107, %109
+  call println<string>(%110)
+  goto bb47
 bb60:
-  %112 = %100
-  %113 = const 3
-  %114 = eq %112, %113
-  branch %114, bb65, bb66
+  goto bb61
 bb61:
-  unreachable
+  %111 = const "body "
+  %112 = %92
+  %113 = to_string %112
+  %114 = concat %111, %113
+  call println<string>(%114)
+  end_try
+  %115 = const "finally "
+  %116 = %92
+  %117 = to_string %116
+  %118 = concat %115, %117
+  call println<string>(%118)
+  goto bb50
 bb62:
-  goto bb60
-bb63:
   unreachable
+bb63:
+  goto bb61
 bb64:
   unreachable
 bb65:
-  end_try
-  %115 = const "finally "
-  %116 = %100
-  %117 = to_string %116
-  %118 = concat %115, %117
-  println %118
-  goto bb53
+  unreachable
 bb66:
-  goto bb67
+  unreachable
 bb67:
-  %119 = const "body "
-  %120 = %100
-  %121 = to_string %120
-  %122 = concat %119, %121
-  println %122
-  end_try
-  %123 = const "finally "
-  %124 = %100
-  %125 = to_string %124
-  %126 = concat %123, %125
-  println %126
-  goto bb56
+  unreachable
 bb68:
   unreachable
 bb69:
-  goto bb67
+  unreachable
 bb70:
-  unreachable
+  %157 = const 0
+  %156 = %157
+  %159 = const 2147483647
+  %158 = %159
+  %161 = const 1
+  %162 = const 2
+  %163 = const 3
+  %164 = const 3
+  %165 = new i32[%164]
+  %166 = const 0
+  %165[%166] = %161
+  %167 = const 1
+  %165[%167] = %162
+  %168 = const 2
+  %165[%168] = %163
+  %160 = %165
+  %170 = null
+  %169 = %170
+  %172 = const "x"
+  %173 = null
+  %174 = new ConfigException
+  call ConfigException.new(%174, %172, %173)
+  %171 = %174
+  try bb101
+  %175 = const 1
+  %176 = %156
+  %177 = div.trap %175, %176
+  call println<integer>(%177)
+  end_try
+  goto bb100
 bb71:
-  unreachable
+  %140 = caught
+  %141 = %140 is ConfigException
+  branch %141, bb87, bb89
 bb72:
-  unreachable
+  end_try
+  goto bb70
 bb73:
-  unreachable
+  %130 = caught
+  %131 = %130 is NullException
+  branch %131, bb76, bb78
 bb74:
-  unreachable
+  end_try
+  %129 = const "inner finally"
+  call println<string>(%129)
+  goto bb72
 bb75:
   unreachable
 bb76:
-  %165 = const 0
-  %164 = %165
-  %167 = const 2147483647
-  %166 = %167
-  %169 = const 1
-  %170 = const 2
-  %171 = const 3
-  %172 = const 3
-  %173 = new i32[%172]
-  %174 = const 0
-  %173[%174] = %169
-  %175 = const 1
-  %173[%175] = %170
-  %176 = const 2
-  %173[%176] = %171
-  %168 = %173
-  %178 = null
-  %177 = %178
-  %180 = const "x"
-  %181 = null
-  %182 = new ConfigException
-  call ConfigException.new(%182, %180, %181)
-  %179 = %182
-  try bb107
-  %183 = const 1
-  %184 = %164
-  %185 = div.trap %183, %184
-  %186 = to_string %185
-  println %186
-  end_try
-  goto bb106
+  %132 = %130
+  try bb81
+  %133 = const "nested.json"
+  %134 = %132
+  %135 = new ConfigException
+  call ConfigException.new(%135, %133, %134)
+  throw %135
 bb77:
-  %148 = caught
-  %149 = %148 is ConfigException
-  branch %149, bb93, bb95
+  %139 = const "inner finally"
+  call println<string>(%139)
+  throw %130
 bb78:
-  end_try
-  goto bb76
+  goto bb77
 bb79:
-  %138 = caught
-  %139 = %138 is NullException
-  branch %139, bb82, bb84
-bb80:
-  end_try
-  %137 = const "inner finally"
-  println %137
-  goto bb78
-bb81:
   unreachable
+bb80:
+  unreachable
+bb81:
+  %137 = caught
+  %138 = const "inner finally"
+  call println<string>(%138)
+  throw %137
 bb82:
-  %140 = %138
-  try bb87
-  %141 = const "nested.json"
-  %142 = %140
-  %143 = new ConfigException
-  call ConfigException.new(%143, %141, %142)
-  throw %143
+  end_try
+  %136 = const "inner finally"
+  call println<string>(%136)
+  goto bb72
 bb83:
-  %147 = const "inner finally"
-  println %147
-  throw %138
+  unreachable
 bb84:
-  goto bb83
+  unreachable
 bb85:
   unreachable
 bb86:
   unreachable
 bb87:
-  %145 = caught
-  %146 = const "inner finally"
-  println %146
-  throw %145
+  %142 = %140
+  %143 = const "outer caught "
+  %144 = %142
+  %145 = %144->message
+  %146 = concat %143, %145
+  %147 = const " because "
+  %148 = concat %146, %147
+  %149 = %142
+  %150 = %149->cause
+  %152 = is_null %150
+  branch %152, bb92, bb93
 bb88:
-  end_try
-  %144 = const "inner finally"
-  println %144
-  goto bb78
+  throw %140
 bb89:
-  unreachable
+  goto bb88
 bb90:
   unreachable
 bb91:
   unreachable
 bb92:
-  unreachable
-bb93:
-  %150 = %148
-  %151 = const "outer caught "
-  %152 = %150
-  %153 = %152->message
-  %154 = concat %151, %153
-  %155 = const " because "
-  %156 = concat %154, %155
-  %157 = %150
-  %158 = %157->cause
-  %160 = is_null %158
-  branch %160, bb98, bb99
-bb94:
-  throw %148
-bb95:
+  %153 = const "null"
+  %151 = %153
   goto bb94
+bb93:
+  %154 = call virtual #0(%150)
+  %151 = %154
+  goto bb94
+bb94:
+  %155 = concat %148, %151
+  call println<string>(%155)
+  goto bb70
+bb95:
+  unreachable
 bb96:
   unreachable
 bb97:
   unreachable
 bb98:
-  %161 = const "null"
-  %159 = %161
-  goto bb100
-bb99:
-  %162 = call virtual #0(%158)
-  %159 = %162
-  goto bb100
-bb100:
-  %163 = concat %156, %159
-  println %163
-  goto bb76
-bb101:
   unreachable
+bb99:
+  unreachable
+bb100:
+  try bb111
+  %182 = %158
+  %183 = const 1
+  %184 = add.trap %182, %183
+  call println<integer>(%184)
+  end_try
+  goto bb110
+bb101:
+  %178 = caught
+  %179 = %178 is ArithmeticException
+  branch %179, bb103, bb105
 bb102:
   unreachable
 bb103:
-  unreachable
+  %180 = %178
+  %181 = %180
+  call println<ArithmeticException>(%181)
+  goto bb100
 bb104:
-  unreachable
+  throw %178
 bb105:
-  unreachable
+  goto bb104
 bb106:
-  try bb123
-  %195 = %166
-  %196 = const 1
-  %197 = add.trap %195, %196
-  %198 = to_string %197
-  println %198
-  end_try
-  goto bb122
+  unreachable
 bb107:
-  %187 = caught
-  %188 = %187 is ArithmeticException
-  branch %188, bb109, bb111
+  unreachable
 bb108:
   unreachable
 bb109:
-  %189 = %187
-  %190 = %189
-  %192 = is_null %190
-  branch %192, bb114, bb115
+  unreachable
 bb110:
-  throw %187
+  try bb121
+  %189 = %160
+  %190 = const 3
+  %191 = %189[%190]
+  call println<integer>(%191)
+  end_try
+  goto bb120
 bb111:
-  goto bb110
+  %185 = caught
+  %186 = %185 is OverflowException
+  branch %186, bb113, bb115
 bb112:
   unreachable
 bb113:
-  unreachable
+  %187 = %185
+  %188 = %187
+  call println<OverflowException>(%188)
+  goto bb110
 bb114:
-  %193 = const "null"
-  %191 = %193
-  goto bb116
+  throw %185
 bb115:
-  %194 = call virtual #0(%190)
-  %191 = %194
-  goto bb116
+  goto bb114
 bb116:
-  println %191
-  goto bb106
+  unreachable
 bb117:
   unreachable
 bb118:
@@ -1234,149 +1184,155 @@ bb118:
 bb119:
   unreachable
 bb120:
-  unreachable
-bb121:
-  unreachable
-bb122:
-  try bb139
-  %207 = %168
-  %208 = const 3
-  %209 = %207[%208]
-  %210 = to_string %209
-  println %210
+  try bb131
+  %196 = %169
+  check_not_null %196
+  %197 = unwrap %196
+  %198 = str.length %197
+  call println<integer>(%198)
   end_try
-  goto bb138
-bb123:
-  %199 = caught
-  %200 = %199 is OverflowException
-  branch %200, bb125, bb127
-bb124:
+  goto bb130
+bb121:
+  %192 = caught
+  %193 = %192 is IndexOutOfBoundsException
+  branch %193, bb123, bb125
+bb122:
   unreachable
+bb123:
+  %194 = %192
+  %195 = %194
+  call println<IndexOutOfBoundsException>(%195)
+  goto bb120
+bb124:
+  throw %192
 bb125:
-  %201 = %199
-  %202 = %201
-  %204 = is_null %202
-  branch %204, bb130, bb131
+  goto bb124
 bb126:
-  throw %199
+  unreachable
 bb127:
-  goto bb126
+  unreachable
 bb128:
   unreachable
 bb129:
   unreachable
 bb130:
-  %205 = const "null"
-  %203 = %205
-  goto bb132
+  try bb141
+  %203 = %171
+  check %203 is Resource
+  %204 = is_null %203
+  call println<boolean>(%204)
+  end_try
+  goto bb140
 bb131:
-  %206 = call virtual #0(%202)
-  %203 = %206
-  goto bb132
+  %199 = caught
+  %200 = %199 is NullException
+  branch %200, bb133, bb135
 bb132:
-  println %203
-  goto bb122
+  unreachable
 bb133:
-  unreachable
+  %201 = %199
+  %202 = %201
+  call println<NullException>(%202)
+  goto bb130
 bb134:
-  unreachable
+  throw %199
 bb135:
-  unreachable
+  goto bb134
 bb136:
   unreachable
 bb137:
   unreachable
 bb138:
-  try bb155
-  %219 = %177
-  check_not_null %219
-  %220 = unwrap %219
-  %221 = str.length %220
-  %222 = to_string %221
-  println %222
-  end_try
-  goto bb154
+  unreachable
 bb139:
-  %211 = caught
-  %212 = %211 is IndexOutOfBoundsException
-  branch %212, bb141, bb143
+  unreachable
 bb140:
-  unreachable
+  try bb151
+  %209 = const "abc"
+  %210 = const 2
+  %211 = const 1
+  %212 = str.substring %209, %210, %211
+  call println<string>(%212)
+  end_try
+  goto bb150
 bb141:
-  %213 = %211
-  %214 = %213
-  %216 = is_null %214
-  branch %216, bb146, bb147
+  %205 = caught
+  %206 = %205 is CastException
+  branch %206, bb143, bb145
 bb142:
-  throw %211
+  unreachable
 bb143:
-  goto bb142
+  %207 = %205
+  %208 = %207
+  call println<CastException>(%208)
+  goto bb140
 bb144:
-  unreachable
+  throw %205
 bb145:
-  unreachable
+  goto bb144
 bb146:
-  %217 = const "null"
-  %215 = %217
-  goto bb148
+  unreachable
 bb147:
-  %218 = call virtual #0(%214)
-  %215 = %218
-  goto bb148
+  unreachable
 bb148:
-  println %215
-  goto bb138
+  unreachable
 bb149:
   unreachable
 bb150:
-  unreachable
+  try bb161
+  %218 = const -1
+  %219 = new i32[%218]
+  %217 = %219
+  end_try
+  goto bb160
 bb151:
-  unreachable
+  %213 = caught
+  %214 = %213 is Exception
+  branch %214, bb153, bb155
 bb152:
   unreachable
 bb153:
-  unreachable
+  %215 = %213
+  %216 = %215
+  call println<Exception>(%216)
+  goto bb150
 bb154:
-  try bb171
-  %231 = %179
-  check %231 is Resource
-  %232 = is_null %231
-  %233 = to_string %232
-  println %233
-  end_try
-  goto bb170
+  throw %213
 bb155:
-  %223 = caught
-  %224 = %223 is NullException
-  branch %224, bb157, bb159
+  goto bb154
 bb156:
   unreachable
 bb157:
-  %225 = %223
-  %226 = %225
-  %228 = is_null %226
-  branch %228, bb162, bb163
+  unreachable
 bb158:
-  throw %223
+  unreachable
 bb159:
-  goto bb158
+  unreachable
 bb160:
-  unreachable
+  try bb171
+  %224 = const 2
+  %225 = call classify(%224)
+  call println<string>(%225)
+  %226 = const 7
+  %227 = call classify(%226)
+  call println<string>(%227)
+  end_try
+  goto bb170
 bb161:
-  unreachable
+  %220 = caught
+  %221 = %220 is Exception
+  branch %221, bb163, bb165
 bb162:
-  %229 = const "null"
-  %227 = %229
-  goto bb164
-bb163:
-  %230 = call virtual #0(%226)
-  %227 = %230
-  goto bb164
-bb164:
-  println %227
-  goto bb154
-bb165:
   unreachable
+bb163:
+  %222 = %220
+  %223 = %222
+  call println<Exception>(%223)
+  goto bb160
+bb164:
+  throw %220
+bb165:
+  goto bb164
 bb166:
   unreachable
 bb167:
@@ -1386,27 +1342,37 @@ bb168:
 bb169:
   unreachable
 bb170:
-  try bb187
-  %242 = const "abc"
-  %243 = const 2
-  %244 = const 1
-  %245 = str.substring %242, %243, %244
-  println %245
+  %233 = const "a"
+  %234 = const false
+  %235 = new Resource
+  call Resource.new(%235, %233, %234)
+  %232 = %235
+  try bb181
+  %237 = const "b"
+  %238 = const false
+  %239 = new Resource
+  call Resource.new(%239, %237, %238)
+  %236 = %239
+  try bb183
+  %240 = const "using both"
+  call println<string>(%240)
   end_try
-  goto bb186
+  %241 = %236
+  call Closeable#0(%241)
+  goto bb184
 bb171:
-  %234 = caught
-  %235 = %234 is CastException
-  branch %235, bb173, bb175
+  %228 = caught
+  %229 = %228 is InvalidStateException
+  branch %229, bb173, bb175
 bb172:
   unreachable
 bb173:
-  %236 = %234
-  %237 = %236
-  %239 = is_null %237
-  branch %239, bb178, bb179
+  %230 = %228
+  %231 = %230
+  call println<InvalidStateException>(%231)
+  goto bb170
 bb174:
-  throw %234
+  throw %228
 bb175:
   goto bb174
 bb176:
@@ -1414,172 +1380,190 @@ bb176:
 bb177:
   unreachable
 bb178:
-  %240 = const "null"
-  %238 = %240
-  goto bb180
+  unreachable
 bb179:
-  %241 = call virtual #0(%237)
-  %238 = %241
-  goto bb180
+  unreachable
 bb180:
-  println %238
-  goto bb170
+  try bb195
+  %250 = const "c"
+  %251 = const false
+  %252 = new Resource
+  call Resource.new(%252, %250, %251)
+  %249 = %252
+  try bb197
+  %253 = const "while using c"
+  %254 = new InvalidStateException
+  call InvalidStateException.new(%254, %253)
+  throw %254
 bb181:
-  unreachable
+  %246 = caught
+  try bb190
+  %247 = %232
+  call Closeable#0(%247)
+  end_try
+  throw %246
 bb182:
-  unreachable
+  goto bb180
 bb183:
-  unreachable
+  %242 = caught
+  try bb186
+  %243 = %236
+  call Closeable#0(%243)
+  end_try
+  throw %242
 bb184:
-  unreachable
+  end_try
+  %245 = %232
+  call Closeable#0(%245)
+  goto bb182
 bb185:
   unreachable
 bb186:
-  try bb203
-  %255 = const -1
-  %256 = new i32[%255]
-  %254 = %256
-  end_try
-  goto bb202
+  %244 = caught
+  throw %242
 bb187:
-  %246 = caught
-  %247 = %246 is Exception
-  branch %247, bb189, bb191
+  unreachable
 bb188:
   unreachable
 bb189:
-  %248 = %246
-  %249 = %248
-  %251 = is_null %249
-  branch %251, bb194, bb195
+  unreachable
 bb190:
+  %248 = caught
   throw %246
 bb191:
-  goto bb190
+  unreachable
 bb192:
   unreachable
 bb193:
   unreachable
 bb194:
-  %252 = const "null"
-  %250 = %252
-  goto bb196
+  try bb214
+  %267 = const "d"
+  %268 = const true
+  %269 = new Resource
+  call Resource.new(%269, %267, %268)
+  %266 = %269
+  try bb216
+  %270 = const "body failed"
+  %271 = new InvalidStateException
+  call InvalidStateException.new(%271, %270)
+  throw %271
 bb195:
-  %253 = call virtual #0(%249)
-  %250 = %253
-  goto bb196
+  %259 = caught
+  %260 = %259 is Exception
+  branch %260, bb206, bb208
 bb196:
-  println %250
-  goto bb186
+  end_try
+  goto bb194
 bb197:
-  unreachable
+  %256 = caught
+  try bb201
+  %257 = %249
+  call Closeable#0(%257)
+  end_try
+  throw %256
 bb198:
-  unreachable
+  goto bb196
 bb199:
-  unreachable
+  end_try
+  %255 = %249
+  call Closeable#0(%255)
+  goto bb198
 bb200:
   unreachable
 bb201:
-  unreachable
+  %258 = caught
+  throw %256
 bb202:
-  try bb219
-  %265 = const 2
-  %266 = call classify(%265)
-  println %266
-  %267 = const 7
-  %268 = call classify(%267)
-  println %268
-  end_try
-  goto bb218
+  unreachable
 bb203:
-  %257 = caught
-  %258 = %257 is Exception
-  branch %258, bb205, bb207
+  unreachable
 bb204:
   unreachable
 bb205:
-  %259 = %257
-  %260 = %259
-  %262 = is_null %260
-  branch %262, bb210, bb211
-bb206:
-  throw %257
-bb207:
-  goto bb206
-bb208:
   unreachable
+bb206:
+  %261 = %259
+  %262 = const "after c: "
+  %263 = %261
+  %264 = %263->message
+  %265 = concat %262, %264
+  call println<string>(%265)
+  goto bb194
+bb207:
+  throw %259
+bb208:
+  goto bb207
 bb209:
   unreachable
 bb210:
-  %263 = const "null"
-  %261 = %263
-  goto bb212
+  unreachable
 bb211:
-  %264 = call virtual #0(%260)
-  %261 = %264
-  goto bb212
+  unreachable
 bb212:
-  println %261
-  goto bb202
+  unreachable
 bb213:
-  unreachable
-bb214:
-  unreachable
-bb215:
-  unreachable
-bb216:
-  unreachable
-bb217:
-  unreachable
-bb218:
-  %278 = const "a"
-  %279 = const false
-  %280 = new Resource
-  call Resource.new(%280, %278, %279)
-  %277 = %280
+  try bb233
+  %284 = const "e"
+  %285 = const true
+  %286 = new Resource
+  call Resource.new(%286, %284, %285)
+  %283 = %286
   try bb235
-  %282 = const "b"
-  %283 = const false
-  %284 = new Resource
-  call Resource.new(%284, %282, %283)
-  %281 = %284
-  try bb237
-  %285 = const "using both"
-  println %285
+  %287 = const "body fine"
+  call println<string>(%287)
   end_try
-  %286 = %281
-  call Closeable#0(%286)
-  goto bb238
+  %288 = %283
+  call Closeable#0(%288)
+  goto bb236
+bb214:
+  %276 = caught
+  %277 = %276 is Exception
+  branch %277, bb225, bb227
+bb215:
+  end_try
+  goto bb213
+bb216:
+  %273 = caught
+  try bb220
+  %274 = %266
+  call Closeable#0(%274)
+  end_try
+  throw %273
+bb217:
+  goto bb215
+bb218:
+  end_try
+  %272 = %266
+  call Closeable#0(%272)
+  goto bb217
 bb219:
-  %269 = caught
-  %270 = %269 is InvalidStateException
-  branch %270, bb221, bb223
-bb220:
   unreachable
+bb220:
+  %275 = caught
+  throw %273
 bb221:
-  %271 = %269
-  %272 = %271
-  %274 = is_null %272
-  branch %274, bb226, bb227
+  unreachable
 bb222:
-  throw %269
+  unreachable
 bb223:
-  goto bb222
+  unreachable
 bb224:
   unreachable
 bb225:
-  unreachable
+  %278 = %276
+  %279 = const "kept: "
+  %280 = %278
+  %281 = %280->message
+  %282 = concat %279, %281
+  call println<string>(%282)
+  goto bb213
 bb226:
-  %275 = const "null"
-  %273 = %275
-  goto bb228
+  throw %276
 bb227:
-  %276 = call virtual #0(%272)
-  %273 = %276
-  goto bb228
+  goto bb226
 bb228:
-  println %273
-  goto bb218
+  unreachable
 bb229:
   unreachable
 bb230:
@@ -1587,246 +1571,55 @@ bb230:
 bb231:
   unreachable
 bb232:
-  unreachable
+  return
 bb233:
-  unreachable
+  %292 = caught
+  %293 = %292 is Exception
+  branch %293, bb243, bb245
 bb234:
-  try bb249
-  %295 = const "c"
-  %296 = const false
-  %297 = new Resource
-  call Resource.new(%297, %295, %296)
-  %294 = %297
-  try bb251
-  %298 = const "while using c"
-  %299 = new InvalidStateException
-  call InvalidStateException.new(%299, %298)
-  throw %299
-bb235:
-  %291 = caught
-  try bb244
-  %292 = %277
-  call Closeable#0(%292)
   end_try
-  throw %291
+  goto bb232
+bb235:
+  %289 = caught
+  try bb238
+  %290 = %283
+  call Closeable#0(%290)
+  end_try
+  throw %289
 bb236:
   goto bb234
 bb237:
-  %287 = caught
-  try bb240
-  %288 = %281
-  call Closeable#0(%288)
-  end_try
-  throw %287
+  unreachable
 bb238:
-  end_try
-  %290 = %277
-  call Closeable#0(%290)
-  goto bb236
+  %291 = caught
+  throw %289
 bb239:
   unreachable
 bb240:
-  %289 = caught
-  throw %287
+  unreachable
 bb241:
   unreachable
 bb242:
   unreachable
 bb243:
-  unreachable
+  %294 = %292
+  %295 = const "from close: "
+  %296 = %294
+  %297 = %296->message
+  %298 = concat %295, %297
+  call println<string>(%298)
+  goto bb232
 bb244:
-  %293 = caught
-  throw %291
+  throw %292
 bb245:
-  unreachable
+  goto bb244
 bb246:
   unreachable
 bb247:
   unreachable
 bb248:
-  try bb268
-  %312 = const "d"
-  %313 = const true
-  %314 = new Resource
-  call Resource.new(%314, %312, %313)
-  %311 = %314
-  try bb270
-  %315 = const "body failed"
-  %316 = new InvalidStateException
-  call InvalidStateException.new(%316, %315)
-  throw %316
+  unreachable
 bb249:
-  %304 = caught
-  %305 = %304 is Exception
-  branch %305, bb260, bb262
-bb250:
-  end_try
-  goto bb248
-bb251:
-  %301 = caught
-  try bb255
-  %302 = %294
-  call Closeable#0(%302)
-  end_try
-  throw %301
-bb252:
-  goto bb250
-bb253:
-  end_try
-  %300 = %294
-  call Closeable#0(%300)
-  goto bb252
-bb254:
-  unreachable
-bb255:
-  %303 = caught
-  throw %301
-bb256:
-  unreachable
-bb257:
-  unreachable
-bb258:
-  unreachable
-bb259:
-  unreachable
-bb260:
-  %306 = %304
-  %307 = const "after c: "
-  %308 = %306
-  %309 = %308->message
-  %310 = concat %307, %309
-  println %310
-  goto bb248
-bb261:
-  throw %304
-bb262:
-  goto bb261
-bb263:
-  unreachable
-bb264:
-  unreachable
-bb265:
-  unreachable
-bb266:
-  unreachable
-bb267:
-  try bb287
-  %329 = const "e"
-  %330 = const true
-  %331 = new Resource
-  call Resource.new(%331, %329, %330)
-  %328 = %331
-  try bb289
-  %332 = const "body fine"
-  println %332
-  end_try
-  %333 = %328
-  call Closeable#0(%333)
-  goto bb290
-bb268:
-  %321 = caught
-  %322 = %321 is Exception
-  branch %322, bb279, bb281
-bb269:
-  end_try
-  goto bb267
-bb270:
-  %318 = caught
-  try bb274
-  %319 = %311
-  call Closeable#0(%319)
-  end_try
-  throw %318
-bb271:
-  goto bb269
-bb272:
-  end_try
-  %317 = %311
-  call Closeable#0(%317)
-  goto bb271
-bb273:
-  unreachable
-bb274:
-  %320 = caught
-  throw %318
-bb275:
-  unreachable
-bb276:
-  unreachable
-bb277:
-  unreachable
-bb278:
-  unreachable
-bb279:
-  %323 = %321
-  %324 = const "kept: "
-  %325 = %323
-  %326 = %325->message
-  %327 = concat %324, %326
-  println %327
-  goto bb267
-bb280:
-  throw %321
-bb281:
-  goto bb280
-bb282:
-  unreachable
-bb283:
-  unreachable
-bb284:
-  unreachable
-bb285:
-  unreachable
-bb286:
-  return
-bb287:
-  %337 = caught
-  %338 = %337 is Exception
-  branch %338, bb297, bb299
-bb288:
-  end_try
-  goto bb286
-bb289:
-  %334 = caught
-  try bb292
-  %335 = %328
-  call Closeable#0(%335)
-  end_try
-  throw %334
-bb290:
-  goto bb288
-bb291:
-  unreachable
-bb292:
-  %336 = caught
-  throw %334
-bb293:
-  unreachable
-bb294:
-  unreachable
-bb295:
-  unreachable
-bb296:
-  unreachable
-bb297:
-  %339 = %337
-  %340 = const "from close: "
-  %341 = %339
-  %342 = %341->message
-  %343 = concat %340, %342
-  println %343
-  goto bb286
-bb298:
-  throw %337
-bb299:
-  goto bb298
-bb300:
-  unreachable
-bb301:
-  unreachable
-bb302:
-  unreachable
-bb303:
   unreachable
 
 fn Exception.new(%0: object) -> void [lx_9Exception_new__]
@@ -2010,7 +1803,7 @@ bb0:
   %9 = const "open "
   %10 = %1
   %11 = concat %9, %10
-  println %11
+  call println<string>(%11)
   return
 
 fn Resource.close(%0: object) -> void [lx_8Resource_close__]
@@ -2026,7 +1819,7 @@ bb0:
   %1 = const "close "
   %2 = %0->name
   %3 = concat %1, %2
-  println %3
+  call println<string>(%3)
   %4 = %0->failOnClose
   branch %4, bb1, bb2
 bb1:
@@ -2047,4 +1840,253 @@ bb5:
 bb6:
   unreachable
 bb7:
+  unreachable
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn println<ConfigException>(%0: object) -> void [lx_println__C15ConfigException__G_C15ConfigException]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<ArithmeticException>(%0: object) -> void [lx_println__C19ArithmeticException__G_C19ArithmeticException]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<OverflowException>(%0: object) -> void [lx_println__C17OverflowException__G_C17OverflowException]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<IndexOutOfBoundsException>(%0: object) -> void [lx_println__C25IndexOutOfBoundsException__G_C25IndexOutOfBoundsException]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<NullException>(%0: object) -> void [lx_println__C13NullException__G_C13NullException]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<CastException>(%0: object) -> void [lx_println__C13CastException__G_C13CastException]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<Exception>(%0: object) -> void [lx_println__C9Exception__G_C9Exception]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<InvalidStateException>(%0: object) -> void [lx_println__C21InvalidStateException__G_C21InvalidStateException]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
   unreachable

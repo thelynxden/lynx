@@ -43,6 +43,13 @@ fn Object.new(%0: object) -> void [lx_6Object_new__]
 bb0:
   return
 
+fn println() -> void [lx_println__]
+  %0: str
+bb0:
+  %0 = const ""
+  println %0
+  return
+
 fn __raise(%0: i32, %1: str) -> void [lx___raise__i32_str]
   %2: i32
   %3: i32
@@ -275,556 +282,525 @@ bb9:
 fn main(%0: str[]) -> void [lx_main__Astr]
   %1: str[]
   %2: i32
-  %3: str
-  %4: i32[] (numbers)
+  %3: i32[] (numbers)
+  %4: i32
   %5: i32
   %6: i32
   %7: i32
-  %8: i32
-  %9: i32[]
+  %8: i32[]
+  %9: i32
   %10: i32
   %11: i32
-  %12: i32
-  %13: i8[] (small)
+  %12: i8[] (small)
+  %13: i8
   %14: i8
   %15: i8
-  %16: i8
-  %17: i32
-  %18: i8[]
+  %16: i32
+  %17: i8[]
+  %18: i32
   %19: i32
   %20: i32
-  %21: i32
-  %22: f64[] (mixed)
+  %21: f64[] (mixed)
+  %22: f64
   %23: f64
-  %24: f64
-  %25: i32
-  %26: f64[]
+  %24: i32
+  %25: f64[]
+  %26: i32
   %27: i32
-  %28: i32
-  %29: f64[] (inferred)
-  %30: i32
+  %28: f64[] (inferred)
+  %29: i32
+  %30: f64
   %31: f64
-  %32: f64
-  %33: i32
-  %34: f64[]
+  %32: i32
+  %33: f64[]
+  %34: i32
   %35: i32
-  %36: i32
-  %37: str[] (words)
+  %36: str[] (words)
+  %37: str
   %38: str
-  %39: str
-  %40: i32
-  %41: str[]
+  %39: i32
+  %40: str[]
+  %41: i32
   %42: i32
-  %43: i32
-  %44: i32[]
-  %45: str
-  %46: bool
-  %47: str
-  %48: str
-  %49: i8[]
+  %43: i32[]
+  %44: i8[]
+  %45: f64[]
+  %46: f64[]
+  %47: str[]
+  %48: i32[]
+  %49: i32
   %50: str
-  %51: bool
+  %51: str
   %52: str
-  %53: str
-  %54: f64[]
+  %53: str[]
+  %54: i32
   %55: str
-  %56: bool
+  %56: i32
   %57: str
   %58: str
-  %59: f64[]
-  %60: str
-  %61: bool
-  %62: str
-  %63: str
-  %64: str[]
-  %65: str
-  %66: bool
-  %67: str
-  %68: str
-  %69: i32[]
-  %70: i32
+  %59: i32[] (zeros)
+  %60: i32
+  %61: i32[]
+  %62: f64[] (reals)
+  %63: i32
+  %64: f64[]
+  %65: bool[] (flags)
+  %66: i32
+  %67: bool[]
+  %68: str[] (texts)
+  %69: i32
+  %70: str[]
   %71: str
-  %72: str
-  %73: str
-  %74: str[]
+  %72: i32
+  %73: i32
+  %74: bool
   %75: i32
-  %76: str
+  %76: Point[] (points)
   %77: i32
-  %78: str
-  %79: str
-  %80: i32[] (zeros)
-  %81: i32
-  %82: i32[]
-  %83: f64[] (reals)
-  %84: i32
-  %85: f64[]
-  %86: bool[] (flags)
-  %87: i32
+  %78: Point[]
+  %79: i32
+  %80: i32
+  %81: Point
+  %82: i32
+  %83: i32
+  %84: bool
+  %85: i32
+  %86: i32[]
+  %87: f64[]
   %88: bool[]
-  %89: str[] (texts)
-  %90: i32
-  %91: str[]
+  %89: str
+  %90: str[]
+  %91: i32
   %92: str
-  %93: i32
-  %94: i32
-  %95: bool
-  %96: i32
-  %97: Point[] (points)
-  %98: i32
-  %99: Point[]
-  %100: i32
-  %101: i32
-  %102: Point
-  %103: i32
-  %104: i32
-  %105: bool
-  %106: i32
+  %93: str
+  %94: str
+  %95: str
+  %96: str[]
+  %97: i32
+  %98: str
+  %99: str
+  %100: Point[]
+  %101: i32[] (empty)
+  %102: i32
+  %103: i32[]
+  %104: i32[] (none)
+  %105: i32
+  %106: i32[]
   %107: i32[]
-  %108: str
-  %109: bool
-  %110: str
-  %111: str
-  %112: f64[]
-  %113: str
-  %114: bool
-  %115: str
-  %116: str
-  %117: bool[]
-  %118: str
-  %119: bool
-  %120: str
-  %121: str
-  %122: str
-  %123: str[]
+  %108: i32
+  %109: i32[]
+  %110: i32
+  %111: i32
+  %112: i32[]
+  %113: i32
+  %114: i32
+  %115: i32[]
+  %116: i32
+  %117: i32
+  %118: i32
+  %119: i32
+  %120: i32[]
+  %121: i32
+  %122: i32
+  %123: i32
   %124: i32
-  %125: str
-  %126: str
-  %127: str
-  %128: str
-  %129: str[]
-  %130: i32
-  %131: str
-  %132: str
-  %133: Point[]
-  %134: str
-  %135: bool
-  %136: str
-  %137: str
-  %138: i32[] (empty)
+  %125: i32[]
+  %126: i32
+  %127: i32
+  %128: i32
+  %129: i32
+  %130: i32[]
+  %131: Point[]
+  %132: i32
+  %133: i32
+  %134: Point
+  %135: Point[]
+  %136: i32
+  %137: Point
+  %138: i32
   %139: i32
-  %140: i32[]
-  %141: i32[] (none)
-  %142: i32
-  %143: i32[]
-  %144: i32[]
+  %140: i32
+  %141: Point
+  %142: Point[]
+  %143: i32[] (counts)
+  %144: i32
   %145: i32
-  %146: i32[]
+  %146: i32
   %147: i32
-  %148: i32
-  %149: str
-  %150: i32[]
+  %148: i32[]
+  %149: i32
+  %150: i32
   %151: i32
-  %152: i32
-  %153: i32[]
+  %152: i32[]
+  %153: i32
   %154: i32
   %155: i32
   %156: i32
-  %157: i32
-  %158: i32[]
+  %157: i32[]
+  %158: i32
   %159: i32
   %160: i32
   %161: i32
-  %162: i32
-  %163: i32[]
+  %162: Point[]
+  %163: i32
   %164: i32
   %165: i32
-  %166: i32
+  %166: Point
   %167: i32
-  %168: i32[]
-  %169: str
-  %170: bool
-  %171: str
-  %172: str
-  %173: Point[]
-  %174: i32
-  %175: i32
-  %176: Point
-  %177: Point[]
-  %178: i32
-  %179: Point
-  %180: i32
-  %181: i32
-  %182: i32
-  %183: Point
-  %184: Point[]
-  %185: str
-  %186: bool
-  %187: str
-  %188: str
-  %189: i32[] (counts)
-  %190: i32
+  %168: i32
+  %169: i32
+  %170: Point
+  %171: i32[]
+  %172: i32
+  %173: str
+  %174: str
+  %175: str
+  %176: Point[]
+  %177: i32
+  %178: Point
+  %179: i32
+  %180: str
+  %181: str
+  %182: i32[] (alias)
+  %183: i32[]
+  %184: i32[]
+  %185: i32
+  %186: i32
+  %187: i32[]
+  %188: i32
+  %189: i32
+  %190: i32[]
   %191: i32
-  %192: i32
+  %192: i32[]
   %193: i32
-  %194: i32[]
+  %194: i32[] (fixed)
   %195: i32
   %196: i32
-  %197: i32
-  %198: i32[]
-  %199: i32
+  %197: i32[]
+  %198: i32
+  %199: i32[]
   %200: i32
   %201: i32
-  %202: i32
+  %202: i32[]
   %203: i32[]
-  %204: i32
-  %205: i32
-  %206: i32
+  %204: i32[]
+  %205: bool
+  %206: i32[] (same)
   %207: i32
-  %208: Point[]
+  %208: i32
   %209: i32
   %210: i32
-  %211: i32
-  %212: Point
+  %211: i32[]
+  %212: i32
   %213: i32
   %214: i32
-  %215: i32
-  %216: Point
-  %217: i32[]
-  %218: str
-  %219: bool
+  %215: i32[]
+  %216: i32[]
+  %217: bool
+  %218: str[][] (grid)
+  %219: str
   %220: str
-  %221: str
-  %222: i32
-  %223: str
-  %224: str
+  %221: i32
+  %222: str[]
+  %223: i32
+  %224: i32
   %225: str
-  %226: Point[]
+  %226: str
   %227: i32
-  %228: Point
+  %228: str[]
   %229: i32
-  %230: str
-  %231: str
-  %232: i32[] (alias)
-  %233: i32[]
-  %234: i32[]
-  %235: i32
+  %230: i32
+  %231: i32
+  %232: str[][]
+  %233: i32
+  %234: i32
+  %235: str[][]
   %236: i32
-  %237: i32[]
+  %237: str[]
   %238: i32
-  %239: i32
-  %240: str
-  %241: i32[]
+  %239: str
+  %240: str[][]
+  %241: str[][]
   %242: i32
-  %243: i32[]
+  %243: str[]
   %244: i32
   %245: str
-  %246: i32[] (fixed)
+  %246: str[][]
   %247: i32
-  %248: i32
-  %249: i32[]
-  %250: i32
-  %251: i32[]
-  %252: i32
+  %248: str[]
+  %249: i32
+  %250: str
+  %251: str
+  %252: i32[][] (triangle)
   %253: i32
-  %254: i32[]
-  %255: str
-  %256: bool
-  %257: str
-  %258: str
-  %259: i32[]
+  %254: i32
+  %255: i32[]
+  %256: i32
+  %257: i32
+  %258: i32
+  %259: i32
   %260: i32[]
-  %261: bool
-  %262: str
-  %263: i32[] (same)
+  %261: i32
+  %262: i32
+  %263: i32
   %264: i32
   %265: i32
   %266: i32
-  %267: i32
-  %268: i32[]
+  %267: i32[]
+  %268: i32
   %269: i32
   %270: i32
   %271: i32
-  %272: i32[]
-  %273: i32[]
-  %274: bool
-  %275: str
-  %276: str[][] (grid)
-  %277: str
-  %278: str
+  %272: i32[][]
+  %273: i32
+  %274: i32
+  %275: i32
+  %276: i32[][]
+  %277: i32[] (row)
+  %278: i32
   %279: i32
-  %280: str[]
-  %281: i32
-  %282: i32
-  %283: str
+  %280: bool
+  %281: i32[]
+  %282: i32[]
+  %283: i32
   %284: str
-  %285: i32
-  %286: str[]
-  %287: i32
-  %288: i32
-  %289: i32
-  %290: str[][]
-  %291: i32
-  %292: i32
-  %293: str[][]
+  %285: str
+  %286: str
+  %287: i32[]
+  %288: str
+  %289: bool
+  %290: str
+  %291: str
+  %292: str
+  %293: i32
   %294: i32
-  %295: str[]
+  %295: i32
   %296: i32
-  %297: str
-  %298: str[][]
-  %299: str
-  %300: bool
-  %301: str
-  %302: str
-  %303: str[][]
+  %297: i32
+  %298: i32
+  %299: i32
+  %300: i32
+  %301: i32[]
+  %302: i32
+  %303: i32
   %304: i32
-  %305: str[]
+  %305: i32
   %306: i32
-  %307: str
-  %308: str[][]
+  %307: i32
+  %308: i32 (n)
   %309: i32
-  %310: str[]
-  %311: i32
-  %312: str
-  %313: str
-  %314: i32[][] (triangle)
-  %315: i32
+  %310: i32
+  %311: bool
+  %312: i32
+  %313: i32
+  %314: i32
+  %315: bool
   %316: i32
-  %317: i32[]
-  %318: i32
+  %317: i32
+  %318: bool
   %319: i32
-  %320: i32
-  %321: i32
-  %322: i32[]
+  %320: str
+  %321: str
+  %322: str
   %323: i32
-  %324: i32
-  %325: i32
-  %326: i32
-  %327: i32
+  %324: i64 (total)
+  %325: i64
+  %326: i32[]
+  %327: i64 (n)
   %328: i32
-  %329: i32[]
-  %330: i32
+  %329: i32
+  %330: bool
   %331: i32
-  %332: i32
-  %333: i32
-  %334: i32[][]
-  %335: i32
+  %332: i64
+  %333: i64
+  %334: i64
+  %335: i64
   %336: i32
-  %337: i32
-  %338: i32[][]
-  %339: i32[] (row)
-  %340: i32
-  %341: i32
-  %342: bool
-  %343: i32[]
-  %344: i32[]
+  %337: i64
+  %338: object[] (cats)
+  %339: str
+  %340: object
+  %341: str
+  %342: object
+  %343: i32
+  %344: object[]
   %345: i32
-  %346: str
-  %347: str
-  %348: str
-  %349: i32[]
-  %350: str
+  %346: i32
+  %347: object[]
+  %348: object (animal)
+  %349: i32
+  %350: i32
   %351: bool
-  %352: str
-  %353: str
+  %352: object
+  %353: object
   %354: str
-  %355: i32
-  %356: i32
+  %355: str
+  %356: str
   %357: i32
-  %358: i32
-  %359: i32
-  %360: i32
-  %361: i32
-  %362: i32
-  %363: i32[]
-  %364: i32
+  %358: object[] (animals)
+  %359: str
+  %360: object
+  %361: str
+  %362: object
+  %363: i32
+  %364: object[]
   %365: i32
   %366: i32
-  %367: i32
+  %367: object[]
   %368: i32
-  %369: i32
-  %370: i32 (n)
-  %371: i32
+  %369: Suit
+  %370: Suit
+  %371: Suit
   %372: i32
-  %373: bool
+  %373: Suit[]
   %374: i32
   %375: i32
   %376: i32
-  %377: bool
+  %377: Suit (suit)
   %378: i32
   %379: i32
   %380: bool
-  %381: i32
-  %382: str
-  %383: str
+  %381: Suit
+  %382: Suit
+  %383: i32
   %384: str
-  %385: i32
-  %386: i64 (total)
-  %387: i64
-  %388: i32[]
-  %389: i64 (n)
-  %390: i32
-  %391: i32
-  %392: bool
-  %393: i32
-  %394: i64
-  %395: i64
-  %396: i64
-  %397: i64
+  %385: str
+  %386: str
+  %387: Suit
+  %388: str
+  %389: str
+  %390: str
+  %391: str
+  %392: i32
+  %393: Suit
+  %394: Suit
+  %395: Suit
+  %396: i32
+  %397: Suit[]
   %398: i32
-  %399: i64
-  %400: str
-  %401: object[] (cats)
-  %402: str
-  %403: object
-  %404: str
-  %405: object
+  %399: i32
+  %400: i32
+  %401: Suit
+  %402: Suit
+  %403: Suit
+  %404: i32
+  %405: Suit[]
   %406: i32
-  %407: object[]
+  %407: i32
   %408: i32
   %409: i32
-  %410: object[]
-  %411: object (animal)
-  %412: i32
-  %413: i32
-  %414: bool
-  %415: object
-  %416: object
-  %417: str
-  %418: str
-  %419: str
-  %420: i32
-  %421: object[] (animals)
-  %422: str
-  %423: object
-  %424: str
-  %425: object
-  %426: i32
-  %427: object[]
-  %428: i32
-  %429: i32
-  %430: object[]
-  %431: i32
-  %432: str
-  %433: Suit
-  %434: Suit
-  %435: Suit
-  %436: i32
-  %437: Suit[]
-  %438: i32
-  %439: i32
-  %440: i32
-  %441: Suit (suit)
-  %442: i32
-  %443: i32
-  %444: bool
-  %445: Suit
-  %446: Suit
-  %447: i32
-  %448: str
-  %449: str
-  %450: str
-  %451: Suit
-  %452: str
-  %453: str
-  %454: str
-  %455: str
-  %456: i32
-  %457: Suit
-  %458: Suit
-  %459: Suit
-  %460: i32
-  %461: Suit[]
-  %462: i32
-  %463: i32
-  %464: i32
-  %465: str
-  %466: bool
-  %467: str
-  %468: str
-  %469: Suit
-  %470: Suit
-  %471: Suit
-  %472: i32
-  %473: Suit[]
-  %474: i32
-  %475: i32
-  %476: i32
-  %477: i32
-  %478: Suit
-  %479: str
+  %410: Suit
 bb0:
   %1 = %0
   %2 = length %1
-  %3 = to_string %2
-  println %3
-  %5 = const 1
-  %6 = const 2
+  call println<integer>(%2)
+  %4 = const 1
+  %5 = const 2
+  %6 = const 3
   %7 = const 3
-  %8 = const 3
-  %9 = new i32[%8]
-  %10 = const 0
-  %9[%10] = %5
-  %11 = const 1
-  %9[%11] = %6
-  %12 = const 2
-  %9[%12] = %7
-  %4 = %9
-  %14 = const 1
-  %15 = const -2
-  %16 = const 127
-  %17 = const 3
-  %18 = new i8[%17]
-  %19 = const 0
-  %18[%19] = %14
-  %20 = const 1
-  %18[%20] = %15
-  %21 = const 2
-  %18[%21] = %16
-  %13 = %18
-  %23 = const 1.0
-  %24 = const 2.5
-  %25 = const 2
-  %26 = new f64[%25]
-  %27 = const 0
-  %26[%27] = %23
-  %28 = const 1
-  %26[%28] = %24
-  %22 = %26
-  %30 = const 1
-  %31 = convert %30
-  %32 = const 2.5
-  %33 = const 2
-  %34 = new f64[%33]
-  %35 = const 0
-  %34[%35] = %31
-  %36 = const 1
-  %34[%36] = %32
-  %29 = %34
-  %38 = const "a"
-  %39 = const "bb"
-  %40 = const 2
-  %41 = new str[%40]
-  %42 = const 0
-  %41[%42] = %38
-  %43 = const 1
-  %41[%43] = %39
-  %37 = %41
-  %44 = %4
-  %46 = is_null %44
-  branch %46, bb1, bb2
+  %8 = new i32[%7]
+  %9 = const 0
+  %8[%9] = %4
+  %10 = const 1
+  %8[%10] = %5
+  %11 = const 2
+  %8[%11] = %6
+  %3 = %8
+  %13 = const 1
+  %14 = const -2
+  %15 = const 127
+  %16 = const 3
+  %17 = new i8[%16]
+  %18 = const 0
+  %17[%18] = %13
+  %19 = const 1
+  %17[%19] = %14
+  %20 = const 2
+  %17[%20] = %15
+  %12 = %17
+  %22 = const 1.0
+  %23 = const 2.5
+  %24 = const 2
+  %25 = new f64[%24]
+  %26 = const 0
+  %25[%26] = %22
+  %27 = const 1
+  %25[%27] = %23
+  %21 = %25
+  %29 = const 1
+  %30 = convert %29
+  %31 = const 2.5
+  %32 = const 2
+  %33 = new f64[%32]
+  %34 = const 0
+  %33[%34] = %30
+  %35 = const 1
+  %33[%35] = %31
+  %28 = %33
+  %37 = const "a"
+  %38 = const "bb"
+  %39 = const 2
+  %40 = new str[%39]
+  %41 = const 0
+  %40[%41] = %37
+  %42 = const 1
+  %40[%42] = %38
+  %36 = %40
+  %43 = %3
+  call println<integer[]>(%43)
+  %44 = %12
+  call println<byte[]>(%44)
+  %45 = %21
+  call println<double[]>(%45)
+  %46 = %28
+  call println<double[]>(%46)
+  %47 = %36
+  call println<string[]>(%47)
+  %48 = %3
+  %49 = length %48
+  %50 = const " "
+  %51 = to_string %49
+  %52 = concat %51, %50
+  %53 = %36
+  %54 = const 1
+  %55 = %53[%54]
+  %56 = str.length %55
+  %57 = to_string %56
+  %58 = concat %52, %57
+  call println<string>(%58)
+  %60 = const 3
+  %61 = new i32[%60]
+  %59 = %61
+  %63 = const 2
+  %64 = new f64[%63]
+  %62 = %64
+  %66 = const 2
+  %67 = new bool[%66]
+  %65 = %67
+  %69 = const 2
+  %70 = new str[%69]
+  %71 = const ""
+  %72 = length %70
+  %73 = const 0
+  goto bb1
 bb1:
-  %47 = const "null"
-  %45 = %47
-  goto bb3
+  %74 = lt %73, %72
+  branch %74, bb2, bb3
 bb2:
-  %48 = call i32[].toString(%44)
-  %45 = %48
-  goto bb3
+  %70[%73] = %71
+  %75 = const 1
+  %73 = add %73, %75
+  goto bb1
 bb3:
-  println %45
-  %49 = %13
-  %51 = is_null %49
-  branch %51, bb7, bb8
+  %68 = %70
+  %77 = const 2
+  %78 = new Point[%77]
+  %79 = const 0
+  %80 = const 7
+  %81 = Point { %79, %80 }
+  %82 = length %78
+  %83 = const 0
+  goto bb7
 bb4:
   unreachable
 bb5:
@@ -832,18 +808,264 @@ bb5:
 bb6:
   unreachable
 bb7:
-  %52 = const "null"
-  %50 = %52
-  goto bb9
+  %84 = lt %83, %82
+  branch %84, bb8, bb9
 bb8:
-  %53 = call i8[].toString(%49)
-  %50 = %53
-  goto bb9
+  %78[%83] = %81
+  %85 = const 1
+  %83 = add %83, %85
+  goto bb7
 bb9:
-  println %50
-  %54 = %22
-  %56 = is_null %54
-  branch %56, bb13, bb14
+  %76 = %78
+  %86 = %59
+  call println<integer[]>(%86)
+  %87 = %62
+  call println<double[]>(%87)
+  %88 = %65
+  call println<boolean[]>(%88)
+  %89 = const "["
+  %90 = %68
+  %91 = const 0
+  %92 = %90[%91]
+  %93 = concat %89, %92
+  %94 = const "]"
+  %95 = concat %93, %94
+  %96 = %68
+  %97 = length %96
+  %98 = to_string %97
+  %99 = concat %95, %98
+  call println<string>(%99)
+  %100 = %76
+  call println<Point[]>(%100)
+  %102 = const 0
+  %103 = new i32[%102]
+  %101 = %103
+  %105 = const 0
+  %106 = new i32[%105]
+  %104 = %106
+  %107 = %101
+  %108 = length %107
+  %109 = %104
+  %110 = length %109
+  %111 = add.trap %108, %110
+  call println<integer>(%111)
+  %112 = %3
+  %113 = const 0
+  %114 = const 10
+  %112[%113] = %114
+  %115 = %3
+  %116 = const 1
+  %117 = %115[%116]
+  %118 = const 5
+  %119 = add.trap %117, %118
+  %115[%116] = %119
+  %120 = %3
+  %121 = const 2
+  %122 = %120[%121]
+  %123 = const 1
+  %124 = add.trap %122, %123
+  %120[%121] = %124
+  %125 = %3
+  %126 = const 2
+  %127 = %125[%126]
+  %128 = const 1
+  %129 = add.trap %127, %128
+  %125[%126] = %129
+  %130 = %3
+  call println<integer[]>(%130)
+  %131 = %76
+  %132 = const 1
+  %133 = const 4
+  %134 = %131[%132]
+  %134.x = %133
+  %131[%132] = %134
+  %135 = %76
+  %136 = const 0
+  %137 = %135[%136]
+  %138 = %137.y
+  %139 = const 100
+  %140 = add.trap %138, %139
+  %141 = %135[%136]
+  %141.y = %140
+  %135[%136] = %141
+  %142 = %76
+  call println<Point[]>(%142)
+  %144 = const 0
+  %145 = const 0
+  %146 = const 0
+  %147 = const 3
+  %148 = new i32[%147]
+  %149 = const 0
+  %148[%149] = %144
+  %150 = const 1
+  %148[%150] = %145
+  %151 = const 2
+  %148[%151] = %146
+  %143 = %148
+  %152 = %143
+  %153 = call next()
+  %154 = %152[%153]
+  %155 = const 10
+  %156 = add.trap %154, %155
+  %152[%153] = %156
+  %157 = %143
+  %158 = call next()
+  %159 = %157[%158]
+  %160 = const 1
+  %161 = add.trap %159, %160
+  %157[%158] = %161
+  %162 = %76
+  %163 = call next()
+  %164 = const 2
+  %165 = sub.trap %163, %164
+  %166 = %162[%165]
+  %167 = %166.x
+  %168 = const 1
+  %169 = add.trap %167, %168
+  %170 = %162[%165]
+  %170.x = %169
+  %162[%165] = %170
+  %171 = %143
+  call println<integer[]>(%171)
+  %172 = load counter
+  %173 = const " "
+  %174 = to_string %172
+  %175 = concat %174, %173
+  %176 = %76
+  %177 = const 0
+  %178 = %176[%177]
+  %179 = %178.x
+  %180 = to_string %179
+  %181 = concat %175, %180
+  call println<string>(%181)
+  %183 = %3
+  %182 = %183
+  %184 = %182
+  %185 = const 0
+  %186 = const 99
+  %184[%185] = %186
+  %187 = %3
+  %188 = const 0
+  %189 = %187[%188]
+  call println<integer>(%189)
+  %190 = %3
+  %191 = const 4
+  call fill(%190, %191)
+  %192 = %3
+  %193 = call sum(%192)
+  call println<integer>(%193)
+  %195 = const 1
+  %196 = const 1
+  %197 = new i32[%196]
+  %198 = const 0
+  %197[%198] = %195
+  %194 = %197
+  %199 = %194
+  %200 = const 0
+  %201 = const 2
+  %199[%200] = %201
+  %202 = %194
+  call println<integer[]>(%202)
+  %203 = %182
+  %204 = %3
+  %205 = eq %203, %204
+  call println<boolean>(%205)
+  %207 = const 4
+  %208 = const 4
+  %209 = const 4
+  %210 = const 3
+  %211 = new i32[%210]
+  %212 = const 0
+  %211[%212] = %207
+  %213 = const 1
+  %211[%213] = %208
+  %214 = const 2
+  %211[%214] = %209
+  %206 = %211
+  %215 = %206
+  %216 = %3
+  %217 = eq %215, %216
+  call println<boolean>(%217)
+  %219 = const "a"
+  %220 = const "b"
+  %221 = const 2
+  %222 = new str[%221]
+  %223 = const 0
+  %222[%223] = %219
+  %224 = const 1
+  %222[%224] = %220
+  %225 = const "c"
+  %226 = const "d"
+  %227 = const 2
+  %228 = new str[%227]
+  %229 = const 0
+  %228[%229] = %225
+  %230 = const 1
+  %228[%230] = %226
+  %231 = const 2
+  %232 = new str[][%231]
+  %233 = const 0
+  %232[%233] = %222
+  %234 = const 1
+  %232[%234] = %228
+  %218 = %232
+  %235 = %218
+  %236 = const 1
+  %237 = %235[%236]
+  %238 = const 0
+  %239 = const "C"
+  %237[%238] = %239
+  %240 = %218
+  call println<string[][]>(%240)
+  %241 = %218
+  %242 = const 1
+  %243 = %241[%242]
+  %244 = const 0
+  %245 = %243[%244]
+  %246 = %218
+  %247 = const 0
+  %248 = %246[%247]
+  %249 = const 1
+  %250 = %248[%249]
+  %251 = concat %245, %250
+  call println<string>(%251)
+  %253 = const 1
+  %254 = const 1
+  %255 = new i32[%254]
+  %256 = const 0
+  %255[%256] = %253
+  %257 = const 1
+  %258 = const 1
+  %259 = const 2
+  %260 = new i32[%259]
+  %261 = const 0
+  %260[%261] = %257
+  %262 = const 1
+  %260[%262] = %258
+  %263 = const 1
+  %264 = const 2
+  %265 = const 1
+  %266 = const 3
+  %267 = new i32[%266]
+  %268 = const 0
+  %267[%268] = %263
+  %269 = const 1
+  %267[%269] = %264
+  %270 = const 2
+  %267[%270] = %265
+  %271 = const 3
+  %272 = new i32[][%271]
+  %273 = const 0
+  %272[%273] = %255
+  %274 = const 1
+  %272[%274] = %260
+  %275 = const 2
+  %272[%275] = %267
+  %252 = %272
+  %276 = %252
+  %278 = length %276
+  %279 = const 0
+  goto bb13
 bb10:
   unreachable
 bb11:
@@ -851,37 +1073,63 @@ bb11:
 bb12:
   unreachable
 bb13:
-  %57 = const "null"
-  %55 = %57
-  goto bb15
+  %280 = lt %279, %278
+  branch %280, bb14, bb16
 bb14:
-  %58 = call f64[].toString(%54)
-  %55 = %58
-  goto bb15
+  %281 = %276[%279]
+  %277 = %281
+  %282 = %277
+  %283 = length %282
+  %284 = const ": "
+  %285 = to_string %283
+  %286 = concat %285, %284
+  %287 = %277
+  %289 = is_null %287
+  branch %289, bb19, bb20
 bb15:
-  println %55
-  %59 = %29
-  %61 = is_null %59
-  branch %61, bb19, bb20
+  %293 = const 1
+  %279 = add %279, %293
+  goto bb13
 bb16:
-  unreachable
+  %294 = const 1
+  %295 = const 2
+  %296 = const 3
+  %297 = const 4
+  %298 = const 5
+  %299 = const 6
+  %300 = const 6
+  %301 = new i32[%300]
+  %302 = const 0
+  %301[%302] = %294
+  %303 = const 1
+  %301[%303] = %295
+  %304 = const 2
+  %301[%304] = %296
+  %305 = const 3
+  %301[%305] = %297
+  %306 = const 4
+  %301[%306] = %298
+  %307 = const 5
+  %301[%307] = %299
+  %309 = length %301
+  %310 = const 0
+  goto bb27
 bb17:
   unreachable
 bb18:
   unreachable
 bb19:
-  %62 = const "null"
-  %60 = %62
+  %290 = const "null"
+  %288 = %290
   goto bb21
 bb20:
-  %63 = call f64[].toString(%59)
-  %60 = %63
+  %291 = call i32[].toString(%287)
+  %288 = %291
   goto bb21
 bb21:
-  println %60
-  %64 = %37
-  %66 = is_null %64
-  branch %66, bb25, bb26
+  %292 = concat %286, %288
+  call println<string>(%292)
+  goto bb15
 bb22:
   unreachable
 bb23:
@@ -889,104 +1137,69 @@ bb23:
 bb24:
   unreachable
 bb25:
-  %67 = const "null"
-  %65 = %67
-  goto bb27
+  unreachable
 bb26:
-  %68 = call str[].toString(%64)
-  %65 = %68
-  goto bb27
+  unreachable
 bb27:
-  println %65
-  %69 = %4
-  %70 = length %69
-  %71 = const " "
-  %72 = to_string %70
-  %73 = concat %72, %71
-  %74 = %37
-  %75 = const 1
-  %76 = %74[%75]
-  %77 = str.length %76
-  %78 = to_string %77
-  %79 = concat %73, %78
-  println %79
-  %81 = const 3
-  %82 = new i32[%81]
-  %80 = %82
-  %84 = const 2
-  %85 = new f64[%84]
-  %83 = %85
-  %87 = const 2
-  %88 = new bool[%87]
-  %86 = %88
-  %90 = const 2
-  %91 = new str[%90]
-  %92 = const ""
-  %93 = length %91
-  %94 = const 0
-  goto bb31
+  %311 = lt %310, %309
+  branch %311, bb28, bb30
 bb28:
-  unreachable
+  %312 = %301[%310]
+  %308 = %312
+  %313 = %308
+  %314 = const 2
+  %315 = eq %313, %314
+  branch %315, bb33, bb34
 bb29:
-  unreachable
+  %323 = const 1
+  %310 = add %310, %323
+  goto bb27
 bb30:
-  unreachable
+  call println()
+  %325 = const 0
+  %324 = %325
+  %326 = %3
+  %328 = length %326
+  %329 = const 0
+  goto bb49
 bb31:
-  %95 = lt %94, %93
-  branch %95, bb32, bb33
+  unreachable
 bb32:
-  %91[%94] = %92
-  %96 = const 1
-  %94 = add %94, %96
-  goto bb31
+  unreachable
 bb33:
-  %89 = %91
-  %98 = const 2
-  %99 = new Point[%98]
-  %100 = const 0
-  %101 = const 7
-  %102 = Point { %100, %101 }
-  %103 = length %99
-  %104 = const 0
-  goto bb37
+  goto bb29
 bb34:
-  unreachable
+  goto bb35
 bb35:
-  unreachable
+  %316 = %308
+  %317 = const 5
+  %318 = eq %316, %317
+  branch %318, bb40, bb41
 bb36:
   unreachable
 bb37:
-  %105 = lt %104, %103
-  branch %105, bb38, bb39
+  goto bb35
 bb38:
-  %99[%104] = %102
-  %106 = const 1
-  %104 = add %104, %106
-  goto bb37
+  unreachable
 bb39:
-  %97 = %99
-  %107 = %80
-  %109 = is_null %107
-  branch %109, bb43, bb44
+  unreachable
 bb40:
-  unreachable
+  goto bb30
 bb41:
-  unreachable
+  goto bb42
 bb42:
-  unreachable
+  %319 = %308
+  %320 = const " "
+  %321 = to_string %319
+  %322 = concat %321, %320
+  call print<string>(%322)
+  goto bb29
 bb43:
-  %110 = const "null"
-  %108 = %110
-  goto bb45
+  unreachable
 bb44:
-  %111 = call i32[].toString(%107)
-  %108 = %111
-  goto bb45
+  goto bb42
 bb45:
-  println %108
-  %112 = %83
-  %114 = is_null %112
-  branch %114, bb49, bb50
+  unreachable
 bb46:
   unreachable
 bb47:
@@ -994,702 +1207,163 @@ bb47:
 bb48:
   unreachable
 bb49:
-  %115 = const "null"
-  %113 = %115
-  goto bb51
+  %330 = lt %329, %328
+  branch %330, bb50, bb52
 bb50:
-  %116 = call f64[].toString(%112)
-  %113 = %116
+  %331 = %326[%329]
+  %332 = convert %331
+  %327 = %332
+  %333 = %324
+  %334 = %327
+  %335 = add.trap %333, %334
+  %324 = %335
   goto bb51
 bb51:
-  println %113
-  %117 = %86
-  %119 = is_null %117
-  branch %119, bb55, bb56
+  %336 = const 1
+  %329 = add %329, %336
+  goto bb49
 bb52:
-  unreachable
+  %337 = %324
+  call println<long>(%337)
+  %339 = const "Tom"
+  %340 = new Cat
+  call Cat.new(%340, %339)
+  %341 = const "Kit"
+  %342 = new Cat
+  call Cat.new(%342, %341)
+  %343 = const 2
+  %344 = new object[%343]
+  %345 = const 0
+  %344[%345] = %340
+  %346 = const 1
+  %344[%346] = %342
+  %338 = %344
+  %347 = %338
+  %349 = length %347
+  %350 = const 0
+  goto bb57
 bb53:
   unreachable
 bb54:
   unreachable
 bb55:
-  %120 = const "null"
-  %118 = %120
-  goto bb57
+  unreachable
 bb56:
-  %121 = call bool[].toString(%117)
-  %118 = %121
-  goto bb57
+  unreachable
 bb57:
-  println %118
-  %122 = const "["
-  %123 = %89
-  %124 = const 0
-  %125 = %123[%124]
-  %126 = concat %122, %125
-  %127 = const "]"
-  %128 = concat %126, %127
-  %129 = %89
-  %130 = length %129
-  %131 = to_string %130
-  %132 = concat %128, %131
-  println %132
-  %133 = %97
-  %135 = is_null %133
-  branch %135, bb61, bb62
+  %351 = lt %350, %349
+  branch %351, bb58, bb60
 bb58:
-  unreachable
+  %352 = %347[%350]
+  %348 = %352
+  %353 = %348
+  %354 = %353->name
+  %355 = const " "
+  %356 = concat %354, %355
+  call print<string>(%356)
+  goto bb59
 bb59:
-  unreachable
+  %357 = const 1
+  %350 = add %350, %357
+  goto bb57
 bb60:
-  unreachable
+  call println()
+  %359 = const "Felix"
+  %360 = new Cat
+  call Cat.new(%360, %359)
+  %361 = const "Generic"
+  %362 = new Animal
+  call Animal.new(%362, %361)
+  %363 = const 2
+  %364 = new object[%363]
+  %365 = const 0
+  %364[%365] = %360
+  %366 = const 1
+  %364[%366] = %362
+  %358 = %364
+  %367 = %358
+  %368 = length %367
+  call println<integer>(%368)
+  %369 = const 0
+  %370 = const 1
+  %371 = const 2
+  %372 = const 3
+  %373 = new Suit[%372]
+  %374 = const 0
+  %373[%374] = %369
+  %375 = const 1
+  %373[%375] = %370
+  %376 = const 2
+  %373[%376] = %371
+  %378 = length %373
+  %379 = const 0
+  goto bb65
 bb61:
-  %136 = const "null"
-  %134 = %136
-  goto bb63
+  unreachable
 bb62:
-  %137 = call Point[].toString(%133)
-  %134 = %137
-  goto bb63
+  unreachable
 bb63:
-  println %134
-  %139 = const 0
-  %140 = new i32[%139]
-  %138 = %140
-  %142 = const 0
-  %143 = new i32[%142]
-  %141 = %143
-  %144 = %138
-  %145 = length %144
-  %146 = %141
-  %147 = length %146
-  %148 = add.trap %145, %147
-  %149 = to_string %148
-  println %149
-  %150 = %4
-  %151 = const 0
-  %152 = const 10
-  %150[%151] = %152
-  %153 = %4
-  %154 = const 1
-  %155 = %153[%154]
-  %156 = const 5
-  %157 = add.trap %155, %156
-  %153[%154] = %157
-  %158 = %4
-  %159 = const 2
-  %160 = %158[%159]
-  %161 = const 1
-  %162 = add.trap %160, %161
-  %158[%159] = %162
-  %163 = %4
-  %164 = const 2
-  %165 = %163[%164]
-  %166 = const 1
-  %167 = add.trap %165, %166
-  %163[%164] = %167
-  %168 = %4
-  %170 = is_null %168
-  branch %170, bb67, bb68
+  unreachable
 bb64:
   unreachable
 bb65:
-  unreachable
+  %380 = lt %379, %378
+  branch %380, bb66, bb68
 bb66:
-  unreachable
+  %381 = %373[%379]
+  %377 = %381
+  %382 = %377
+  %383 = convert %382
+  %384 = const ":"
+  %385 = to_string %383
+  %386 = concat %385, %384
+  %387 = %377
+  %388 = call Suit.name(%387)
+  %389 = concat %386, %388
+  %390 = const " "
+  %391 = concat %389, %390
+  call print<string>(%391)
+  goto bb67
 bb67:
-  %171 = const "null"
-  %169 = %171
-  goto bb69
+  %392 = const 1
+  %379 = add %379, %392
+  goto bb65
 bb68:
-  %172 = call i32[].toString(%168)
-  %169 = %172
-  goto bb69
+  call println()
+  %393 = const 0
+  %394 = const 1
+  %395 = const 2
+  %396 = const 3
+  %397 = new Suit[%396]
+  %398 = const 0
+  %397[%398] = %393
+  %399 = const 1
+  %397[%399] = %394
+  %400 = const 2
+  %397[%400] = %395
+  call println<Suit[]>(%397)
+  %401 = const 0
+  %402 = const 1
+  %403 = const 2
+  %404 = const 3
+  %405 = new Suit[%404]
+  %406 = const 0
+  %405[%406] = %401
+  %407 = const 1
+  %405[%407] = %402
+  %408 = const 2
+  %405[%408] = %403
+  %409 = const 2
+  %410 = %405[%409]
+  call println<Suit>(%410)
+  return
 bb69:
-  println %169
-  %173 = %97
-  %174 = const 1
-  %175 = const 4
-  %176 = %173[%174]
-  %176.x = %175
-  %173[%174] = %176
-  %177 = %97
-  %178 = const 0
-  %179 = %177[%178]
-  %180 = %179.y
-  %181 = const 100
-  %182 = add.trap %180, %181
-  %183 = %177[%178]
-  %183.y = %182
-  %177[%178] = %183
-  %184 = %97
-  %186 = is_null %184
-  branch %186, bb73, bb74
+  unreachable
 bb70:
   unreachable
 bb71:
   unreachable
 bb72:
-  unreachable
-bb73:
-  %187 = const "null"
-  %185 = %187
-  goto bb75
-bb74:
-  %188 = call Point[].toString(%184)
-  %185 = %188
-  goto bb75
-bb75:
-  println %185
-  %190 = const 0
-  %191 = const 0
-  %192 = const 0
-  %193 = const 3
-  %194 = new i32[%193]
-  %195 = const 0
-  %194[%195] = %190
-  %196 = const 1
-  %194[%196] = %191
-  %197 = const 2
-  %194[%197] = %192
-  %189 = %194
-  %198 = %189
-  %199 = call next()
-  %200 = %198[%199]
-  %201 = const 10
-  %202 = add.trap %200, %201
-  %198[%199] = %202
-  %203 = %189
-  %204 = call next()
-  %205 = %203[%204]
-  %206 = const 1
-  %207 = add.trap %205, %206
-  %203[%204] = %207
-  %208 = %97
-  %209 = call next()
-  %210 = const 2
-  %211 = sub.trap %209, %210
-  %212 = %208[%211]
-  %213 = %212.x
-  %214 = const 1
-  %215 = add.trap %213, %214
-  %216 = %208[%211]
-  %216.x = %215
-  %208[%211] = %216
-  %217 = %189
-  %219 = is_null %217
-  branch %219, bb79, bb80
-bb76:
-  unreachable
-bb77:
-  unreachable
-bb78:
-  unreachable
-bb79:
-  %220 = const "null"
-  %218 = %220
-  goto bb81
-bb80:
-  %221 = call i32[].toString(%217)
-  %218 = %221
-  goto bb81
-bb81:
-  println %218
-  %222 = load counter
-  %223 = const " "
-  %224 = to_string %222
-  %225 = concat %224, %223
-  %226 = %97
-  %227 = const 0
-  %228 = %226[%227]
-  %229 = %228.x
-  %230 = to_string %229
-  %231 = concat %225, %230
-  println %231
-  %233 = %4
-  %232 = %233
-  %234 = %232
-  %235 = const 0
-  %236 = const 99
-  %234[%235] = %236
-  %237 = %4
-  %238 = const 0
-  %239 = %237[%238]
-  %240 = to_string %239
-  println %240
-  %241 = %4
-  %242 = const 4
-  call fill(%241, %242)
-  %243 = %4
-  %244 = call sum(%243)
-  %245 = to_string %244
-  println %245
-  %247 = const 1
-  %248 = const 1
-  %249 = new i32[%248]
-  %250 = const 0
-  %249[%250] = %247
-  %246 = %249
-  %251 = %246
-  %252 = const 0
-  %253 = const 2
-  %251[%252] = %253
-  %254 = %246
-  %256 = is_null %254
-  branch %256, bb85, bb86
-bb82:
-  unreachable
-bb83:
-  unreachable
-bb84:
-  unreachable
-bb85:
-  %257 = const "null"
-  %255 = %257
-  goto bb87
-bb86:
-  %258 = call i32[].toString(%254)
-  %255 = %258
-  goto bb87
-bb87:
-  println %255
-  %259 = %232
-  %260 = %4
-  %261 = eq %259, %260
-  %262 = to_string %261
-  println %262
-  %264 = const 4
-  %265 = const 4
-  %266 = const 4
-  %267 = const 3
-  %268 = new i32[%267]
-  %269 = const 0
-  %268[%269] = %264
-  %270 = const 1
-  %268[%270] = %265
-  %271 = const 2
-  %268[%271] = %266
-  %263 = %268
-  %272 = %263
-  %273 = %4
-  %274 = eq %272, %273
-  %275 = to_string %274
-  println %275
-  %277 = const "a"
-  %278 = const "b"
-  %279 = const 2
-  %280 = new str[%279]
-  %281 = const 0
-  %280[%281] = %277
-  %282 = const 1
-  %280[%282] = %278
-  %283 = const "c"
-  %284 = const "d"
-  %285 = const 2
-  %286 = new str[%285]
-  %287 = const 0
-  %286[%287] = %283
-  %288 = const 1
-  %286[%288] = %284
-  %289 = const 2
-  %290 = new str[][%289]
-  %291 = const 0
-  %290[%291] = %280
-  %292 = const 1
-  %290[%292] = %286
-  %276 = %290
-  %293 = %276
-  %294 = const 1
-  %295 = %293[%294]
-  %296 = const 0
-  %297 = const "C"
-  %295[%296] = %297
-  %298 = %276
-  %300 = is_null %298
-  branch %300, bb91, bb92
-bb88:
-  unreachable
-bb89:
-  unreachable
-bb90:
-  unreachable
-bb91:
-  %301 = const "null"
-  %299 = %301
-  goto bb93
-bb92:
-  %302 = call str[][].toString(%298)
-  %299 = %302
-  goto bb93
-bb93:
-  println %299
-  %303 = %276
-  %304 = const 1
-  %305 = %303[%304]
-  %306 = const 0
-  %307 = %305[%306]
-  %308 = %276
-  %309 = const 0
-  %310 = %308[%309]
-  %311 = const 1
-  %312 = %310[%311]
-  %313 = concat %307, %312
-  println %313
-  %315 = const 1
-  %316 = const 1
-  %317 = new i32[%316]
-  %318 = const 0
-  %317[%318] = %315
-  %319 = const 1
-  %320 = const 1
-  %321 = const 2
-  %322 = new i32[%321]
-  %323 = const 0
-  %322[%323] = %319
-  %324 = const 1
-  %322[%324] = %320
-  %325 = const 1
-  %326 = const 2
-  %327 = const 1
-  %328 = const 3
-  %329 = new i32[%328]
-  %330 = const 0
-  %329[%330] = %325
-  %331 = const 1
-  %329[%331] = %326
-  %332 = const 2
-  %329[%332] = %327
-  %333 = const 3
-  %334 = new i32[][%333]
-  %335 = const 0
-  %334[%335] = %317
-  %336 = const 1
-  %334[%336] = %322
-  %337 = const 2
-  %334[%337] = %329
-  %314 = %334
-  %338 = %314
-  %340 = length %338
-  %341 = const 0
-  goto bb97
-bb94:
-  unreachable
-bb95:
-  unreachable
-bb96:
-  unreachable
-bb97:
-  %342 = lt %341, %340
-  branch %342, bb98, bb100
-bb98:
-  %343 = %338[%341]
-  %339 = %343
-  %344 = %339
-  %345 = length %344
-  %346 = const ": "
-  %347 = to_string %345
-  %348 = concat %347, %346
-  %349 = %339
-  %351 = is_null %349
-  branch %351, bb103, bb104
-bb99:
-  %355 = const 1
-  %341 = add %341, %355
-  goto bb97
-bb100:
-  %356 = const 1
-  %357 = const 2
-  %358 = const 3
-  %359 = const 4
-  %360 = const 5
-  %361 = const 6
-  %362 = const 6
-  %363 = new i32[%362]
-  %364 = const 0
-  %363[%364] = %356
-  %365 = const 1
-  %363[%365] = %357
-  %366 = const 2
-  %363[%366] = %358
-  %367 = const 3
-  %363[%367] = %359
-  %368 = const 4
-  %363[%368] = %360
-  %369 = const 5
-  %363[%369] = %361
-  %371 = length %363
-  %372 = const 0
-  goto bb111
-bb101:
-  unreachable
-bb102:
-  unreachable
-bb103:
-  %352 = const "null"
-  %350 = %352
-  goto bb105
-bb104:
-  %353 = call i32[].toString(%349)
-  %350 = %353
-  goto bb105
-bb105:
-  %354 = concat %348, %350
-  println %354
-  goto bb99
-bb106:
-  unreachable
-bb107:
-  unreachable
-bb108:
-  unreachable
-bb109:
-  unreachable
-bb110:
-  unreachable
-bb111:
-  %373 = lt %372, %371
-  branch %373, bb112, bb114
-bb112:
-  %374 = %363[%372]
-  %370 = %374
-  %375 = %370
-  %376 = const 2
-  %377 = eq %375, %376
-  branch %377, bb117, bb118
-bb113:
-  %385 = const 1
-  %372 = add %372, %385
-  goto bb111
-bb114:
-  println
-  %387 = const 0
-  %386 = %387
-  %388 = %4
-  %390 = length %388
-  %391 = const 0
-  goto bb133
-bb115:
-  unreachable
-bb116:
-  unreachable
-bb117:
-  goto bb113
-bb118:
-  goto bb119
-bb119:
-  %378 = %370
-  %379 = const 5
-  %380 = eq %378, %379
-  branch %380, bb124, bb125
-bb120:
-  unreachable
-bb121:
-  goto bb119
-bb122:
-  unreachable
-bb123:
-  unreachable
-bb124:
-  goto bb114
-bb125:
-  goto bb126
-bb126:
-  %381 = %370
-  %382 = const " "
-  %383 = to_string %381
-  %384 = concat %383, %382
-  print %384
-  goto bb113
-bb127:
-  unreachable
-bb128:
-  goto bb126
-bb129:
-  unreachable
-bb130:
-  unreachable
-bb131:
-  unreachable
-bb132:
-  unreachable
-bb133:
-  %392 = lt %391, %390
-  branch %392, bb134, bb136
-bb134:
-  %393 = %388[%391]
-  %394 = convert %393
-  %389 = %394
-  %395 = %386
-  %396 = %389
-  %397 = add.trap %395, %396
-  %386 = %397
-  goto bb135
-bb135:
-  %398 = const 1
-  %391 = add %391, %398
-  goto bb133
-bb136:
-  %399 = %386
-  %400 = to_string %399
-  println %400
-  %402 = const "Tom"
-  %403 = new Cat
-  call Cat.new(%403, %402)
-  %404 = const "Kit"
-  %405 = new Cat
-  call Cat.new(%405, %404)
-  %406 = const 2
-  %407 = new object[%406]
-  %408 = const 0
-  %407[%408] = %403
-  %409 = const 1
-  %407[%409] = %405
-  %401 = %407
-  %410 = %401
-  %412 = length %410
-  %413 = const 0
-  goto bb141
-bb137:
-  unreachable
-bb138:
-  unreachable
-bb139:
-  unreachable
-bb140:
-  unreachable
-bb141:
-  %414 = lt %413, %412
-  branch %414, bb142, bb144
-bb142:
-  %415 = %410[%413]
-  %411 = %415
-  %416 = %411
-  %417 = %416->name
-  %418 = const " "
-  %419 = concat %417, %418
-  print %419
-  goto bb143
-bb143:
-  %420 = const 1
-  %413 = add %413, %420
-  goto bb141
-bb144:
-  println
-  %422 = const "Felix"
-  %423 = new Cat
-  call Cat.new(%423, %422)
-  %424 = const "Generic"
-  %425 = new Animal
-  call Animal.new(%425, %424)
-  %426 = const 2
-  %427 = new object[%426]
-  %428 = const 0
-  %427[%428] = %423
-  %429 = const 1
-  %427[%429] = %425
-  %421 = %427
-  %430 = %421
-  %431 = length %430
-  %432 = to_string %431
-  println %432
-  %433 = const 0
-  %434 = const 1
-  %435 = const 2
-  %436 = const 3
-  %437 = new Suit[%436]
-  %438 = const 0
-  %437[%438] = %433
-  %439 = const 1
-  %437[%439] = %434
-  %440 = const 2
-  %437[%440] = %435
-  %442 = length %437
-  %443 = const 0
-  goto bb149
-bb145:
-  unreachable
-bb146:
-  unreachable
-bb147:
-  unreachable
-bb148:
-  unreachable
-bb149:
-  %444 = lt %443, %442
-  branch %444, bb150, bb152
-bb150:
-  %445 = %437[%443]
-  %441 = %445
-  %446 = %441
-  %447 = convert %446
-  %448 = const ":"
-  %449 = to_string %447
-  %450 = concat %449, %448
-  %451 = %441
-  %452 = call Suit.name(%451)
-  %453 = concat %450, %452
-  %454 = const " "
-  %455 = concat %453, %454
-  print %455
-  goto bb151
-bb151:
-  %456 = const 1
-  %443 = add %443, %456
-  goto bb149
-bb152:
-  println
-  %457 = const 0
-  %458 = const 1
-  %459 = const 2
-  %460 = const 3
-  %461 = new Suit[%460]
-  %462 = const 0
-  %461[%462] = %457
-  %463 = const 1
-  %461[%463] = %458
-  %464 = const 2
-  %461[%464] = %459
-  %466 = is_null %461
-  branch %466, bb157, bb158
-bb153:
-  unreachable
-bb154:
-  unreachable
-bb155:
-  unreachable
-bb156:
-  unreachable
-bb157:
-  %467 = const "null"
-  %465 = %467
-  goto bb159
-bb158:
-  %468 = call Suit[].toString(%461)
-  %465 = %468
-  goto bb159
-bb159:
-  println %465
-  %469 = const 0
-  %470 = const 1
-  %471 = const 2
-  %472 = const 3
-  %473 = new Suit[%472]
-  %474 = const 0
-  %473[%474] = %469
-  %475 = const 1
-  %473[%475] = %470
-  %476 = const 2
-  %473[%476] = %471
-  %477 = const 2
-  %478 = %473[%477]
-  %479 = call Suit.name(%478)
-  println %479
-  return
-bb160:
-  unreachable
-bb161:
-  unreachable
-bb162:
   unreachable
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -1838,6 +1512,227 @@ bb0:
   store counter, %0
   return
 
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<integer[]>(%0: i32[]) -> void [lx_println__Ai32__G_Ai32]
+  %1: i32[]
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call i32[].toString(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<byte[]>(%0: i8[]) -> void [lx_println__Ai8__G_Ai8]
+  %1: i8[]
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call i8[].toString(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<double[]>(%0: f64[]) -> void [lx_println__Af64__G_Af64]
+  %1: f64[]
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call f64[].toString(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<string[]>(%0: str[]) -> void [lx_println__Astr__G_Astr]
+  %1: str[]
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call str[].toString(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn println<boolean[]>(%0: bool[]) -> void [lx_println__Abool__G_Abool]
+  %1: bool[]
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call bool[].toString(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<Point[]>(%0: Point[]) -> void [lx_println__AS5Point__G_AS5Point]
+  %1: Point[]
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call Point[].toString(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<string[][]>(%0: str[][]) -> void [lx_println__AAstr__G_AAstr]
+  %1: str[][]
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call str[][].toString(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
 fn i32[].toString(%0: i32[]) -> str [lx__arrstr_A0]
   %1: str
   %2: str
@@ -1897,7 +1792,108 @@ bb10:
 bb11:
   unreachable
 
-fn i8[].toString(%0: i8[]) -> str [lx__arrstr_A2]
+fn print<string>(%0: str) -> void [lx_print__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  print %1
+  return
+
+fn println<long>(%0: i64) -> void [lx_println__i64__G_i64]
+  %1: i64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn Suit.name(%0: Suit) -> str [lx__name_E0]
+  %1: Suit
+  %2: bool
+  %3: str
+  %4: Suit
+  %5: bool
+  %6: str
+  %7: Suit
+  %8: bool
+  %9: str
+bb0:
+  %1 = const 0
+  %2 = eq %0, %1
+  branch %2, bb1, bb2
+bb1:
+  %3 = const "HEARTS"
+  return %3
+bb2:
+  %4 = const 1
+  %5 = eq %0, %4
+  branch %5, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %6 = const "SPADES"
+  return %6
+bb6:
+  %7 = const 2
+  %8 = eq %0, %7
+  branch %8, bb9, bb10
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %9 = const "CLUBS"
+  return %9
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn println<Suit[]>(%0: Suit[]) -> void [lx_println__AE4Suit__G_AE4Suit]
+  %1: Suit[]
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call Suit[].toString(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<Suit>(%0: Suit) -> void [lx_println__E4Suit__G_E4Suit]
+  %1: Suit
+  %2: str
+bb0:
+  %1 = %0
+  %2 = call Suit.name(%1)
+  println %2
+  return
+
+fn Suit[].toString(%0: Suit[]) -> str [lx__arrstr_A10]
   %1: str
   %2: str
   %3: i32
@@ -1907,7 +1903,7 @@ fn i8[].toString(%0: i8[]) -> str [lx__arrstr_A2]
   %7: bool
   %8: str
   %9: str
-  %10: i8
+  %10: Suit
   %11: str
   %12: str
   %13: i32
@@ -1941,7 +1937,7 @@ bb6:
   goto bb7
 bb7:
   %10 = %0[%4]
-  %11 = to_string %10
+  %11 = call Suit.name(%10)
   %12 = concat %1, %11
   %1 = %12
   %13 = const 1
@@ -1956,7 +1952,7 @@ bb10:
 bb11:
   unreachable
 
-fn f64[].toString(%0: f64[]) -> str [lx__arrstr_A3]
+fn str[][].toString(%0: str[][]) -> str [lx__arrstr_A6]
   %1: str
   %2: str
   %3: i32
@@ -1966,7 +1962,144 @@ fn f64[].toString(%0: f64[]) -> str [lx__arrstr_A3]
   %7: bool
   %8: str
   %9: str
-  %10: f64
+  %10: str[]
+  %11: str
+  %12: bool
+  %13: str
+  %14: str
+  %15: str
+  %16: i32
+  %17: str
+  %18: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %3 = length %0
+  %4 = const 0
+  goto bb1
+bb1:
+  %5 = lt %4, %3
+  branch %5, bb2, bb3
+bb2:
+  %6 = const 0
+  %7 = eq %4, %6
+  branch %7, bb7, bb6
+bb3:
+  %17 = const "]"
+  %18 = concat %1, %17
+  return %18
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %8 = const ", "
+  %9 = concat %1, %8
+  %1 = %9
+  goto bb7
+bb7:
+  %10 = %0[%4]
+  %12 = is_null %10
+  branch %12, bb10, bb11
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  %13 = const "null"
+  %11 = %13
+  goto bb12
+bb11:
+  %14 = call str[].toString(%10)
+  %11 = %14
+  goto bb12
+bb12:
+  %15 = concat %1, %11
+  %1 = %15
+  %16 = const 1
+  %4 = add %4, %16
+  goto bb1
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn Point[].toString(%0: Point[]) -> str [lx__arrstr_A5]
+  %1: str
+  %2: str
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: bool
+  %8: str
+  %9: str
+  %10: Point
+  %11: str
+  %12: str
+  %13: i32
+  %14: str
+  %15: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %3 = length %0
+  %4 = const 0
+  goto bb1
+bb1:
+  %5 = lt %4, %3
+  branch %5, bb2, bb3
+bb2:
+  %6 = const 0
+  %7 = eq %4, %6
+  branch %7, bb7, bb6
+bb3:
+  %14 = const "]"
+  %15 = concat %1, %14
+  return %15
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %8 = const ", "
+  %9 = concat %1, %8
+  %1 = %9
+  goto bb7
+bb7:
+  %10 = %0[%4]
+  %11 = call Point.toString(%10)
+  %12 = concat %1, %11
+  %1 = %12
+  %13 = const 1
+  %4 = add %4, %13
+  goto bb1
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+
+fn bool[].toString(%0: bool[]) -> str [lx__arrstr_A4]
+  %1: str
+  %2: str
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: bool
+  %8: str
+  %9: str
+  %10: bool
   %11: str
   %12: str
   %13: i32
@@ -2072,7 +2205,7 @@ bb10:
 bb11:
   unreachable
 
-fn bool[].toString(%0: bool[]) -> str [lx__arrstr_A4]
+fn f64[].toString(%0: f64[]) -> str [lx__arrstr_A3]
   %1: str
   %2: str
   %3: i32
@@ -2082,7 +2215,7 @@ fn bool[].toString(%0: bool[]) -> str [lx__arrstr_A4]
   %7: bool
   %8: str
   %9: str
-  %10: bool
+  %10: f64
   %11: str
   %12: str
   %13: i32
@@ -2131,7 +2264,7 @@ bb10:
 bb11:
   unreachable
 
-fn Point[].toString(%0: Point[]) -> str [lx__arrstr_A5]
+fn i8[].toString(%0: i8[]) -> str [lx__arrstr_A2]
   %1: str
   %2: str
   %3: i32
@@ -2141,7 +2274,7 @@ fn Point[].toString(%0: Point[]) -> str [lx__arrstr_A5]
   %7: bool
   %8: str
   %9: str
-  %10: Point
+  %10: i8
   %11: str
   %12: str
   %13: i32
@@ -2175,192 +2308,7 @@ bb6:
   goto bb7
 bb7:
   %10 = %0[%4]
-  %11 = call Point.toString(%10)
-  %12 = concat %1, %11
-  %1 = %12
-  %13 = const 1
-  %4 = add %4, %13
-  goto bb1
-bb8:
-  unreachable
-bb9:
-  unreachable
-bb10:
-  unreachable
-bb11:
-  unreachable
-
-fn str[][].toString(%0: str[][]) -> str [lx__arrstr_A6]
-  %1: str
-  %2: str
-  %3: i32
-  %4: i32
-  %5: bool
-  %6: i32
-  %7: bool
-  %8: str
-  %9: str
-  %10: str[]
-  %11: str
-  %12: bool
-  %13: str
-  %14: str
-  %15: str
-  %16: i32
-  %17: str
-  %18: str
-bb0:
-  %2 = const "["
-  %1 = %2
-  %3 = length %0
-  %4 = const 0
-  goto bb1
-bb1:
-  %5 = lt %4, %3
-  branch %5, bb2, bb3
-bb2:
-  %6 = const 0
-  %7 = eq %4, %6
-  branch %7, bb7, bb6
-bb3:
-  %17 = const "]"
-  %18 = concat %1, %17
-  return %18
-bb4:
-  unreachable
-bb5:
-  unreachable
-bb6:
-  %8 = const ", "
-  %9 = concat %1, %8
-  %1 = %9
-  goto bb7
-bb7:
-  %10 = %0[%4]
-  %12 = is_null %10
-  branch %12, bb10, bb11
-bb8:
-  unreachable
-bb9:
-  unreachable
-bb10:
-  %13 = const "null"
-  %11 = %13
-  goto bb12
-bb11:
-  %14 = call str[].toString(%10)
-  %11 = %14
-  goto bb12
-bb12:
-  %15 = concat %1, %11
-  %1 = %15
-  %16 = const 1
-  %4 = add %4, %16
-  goto bb1
-bb13:
-  unreachable
-bb14:
-  unreachable
-bb15:
-  unreachable
-bb16:
-  unreachable
-bb17:
-  unreachable
-
-fn Suit.name(%0: Suit) -> str [lx__name_E0]
-  %1: Suit
-  %2: bool
-  %3: str
-  %4: Suit
-  %5: bool
-  %6: str
-  %7: Suit
-  %8: bool
-  %9: str
-bb0:
-  %1 = const 0
-  %2 = eq %0, %1
-  branch %2, bb1, bb2
-bb1:
-  %3 = const "HEARTS"
-  return %3
-bb2:
-  %4 = const 1
-  %5 = eq %0, %4
-  branch %5, bb5, bb6
-bb3:
-  unreachable
-bb4:
-  unreachable
-bb5:
-  %6 = const "SPADES"
-  return %6
-bb6:
-  %7 = const 2
-  %8 = eq %0, %7
-  branch %8, bb9, bb10
-bb7:
-  unreachable
-bb8:
-  unreachable
-bb9:
-  %9 = const "CLUBS"
-  return %9
-bb10:
-  unreachable
-bb11:
-  unreachable
-bb12:
-  unreachable
-bb13:
-  unreachable
-
-fn Suit[].toString(%0: Suit[]) -> str [lx__arrstr_A10]
-  %1: str
-  %2: str
-  %3: i32
-  %4: i32
-  %5: bool
-  %6: i32
-  %7: bool
-  %8: str
-  %9: str
-  %10: Suit
-  %11: str
-  %12: str
-  %13: i32
-  %14: str
-  %15: str
-bb0:
-  %2 = const "["
-  %1 = %2
-  %3 = length %0
-  %4 = const 0
-  goto bb1
-bb1:
-  %5 = lt %4, %3
-  branch %5, bb2, bb3
-bb2:
-  %6 = const 0
-  %7 = eq %4, %6
-  branch %7, bb7, bb6
-bb3:
-  %14 = const "]"
-  %15 = concat %1, %14
-  return %15
-bb4:
-  unreachable
-bb5:
-  unreachable
-bb6:
-  %8 = const ", "
-  %9 = concat %1, %8
-  %1 = %9
-  goto bb7
-bb7:
-  %10 = %0[%4]
-  %11 = call Suit.name(%10)
+  %11 = to_string %10
   %12 = concat %1, %11
   %1 = %12
   %13 = const 1

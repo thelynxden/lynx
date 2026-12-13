@@ -1,11 +1,15 @@
 use lynx_diagnostics::{SourceMap, render_human};
 use lynx_sema::{Checked, Options, check_module, dump_types};
-use lynx_syntax::parse;
+use lynx_syntax::parse_with;
+
+/// `lynx:core`, which every program gets (`print`, `println`, exceptions, ...).
+const CORE: &str = include_str!("../../../stdlib/core.lynx");
 
 fn check(text: &str) -> (SourceMap, lynx_syntax::Parsed, Checked) {
     let mut sources = SourceMap::new();
     let file = sources.add("test.lynx", text);
-    let parsed = parse(file, sources.file(file).text());
+    let core = sources.add("lynx:core", CORE);
+    let parsed = parse_with(file, sources.file(file).text(), &[(core, CORE)]);
     assert!(
         parsed.diagnostics.is_empty(),
         "syntax errors: {:?}",

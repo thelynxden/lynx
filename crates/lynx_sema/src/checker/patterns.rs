@@ -20,6 +20,17 @@ impl Checker<'_> {
         if self.converts(from, to) {
             return true;
         }
+        // Classes are copied for each set of type arguments, so `is Box<integer>` can be
+        // tested; an interface's method tables are shared by all its type arguments.
+        if matches!(self.out.types.kind(to), TyKind::Interface { args, .. } if !args.is_empty()) {
+            self.push(
+                Diagnostic::error(format!("{what} cannot check the type arguments of {}", self.show(to)))
+                    .with_code(codes::E0141)
+                    .with_primary(span, "a generic interface type")
+                    .with_note("a value's class is known when the program runs, but not which type arguments an interface was implemented with"),
+            );
+            return false;
+        }
         if !self.is_reference(from) {
             self.push(
                 Diagnostic::error(format!(

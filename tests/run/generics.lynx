@@ -1,0 +1,285 @@
+// T13.1 to T13.7: generic classes, structs, interfaces, functions, and methods.
+interface Mapper<A, B>
+{
+    B map(A value);
+}
+
+interface Visitor<T>
+{
+    void visit(T value);
+}
+
+class Box<T>
+{
+    protected T value;
+
+    public Box(T value)
+    {
+        this.value = value;
+    }
+
+    public T get()
+    {
+        return value;
+    }
+
+    public void set(T value)
+    {
+        this.value = value;
+    }
+
+    // A generic method: its own type parameter, next to the class's.
+    public Box<R> map<R>(Mapper<T, R> mapper)
+    {
+        return new Box<R>(mapper.map(value));
+    }
+
+    public static Box<E> of<E>(E value)
+    {
+        return new Box<>(value);
+    }
+
+    @Override
+    public string toString()
+    {
+        return "Box(" + value + ")";
+    }
+}
+
+// A generic subclass, and one that fixes the type argument.
+class LabeledBox<T> extends Box<T>
+{
+    private string label;
+
+    public LabeledBox(string label, T value)
+    {
+        super(value);
+        this.label = label;
+    }
+
+    @Override
+    public string toString()
+    {
+        return label + ": " + super.toString();
+    }
+}
+
+class Counter extends Box<integer>
+{
+    public Counter()
+    {
+        super(0);
+    }
+
+    public void increment()
+    {
+        value++;
+    }
+
+    @Override
+    public integer get()
+    {
+        return value * 10;
+    }
+}
+
+struct Pair<A, B>
+{
+    A first;
+    B second;
+
+    public Pair<B, A> swap()
+    {
+        return Pair<B, A> { first: second, second: first };
+    }
+}
+
+class Version implements Comparable<Version>
+{
+    private integer major;
+    private integer minor;
+
+    public Version(integer major, integer minor)
+    {
+        this.major = major;
+        this.minor = minor;
+    }
+
+    @Override
+    public integer compareTo(Version other)
+    {
+        if (major != other.major)
+        {
+            return major - other.major;
+        }
+        return minor - other.minor;
+    }
+
+    @Override
+    public string toString()
+    {
+        return major + "." + minor;
+    }
+}
+
+struct Money implements Comparable<Money>
+{
+    long cents;
+
+    @Override
+    public integer compareTo(Money other)
+    {
+        return cents < other.cents ? -1 : (cents > other.cents ? 1 : 0);
+    }
+}
+
+abstract class Shape
+{
+    public abstract double area();
+}
+
+class Square extends Shape
+{
+    public double side;
+
+    public Square(double side)
+    {
+        this.side = side;
+    }
+
+    @Override
+    public double area()
+    {
+        return side * side;
+    }
+}
+
+T max<T extends Comparable<T>>(T a, T b)
+{
+    return a.compareTo(b) >= 0 ? a : b;
+}
+
+T largest<T extends Comparable<T>>(T[] values)
+{
+    T best = values[0];
+    for (T value : values)
+    {
+        if (value.compareTo(best) > 0)
+        {
+            best = value;
+        }
+    }
+    return best;
+}
+
+// A class bound gives the type parameter the class's members.
+double totalArea<S extends Shape>(S[] shapes)
+{
+    double total = 0.0;
+    for (S shape : shapes)
+    {
+        total += shape.area();
+    }
+    return total;
+}
+
+void each<T>(T[] items, Visitor<T> visitor)
+{
+    for (T item : items)
+    {
+        visitor.visit(item);
+    }
+}
+
+boolean same<T>(T a, T b)
+{
+    return a == b;
+}
+
+string describe<T>(T? value)
+{
+    if (value == null)
+    {
+        return "nothing";
+    }
+    return "something: " + value;
+}
+
+// Lambdas inside generic code capture values of the type parameter.
+Mapper<integer, T> constant<T>(T value)
+{
+    return n -> value;
+}
+
+void main()
+{
+    Box<integer> number = new Box<integer>(41);
+    number.set(number.get() + 1);
+    Box<string> text = new Box<>("hello");
+    var ratio = new Box<double>(0.5);
+    println(number.get() + " " + text.get() + " " + ratio.get());
+    println(number);
+    println(text.map(s -> s.length()));
+    println(Box.of(true));
+    println(Box.of<long>(5));
+
+    Box<Box<integer>> nested = new Box<>(new Box<>(1));
+    println(nested.get().get() + 1);
+    println(nested);
+
+    LabeledBox<string> labeled = new LabeledBox<>("name", "Lynx");
+    Box<string> asBox = labeled;
+    println(asBox);
+    println(labeled.get().toUpperCase());
+
+    Counter counter = new Counter();
+    counter.increment();
+    counter.increment();
+    Box<integer> counterBox = counter;
+    println(counterBox.get());
+
+    Pair<integer, string> pair = Pair<integer, string> { first: 1, second: "one" };
+    Pair<string, integer> swapped = pair.swap();
+    var inferred = Pair { first: 2.5, second: 'x' };
+    Pair<long, boolean> fromTarget = Pair { first: 7, second: false };
+    println(pair);
+    println(swapped.first + swapped.second);
+    println(inferred);
+    println(fromTarget.first + 1);
+
+    // Inference: from the arguments, a common numeric type, or written out.
+    println(max(3, 7));
+    println(max(3, 7.5));
+    println(max<string>("apple", "banana"));
+    println(max('a', 'z'));
+    println(max(new Version(1, 10), new Version(1, 2)));
+    println(max(Money { cents: 150 }, Money { cents: 99 }).cents);
+    println(largest([4, 9, 2]));
+    println(largest(["pear", "fig", "plum"]));
+    println(largest([new Version(2, 0), new Version(10, 1), new Version(3, 3)]));
+    println(totalArea([new Square(1.0), new Square(2.0)]));
+
+    integer sum = 0;
+    each([1, 2, 3], n -> { sum += n; });
+    each(["a", "b"], s -> println("visit " + s));
+    println(sum);
+
+    println(same(1, 1) + " " + same("a", "b"));
+    Box<integer> one = number;
+    println(same(one, number) + " " + same(one, new Box<integer>(42)));
+
+    // Nullable type arguments.
+    Box<string?> maybe = new Box<string?>(null);
+    println(maybe.get() ?? "empty");
+    maybe.set("full");
+    println(maybe.get() ?? "empty");
+    println(describe<integer>(null) + ", " + describe(5));
+    string? missing = null;
+    println(describe(missing));
+
+    println(constant("fixed").map(1));
+
+    // Type tests see the type arguments of classes.
+    Object object = number;
+    println((object is Box<integer>) + " " + (object is Box<string>));
+}

@@ -679,6 +679,11 @@ fn string_op(op: StrOp, args: &[Value]) -> Result<Value, Trap> {
         StrOp::StartsWith => Value::Bool(s.starts_with(&*text(1))),
         StrOp::EndsWith => Value::Bool(s.ends_with(&*text(1))),
         StrOp::IndexOf => Value::Int(s.find(&*text(1)).map_or(-1, |i| i as i128)),
+        StrOp::CompareTo => Value::Int(match s.as_bytes().cmp(text(1).as_bytes()) {
+            std::cmp::Ordering::Less => -1,
+            std::cmp::Ordering::Equal => 0,
+            std::cmp::Ordering::Greater => 1,
+        }),
         StrOp::Substring => {
             let (start, end) = (int(1), int(2));
             if start < 0 || end > s.len() as i128 || start > end {

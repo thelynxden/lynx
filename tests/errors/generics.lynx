@@ -1,0 +1,100 @@
+class Box<T>
+{
+    private T value;
+
+    public Box(T value)
+    {
+        this.value = value;
+    }
+
+    public T get()
+    {
+        return value;
+    }
+
+    public integer size()
+    {
+        integer n = value; //~ ERROR E0103
+        return value.length(); //~ ERROR E0124 type parameter `T` has no method `length`
+    }
+
+    public static T shared() //~ ERROR E0119 cannot find type `T`
+    {
+        T[] items //~ ERROR E0119 cannot find type `T`
+            = new T[3]; //~ ERROR E0119 cannot find type `T`
+    }
+}
+
+class Sorted<T extends Comparable<T>>
+{
+}
+
+class Plain
+{
+}
+
+class Shape
+{
+}
+
+class Square extends Shape
+{
+}
+
+interface Source<T>
+{
+    T next();
+}
+
+abstract class Abstract
+{
+    public abstract void generic<T>(T value); //~ ERROR E0141 cannot have type parameters
+}
+
+class Twice implements Comparable<Plain>, Comparable<Shape> //~ ERROR E0141 already implemented
+{
+    @Override
+    public integer compareTo(Plain other)
+    {
+        return 0;
+    }
+}
+
+T max<T extends Comparable<T>>(T a, T b)
+{
+    return a.compareTo(b) >= 0 ? a : b;
+}
+
+T make<T>()
+{
+    T[] none = new T[1]; //~ ERROR E0111
+    return none[0];
+}
+
+T pick<T>(T a, T b)
+{
+    return a;
+}
+
+void main()
+{
+    Box raw = new Box<integer>(1); //~ ERROR E0141 `Box` needs type arguments
+    Box<integer, string> many = new Box<integer>(1); //~ ERROR E0141 takes 1 type argument
+    Box<void> nothing = new Box<integer>(1); //~ ERROR E0141 `void` cannot be a type argument
+    Plain<integer> notGeneric = new Plain(); //~ ERROR E0141 takes 0 type arguments
+    Sorted<Plain>? sorted = null; //~ ERROR E0141 does not satisfy the bound of `T`
+    println(max(new Plain(), new Plain())); //~ ERROR E0141 does not satisfy the bound of `T`
+    println(max<integer, string>(1, 2)); //~ ERROR E0142 cannot infer the type arguments of `max`
+    integer made = make(); //~ ERROR E0142 cannot infer the type arguments of `make`
+    println(pick(1, "a")); //~ ERROR E0142 cannot infer the type arguments of `pick`
+    println(pick(true, "a")); //~ ERROR E0142 cannot infer the type arguments of `pick`
+
+    // Invariance: a box of squares is not a box of shapes.
+    Box<Shape> shapes = new Box<Square>(new Square()); //~ ERROR E0103
+    Box<Shape> fine = new Box<Shape>(new Square());
+    Box<string?> maybe = new Box<string>("x"); //~ ERROR E0103
+    Box<integer> number = new Box<>("text"); //~ ERROR E0103
+
+    Object object = fine;
+    println(object is Source<string>); //~ ERROR E0141 cannot check the type arguments
+}

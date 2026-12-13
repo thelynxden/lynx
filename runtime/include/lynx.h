@@ -148,6 +148,7 @@ bool lynx_str_contains(lynx_str s, lynx_str needle);
 bool lynx_str_starts_with(lynx_str s, lynx_str prefix);
 bool lynx_str_ends_with(lynx_str s, lynx_str suffix);
 int32_t lynx_str_index_of(lynx_str s, lynx_str needle);
+int32_t lynx_str_compare(lynx_str a, lynx_str b);
 lynx_str lynx_str_substring(lynx_str s, int32_t start, int32_t end);
 
 void lynx_print(lynx_str text);

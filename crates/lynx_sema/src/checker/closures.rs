@@ -66,16 +66,27 @@ impl Checker<'_> {
         &mut self,
         label: &str,
         parent: DefId,
-        interfaces: Vec<DefId>,
+        parent_ty: Ty,
+        interfaces: Vec<Ty>,
         span: Span,
     ) -> DefId {
         self.closure_count += 1;
         let id = DefId(self.out.defs.len() as u32);
         // `#` keeps the name apart from every name a program can write.
         let name = format!("{label}#{}", self.closure_count);
+        // The class is generic over the type parameters of the code around it.
+        let params: Vec<(String, Ty)> = self.type_scope.clone();
+        let type_params: Vec<u32> = params
+            .iter()
+            .filter_map(|&(_, t)| match self.out.types.kind(t) {
+                TyKind::Param { id, .. } => Some(*id),
+                _ => None,
+            })
+            .collect();
         let ty = self.out.types.intern(TyKind::Class {
             id: id.0,
             name: name.clone(),
+            args: params.iter().map(|&(_, t)| t).collect(),
         });
         self.out.defs.push(TypeDef {
             kind: DefKind::Class,
@@ -83,7 +94,9 @@ impl Checker<'_> {
             span,
             ty,
             parent: Some(parent),
-            interfaces,
+            parent_ty: Some(parent_ty),
+            interface_tys: interfaces.clone(),
+            interfaces: interfaces.iter().filter_map(|&i| self.def_of(i)).collect(),
             is_abstract: false,
             is_final: true,
             fields: Vec::new(),
@@ -94,7 +107,10 @@ impl Checker<'_> {
             vtable: Vec::new(),
             itables: Vec::new(),
             captures: Vec::new(),
+            type_params,
+            supertypes: Vec::new(),
         });
+        self.compute_supertypes(id);
         id
     }
 
@@ -170,12 +186,16 @@ impl Checker<'_> {
     }
 
     /// `(params) -> body`, typed by its target (Specification §18.1).
+    /// `unknowns` are type parameters of a generic call that the lambda's target still
+    /// mentions; an expression body's type can decide them, as in `box.map(s -> s.length())`.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn lambda(
         &mut self,
         id: ExprId,
         params: &[LambdaParam],
         body: &LambdaBody,
         span: Span,
+        unknowns: &[u32],
         expected: Option<Ty>,
     ) -> Ty {
         // A lambda is never null, so a nullable target means its inner type.
@@ -214,7 +234,17 @@ impl Checker<'_> {
             }
         };
         let sig = &self.out.functions[method.0 as usize];
-        let (method_name, method_params, ret) = (sig.name.clone(), sig.params.clone(), sig.ret);
+        let (method_name, method_params, ret, method_owner) =
+            (sig.name.clone(), sig.params.clone(), sig.ret, sig.owner);
+        // `Function<string, integer>` makes `apply(T)` an `apply(string)`.
+        let target_ty = target.expect("an interface type");
+        let map = match method_owner {
+            Some(owner) => self.owner_map(target_ty, owner),
+            None => Vec::new(),
+        };
+        let method_params: Vec<Ty> = method_params.iter().map(|&p| self.subst(p, &map)).collect();
+        let ret = self.subst(ret, &map);
+        let _ = interface;
         if params.len() != method_params.len() {
             self.error(
                 codes::E0140,
@@ -249,33 +279,9 @@ impl Checker<'_> {
             }
         }
 
-        // The class: Object, implementing the interface with one method.
-        let object = classes::OBJECT;
-        let class = self.closure_class("lambda", object, vec![interface], span);
-        let fid = FnId(self.out.functions.len() as u32);
-        self.out.functions.push(FnSig {
-            name: method_name.clone(),
-            params: method_params.clone(),
-            ret,
-            span,
-            kind: FnKind::Method,
-            owner: Some(class),
-            access: Access::Public,
-            this: None,
-            is_abstract: false,
-            is_final: false,
-            slot: None,
-            implicit: false,
-        });
-        self.out.defs[class.0 as usize]
-            .methods
-            .insert(method_name, vec![fid]);
-        // The lambda implements the method without writing `@Override`.
-        self.override_marks.insert(fid, span);
-        self.build_vtable(class);
-        self.build_itables(class);
-        self.out.closures.insert(id, class);
-
+        // The body first: it can decide type arguments that the class needs.
+        let mut ret = ret;
+        let mut target_ty = target.expect("an interface type");
         let saved = self.enter_closure(ret);
         self.scopes.push(Vec::new());
         for (param, &ty) in params.iter().zip(&method_params) {
@@ -285,7 +291,19 @@ impl Checker<'_> {
             }
         }
         let void = self.prim(P::Void);
+        let infers = !unknowns.is_empty()
+            && self.mentions(ret, unknowns)
+            && !method_params.iter().any(|&p| self.mentions(p, unknowns));
         match body {
+            LambdaBody::Expr(expr) if infers => {
+                let body_ty = self.check_expr(*expr, None);
+                let mut found: TypeMap = Vec::new();
+                self.unify(ret, body_ty, unknowns, &mut found);
+                ret = self.subst(ret, &found);
+                target_ty = self.subst(target_ty, &found);
+                self.return_type = Some(ret);
+                self.coerce(*expr, ret, "the method's return type");
+            }
             LambdaBody::Expr(expr) => {
                 if ret == void {
                     self.check_expr(*expr, None);
@@ -316,8 +334,60 @@ impl Checker<'_> {
         }
         self.scopes.pop();
         let captures = self.leave_closure(saved);
+        if self.mentions(target_ty, unknowns) {
+            self.push(
+                Diagnostic::error("cannot infer the type arguments this lambda needs")
+                    .with_code(codes::E0142)
+                    .with_primary(span, format!("its type would be {}", self.show(target_ty)))
+                    .with_help(
+                        "write the call's type arguments, or give the lambda an expression body",
+                    ),
+            );
+            return self.error_ty();
+        }
+
+        // The class: Object, implementing the interface with one method.
+        let object = classes::OBJECT;
+        let object_ty = self.out.defs[object.0 as usize].ty;
+        let class = self.closure_class("lambda", object, object_ty, vec![target_ty], span);
+        let fid = FnId(self.out.functions.len() as u32);
+        self.out.functions.push(FnSig {
+            name: method_name.clone(),
+            params: method_params.clone(),
+            ret,
+            span,
+            kind: FnKind::Method,
+            owner: Some(class),
+            access: Access::Public,
+            this: None,
+            is_abstract: false,
+            is_final: false,
+            slot: None,
+            implicit: false,
+            type_params: Vec::new(),
+        });
+        self.out.defs[class.0 as usize]
+            .methods
+            .insert(method_name, vec![fid]);
+        // The lambda implements the method without writing `@Override`.
+        self.override_marks.insert(fid, span);
+        self.build_vtable(class);
+        self.build_itables(class);
+        self.out.closures.insert(id, class);
         self.out.defs[class.0 as usize].captures = captures;
-        target.expect("an interface type")
+        target_ty
+    }
+
+    /// Whether a type mentions one of the type parameters `params`.
+    pub(super) fn mentions(&self, ty: Ty, params: &[u32]) -> bool {
+        match self.out.types.kind(ty) {
+            TyKind::Param { id, .. } => params.contains(id),
+            TyKind::Nullable(inner) | TyKind::Array(inner) => self.mentions(*inner, params),
+            TyKind::Struct { args, .. }
+            | TyKind::Class { args, .. }
+            | TyKind::Interface { args, .. } => args.iter().any(|&a| self.mentions(a, params)),
+            _ => false,
+        }
     }
 
     /// `new T(args) { members }`: a class that extends `T`, or implements it when it is an
@@ -336,8 +406,9 @@ impl Checker<'_> {
             return target;
         }
         let type_span = self.ast[ty].span;
-        let (parent, interfaces) = match self.out.types.kind(target).clone() {
-            TyKind::Interface { id: interface, .. } => {
+        let object_ty = self.out.defs[classes::OBJECT.0 as usize].ty;
+        let (parent, parent_ty, interfaces) = match self.out.types.kind(target).clone() {
+            TyKind::Interface { .. } => {
                 if !args.is_empty() {
                     self.error(
                         codes::E0106,
@@ -347,17 +418,19 @@ impl Checker<'_> {
                     );
                     self.check_args(args);
                 }
-                (classes::OBJECT, vec![DefId(interface)])
+                (classes::OBJECT, object_ty, vec![target])
             }
-            TyKind::Class { id: class, name } if !self.out.defs[class as usize].is_final => {
+            TyKind::Class {
+                id: class, name, ..
+            } if !self.out.defs[class as usize].is_final => {
                 let constructors = self.out.defs[class as usize].constructors.clone();
                 let ident = Ident {
                     name,
                     span: type_span,
                 };
-                self.overloaded_call(id, &ident, &constructors, args, span);
+                self.overloaded_call(id, &ident, &constructors, args, span, Some(target), &[]);
                 self.check_chosen_access(id, &ident);
-                (DefId(class), Vec::new())
+                (DefId(class), target, Vec::new())
             }
             _ => {
                 self.error(
@@ -371,7 +444,7 @@ impl Checker<'_> {
             }
         };
         let base = self.out.types.display(target);
-        let class = self.closure_class(&base, parent, interfaces, span);
+        let class = self.closure_class(&base, parent, parent_ty, interfaces, span);
         for member in members {
             if let Member::Constructor(constructor) = member {
                 self.error(

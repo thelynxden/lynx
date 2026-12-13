@@ -62,7 +62,8 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 10: null safety: `T?`, `?.`, `??`, `!!`, and narrowing
 - [x] Phase 11: exceptions, `try`/`catch`/`finally`, try-with-resources, and stack traces
 - [x] Phase 12: lambdas, closures, and anonymous classes
-- [ ] Phase 13: generics
+- [x] Phase 13: generics
+- [ ] Phase 14: modules and packages
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 

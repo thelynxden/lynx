@@ -13,6 +13,8 @@ impl Checker<'_> {
     /// Resolves `implements` of classes and structs and `extends` of interfaces.
     pub(super) fn resolve_interfaces(&mut self, defs: &[(&TypeDecl, DefId)]) {
         for &(decl, id) in defs {
+            self.enter_def(id);
+            let mut tys: Vec<Ty> = Vec::new();
             let is_interface = self.out.defs[id.0 as usize].kind == DefKind::Interface;
             let list = if is_interface {
                 &decl.extends
@@ -26,6 +28,17 @@ impl Checker<'_> {
                     TyKind::Interface { id: interface, .. } => {
                         if !interfaces.contains(&DefId(interface)) {
                             interfaces.push(DefId(interface));
+                            tys.push(resolved);
+                        } else if !tys.contains(&resolved) {
+                            self.error(
+                                codes::E0141,
+                                self.ast[ty].span,
+                                format!(
+                                    "{} is already implemented with other type arguments",
+                                    self.show(resolved)
+                                ),
+                                "a type implements a generic interface once",
+                            );
                         }
                     }
                     TyKind::Error => {}
@@ -48,7 +61,9 @@ impl Checker<'_> {
                 }
             }
             self.out.defs[id.0 as usize].interfaces = interfaces;
+            self.out.defs[id.0 as usize].interface_tys = tys;
         }
+        self.type_scope.clear();
         for &(_, id) in defs {
             let info = &self.out.defs[id.0 as usize];
             if info.kind == DefKind::Interface && self.interface_closure(id).contains(&id) {
@@ -60,6 +75,7 @@ impl Checker<'_> {
                     "the interface hierarchy has a cycle here",
                 );
                 self.out.defs[id.0 as usize].interfaces.clear();
+                self.out.defs[id.0 as usize].interface_tys.clear();
             }
         }
     }
@@ -104,22 +120,35 @@ impl Checker<'_> {
     }
 
     /// Methods of an interface that `sig` (a method elsewhere) implements or overrides.
-    fn interface_methods_matching(&self, interfaces: &[DefId], f: FnId) -> Vec<FnId> {
-        let sig = &self.out.functions[f.0 as usize];
-        interfaces
+    fn interface_methods_matching(
+        &mut self,
+        def: DefId,
+        interfaces: &[DefId],
+        f: FnId,
+    ) -> Vec<FnId> {
+        let (name, params) = {
+            let sig = &self.out.functions[f.0 as usize];
+            (sig.name.clone(), sig.params.clone())
+        };
+        let methods: Vec<FnId> = interfaces
             .iter()
             .flat_map(|&i| self.out.defs[i.0 as usize].vtable.iter().copied())
-            .filter(|&m| {
-                let other = &self.out.functions[m.0 as usize];
-                other.name == sig.name && other.params == sig.params
-            })
-            .collect()
+            .collect();
+        let mut found = Vec::new();
+        for m in methods {
+            if self.out.functions[m.0 as usize].name == name
+                && self.signature_in(def, m).0 == params
+            {
+                found.push(m);
+            }
+        }
+        found
     }
 
     /// Whether `f`, a method of `def`, implements an interface method.
-    pub(super) fn implements_interface_method(&self, def: DefId, f: FnId) -> bool {
+    pub(super) fn implements_interface_method(&mut self, def: DefId, f: FnId) -> bool {
         !self
-            .interface_methods_matching(&self.interface_closure(def), f)
+            .interface_methods_matching(def, &self.interface_closure(def), f)
             .is_empty()
     }
 
@@ -172,8 +201,23 @@ impl Checker<'_> {
                 }
                 continue;
             }
-            let overrides = !self.interface_methods_matching(&parents, f).is_empty();
+            let overrides = !self.interface_methods_matching(id, &parents, f).is_empty();
             self.check_override_mark(f, overrides);
+            // Each set of type arguments is a separate copy of a generic method, so it cannot
+            // be called through a method table: only `default` ones, called directly.
+            let sig = &self.out.functions[f.0 as usize];
+            if !sig.type_params.is_empty() {
+                if sig.is_abstract {
+                    let span = sig.span;
+                    self.error(
+                        codes::E0141,
+                        span,
+                        "an abstract interface method cannot have type parameters",
+                        "generic methods need a body",
+                    );
+                }
+                continue;
+            }
             self.out.functions[f.0 as usize].slot = Some(slots.len() as u32);
             slots.push(f);
         }
@@ -244,8 +288,9 @@ impl Checker<'_> {
     /// `default` method of its interfaces.
     fn implementation(&mut self, def: DefId, method: FnId, report: bool) -> Option<FnId> {
         let sig = &self.out.functions[method.0 as usize];
-        let (name, params, ret) = (sig.name.clone(), sig.params.clone(), sig.ret);
+        let name = sig.name.clone();
         let interface = sig.owner.expect("interface methods have an owner");
+        let (params, ret) = self.signature_in(def, method);
         let mut current = Some(def);
         while let Some(d) = current {
             let candidates = self.out.defs[d.0 as usize]
@@ -254,11 +299,12 @@ impl Checker<'_> {
                 .cloned()
                 .unwrap_or_default();
             for f in candidates {
+                let (found_params, found_ret) = self.signature_in(def, f);
                 let found = &self.out.functions[f.0 as usize];
-                if found.kind != FnKind::Method || found.params != params {
+                if found.kind != FnKind::Method || found_params != params {
                     continue;
                 }
-                let (access, found_ret, span) = (found.access, found.ret, found.span);
+                let (access, span) = (found.access, found.span);
                 let interface_name = self.out.defs[interface.0 as usize].name.clone();
                 if access != Access::Public && d == def && report {
                     self.error(

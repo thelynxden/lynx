@@ -7,8 +7,15 @@ fn main() -> i32 [lx_main__]
   %1: i32
 bb0:
   %0 = const "exiting with 3"
-  println %0
+  call println<string>(%0)
   %1 = const 3
   return %1
 bb1:
   unreachable
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return

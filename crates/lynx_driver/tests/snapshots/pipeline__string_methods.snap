@@ -164,103 +164,87 @@ fn main() -> void [lx_main__]
   %9: i32
   %10: str
   %11: str
-  %12: str
-  %13: i32
-  %14: str
+  %12: i32
+  %13: str
+  %14: bool
   %15: str
   %16: bool
   %17: str
   %18: str
-  %19: bool
+  %19: str
   %20: str
   %21: str
   %22: str
   %23: str
   %24: str
-  %25: str
+  %25: bool
   %26: str
   %27: str
-  %28: str
-  %29: bool
+  %28: bool
+  %29: str
   %30: str
-  %31: str
+  %31: bool
   %32: str
-  %33: bool
-  %34: str
+  %33: str
+  %34: bool
   %35: str
   %36: str
   %37: bool
   %38: str
   %39: str
-  %40: str
-  %41: bool
+  %40: bool
+  %41: str
   %42: str
-  %43: str
+  %43: i32
   %44: str
-  %45: bool
-  %46: str
+  %45: str
+  %46: i32
   %47: str
   %48: str
-  %49: bool
+  %49: i32
   %50: str
-  %51: str
-  %52: str
-  %53: i32
+  %51: i32
+  %52: i32
+  %53: str
   %54: str
-  %55: str
-  %56: str
-  %57: i32
-  %58: str
-  %59: str
+  %55: i32
+  %56: i32
+  %57: str
+  %58: bool
+  %59: str (accents)
   %60: str
-  %61: i32
-  %62: str
+  %61: str
+  %62: i32
   %63: str
   %64: i32
   %65: i32
   %66: str
   %67: str
-  %68: i32
-  %69: i32
+  %68: str
+  %69: str
   %70: str
-  %71: bool
+  %71: i32
   %72: str
-  %73: str (accents)
+  %73: i32
   %74: str
-  %75: str
-  %76: i32
+  %75: i32
+  %76: f64
   %77: str
-  %78: str
-  %79: i32
-  %80: i32
+  %78: bool
+  %79: str
+  %80: char
   %81: str
-  %82: str
+  %82: u32
   %83: str
   %84: str
-  %85: str
+  %85: i32 (count)
   %86: i32
   %87: str
   %88: i32
   %89: str
   %90: i32
   %91: str
-  %92: f64
-  %93: str
-  %94: bool
-  %95: str
-  %96: char
-  %97: str
-  %98: u32
-  %99: str
-  %100: str
-  %101: i32 (count)
-  %102: i32
-  %103: str
-  %104: i32
-  %105: str
-  %106: i32
-  %107: str
-  %108: str
+  %92: str
 bb0:
   %1 = const "  Hello, Lynx!  "
   %0 = %1
@@ -270,137 +254,121 @@ bb0:
   %5 = concat %2, %4
   %6 = const "]"
   %7 = concat %5, %6
-  println %7
+  call println<string>(%7)
   %8 = %0
   %9 = str.length %8
-  %10 = to_string %9
-  println %10
-  %11 = %0
-  %12 = str.trim %11
-  %13 = str.length %12
-  %14 = to_string %13
-  println %14
-  %15 = %0
+  call println<integer>(%9)
+  %10 = %0
+  %11 = str.trim %10
+  %12 = str.length %11
+  call println<integer>(%12)
+  %13 = %0
+  %14 = str.is_empty %13
+  call println<boolean>(%14)
+  %15 = const ""
   %16 = str.is_empty %15
-  %17 = to_string %16
-  println %17
-  %18 = const ""
-  %19 = str.is_empty %18
-  %20 = to_string %19
-  println %20
-  %21 = const "Lynx"
+  call println<boolean>(%16)
+  %17 = const "Lynx"
+  %18 = str.to_upper %17
+  call println<string>(%18)
+  %19 = const "LYNX"
+  %20 = str.to_lower %19
+  call println<string>(%20)
+  %21 = const "Ünïcödé stays: é"
   %22 = str.to_upper %21
-  println %22
-  %23 = const "LYNX"
-  %24 = str.to_lower %23
-  println %24
-  %25 = const "Ünïcödé stays: é"
-  %26 = str.to_upper %25
-  println %26
-  %27 = const "hello world"
-  %28 = const "o w"
-  %29 = str.contains %27, %28
-  %30 = to_string %29
-  println %30
-  %31 = const "hello world"
-  %32 = const "xyz"
-  %33 = str.contains %31, %32
-  %34 = to_string %33
-  println %34
-  %35 = const "hello world"
-  %36 = const ""
-  %37 = str.contains %35, %36
-  %38 = to_string %37
-  println %38
-  %39 = const "hello"
-  %40 = const "he"
-  %41 = str.starts_with %39, %40
-  %42 = to_string %41
-  println %42
-  %43 = const "hello"
-  %44 = const "lo"
-  %45 = str.ends_with %43, %44
-  %46 = to_string %45
-  println %46
-  %47 = const "hello"
-  %48 = const "lo"
-  %49 = str.starts_with %47, %48
-  %50 = to_string %49
-  println %50
-  %51 = const "banana"
-  %52 = const "an"
-  %53 = str.index_of %51, %52
-  %54 = to_string %53
-  println %54
-  %55 = const "banana"
-  %56 = const "x"
-  %57 = str.index_of %55, %56
-  %58 = to_string %57
-  println %58
-  %59 = const "banana"
-  %60 = const ""
-  %61 = str.index_of %59, %60
-  %62 = to_string %61
-  println %62
-  %63 = const "hello world"
-  %64 = const 6
-  %65 = const 11
+  call println<string>(%22)
+  %23 = const "hello world"
+  %24 = const "o w"
+  %25 = str.contains %23, %24
+  call println<boolean>(%25)
+  %26 = const "hello world"
+  %27 = const "xyz"
+  %28 = str.contains %26, %27
+  call println<boolean>(%28)
+  %29 = const "hello world"
+  %30 = const ""
+  %31 = str.contains %29, %30
+  call println<boolean>(%31)
+  %32 = const "hello"
+  %33 = const "he"
+  %34 = str.starts_with %32, %33
+  call println<boolean>(%34)
+  %35 = const "hello"
+  %36 = const "lo"
+  %37 = str.ends_with %35, %36
+  call println<boolean>(%37)
+  %38 = const "hello"
+  %39 = const "lo"
+  %40 = str.starts_with %38, %39
+  call println<boolean>(%40)
+  %41 = const "banana"
+  %42 = const "an"
+  %43 = str.index_of %41, %42
+  call println<integer>(%43)
+  %44 = const "banana"
+  %45 = const "x"
+  %46 = str.index_of %44, %45
+  call println<integer>(%46)
+  %47 = const "banana"
+  %48 = const ""
+  %49 = str.index_of %47, %48
+  call println<integer>(%49)
+  %50 = const "hello world"
+  %51 = const 6
+  %52 = const 11
+  %53 = str.substring %50, %51, %52
+  call println<string>(%53)
+  %54 = const "hello"
+  %55 = const 0
+  %56 = const 0
+  %57 = str.substring %54, %55, %56
+  %58 = str.is_empty %57
+  call println<boolean>(%58)
+  %60 = const "café"
+  %59 = %60
+  %61 = %59
+  %62 = str.length %61
+  call println<integer>(%62)
+  %63 = %59
+  %64 = const 3
+  %65 = const 5
   %66 = str.substring %63, %64, %65
-  println %66
-  %67 = const "hello"
-  %68 = const 0
-  %69 = const 0
-  %70 = str.substring %67, %68, %69
-  %71 = str.is_empty %70
+  call println<string>(%66)
+  %67 = const "\t trimmed both sides \n"
+  %68 = str.trim %67
+  %69 = const "|"
+  %70 = concat %68, %69
+  call println<string>(%70)
+  %71 = const 42
   %72 = to_string %71
-  println %72
-  %74 = const "café"
-  %73 = %74
-  %75 = %73
-  %76 = str.length %75
+  call println<string>(%72)
+  %73 = const -7
+  %74 = to_string %73
+  %75 = str.length %74
+  call println<integer>(%75)
+  %76 = const 3.5
   %77 = to_string %76
-  println %77
-  %78 = %73
-  %79 = const 3
-  %80 = const 5
-  %81 = str.substring %78, %79, %80
-  println %81
-  %82 = const "\t trimmed both sides \n"
-  %83 = str.trim %82
-  %84 = const "|"
-  %85 = concat %83, %84
-  println %85
-  %86 = const 42
-  %87 = to_string %86
-  println %87
-  %88 = const -7
+  call println<string>(%77)
+  %78 = const true
+  %79 = to_string %78
+  call println<string>(%79)
+  %80 = const 'z'
+  %81 = to_string %80
+  call println<string>(%81)
+  %82 = const 255
+  %83 = to_string %82
+  call println<string>(%83)
+  %84 = const "already a string"
+  call println<string>(%84)
+  %86 = const 3
+  %85 = %86
+  %87 = const "items: "
+  %88 = %85
   %89 = to_string %88
   %90 = str.length %89
   %91 = to_string %90
-  println %91
-  %92 = const 3.5
-  %93 = to_string %92
-  println %93
-  %94 = const true
-  %95 = to_string %94
-  println %95
-  %96 = const 'z'
-  %97 = to_string %96
-  println %97
-  %98 = const 255
-  %99 = to_string %98
-  println %99
-  %100 = const "already a string"
-  println %100
-  %102 = const 3
-  %101 = %102
-  %103 = const "items: "
-  %104 = %101
-  %105 = to_string %104
-  %106 = str.length %105
-  %107 = to_string %106
-  %108 = concat %103, %107
-  println %108
+  %92 = concat %87, %91
+  call println<string>(%92)
   return
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -520,4 +488,29 @@ fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
+  return
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
   return

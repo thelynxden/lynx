@@ -453,6 +453,13 @@ int32_t lynx_str_index_of(lynx_str s, lynx_str needle) {
 
 bool lynx_str_contains(lynx_str s, lynx_str needle) { return lynx_str_index_of(s, needle) >= 0; }
 
+int32_t lynx_str_compare(lynx_str a, lynx_str b) {
+    int64_t shorter = a.len < b.len ? a.len : b.len;
+    int order = shorter > 0 ? memcmp(a.data, b.data, (size_t)shorter) : 0;
+    if (order == 0) return a.len < b.len ? -1 : (a.len > b.len ? 1 : 0);
+    return order < 0 ? -1 : 1;
+}
+
 bool lynx_str_starts_with(lynx_str s, lynx_str prefix) {
     return prefix.len <= s.len && (prefix.len == 0 || memcmp(s.data, prefix.data, (size_t)prefix.len) == 0);
 }

@@ -191,200 +191,182 @@ fn main() -> void [lx_main__]
   %6: i32
   %7: Point
   %8: Point
-  %9: str
+  %9: Point
   %10: Point
   %11: Point
-  %12: Point
-  %13: str
-  %14: i32
+  %12: i32
+  %13: i32
+  %14: Point
   %15: i32
   %16: Point
-  %17: i32
-  %18: str
-  %19: Point
-  %20: str
-  %21: Point (c)
-  %22: Point
-  %23: i32
-  %24: Point
-  %25: i32
-  %26: str
+  %17: Point (c)
+  %18: Point
+  %19: i32
+  %20: Point
+  %21: i32
+  %22: str
+  %23: str
+  %24: str
+  %25: Point
+  %26: i32
   %27: str
   %28: str
-  %29: Point
-  %30: i32
-  %31: str
-  %32: str
-  %33: Point (shifted)
-  %34: Point
-  %35: Point
-  %36: Point
-  %37: i32
-  %38: str
+  %29: Point (shifted)
+  %30: Point
+  %31: Point
+  %32: Point
+  %33: i32
+  %34: str
+  %35: str
+  %36: str
+  %37: Point
+  %38: i32
   %39: str
   %40: str
-  %41: Point
-  %42: i32
-  %43: str
-  %44: str
-  %45: Line (line)
-  %46: Point
-  %47: i32
+  %41: Line (line)
+  %42: Point
+  %43: i32
+  %44: i32
+  %45: Point
+  %46: str
+  %47: Line
   %48: i32
-  %49: Point
-  %50: str
+  %49: Line
+  %50: Point
   %51: Line
-  %52: i32
-  %53: Line
-  %54: Point
-  %55: Line
-  %56: Point
-  %57: i32
-  %58: i32
-  %59: i32
-  %60: Line
-  %61: Point
-  %62: Line
-  %63: Point
-  %64: i32
-  %65: i32
-  %66: i32
+  %52: Point
+  %53: i32
+  %54: i32
+  %55: i32
+  %56: Line
+  %57: Point
+  %58: Line
+  %59: Point
+  %60: i32
+  %61: i32
+  %62: i32
+  %63: Line
+  %64: Point
+  %65: Line
+  %66: Line (other)
   %67: Line
-  %68: Point
+  %68: i32
   %69: Line
-  %70: str
-  %71: Line (other)
-  %72: Line
+  %70: Point
+  %71: Line
+  %72: Point
   %73: i32
-  %74: Line
-  %75: Point
-  %76: Line
-  %77: Point
-  %78: i32
-  %79: str
+  %74: str
+  %75: str
+  %76: str
+  %77: Line
+  %78: Point
+  %79: i32
   %80: str
   %81: str
-  %82: Line
-  %83: Point
+  %82: Card (card)
+  %83: Suit
   %84: i32
-  %85: str
-  %86: str
-  %87: Card (card)
-  %88: Suit
+  %85: bool
+  %86: Card
+  %87: Card
+  %88: Point
   %89: i32
-  %90: bool
-  %91: Card
-  %92: Card
-  %93: str
+  %90: i32
+  %91: Point
+  %92: bool
+  %93: Point
   %94: Point
-  %95: i32
-  %96: i32
-  %97: Point
-  %98: bool
-  %99: str
-  %100: Point
-  %101: Point
-  %102: bool
-  %103: bool
-  %104: str
-  %105: Line
-  %106: Line
+  %95: bool
+  %96: bool
+  %97: Line
+  %98: Line
+  %99: bool
+  %100: Line (same)
+  %101: Line
+  %102: Line
+  %103: Line
+  %104: bool
+  %105: Empty
+  %106: Empty
   %107: bool
-  %108: str
-  %109: Line (same)
-  %110: Line
-  %111: Line
-  %112: Line
-  %113: bool
-  %114: str
-  %115: Empty
-  %116: Empty
-  %117: bool
+  %108: Empty
+  %109: Counter (first)
+  %110: i32
+  %111: Counter
+  %112: Counter (second)
+  %113: Counter
+  %114: Counter
+  %115: i32
+  %116: str
+  %117: str
   %118: str
-  %119: Empty
-  %120: str
-  %121: Counter (first)
-  %122: i32
-  %123: Counter
-  %124: Counter (second)
-  %125: Counter
-  %126: Counter
-  %127: i32
-  %128: str
-  %129: str
-  %130: str
+  %119: Counter
+  %120: i32
+  %121: str
+  %122: str
+  %123: str
+  %124: str
+  %125: i32
+  %126: str
+  %127: str
+  %128: Counter (third)
+  %129: Counter
+  %130: Counter (fourth)
   %131: Counter
-  %132: i32
-  %133: str
+  %132: Counter
+  %133: i32
   %134: str
   %135: str
   %136: str
-  %137: i32
-  %138: str
+  %137: Counter
+  %138: i32
   %139: str
-  %140: Counter (third)
-  %141: Counter
-  %142: Counter (fourth)
-  %143: Counter
-  %144: Counter
-  %145: i32
-  %146: str
-  %147: str
-  %148: str
-  %149: Counter
+  %140: str
+  %141: str
+  %142: str
+  %143: i32
+  %144: str
+  %145: str
+  %146: Counter
+  %147: Counter
+  %148: Counter
+  %149: i32
   %150: i32
-  %151: str
+  %151: i32
   %152: str
   %153: str
   %154: str
   %155: i32
   %156: str
   %157: str
-  %158: Counter
-  %159: Counter
-  %160: Counter
-  %161: i32
+  %158: Celsius (warm)
+  %159: f64
+  %160: Celsius
+  %161: Celsius
   %162: str
-  %163: i32
-  %164: i32
+  %163: Celsius
+  %164: str
   %165: str
   %166: str
   %167: str
-  %168: i32
+  %168: Celsius
   %169: str
-  %170: str
-  %171: Celsius (warm)
-  %172: f64
-  %173: Celsius
-  %174: Celsius
-  %175: str
-  %176: str
-  %177: Celsius
-  %178: str
-  %179: str
-  %180: str
-  %181: str
-  %182: Celsius
-  %183: str
-  %184: Reading
-  %185: str
-  %186: Celsius
-  %187: str
-  %188: i32
-  %189: str
-  %190: Line
-  %191: str
-  %192: i32
-  %193: Point
-  %194: Point
-  %195: str
-  %196: Point (inferred)
-  %197: Point
-  %198: bool
-  %199: Point
-  %200: Point
-  %201: Point
-  %202: str
+  %170: Reading
+  %171: Celsius
+  %172: str
+  %173: i32
+  %174: Line
+  %175: i32
+  %176: Point
+  %177: Point
+  %178: Point (inferred)
+  %179: Point
+  %180: bool
+  %181: Point
+  %182: Point
+  %183: Point
+  %184: str
 bb0:
   %1 = const 1
   %2 = const 2
@@ -395,245 +377,227 @@ bb0:
   %7 = Point { %6, %5 }
   %4 = %7
   %8 = %0
-  %9 = call Point.toString(%8)
-  println %9
-  %10 = %0
-  %11 = %4
-  %12 = call Point.plus(%10, %11)
-  %13 = call Point.toString(%12)
-  println %13
-  %14 = const -3
-  %15 = const 4
-  %16 = Point { %14, %15 }
-  %17 = call Point.manhattan(%16)
-  %18 = to_string %17
-  println %18
-  %19 = call Point.origin()
-  %20 = call Point.toString(%19)
-  println %20
-  %22 = %0
-  %21 = %22
-  %23 = const 50
-  %21.x = %23
-  %24 = %0
-  %25 = %24.x
-  %26 = const " "
-  %27 = to_string %25
-  %28 = concat %27, %26
-  %29 = %21
-  %30 = %29.x
-  %31 = to_string %30
-  %32 = concat %28, %31
-  println %32
-  %34 = %0
-  %35 = call shift(%34)
-  %33 = %35
-  %36 = %0
-  %37 = %36.x
-  %38 = const " "
-  %39 = to_string %37
-  %40 = concat %39, %38
-  %41 = %33
-  %42 = %41.x
-  %43 = to_string %42
-  %44 = concat %40, %43
-  println %44
-  %46 = %0
-  %47 = const 1
-  %48 = const 1
-  %49 = Point { %47, %48 }
-  %50 = const "line"
-  %51 = Line { %46, %49, %50 }
-  %45 = %51
-  %52 = const 99
-  %53 = %45
-  %54 = %53.to
-  %54.y = %52
-  %45.to = %54
-  %55 = %45
-  %56 = %55.from
-  %57 = %56.x
-  %58 = const 5
-  %59 = add.trap %57, %58
-  %60 = %45
-  %61 = %60.from
-  %61.x = %59
-  %45.from = %61
-  %62 = %45
-  %63 = %62.from
-  %64 = %63.y
-  %65 = const 1
-  %66 = add.trap %64, %65
-  %67 = %45
-  %68 = %67.from
-  %68.y = %66
-  %45.from = %68
-  %69 = %45
-  %70 = call Line.toString(%69)
-  println %70
-  %72 = %45
-  %71 = %72
-  %73 = const -1
-  %74 = %71
-  %75 = %74.to
-  %75.x = %73
-  %71.to = %75
-  %76 = %45
-  %77 = %76.to
-  %78 = %77.x
-  %79 = const " "
-  %80 = to_string %78
-  %81 = concat %80, %79
-  %82 = %71
-  %83 = %82.to
-  %84 = %83.x
-  %85 = to_string %84
-  %86 = concat %81, %85
-  println %86
-  %88 = const 1
+  call println<Point>(%8)
+  %9 = %0
+  %10 = %4
+  %11 = call Point.plus(%9, %10)
+  call println<Point>(%11)
+  %12 = const -3
+  %13 = const 4
+  %14 = Point { %12, %13 }
+  %15 = call Point.manhattan(%14)
+  call println<integer>(%15)
+  %16 = call Point.origin()
+  call println<Point>(%16)
+  %18 = %0
+  %17 = %18
+  %19 = const 50
+  %17.x = %19
+  %20 = %0
+  %21 = %20.x
+  %22 = const " "
+  %23 = to_string %21
+  %24 = concat %23, %22
+  %25 = %17
+  %26 = %25.x
+  %27 = to_string %26
+  %28 = concat %24, %27
+  call println<string>(%28)
+  %30 = %0
+  %31 = call shift(%30)
+  %29 = %31
+  %32 = %0
+  %33 = %32.x
+  %34 = const " "
+  %35 = to_string %33
+  %36 = concat %35, %34
+  %37 = %29
+  %38 = %37.x
+  %39 = to_string %38
+  %40 = concat %36, %39
+  call println<string>(%40)
+  %42 = %0
+  %43 = const 1
+  %44 = const 1
+  %45 = Point { %43, %44 }
+  %46 = const "line"
+  %47 = Line { %42, %45, %46 }
+  %41 = %47
+  %48 = const 99
+  %49 = %41
+  %50 = %49.to
+  %50.y = %48
+  %41.to = %50
+  %51 = %41
+  %52 = %51.from
+  %53 = %52.x
+  %54 = const 5
+  %55 = add.trap %53, %54
+  %56 = %41
+  %57 = %56.from
+  %57.x = %55
+  %41.from = %57
+  %58 = %41
+  %59 = %58.from
+  %60 = %59.y
+  %61 = const 1
+  %62 = add.trap %60, %61
+  %63 = %41
+  %64 = %63.from
+  %64.y = %62
+  %41.from = %64
+  %65 = %41
+  call println<Line>(%65)
+  %67 = %41
+  %66 = %67
+  %68 = const -1
+  %69 = %66
+  %70 = %69.to
+  %70.x = %68
+  %66.to = %70
+  %71 = %41
+  %72 = %71.to
+  %73 = %72.x
+  %74 = const " "
+  %75 = to_string %73
+  %76 = concat %75, %74
+  %77 = %66
+  %78 = %77.to
+  %79 = %78.x
+  %80 = to_string %79
+  %81 = concat %76, %80
+  call println<string>(%81)
+  %83 = const 1
+  %84 = const 1
+  %85 = const false
+  %86 = Card { %83, %84, %85 }
+  %82 = %86
+  %87 = %82
+  call println<Card>(%87)
+  %88 = %0
   %89 = const 1
-  %90 = const false
-  %91 = Card { %88, %89, %90 }
-  %87 = %91
-  %92 = %87
-  %93 = call Card.toString(%92)
-  println %93
-  %94 = %0
-  %95 = const 1
-  %96 = const 2
-  %97 = Point { %95, %96 }
-  %98 = call Point.==(%94, %97)
-  %99 = to_string %98
-  println %99
-  %100 = %0
-  %101 = %4
-  %102 = call Point.==(%100, %101)
-  %103 = not %102
-  %104 = to_string %103
-  println %104
-  %105 = %45
-  %106 = %71
-  %107 = call Line.==(%105, %106)
-  %108 = to_string %107
-  println %108
-  %110 = %45
-  %109 = %110
-  %111 = %45
-  %112 = %109
-  %113 = call Line.==(%111, %112)
-  %114 = to_string %113
-  println %114
-  %115 = Empty {  }
-  %116 = Empty {  }
-  %117 = call Empty.==(%115, %116)
-  %118 = to_string %117
-  println %118
-  %119 = Empty {  }
-  %120 = call Empty.toString(%119)
-  println %120
-  %122 = const 5
-  %123 = call Counter.new(%122)
-  %121 = %123
-  %125 = call Counter.new()
-  %124 = %125
-  %126 = %121
-  %127 = call Counter.get(%126)
-  %128 = const " "
-  %129 = to_string %127
-  %130 = concat %129, %128
-  %131 = %124
-  %132 = call Counter.get(%131)
-  %133 = to_string %132
-  %134 = concat %130, %133
-  %135 = const " "
-  %136 = concat %134, %135
-  %137 = load Counter.created
-  %138 = to_string %137
-  %139 = concat %136, %138
-  println %139
-  %141 = call Counter.new()
-  %140 = %141
-  %143 = call Counter.new()
-  %142 = %143
-  %144 = %140
-  %145 = call Counter.get(%144)
-  %146 = const " "
-  %147 = to_string %145
-  %148 = concat %147, %146
-  %149 = %142
-  %150 = call Counter.get(%149)
-  %151 = to_string %150
-  %152 = concat %148, %151
-  %153 = const " "
-  %154 = concat %152, %153
-  %155 = load Counter.created
+  %90 = const 2
+  %91 = Point { %89, %90 }
+  %92 = call Point.==(%88, %91)
+  call println<boolean>(%92)
+  %93 = %0
+  %94 = %4
+  %95 = call Point.==(%93, %94)
+  %96 = not %95
+  call println<boolean>(%96)
+  %97 = %41
+  %98 = %66
+  %99 = call Line.==(%97, %98)
+  call println<boolean>(%99)
+  %101 = %41
+  %100 = %101
+  %102 = %41
+  %103 = %100
+  %104 = call Line.==(%102, %103)
+  call println<boolean>(%104)
+  %105 = Empty {  }
+  %106 = Empty {  }
+  %107 = call Empty.==(%105, %106)
+  call println<boolean>(%107)
+  %108 = Empty {  }
+  call println<Empty>(%108)
+  %110 = const 5
+  %111 = call Counter.new(%110)
+  %109 = %111
+  %113 = call Counter.new()
+  %112 = %113
+  %114 = %109
+  %115 = call Counter.get(%114)
+  %116 = const " "
+  %117 = to_string %115
+  %118 = concat %117, %116
+  %119 = %112
+  %120 = call Counter.get(%119)
+  %121 = to_string %120
+  %122 = concat %118, %121
+  %123 = const " "
+  %124 = concat %122, %123
+  %125 = load Counter.created
+  %126 = to_string %125
+  %127 = concat %124, %126
+  call println<string>(%127)
+  %129 = call Counter.new()
+  %128 = %129
+  %131 = call Counter.new()
+  %130 = %131
+  %132 = %128
+  %133 = call Counter.get(%132)
+  %134 = const " "
+  %135 = to_string %133
+  %136 = concat %135, %134
+  %137 = %130
+  %138 = call Counter.get(%137)
+  %139 = to_string %138
+  %140 = concat %136, %139
+  %141 = const " "
+  %142 = concat %140, %141
+  %143 = load Counter.created
+  %144 = to_string %143
+  %145 = concat %142, %144
+  call println<string>(%145)
+  %146 = %109
+  %147 = call Counter.incremented(%146)
+  %148 = call Counter.incremented(%147)
+  %149 = call Counter.get(%148)
+  call println<integer>(%149)
+  %150 = const 0
+  store Counter.created, %150
+  %151 = load Counter.created
+  %152 = const " of "
+  %153 = to_string %151
+  %154 = concat %153, %152
+  %155 = load Counter.LIMIT
   %156 = to_string %155
   %157 = concat %154, %156
-  println %157
-  %158 = %121
-  %159 = call Counter.incremented(%158)
-  %160 = call Counter.incremented(%159)
-  %161 = call Counter.get(%160)
-  %162 = to_string %161
-  println %162
-  %163 = const 0
-  store Counter.created, %163
-  %164 = load Counter.created
-  %165 = const " of "
-  %166 = to_string %164
-  %167 = concat %166, %165
-  %168 = load Counter.LIMIT
-  %169 = to_string %168
-  %170 = concat %167, %169
-  println %170
-  %172 = const 21.5
-  %173 = Celsius { %172 }
-  %171 = %173
-  %174 = %171
-  %175 = call Celsius.toString(%174)
-  println %175
-  %176 = const "It is "
-  %177 = %171
-  %178 = call Celsius.toString(%177)
-  %179 = concat %176, %178
-  %180 = const " today"
-  %181 = concat %179, %180
-  println %181
-  %182 = %171
-  %183 = const "Oslo"
-  %184 = Reading { %182, %183 }
-  %185 = call Reading.toString(%184)
-  println %185
-  %186 = %171
-  %187 = call Celsius.toString(%186)
-  %188 = str.length %187
-  %189 = to_string %188
-  println %189
-  %190 = load globalLine
-  %191 = call Line.toString(%190)
-  println %191
-  %192 = const 80
-  %193 = load corner
-  %193.y = %192
-  store corner, %193
-  %194 = load corner
-  %195 = call Point.toString(%194)
-  println %195
-  %198 = const true
-  branch %198, bb1, bb2
+  call println<string>(%157)
+  %159 = const 21.5
+  %160 = Celsius { %159 }
+  %158 = %160
+  %161 = %158
+  call println<Celsius>(%161)
+  %162 = const "It is "
+  %163 = %158
+  %164 = call Celsius.toString(%163)
+  %165 = concat %162, %164
+  %166 = const " today"
+  %167 = concat %165, %166
+  call println<string>(%167)
+  %168 = %158
+  %169 = const "Oslo"
+  %170 = Reading { %168, %169 }
+  call println<Reading>(%170)
+  %171 = %158
+  %172 = call Celsius.toString(%171)
+  %173 = str.length %172
+  call println<integer>(%173)
+  %174 = load globalLine
+  call println<Line>(%174)
+  %175 = const 80
+  %176 = load corner
+  %176.y = %175
+  store corner, %176
+  %177 = load corner
+  call println<Point>(%177)
+  %180 = const true
+  branch %180, bb1, bb2
 bb1:
-  %199 = %0
-  %197 = %199
+  %181 = %0
+  %179 = %181
   goto bb3
 bb2:
-  %200 = %4
-  %197 = %200
+  %182 = %4
+  %179 = %182
   goto bb3
 bb3:
-  %196 = %197
-  %201 = %196
-  %202 = call Point.toString(%201)
-  println %202
+  %178 = %179
+  %183 = %178
+  %184 = call Point.toString(%183)
+  call println<string>(%184)
   return
 bb4:
   unreachable
@@ -988,119 +952,48 @@ bb0:
   store Counter.created, %11
   return
 
-fn Point.toString(%0: Point) -> str [lx__str_S0]
-  %1: str
+fn println<Point>(%0: Point) -> void [lx_println__S5Point__G_S5Point]
+  %1: Point
   %2: str
-  %3: str
-  %4: i32
-  %5: str
-  %6: str
-  %7: str
-  %8: str
-  %9: i32
-  %10: str
-  %11: str
-  %12: str
-  %13: str
 bb0:
-  %1 = const "Point { "
-  %2 = const "x: "
-  %3 = concat %1, %2
-  %4 = %0.x
-  %5 = to_string %4
-  %6 = concat %3, %5
-  %7 = const ", y: "
-  %8 = concat %6, %7
-  %9 = %0.y
-  %10 = to_string %9
-  %11 = concat %8, %10
-  %12 = const " }"
-  %13 = concat %11, %12
-  return %13
-bb1:
-  unreachable
+  %1 = %0
+  %2 = call Point.toString(%1)
+  println %2
+  return
 
-fn Line.toString(%0: Line) -> str [lx__str_S1]
-  %1: str
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
   %2: str
-  %3: str
-  %4: Point
-  %5: str
-  %6: str
-  %7: str
-  %8: str
-  %9: Point
-  %10: str
-  %11: str
-  %12: str
-  %13: str
-  %14: str
-  %15: str
-  %16: str
-  %17: str
 bb0:
-  %1 = const "Line { "
-  %2 = const "from: "
-  %3 = concat %1, %2
-  %4 = %0.from
-  %5 = call Point.toString(%4)
-  %6 = concat %3, %5
-  %7 = const ", to: "
-  %8 = concat %6, %7
-  %9 = %0.to
-  %10 = call Point.toString(%9)
-  %11 = concat %8, %10
-  %12 = const ", label: "
-  %13 = concat %11, %12
-  %14 = %0.label
-  %15 = concat %13, %14
-  %16 = const " }"
-  %17 = concat %15, %16
-  return %17
-bb1:
-  unreachable
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
 
-fn Card.toString(%0: Card) -> str [lx__str_S2]
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
   %1: str
-  %2: str
-  %3: str
-  %4: Suit
-  %5: str
-  %6: str
-  %7: str
-  %8: str
-  %9: i32
-  %10: str
-  %11: str
-  %12: str
-  %13: str
-  %14: bool
-  %15: str
-  %16: str
-  %17: str
-  %18: str
 bb0:
-  %1 = const "Card { "
-  %2 = const "suit: "
-  %3 = concat %1, %2
-  %4 = %0.suit
-  %5 = call Suit.name(%4)
-  %6 = concat %3, %5
-  %7 = const ", rank: "
-  %8 = concat %6, %7
-  %9 = %0.rank
-  %10 = to_string %9
-  %11 = concat %8, %10
-  %12 = const ", faceUp: "
-  %13 = concat %11, %12
-  %14 = %0.faceUp
-  %15 = to_string %14
-  %16 = concat %13, %15
-  %17 = const " }"
-  %18 = concat %16, %17
-  return %18
-bb1:
-  unreachable
+  %1 = %0
+  println %1
+  return
+
+fn println<Line>(%0: Line) -> void [lx_println__S4Line__G_S4Line]
+  %1: Line
+  %2: str
+bb0:
+  %1 = %0
+  %2 = call Line.toString(%1)
+  println %2
+  return
+
+fn println<Card>(%0: Card) -> void [lx_println__S4Card__G_S4Card]
+  %1: Card
+  %2: str
+bb0:
+  %1 = %0
+  %2 = call Card.toString(%1)
+  println %2
+  return
 
 fn Point.==(%0: Point, %1: Point) -> bool [lx__eq_S0]
   %2: i32
@@ -1135,6 +1028,15 @@ bb6:
   unreachable
 bb7:
   unreachable
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
 
 fn Line.==(%0: Line, %1: Line) -> bool [lx__eq_S1]
   %2: Point
@@ -1194,15 +1096,62 @@ bb2:
 bb3:
   unreachable
 
-fn Empty.toString(%0: Empty) -> str [lx__str_S6]
+fn println<Empty>(%0: Empty) -> void [lx_println__S5Empty__G_S5Empty]
+  %1: Empty
+  %2: str
+bb0:
+  %1 = %0
+  %2 = call Empty.toString(%1)
+  println %2
+  return
+
+fn println<Celsius>(%0: Celsius) -> void [lx_println__S7Celsius__G_S7Celsius]
+  %1: Celsius
+  %2: str
+bb0:
+  %1 = %0
+  %2 = call Celsius.toString(%1)
+  println %2
+  return
+
+fn println<Reading>(%0: Reading) -> void [lx_println__S7Reading__G_S7Reading]
+  %1: Reading
+  %2: str
+bb0:
+  %1 = %0
+  %2 = call Reading.toString(%1)
+  println %2
+  return
+
+fn Point.toString(%0: Point) -> str [lx__str_S0]
   %1: str
   %2: str
   %3: str
+  %4: i32
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: i32
+  %10: str
+  %11: str
+  %12: str
+  %13: str
 bb0:
-  %1 = const "Empty {"
-  %2 = const "}"
+  %1 = const "Point { "
+  %2 = const "x: "
   %3 = concat %1, %2
-  return %3
+  %4 = %0.x
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %7 = const ", y: "
+  %8 = concat %6, %7
+  %9 = %0.y
+  %10 = to_string %9
+  %11 = concat %8, %10
+  %12 = const " }"
+  %13 = concat %11, %12
+  return %13
 bb1:
   unreachable
 
@@ -1233,6 +1182,100 @@ bb0:
   %11 = const " }"
   %12 = concat %10, %11
   return %12
+bb1:
+  unreachable
+
+fn Empty.toString(%0: Empty) -> str [lx__str_S6]
+  %1: str
+  %2: str
+  %3: str
+bb0:
+  %1 = const "Empty {"
+  %2 = const "}"
+  %3 = concat %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn Card.toString(%0: Card) -> str [lx__str_S2]
+  %1: str
+  %2: str
+  %3: str
+  %4: Suit
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: i32
+  %10: str
+  %11: str
+  %12: str
+  %13: str
+  %14: bool
+  %15: str
+  %16: str
+  %17: str
+  %18: str
+bb0:
+  %1 = const "Card { "
+  %2 = const "suit: "
+  %3 = concat %1, %2
+  %4 = %0.suit
+  %5 = call Suit.name(%4)
+  %6 = concat %3, %5
+  %7 = const ", rank: "
+  %8 = concat %6, %7
+  %9 = %0.rank
+  %10 = to_string %9
+  %11 = concat %8, %10
+  %12 = const ", faceUp: "
+  %13 = concat %11, %12
+  %14 = %0.faceUp
+  %15 = to_string %14
+  %16 = concat %13, %15
+  %17 = const " }"
+  %18 = concat %16, %17
+  return %18
+bb1:
+  unreachable
+
+fn Line.toString(%0: Line) -> str [lx__str_S1]
+  %1: str
+  %2: str
+  %3: str
+  %4: Point
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: Point
+  %10: str
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: str
+  %16: str
+  %17: str
+bb0:
+  %1 = const "Line { "
+  %2 = const "from: "
+  %3 = concat %1, %2
+  %4 = %0.from
+  %5 = call Point.toString(%4)
+  %6 = concat %3, %5
+  %7 = const ", to: "
+  %8 = concat %6, %7
+  %9 = %0.to
+  %10 = call Point.toString(%9)
+  %11 = concat %8, %10
+  %12 = const ", label: "
+  %13 = concat %11, %12
+  %14 = %0.label
+  %15 = concat %13, %14
+  %16 = const " }"
+  %17 = concat %15, %16
+  return %17
 bb1:
   unreachable
 

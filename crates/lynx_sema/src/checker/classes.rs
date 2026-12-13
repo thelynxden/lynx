@@ -36,6 +36,7 @@ impl Checker<'_> {
         let ty = self.out.types.intern(TyKind::Class {
             id: OBJECT.0,
             name: "Object".to_string(),
+            args: Vec::new(),
         });
         self.out.defs.push(TypeDef {
             kind: DefKind::Class,
@@ -43,6 +44,8 @@ impl Checker<'_> {
             span,
             ty,
             parent: None,
+            parent_ty: None,
+            interface_tys: Vec::new(),
             interfaces: Vec::new(),
             is_abstract: false,
             is_final: false,
@@ -54,6 +57,8 @@ impl Checker<'_> {
             vtable: Vec::new(),
             itables: Vec::new(),
             captures: Vec::new(),
+            type_params: Vec::new(),
+            supertypes: Vec::new(),
         });
         let string = self.prim(P::String);
         let integer = self.prim(P::Integer);
@@ -79,6 +84,7 @@ impl Checker<'_> {
                 is_final: false,
                 slot: Some(slot as u32),
                 implicit: true,
+                type_params: Vec::new(),
             });
             let object = &mut self.out.defs[OBJECT.0 as usize];
             object.methods.insert(name.to_string(), vec![fid]);
@@ -132,6 +138,22 @@ impl Checker<'_> {
     /// extends, a struct to an interface it implements (boxing), and any reference to
     /// `Object`. Smaller is closer, for overload resolution; `Object` is farthest.
     pub(super) fn upcast_distance(&self, from: Ty, to: Ty) -> Option<u8> {
+        let distance = self.upcast_distance_by_def(from, to)?;
+        // Generic types are invariant: `ArrayList<string>` is a `List<string>` only.
+        if self.out.types.args(to).is_empty() {
+            return Some(distance);
+        }
+        let (from_def, to_def) = (self.def_of(from)?, self.def_of(to)?);
+        let map = self.def_map(from_def, from);
+        let instance = self.out.defs[from_def.0 as usize]
+            .supertypes
+            .iter()
+            .copied()
+            .find(|&s| self.def_of(s) == Some(to_def))?;
+        self.same_after(instance, &map, to).then_some(distance)
+    }
+
+    fn upcast_distance_by_def(&self, from: Ty, to: Ty) -> Option<u8> {
         const FARTHEST: u8 = 100;
         let (from_def, to_def) = (self.def_of(from)?, self.def_of(to)?);
         if from_def == to_def {
@@ -203,14 +225,20 @@ impl Checker<'_> {
     /// Resolves `extends` for every class and returns the classes ordered superclasses
     /// first. Classes without `extends` extend `Object`.
     pub(super) fn resolve_parents(&mut self, classes: &[(&TypeDecl, DefId)]) -> Vec<DefId> {
+        let object_ty = self.out.defs[OBJECT.0 as usize].ty;
         for &(decl, id) in classes {
+            self.enter_def(id);
+            let mut parent_ty = object_ty;
             let parent = match decl.extends.first() {
                 None => OBJECT,
                 Some(&extends) => {
                     let ty = self.resolve_type(extends);
+                    parent_ty = ty;
                     let span = self.ast[extends].span;
                     match self.out.types.kind(ty).clone() {
-                        TyKind::Class { id: parent, name } => {
+                        TyKind::Class {
+                            id: parent, name, ..
+                        } => {
                             if self.out.defs[parent as usize].is_final {
                                 self.push(
                                     Diagnostic::error(format!(
@@ -247,8 +275,13 @@ impl Checker<'_> {
                     }
                 }
             };
+            if parent == OBJECT {
+                parent_ty = object_ty;
+            }
             self.out.defs[id.0 as usize].parent = Some(parent);
+            self.out.defs[id.0 as usize].parent_ty = Some(parent_ty);
         }
+        self.type_scope.clear();
         // A class that extends itself, directly or not, is reported and cut loose.
         for &(_, id) in classes {
             let mut current = self.out.defs[id.0 as usize].parent;
@@ -264,6 +297,7 @@ impl Checker<'_> {
                             "the class hierarchy has a cycle here",
                         );
                         self.out.defs[id.0 as usize].parent = Some(OBJECT);
+                        self.out.defs[id.0 as usize].parent_ty = Some(object_ty);
                         break;
                     }
                     Some(d) => current = self.out.defs[d.0 as usize].parent,
@@ -350,10 +384,16 @@ impl Checker<'_> {
             let sig = &self.out.functions[f.0 as usize];
             let (name, span, kind, access) = (sig.name.clone(), sig.span, sig.kind, sig.access);
             let mark = self.override_marks.get(&f).copied();
-            let overridden = vtable.iter().position(|&g| {
-                let other = &self.out.functions[g.0 as usize];
-                other.name == name && other.params == self.out.functions[f.0 as usize].params
-            });
+            let own_params = self.out.functions[f.0 as usize].params.clone();
+            let mut overridden = None;
+            for (slot, &g) in vtable.iter().enumerate() {
+                if self.out.functions[g.0 as usize].name == name
+                    && self.signature_in(id, g).0 == own_params
+                {
+                    overridden = Some(slot);
+                    break;
+                }
+            }
             if kind == FnKind::Static {
                 if let Some(mark) = mark {
                     self.error(
@@ -363,6 +403,30 @@ impl Checker<'_> {
                         "static methods are not inherited by objects",
                     );
                 }
+                continue;
+            }
+            let generic = !self.out.functions[f.0 as usize].type_params.is_empty();
+            if generic {
+                // A generic method is copied for each set of type arguments, so it has no
+                // vtable slot and cannot override or be overridden: calls are direct.
+                if let Some(slot) = overridden {
+                    let base_span = self.out.functions[vtable[slot].0 as usize].span;
+                    self.push(
+                        Diagnostic::error(format!("generic method `{name}` cannot override"))
+                            .with_code(codes::E0141)
+                            .with_primary(span, "has type parameters")
+                            .with_secondary(base_span, "the method it would override"),
+                    );
+                }
+                if self.out.functions[f.0 as usize].is_abstract {
+                    self.error(
+                        codes::E0141,
+                        span,
+                        "an abstract method cannot have type parameters",
+                        "generic methods need a body",
+                    );
+                }
+                self.check_override_mark(f, false);
                 continue;
             }
             let Some(slot) = overridden else {
@@ -379,12 +443,9 @@ impl Checker<'_> {
             let owner_name = base_sig
                 .owner
                 .map_or_else(String::new, |o| self.out.defs[o.0 as usize].name.clone());
-            let (base_final, base_ret, base_access, base_span) = (
-                base_sig.is_final,
-                base_sig.ret,
-                base_sig.access,
-                base_sig.span,
-            );
+            let (base_final, base_access, base_span) =
+                (base_sig.is_final, base_sig.access, base_sig.span);
+            let base_ret = self.signature_in(id, base).1;
             let ret = self.out.functions[f.0 as usize].ret;
             let problem = |checker: &mut Self, message: String, label: &str| {
                 checker.push(
@@ -570,7 +631,12 @@ impl Checker<'_> {
             name: word.to_string(),
             span: self.ast[callee].span,
         };
-        self.overloaded_call(callee, &ident, &constructors, args, span);
+        let receiver = if is_super {
+            self.out.defs[class.0 as usize].parent_ty
+        } else {
+            Some(self.out.defs[class.0 as usize].ty)
+        };
+        self.overloaded_call(callee, &ident, &constructors, args, span, receiver, &[]);
         self.check_chosen_access(callee, &ident);
         if !is_super {
             // The other constructor assigns every field.

@@ -1,0 +1,110 @@
+// Generic code with closures, anonymous classes, default methods, boxed generic structs,
+// statics shared by every instantiation, and exceptions.
+interface Source<T>
+{
+    T next();
+
+    default T twice()
+    {
+        next();
+        return next();
+    }
+}
+
+interface Shape
+{
+    double area();
+}
+
+struct Holder<T> implements Source<T>
+{
+    T value;
+
+    @Override
+    public T next()
+    {
+        return value;
+    }
+}
+
+class Stack<T>
+{
+    private T?[] items = new T?[8];
+    private integer count = 0;
+    public static integer created = 0;
+
+    public Stack()
+    {
+        created++;
+    }
+
+    public void push(T item)
+    {
+        items[count] = item;
+        count++;
+    }
+
+    public T pop()
+    {
+        count--;
+        return items[count]!!;
+    }
+
+    public boolean isEmpty()
+    {
+        return count == 0;
+    }
+
+    // A lambda in a generic class captures `this` and the type parameter.
+    public Source<T> popper()
+    {
+        return () -> pop();
+    }
+
+    public Source<integer> counter()
+    {
+        return new Source<integer>()
+        {
+            private integer calls = 0;
+
+            @Override
+            public integer next()
+            {
+                calls++;
+                return calls;
+            }
+        };
+    }
+}
+
+void main()
+{
+    Stack<string> words = new Stack<>();
+    words.push("a");
+    words.push("b");
+    words.push("c");
+    Source<string> popper = words.popper();
+    println(popper.next() + popper.next());
+    words.push("d");
+    println(popper.twice());
+    println(words.isEmpty());
+    Source<integer> counter = words.counter();
+    println(counter.twice());
+
+    Holder<double> holder = Holder { value: 2.5 };
+    Source<double> boxed = holder;
+    println(boxed.next() + boxed.twice());
+
+    Stack<integer> numbers = new Stack<integer>();
+    println(Stack.created);
+    numbers.push(7);
+    println(numbers.pop() * 6);
+    try
+    {
+        numbers.pop();
+    }
+    catch (IndexOutOfBoundsException e)
+    {
+        println(e.message);
+    }
+}

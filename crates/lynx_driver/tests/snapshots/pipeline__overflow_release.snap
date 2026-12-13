@@ -157,68 +157,58 @@ fn main() -> void [lx_main__]
   %2: i32
   %3: i32
   %4: i32
-  %5: str
-  %6: i8 (b)
+  %5: i8 (b)
+  %6: i8
   %7: i8
   %8: i8
   %9: i8
   %10: i8
-  %11: i8
-  %12: str
-  %13: u64 (zero)
+  %11: u64 (zero)
+  %12: u64
+  %13: u64
   %14: u64
   %15: u64
-  %16: u64
-  %17: u64
-  %18: str
-  %19: i64 (min)
+  %16: i64 (min)
+  %17: i64
+  %18: i64
+  %19: i64
   %20: i64
   %21: i64
   %22: i64
   %23: i64
   %24: i64
-  %25: str
-  %26: i64
-  %27: i64
-  %28: i64
-  %29: str
 bb0:
   %1 = const 2147483647
   %0 = %1
   %2 = %0
   %3 = const 1
   %4 = add.trap %2, %3
-  %5 = to_string %4
-  println %5
-  %7 = const 127
-  %6 = %7
-  %8 = %6
-  %9 = const 1
-  %10 = add.trap %8, %9
-  %6 = %10
-  %11 = %6
-  %12 = to_string %11
-  println %12
-  %14 = const 0
-  %13 = %14
-  %15 = %13
-  %16 = const 1
-  %17 = sub.trap %15, %16
-  %18 = to_string %17
-  println %18
-  %20 = const -9223372036854775807
-  %21 = const 1
-  %22 = sub.trap %20, %21
-  %19 = %22
-  %23 = %19
-  %24 = neg.trap %23
-  %25 = to_string %24
-  println %25
-  %26 = %19
-  %27 = const -1
-  %28 = div.trap %26, %27
-  %29 = to_string %28
-  println %29
+  call println<integer>(%4)
+  %6 = const 127
+  %5 = %6
+  %7 = %5
+  %8 = const 1
+  %9 = add.trap %7, %8
+  %5 = %9
+  %10 = %5
+  call println<byte>(%10)
+  %12 = const 0
+  %11 = %12
+  %13 = %11
+  %14 = const 1
+  %15 = sub.trap %13, %14
+  call println<ulong>(%15)
+  %17 = const -9223372036854775807
+  %18 = const 1
+  %19 = sub.trap %17, %18
+  %16 = %19
+  %20 = %16
+  %21 = neg.trap %20
+  call println<long>(%21)
+  %22 = %16
+  %23 = const -1
+  %24 = div.trap %22, %23
+  call println<long>(%24)
   return
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -338,4 +328,40 @@ fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
+  return
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<byte>(%0: i8) -> void [lx_println__i8__G_i8]
+  %1: i8
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<ulong>(%0: u64) -> void [lx_println__u64__G_u64]
+  %1: u64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<long>(%0: i64) -> void [lx_println__i64__G_i64]
+  %1: i64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
   return

@@ -77,8 +77,11 @@ impl Checker<'_> {
             DefKind::Interface => ("an interface", &[]),
         };
         self.type_modifiers(&decl.modifiers, allowed, what);
-        if let Some(param) = decl.type_params.first() {
-            self.unsupported(param.span, "generic types", "Phase 13");
+        self.type_scope.clear();
+        let type_params = self.declare_type_params(&decl.type_params);
+        let mut args = Vec::new();
+        for &param in &type_params {
+            args.push(self.param_ty(param));
         }
         if kind == DefKind::Struct {
             if let Some(&parent) = decl.extends.first() {
@@ -96,14 +99,17 @@ impl Checker<'_> {
             DefKind::Struct => TyKind::Struct {
                 id: id.0,
                 name: name.clone(),
+                args,
             },
             DefKind::Class => TyKind::Class {
                 id: id.0,
                 name: name.clone(),
+                args,
             },
             DefKind::Interface => TyKind::Interface {
                 id: id.0,
                 name: name.clone(),
+                args,
             },
         });
         self.out.defs.push(TypeDef {
@@ -112,6 +118,8 @@ impl Checker<'_> {
             span: decl.name.span,
             ty,
             parent: None,
+            parent_ty: None,
+            interface_tys: Vec::new(),
             interfaces: Vec::new(),
             is_abstract: decl.modifiers.has(Modifier::Abstract),
             is_final: decl.modifiers.has(Modifier::Final),
@@ -123,6 +131,8 @@ impl Checker<'_> {
             vtable: Vec::new(),
             itables: Vec::new(),
             captures: Vec::new(),
+            type_params,
+            supertypes: Vec::new(),
         });
         self.type_decls.insert(name, TypeRef::Def(id));
         id
@@ -226,6 +236,7 @@ impl Checker<'_> {
         id: DefId,
     ) -> Vec<MemberBody<'a>> {
         let mut bodies = Vec::new();
+        self.enter_def(id);
         let def_ty = self.out.defs[id.0 as usize].ty;
         let def_name = self.out.defs[id.0 as usize].name.clone();
         for member in members {
@@ -314,6 +325,7 @@ impl Checker<'_> {
             is_final: false,
             slot: None,
             implicit: false,
+            type_params: Vec::new(),
         });
         self.out.defs[owner.0 as usize].constructors.push(fid);
         fid
@@ -461,15 +473,21 @@ impl Checker<'_> {
                     .with_note("only `abstract` methods are declared without a body"),
             );
         }
-        if let Some(param) = method.type_params.first() {
-            self.unsupported(param.span, "generic methods", "Phase 13");
+        // A static method does not see the definition's type parameters.
+        let saved_scope = self.type_scope.clone();
+        if mods.is_static {
+            self.type_scope.clear();
         }
+        let own = self.declare_type_params(&method.type_params);
+        self.push_type_params(&own);
+        self.resolve_bounds(&method.type_params, &own);
         let params: Vec<Ty> = method
             .params
             .iter()
             .map(|param| self.resolve_type(param.ty))
             .collect();
         let ret = self.resolve_type(method.return_type);
+        self.type_scope = saved_scope;
         let name = &method.name.name;
         let info = &self.out.defs[id.0 as usize];
         let is_field = info.field(name).is_some() || info.statics.contains_key(name);
@@ -513,6 +531,7 @@ impl Checker<'_> {
             is_final: mods.is_final,
             slot: None,
             implicit: false,
+            type_params: own,
         });
         if let Some(span) = override_annotation(&method.modifiers) {
             self.override_marks.insert(fid, span);
@@ -600,6 +619,7 @@ impl Checker<'_> {
             .iter()
             .filter_map(|f| f.init.map(|init| (init, f.ty)))
             .collect();
+        self.enter_def(id);
         for (init, ty) in fields {
             self.flow = Flow::start();
             self.scopes = vec![Vec::new()];
@@ -626,6 +646,7 @@ impl Checker<'_> {
             )
         };
         let void = self.prim(P::Void);
+        self.enter_function(id);
         self.return_type = Some(void);
         self.flow = Flow::start();
         self.loops.clear();
@@ -856,7 +877,15 @@ impl Checker<'_> {
         let access = self.out.defs[owner.0 as usize].fields[field as usize].access;
         self.check_access(owner, access, span, &format!("field `{name}`"));
         self.check_field_read(owner, field, span);
-        self.out.defs[owner.0 as usize].fields[field as usize].ty
+        let ty = self.out.defs[owner.0 as usize].fields[field as usize].ty;
+        // An inherited field of a generic superclass, as `this` sees it.
+        match self.context.as_ref().map(|c| c.id) {
+            Some(here) => {
+                let this = self.out.defs[here.0 as usize].ty;
+                self.member_ty(this, owner, ty)
+            }
+            None => ty,
+        }
     }
 
     /// A method called by its plain name, on `this`.
@@ -955,7 +984,10 @@ impl Checker<'_> {
                     );
                     return None;
                 };
-                let ty = self.out.defs[parent.0 as usize].ty;
+                // The superclass with the type arguments this class gives it.
+                let ty = self.out.defs[class.0 as usize]
+                    .parent_ty
+                    .unwrap_or(self.out.defs[parent.0 as usize].ty);
                 self.out
                     .resolutions
                     .insert(object, Resolution::Local(local));
@@ -1028,10 +1060,13 @@ impl Checker<'_> {
         if self.is_error(ty) {
             return ty;
         }
+        // A type parameter's members are those of its bounds.
+        let ty = self.bound_with_member(ty, &name.name, true);
         if let Some(def) = self.def_of(ty) {
             if let Some((owner, field)) = self.find_field(def, &name.name) {
                 let f = &self.out.defs[owner.0 as usize].fields[field as usize];
                 let (field_ty, access) = (f.ty, f.access);
+                let field_ty = self.member_ty(ty, owner, field_ty);
                 self.check_access(owner, access, name.span, &format!("field `{}`", name.name));
                 if self.is_this_or_super(object) {
                     self.check_field_read(owner, field, name.span);
@@ -1216,6 +1251,19 @@ impl Checker<'_> {
             self.check_args(args);
             return ty;
         }
+        if matches!(self.out.types.kind(ty), TyKind::Param { .. }) && name.name == "toString" {
+            return self.builtin_call(callee, BuiltinMethod::ToString, name, args, span);
+        }
+        let ty = self.bound_with_member(ty, &name.name, false);
+        if let TyKind::Param { name: param, .. } = self.out.types.kind(ty).clone() {
+            self.unknown_method_message(
+                format!("type parameter `{param}` has no method `{}`", name.name),
+                name.span,
+                None,
+            );
+            self.check_args(args);
+            return self.error_ty();
+        }
         if let Some(def) = self.def_of(ty) {
             let overloads = self.find_methods(def, &name.name);
             let def_name = self.out.defs[def.0 as usize].name.clone();
@@ -1255,7 +1303,12 @@ impl Checker<'_> {
                 self.check_args(args);
                 return self.error_ty();
             }
-            let ret = self.overloaded_call(callee, name, &instance, args, span);
+            let explicit = match &self.ast[callee].kind {
+                ExprKind::Member { type_args, .. } => type_args.clone(),
+                _ => Vec::new(),
+            };
+            let ret =
+                self.overloaded_call(callee, name, &instance, args, span, Some(ty), &explicit);
             self.check_chosen_access(callee, name);
             if via_super {
                 if let Some(&Resolution::Function(chosen)) = self.out.resolutions.get(&callee) {
@@ -1370,7 +1423,12 @@ impl Checker<'_> {
                     .filter(|&f| self.out.functions[f.0 as usize].kind == FnKind::Static)
                     .collect();
                 if !statics.is_empty() {
-                    let ret = self.overloaded_call(callee, name, &statics, args, span);
+                    let explicit = match &self.ast[callee].kind {
+                        ExprKind::Member { type_args, .. } => type_args.clone(),
+                        _ => Vec::new(),
+                    };
+                    let ret =
+                        self.overloaded_call(callee, name, &statics, args, span, None, &explicit);
                     self.check_chosen_access(callee, name);
                     return ret;
                 }
@@ -1452,6 +1510,15 @@ impl Checker<'_> {
             BuiltinMethod::IndexOf => (vec![string], integer),
             BuiltinMethod::Substring => (vec![integer, integer], string),
             BuiltinMethod::Values => unreachable!("checked by static_call"),
+            // The receiver's own type: `a.compareTo(b)` needs `b` of the same type.
+            BuiltinMethod::CompareTo => {
+                let receiver = match &self.ast[callee].kind {
+                    ExprKind::Member { object, .. } => self.out.expr_types.get(object).copied(),
+                    _ => None,
+                };
+                let receiver = receiver.map(|r| self.inner_of(r).unwrap_or(r));
+                (vec![receiver.unwrap_or(integer)], integer)
+            }
         };
         if args.len() != params.len() {
             self.error(
@@ -1538,6 +1605,7 @@ impl Checker<'_> {
         if self.is_error(ty) {
             return None;
         }
+        let ty = self.bound_with_member(ty, &name.name, true);
         let Some(def) = self
             .def_of(ty)
             .filter(|&d| self.out.defs[d.0 as usize].kind != DefKind::Interface)
@@ -1584,6 +1652,26 @@ impl Checker<'_> {
         let (ty, access, is_final) = {
             let f = &self.out.defs[owner.0 as usize].fields[field as usize];
             (f.ty, f.access, f.is_final)
+        };
+        // Through a generic object, the field's type has the object's type arguments.
+        let receiver = match object {
+            Some(o) => self.out.expr_types.get(&o).copied(),
+            None => None,
+        };
+        let receiver = match receiver {
+            Some(receiver) => Some(receiver),
+            None => self
+                .context
+                .as_ref()
+                .map(|c| self.out.defs[c.id.0 as usize].ty),
+        };
+        let ty = match receiver {
+            Some(receiver) => {
+                let receiver = self.inner_of(receiver).unwrap_or(receiver);
+                let receiver = self.bound_with_member(receiver, &name.name, true);
+                self.member_ty(receiver, owner, ty)
+            }
+            None => ty,
         };
         self.check_access(owner, access, name.span, &format!("field `{}`", name.name));
         let in_constructor = self
@@ -1742,17 +1830,13 @@ impl Checker<'_> {
         type_args: &[TypeId],
         fields: &[(Ident, ExprId)],
         span: Span,
+        expected: Option<Ty>,
     ) -> Ty {
         let check_values = |checker: &mut Self| {
             for &(_, value) in fields {
                 checker.check_expr(value, None);
             }
         };
-        if !type_args.is_empty() {
-            self.unsupported(span, "generic structs", "Phase 13");
-            check_values(self);
-            return self.error_ty();
-        }
         if name.parts.len() > 1 {
             self.unsupported(name.span, "types from other modules", "Phase 14");
             check_values(self);
@@ -1801,7 +1885,61 @@ impl Checker<'_> {
                 return self.error_ty();
             }
         };
-        let struct_ty = self.out.defs[s.0 as usize].ty;
+        let mut struct_ty = self.out.defs[s.0 as usize].ty;
+        // Values checked on their own, to infer the type arguments.
+        let mut checked_values: HashMap<ExprId, Ty> = HashMap::new();
+        let params = self.out.defs[s.0 as usize].type_params.clone();
+        if !params.is_empty() || !type_args.is_empty() {
+            let expected = expected.map(|e| self.inner_of(e).unwrap_or(e));
+            if !type_args.is_empty() {
+                struct_ty = self.apply_type_args(s, &Some(type_args.to_vec()), name.span);
+            } else if let Some(e) = expected.filter(|&e| self.def_of(e) == Some(s)) {
+                struct_ty = e;
+            } else {
+                let mut found: TypeMap = Vec::new();
+                for (field_name, value) in fields {
+                    let ty = self.check_expr(*value, None);
+                    checked_values.insert(*value, ty);
+                    if let Some(field) = self.out.defs[s.0 as usize].field(&field_name.name) {
+                        let field_ty = self.out.defs[s.0 as usize].fields[field as usize].ty;
+                        self.unify(field_ty, ty, &params, &mut found);
+                    }
+                }
+                let mut args = Vec::new();
+                for &param in &params {
+                    match found.iter().find(|(p, _)| *p == param) {
+                        Some(&(_, t)) => args.push(t),
+                        None => {
+                            let param_name = self.out.type_params[param as usize].name.clone();
+                            self.push(
+                                Diagnostic::error(format!(
+                                    "cannot infer the type arguments of `{}`",
+                                    first.name
+                                ))
+                                .with_code(codes::E0142)
+                                .with_primary(
+                                    span,
+                                    format!("nothing here says what `{param_name}` is"),
+                                )
+                                .with_help(format!("write them: `{}<...> {{ ... }}`", first.name)),
+                            );
+                            return self.error_ty();
+                        }
+                    }
+                }
+                struct_ty = self.out.types.with_args(struct_ty, args);
+                self.bound_checks.push((struct_ty, span));
+            }
+            if self.is_error(struct_ty) {
+                for &(_, value) in fields {
+                    if !checked_values.contains_key(&value) {
+                        self.check_expr(value, None);
+                    }
+                }
+                return struct_ty;
+            }
+        }
+        let map = self.def_map(s, struct_ty);
         let struct_name = self.out.defs[s.0 as usize].name.clone();
         let inside = self.context.as_ref().is_some_and(|c| c.id == s);
         if self.out.defs[s.0 as usize].has_private_fields() && !inside {
@@ -1826,7 +1964,9 @@ impl Checker<'_> {
                 let suggestion =
                     suggest(&field_name.name, candidates.into_iter()).map(str::to_string);
                 self.unknown_member(message, field_name.span, suggestion);
-                self.check_expr(*value, None);
+                if !checked_values.contains_key(value) {
+                    self.check_expr(*value, None);
+                }
                 continue;
             };
             if let Some(first_span) = given[field as usize] {
@@ -1836,12 +1976,17 @@ impl Checker<'_> {
                         .with_primary(field_name.span, "given again here")
                         .with_secondary(first_span, "first given here"),
                 );
-                self.check_expr(*value, None);
+                if !checked_values.contains_key(value) {
+                    self.check_expr(*value, None);
+                }
                 continue;
             }
             given[field as usize] = Some(field_name.span);
             let ty = self.out.defs[s.0 as usize].fields[field as usize].ty;
-            self.check_expr(*value, Some(ty));
+            let ty = self.subst(ty, &map);
+            if !checked_values.contains_key(value) {
+                self.check_expr(*value, Some(ty));
+            }
             self.coerce(*value, ty, "the field's type");
         }
 
@@ -1875,6 +2020,7 @@ impl Checker<'_> {
         args: &[ExprId],
         body: Option<&[Member]>,
         span: Span,
+        expected: Option<Ty>,
     ) -> Ty {
         if let Some(members) = body {
             return self.anonymous_class(id, ty, args, members, span);
@@ -1885,7 +2031,7 @@ impl Checker<'_> {
             return target;
         }
         let type_span = self.ast[ty].span;
-        let (TyKind::Struct { id: s, name } | TyKind::Class { id: s, name }) =
+        let (TyKind::Struct { id: s, name, .. } | TyKind::Class { id: s, name, .. }) =
             self.out.types.kind(target).clone()
         else {
             self.error(
@@ -1926,8 +2072,36 @@ impl Checker<'_> {
             name,
             span: type_span,
         };
-        self.overloaded_call(id, &ident, &constructors, args, span);
+        // `new Box<>(...)`: the type arguments come from the target, or else the arguments.
+        let mut target = target;
+        let diamond = matches!(&self.ast[ty].kind, TypeKind::Named { args: Some(list), .. } if list.is_empty())
+            && !self.out.defs[s as usize].type_params.is_empty();
+        if diamond {
+            match expected
+                .and_then(|e| self.inner_of(e).or(Some(e)))
+                .filter(|&e| self.def_of(e) == Some(DefId(s)))
+            {
+                Some(e) => target = e,
+                None => self.infer_owner = true,
+            }
+        }
+        self.overloaded_call(id, &ident, &constructors, args, span, Some(target), &[]);
+        self.infer_owner = false;
         self.check_chosen_access(id, &ident);
+        if diamond
+            && self.def_of(target) == Some(DefId(s))
+            && target == self.out.defs[s as usize].ty
+        {
+            let count = self.out.defs[s as usize].type_params.len();
+            match self.out.type_args.get(&id) {
+                Some(found) if found.len() >= count => {
+                    let found = found[..count].to_vec();
+                    target = self.out.types.with_args(target, found);
+                    self.bound_checks.push((target, type_span));
+                }
+                _ => return self.error_ty(),
+            }
+        }
         target
     }
 }

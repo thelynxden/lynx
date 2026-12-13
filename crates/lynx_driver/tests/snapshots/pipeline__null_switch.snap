@@ -167,7 +167,7 @@ bb1:
   return
 bb2:
   %6 = const "one"
-  println %6
+  call println<string>(%6)
   goto bb1
 bb3:
   unreachable
@@ -185,7 +185,7 @@ bb7:
   unreachable
 bb8:
   %7 = const "other"
-  println %7
+  call println<string>(%7)
   goto bb1
 bb9:
   unreachable
@@ -328,4 +328,11 @@ fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
+  return
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
   return

@@ -211,6 +211,8 @@ pub enum StrOp {
     /// Bytes `start..end`; stops with `IndexOutOfBoundsException` when out of range or not
     /// on character boundaries.
     Substring,
+    /// Byte-wise order: -1, 0, or 1.
+    CompareTo,
 }
 
 impl StrOp {
@@ -226,13 +228,18 @@ impl StrOp {
             StrOp::EndsWith => "ends_with",
             StrOp::IndexOf => "index_of",
             StrOp::Substring => "substring",
+            StrOp::CompareTo => "compare",
         }
     }
 
     /// Argument types after the receiver.
     pub fn params(self) -> &'static [Type] {
         match self {
-            StrOp::Contains | StrOp::StartsWith | StrOp::EndsWith | StrOp::IndexOf => &[Type::Str],
+            StrOp::Contains
+            | StrOp::StartsWith
+            | StrOp::EndsWith
+            | StrOp::IndexOf
+            | StrOp::CompareTo => &[Type::Str],
             StrOp::Substring => &[Type::I32, Type::I32],
             _ => &[],
         }
@@ -240,7 +247,7 @@ impl StrOp {
 
     pub fn result(self) -> Type {
         match self {
-            StrOp::Length | StrOp::IndexOf => Type::I32,
+            StrOp::Length | StrOp::IndexOf | StrOp::CompareTo => Type::I32,
             StrOp::IsEmpty | StrOp::Contains | StrOp::StartsWith | StrOp::EndsWith => Type::Bool,
             StrOp::Trim | StrOp::ToUpperCase | StrOp::ToLowerCase | StrOp::Substring => Type::Str,
         }

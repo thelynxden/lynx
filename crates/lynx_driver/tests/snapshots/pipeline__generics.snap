@@ -1,0 +1,2669 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+struct Money { cents: i64 }
+struct Pair<integer, string> { first: i32, second: str }
+struct Pair<string, integer> { first: str, second: i32 }
+struct Pair<double, character> { first: f64, second: char }
+struct Pair<long, boolean> { first: i64, second: bool }
+class Exception extends Object { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class ArithmeticException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class OverflowException extends ArithmeticException { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class NullException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class IndexOutOfBoundsException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class CastException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class Counter extends Box<integer> { value: i32 } vtable [Box.toString<integer>, Object.hashCode, Object.equals, Counter.get, Box.set<integer>, Counter.increment]
+class Version extends Object { major: i32, minor: i32 } vtable [Version.toString, Object.hashCode, Object.equals, Version.compareTo]
+  implements Comparable [Version.compareTo]
+abstract class Shape extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, abstract]
+class Square extends Shape { side: f64 } vtable [Object.toString, Object.hashCode, Object.equals, Square.area]
+class lambda#2 extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, lambda#2.map]
+  implements Mapper [lambda#2.map]
+class lambda#3 extends Object { sum: object } vtable [Object.toString, Object.hashCode, Object.equals, lambda#3.visit]
+  implements Visitor [lambda#3.visit]
+class lambda#4 extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, lambda#4.visit]
+  implements Visitor [lambda#4.visit]
+class Box<integer> extends Object { value: i32 } vtable [Box.toString<integer>, Object.hashCode, Object.equals, Box.get<integer>, Box.set<integer>]
+class Box<string> extends Object { value: str } vtable [Box.toString<string>, Object.hashCode, Object.equals, Box.get<string>, Box.set<string>]
+class Box<double> extends Object { value: f64 } vtable [Box.toString<double>, Object.hashCode, Object.equals, Box.get<double>, Box.set<double>]
+class Box<Box<integer>> extends Object { value: object } vtable [Box.toString<Box<integer>>, Object.hashCode, Object.equals, Box.get<Box<integer>>, Box.set<Box<integer>>]
+class LabeledBox<string> extends Box<string> { value: str, label: str } vtable [LabeledBox.toString<string>, Object.hashCode, Object.equals, Box.get<string>, Box.set<string>]
+class cell extends Object { value: i32 } vtable [Object.toString, Object.hashCode, Object.equals]
+class Box<string?> extends Object { value: str? } vtable [Box.toString<string?>, Object.hashCode, Object.equals, Box.get<string?>, Box.set<string?>]
+class lambda#1<string> extends Object { value: str } vtable [Object.toString, Object.hashCode, Object.equals, lambda#1.map<string>]
+  implements Mapper [lambda#1.map<string>]
+class Box<long> extends Object { value: i64 } vtable [Box.toString<long>, Object.hashCode, Object.equals, Box.get<long>, Box.set<long>]
+class Box<boolean> extends Object { value: bool } vtable [Box.toString<boolean>, Object.hashCode, Object.equals, Box.get<boolean>, Box.set<boolean>]
+
+fn Object.toString(%0: object) -> str [lx_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lx_6Object_new__]
+bb0:
+  return
+
+fn __raise(%0: i32, %1: str) -> void [lx___raise__i32_str]
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: str
+  %6: object
+  %7: i32
+  %8: bool
+  %9: str
+  %10: object
+  %11: i32
+  %12: bool
+  %13: str
+  %14: object
+  %15: i32
+  %16: bool
+  %17: str
+  %18: object
+  %19: str
+  %20: object
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = eq %2, %3
+  branch %4, bb2, bb7
+bb1:
+  return
+bb2:
+  %5 = %1
+  %6 = new ArithmeticException
+  call ArithmeticException.new(%6, %5)
+  throw %6
+bb3:
+  %9 = %1
+  %10 = new OverflowException
+  call OverflowException.new(%10, %9)
+  throw %10
+bb4:
+  %13 = %1
+  %14 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%14, %13)
+  throw %14
+bb5:
+  %17 = %1
+  %18 = new NullException
+  call NullException.new(%18, %17)
+  throw %18
+bb6:
+  unreachable
+bb7:
+  %7 = const 1
+  %8 = eq %2, %7
+  branch %8, bb3, bb11
+bb8:
+  unreachable
+bb9:
+  goto bb1
+bb10:
+  unreachable
+bb11:
+  %11 = const 2
+  %12 = eq %2, %11
+  branch %12, bb4, bb15
+bb12:
+  unreachable
+bb13:
+  goto bb1
+bb14:
+  unreachable
+bb15:
+  %15 = const 3
+  %16 = eq %2, %15
+  branch %16, bb5, bb19
+bb16:
+  unreachable
+bb17:
+  goto bb1
+bb18:
+  unreachable
+bb19:
+  %19 = %1
+  %20 = new CastException
+  call CastException.new(%20, %19)
+  throw %20
+bb20:
+  unreachable
+bb21:
+  goto bb1
+bb22:
+  unreachable
+bb23:
+  goto bb1
+bb24:
+  unreachable
+
+fn __reportUncaught(%0: object) -> void [lx___reportUncaught__C9Exception]
+  %1: str
+  %2: object
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: str
+bb0:
+  %1 = const "Uncaught "
+  %2 = %0
+  %3 = call virtual #0(%2)
+  %4 = concat %1, %3
+  %5 = %0
+  %6 = call virtual #3(%5)
+  %7 = concat %4, %6
+  println_error %7
+  return
+
+fn main() -> void [lx_main__]
+  %0: object (number)
+  %1: i32
+  %2: object
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: object (text)
+  %9: str
+  %10: object
+  %11: object (ratio)
+  %12: f64
+  %13: object
+  %14: object
+  %15: i32
+  %16: str
+  %17: str
+  %18: str
+  %19: object
+  %20: str
+  %21: str
+  %22: str
+  %23: str
+  %24: object
+  %25: f64
+  %26: str
+  %27: str
+  %28: object
+  %29: object
+  %30: object
+  %31: object
+  %32: bool
+  %33: object
+  %34: i64
+  %35: object
+  %36: object (nested)
+  %37: i32
+  %38: object
+  %39: object
+  %40: object
+  %41: object
+  %42: i32
+  %43: i32
+  %44: i32
+  %45: object
+  %46: object (labeled)
+  %47: str
+  %48: str
+  %49: object
+  %50: object (asBox)
+  %51: object
+  %52: object
+  %53: object
+  %54: str
+  %55: str
+  %56: object (counter)
+  %57: object
+  %58: object
+  %59: object
+  %60: object (counterBox)
+  %61: object
+  %62: object
+  %63: i32
+  %64: Pair<integer, string> (pair)
+  %65: i32
+  %66: str
+  %67: Pair<integer, string>
+  %68: Pair<string, integer> (swapped)
+  %69: Pair<integer, string>
+  %70: Pair<string, integer>
+  %71: Pair<double, character> (inferred)
+  %72: f64
+  %73: char
+  %74: Pair<double, character>
+  %75: Pair<long, boolean> (fromTarget)
+  %76: i64
+  %77: bool
+  %78: Pair<long, boolean>
+  %79: Pair<integer, string>
+  %80: Pair<string, integer>
+  %81: str
+  %82: Pair<string, integer>
+  %83: i32
+  %84: str
+  %85: str
+  %86: Pair<double, character>
+  %87: Pair<long, boolean>
+  %88: i64
+  %89: i64
+  %90: i64
+  %91: i32
+  %92: i32
+  %93: i32
+  %94: f64
+  %95: f64
+  %96: f64
+  %97: str
+  %98: str
+  %99: str
+  %100: char
+  %101: char
+  %102: char
+  %103: i32
+  %104: i32
+  %105: object
+  %106: i32
+  %107: i32
+  %108: object
+  %109: object
+  %110: i64
+  %111: Money
+  %112: i64
+  %113: Money
+  %114: Money
+  %115: i64
+  %116: i32
+  %117: i32
+  %118: i32
+  %119: i32
+  %120: i32[]
+  %121: i32
+  %122: i32
+  %123: i32
+  %124: i32
+  %125: str
+  %126: str
+  %127: str
+  %128: i32
+  %129: str[]
+  %130: i32
+  %131: i32
+  %132: i32
+  %133: str
+  %134: i32
+  %135: i32
+  %136: object
+  %137: i32
+  %138: i32
+  %139: object
+  %140: i32
+  %141: i32
+  %142: object
+  %143: i32
+  %144: object[]
+  %145: i32
+  %146: i32
+  %147: i32
+  %148: object
+  %149: f64
+  %150: object
+  %151: f64
+  %152: object
+  %153: i32
+  %154: object[]
+  %155: i32
+  %156: i32
+  %157: f64
+  %158: object (sum)
+  %159: i32
+  %160: i32
+  %161: i32
+  %162: i32
+  %163: i32
+  %164: i32[]
+  %165: i32
+  %166: i32
+  %167: i32
+  %168: object
+  %169: str
+  %170: str
+  %171: i32
+  %172: str[]
+  %173: i32
+  %174: i32
+  %175: object
+  %176: i32
+  %177: i32
+  %178: i32
+  %179: bool
+  %180: str
+  %181: str
+  %182: str
+  %183: str
+  %184: str
+  %185: bool
+  %186: str
+  %187: str
+  %188: object (one)
+  %189: object
+  %190: object
+  %191: object
+  %192: bool
+  %193: str
+  %194: str
+  %195: str
+  %196: object
+  %197: i32
+  %198: object
+  %199: bool
+  %200: str
+  %201: str
+  %202: object (maybe)
+  %203: str?
+  %204: object
+  %205: object
+  %206: str?
+  %207: str
+  %208: bool
+  %209: str
+  %210: str
+  %211: object
+  %212: str
+  %213: str?
+  %214: object
+  %215: str?
+  %216: str
+  %217: bool
+  %218: str
+  %219: str
+  %220: i32?
+  %221: str
+  %222: str
+  %223: str
+  %224: i32
+  %225: i32?
+  %226: str
+  %227: str
+  %228: str? (missing)
+  %229: str?
+  %230: str?
+  %231: str
+  %232: str
+  %233: object
+  %234: i32
+  %235: str
+  %236: object (object)
+  %237: object
+  %238: object
+  %239: bool
+  %240: str
+  %241: str
+  %242: str
+  %243: object
+  %244: bool
+  %245: str
+  %246: str
+bb0:
+  %1 = const 41
+  %2 = new Box<integer>
+  call Box.new<integer>(%2, %1)
+  %0 = %2
+  %3 = %0
+  %4 = %0
+  %5 = call virtual #3(%4)
+  %6 = const 1
+  %7 = add.trap %5, %6
+  call virtual #4(%3, %7)
+  %9 = const "hello"
+  %10 = new Box<string>
+  call Box.new<string>(%10, %9)
+  %8 = %10
+  %12 = const 0.5
+  %13 = new Box<double>
+  call Box.new<double>(%13, %12)
+  %11 = %13
+  %14 = %0
+  %15 = call virtual #3(%14)
+  %16 = const " "
+  %17 = to_string %15
+  %18 = concat %17, %16
+  %19 = %8
+  %20 = call virtual #3(%19)
+  %21 = concat %18, %20
+  %22 = const " "
+  %23 = concat %21, %22
+  %24 = %11
+  %25 = call virtual #3(%24)
+  %26 = to_string %25
+  %27 = concat %23, %26
+  call println<string>(%27)
+  %28 = %0
+  call println<Box<integer>>(%28)
+  %29 = %8
+  %30 = new lambda#2
+  %31 = call Box.map<string, integer>(%29, %30)
+  call println<Box<integer>>(%31)
+  %32 = const true
+  %33 = call Box.of<boolean>(%32)
+  call println<Box<boolean>>(%33)
+  %34 = const 5
+  %35 = call Box.of<long>(%34)
+  call println<Box<long>>(%35)
+  %37 = const 1
+  %38 = new Box<integer>
+  call Box.new<integer>(%38, %37)
+  %39 = new Box<Box<integer>>
+  call Box.new<Box<integer>>(%39, %38)
+  %36 = %39
+  %40 = %36
+  %41 = call virtual #3(%40)
+  %42 = call virtual #3(%41)
+  %43 = const 1
+  %44 = add.trap %42, %43
+  call println<integer>(%44)
+  %45 = %36
+  call println<Box<Box<integer>>>(%45)
+  %47 = const "name"
+  %48 = const "Lynx"
+  %49 = new LabeledBox<string>
+  call LabeledBox.new<string>(%49, %47, %48)
+  %46 = %49
+  %51 = %46
+  %50 = %51
+  %52 = %50
+  call println<Box<string>>(%52)
+  %53 = %46
+  %54 = call virtual #3(%53)
+  %55 = str.to_upper %54
+  call println<string>(%55)
+  %57 = new Counter
+  call Counter.new(%57)
+  %56 = %57
+  %58 = %56
+  call virtual #5(%58)
+  %59 = %56
+  call virtual #5(%59)
+  %61 = %56
+  %60 = %61
+  %62 = %60
+  %63 = call virtual #3(%62)
+  call println<integer>(%63)
+  %65 = const 1
+  %66 = const "one"
+  %67 = Pair<integer, string> { %65, %66 }
+  %64 = %67
+  %69 = %64
+  %70 = call Pair.swap<integer, string>(%69)
+  %68 = %70
+  %72 = const 2.5
+  %73 = const 'x'
+  %74 = Pair<double, character> { %72, %73 }
+  %71 = %74
+  %76 = const 7
+  %77 = const false
+  %78 = Pair<long, boolean> { %76, %77 }
+  %75 = %78
+  %79 = %64
+  call println<Pair<integer, string>>(%79)
+  %80 = %68
+  %81 = %80.first
+  %82 = %68
+  %83 = %82.second
+  %84 = to_string %83
+  %85 = concat %81, %84
+  call println<string>(%85)
+  %86 = %71
+  call println<Pair<double, character>>(%86)
+  %87 = %75
+  %88 = %87.first
+  %89 = const 1
+  %90 = add.trap %88, %89
+  call println<long>(%90)
+  %91 = const 3
+  %92 = const 7
+  %93 = call max<integer>(%91, %92)
+  call println<integer>(%93)
+  %94 = const 3.0
+  %95 = const 7.5
+  %96 = call max<double>(%94, %95)
+  call println<double>(%96)
+  %97 = const "apple"
+  %98 = const "banana"
+  %99 = call max<string>(%97, %98)
+  call println<string>(%99)
+  %100 = const 'a'
+  %101 = const 'z'
+  %102 = call max<character>(%100, %101)
+  call println<character>(%102)
+  %103 = const 1
+  %104 = const 10
+  %105 = new Version
+  call Version.new(%105, %103, %104)
+  %106 = const 1
+  %107 = const 2
+  %108 = new Version
+  call Version.new(%108, %106, %107)
+  %109 = call max<Version>(%105, %108)
+  call println<Version>(%109)
+  %110 = const 150
+  %111 = Money { %110 }
+  %112 = const 99
+  %113 = Money { %112 }
+  %114 = call max<Money>(%111, %113)
+  %115 = %114.cents
+  call println<long>(%115)
+  %116 = const 4
+  %117 = const 9
+  %118 = const 2
+  %119 = const 3
+  %120 = new i32[%119]
+  %121 = const 0
+  %120[%121] = %116
+  %122 = const 1
+  %120[%122] = %117
+  %123 = const 2
+  %120[%123] = %118
+  %124 = call largest<integer>(%120)
+  call println<integer>(%124)
+  %125 = const "pear"
+  %126 = const "fig"
+  %127 = const "plum"
+  %128 = const 3
+  %129 = new str[%128]
+  %130 = const 0
+  %129[%130] = %125
+  %131 = const 1
+  %129[%131] = %126
+  %132 = const 2
+  %129[%132] = %127
+  %133 = call largest<string>(%129)
+  call println<string>(%133)
+  %134 = const 2
+  %135 = const 0
+  %136 = new Version
+  call Version.new(%136, %134, %135)
+  %137 = const 10
+  %138 = const 1
+  %139 = new Version
+  call Version.new(%139, %137, %138)
+  %140 = const 3
+  %141 = const 3
+  %142 = new Version
+  call Version.new(%142, %140, %141)
+  %143 = const 3
+  %144 = new object[%143]
+  %145 = const 0
+  %144[%145] = %136
+  %146 = const 1
+  %144[%146] = %139
+  %147 = const 2
+  %144[%147] = %142
+  %148 = call largest<Version>(%144)
+  call println<Version>(%148)
+  %149 = const 1.0
+  %150 = new Square
+  call Square.new(%150, %149)
+  %151 = const 2.0
+  %152 = new Square
+  call Square.new(%152, %151)
+  %153 = const 2
+  %154 = new object[%153]
+  %155 = const 0
+  %154[%155] = %150
+  %156 = const 1
+  %154[%156] = %152
+  %157 = call totalArea<Square>(%154)
+  call println<double>(%157)
+  %159 = const 0
+  %158 = new cell
+  %158->value = %159
+  %160 = const 1
+  %161 = const 2
+  %162 = const 3
+  %163 = const 3
+  %164 = new i32[%163]
+  %165 = const 0
+  %164[%165] = %160
+  %166 = const 1
+  %164[%166] = %161
+  %167 = const 2
+  %164[%167] = %162
+  %168 = new lambda#3
+  %168->sum = %158
+  call each<integer>(%164, %168)
+  %169 = const "a"
+  %170 = const "b"
+  %171 = const 2
+  %172 = new str[%171]
+  %173 = const 0
+  %172[%173] = %169
+  %174 = const 1
+  %172[%174] = %170
+  %175 = new lambda#4
+  call each<string>(%172, %175)
+  %176 = %158->value
+  call println<integer>(%176)
+  %177 = const 1
+  %178 = const 1
+  %179 = call same<integer>(%177, %178)
+  %180 = const " "
+  %181 = to_string %179
+  %182 = concat %181, %180
+  %183 = const "a"
+  %184 = const "b"
+  %185 = call same<string>(%183, %184)
+  %186 = to_string %185
+  %187 = concat %182, %186
+  call println<string>(%187)
+  %189 = %0
+  %188 = %189
+  %190 = %188
+  %191 = %0
+  %192 = call same<Box<integer>>(%190, %191)
+  %193 = const " "
+  %194 = to_string %192
+  %195 = concat %194, %193
+  %196 = %188
+  %197 = const 42
+  %198 = new Box<integer>
+  call Box.new<integer>(%198, %197)
+  %199 = call same<Box<integer>>(%196, %198)
+  %200 = to_string %199
+  %201 = concat %195, %200
+  call println<string>(%201)
+  %203 = null
+  %204 = new Box<string?>
+  call Box.new<string?>(%204, %203)
+  %202 = %204
+  %205 = %202
+  %206 = call virtual #3(%205)
+  %208 = is_null %206
+  branch %208, bb1, bb2
+bb1:
+  %210 = const "empty"
+  %207 = %210
+  goto bb3
+bb2:
+  %209 = unwrap %206
+  %207 = %209
+  goto bb3
+bb3:
+  call println<string>(%207)
+  %211 = %202
+  %212 = const "full"
+  %213 = wrap %212
+  call virtual #4(%211, %213)
+  %214 = %202
+  %215 = call virtual #3(%214)
+  %217 = is_null %215
+  branch %217, bb7, bb8
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %219 = const "empty"
+  %216 = %219
+  goto bb9
+bb8:
+  %218 = unwrap %215
+  %216 = %218
+  goto bb9
+bb9:
+  call println<string>(%216)
+  %220 = null
+  %221 = call describe<integer>(%220)
+  %222 = const ", "
+  %223 = concat %221, %222
+  %224 = const 5
+  %225 = wrap %224
+  %226 = call describe<integer>(%225)
+  %227 = concat %223, %226
+  call println<string>(%227)
+  %229 = null
+  %228 = %229
+  %230 = %228
+  %231 = call describe<string>(%230)
+  call println<string>(%231)
+  %232 = const "fixed"
+  %233 = call constant<string>(%232)
+  %234 = const 1
+  %235 = call Mapper#0(%233, %234)
+  call println<string>(%235)
+  %237 = %0
+  %236 = %237
+  %238 = %236
+  %239 = %238 is Box<integer>
+  %240 = const " "
+  %241 = to_string %239
+  %242 = concat %241, %240
+  %243 = %236
+  %244 = %243 is Box<string>
+  %245 = to_string %244
+  %246 = concat %242, %245
+  call println<string>(%246)
+  return
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+
+fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
+  %2: str
+  %3: object
+bb0:
+  %2 = %1
+  %3 = null
+  call Exception.new(%0, %2, %3)
+  return
+
+fn Exception.new(%0: object, %1: str, %2: object) -> void [lx_9Exception_new__str_NC9Exception]
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: object
+  %8: object
+  %9: str
+bb0:
+  call Object.new(%0)
+  %3 = const ""
+  %0->message = %3
+  %4 = const ""
+  %0->trace = %4
+  %5 = %0
+  %6 = %1
+  %5->message = %6
+  %7 = %0
+  %8 = %2
+  %7->cause = %8
+  %9 = stack_trace
+  %0->trace = %9
+  return
+
+fn Exception.getStackTrace(%0: object) -> str [lx_9Exception_getStackTrace__]
+  %1: str
+bb0:
+  %1 = %0->trace
+  return %1
+bb1:
+  unreachable
+
+fn Exception.toString(%0: object) -> str [lx_9Exception_toString__]
+  %1: str (name)
+  %2: object
+  %3: str
+  %4: str
+  %5: str
+  %6: bool
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+bb0:
+  %2 = %0
+  %3 = type_name %2
+  %1 = %3
+  %5 = %0->message
+  %6 = str.is_empty %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = %1
+  %4 = %7
+  goto bb3
+bb2:
+  %8 = %1
+  %9 = const ": "
+  %10 = concat %8, %9
+  %11 = %0->message
+  %12 = concat %10, %11
+  %4 = %12
+  goto bb3
+bb3:
+  return %4
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn ArithmeticException.new(%0: object, %1: str) -> void [lx_19ArithmeticException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn OverflowException.new(%0: object, %1: str) -> void [lx_17OverflowException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call ArithmeticException.new(%0, %2)
+  return
+
+fn NullException.new(%0: object, %1: str) -> void [lx_13NullException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lx_25IndexOutOfBoundsException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn Counter.new(%0: object) -> void [lx_7Counter_new__]
+  %1: i32
+bb0:
+  %1 = const 0
+  call Box.new<integer>(%0, %1)
+  return
+
+fn Counter.increment(%0: object) -> void [lx_7Counter_increment__]
+  %1: i32
+  %2: i32
+  %3: i32
+bb0:
+  %1 = %0->value
+  %2 = const 1
+  %3 = add.trap %1, %2
+  %0->value = %3
+  return
+
+fn Counter.get(%0: object) -> i32 [lx_7Counter_get__]
+  %1: i32
+  %2: i32
+  %3: i32
+bb0:
+  %1 = %0->value
+  %2 = const 10
+  %3 = mul.trap %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn Version.new(%0: object, %1: i32, %2: i32) -> void [lx_7Version_new__i32_i32]
+  %3: i32
+  %4: i32
+  %5: object
+  %6: i32
+  %7: object
+  %8: i32
+bb0:
+  call Object.new(%0)
+  %3 = const 0
+  %0->major = %3
+  %4 = const 0
+  %0->minor = %4
+  %5 = %0
+  %6 = %1
+  %5->major = %6
+  %7 = %0
+  %8 = %2
+  %7->minor = %8
+  return
+
+fn Version.compareTo(%0: object, %1: object) -> i32 [lx_7Version_compareTo__C7Version]
+  %2: i32
+  %3: object
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: object
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: object
+  %12: i32
+  %13: i32
+bb0:
+  %2 = %0->major
+  %3 = %1
+  %4 = %3->major
+  %5 = ne %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %0->major
+  %7 = %1
+  %8 = %7->major
+  %9 = sub.trap %6, %8
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0->minor
+  %11 = %1
+  %12 = %11->minor
+  %13 = sub.trap %10, %12
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Version.toString(%0: object) -> str [lx_7Version_toString__]
+  %1: i32
+  %2: str
+  %3: str
+  %4: str
+  %5: i32
+  %6: str
+  %7: str
+bb0:
+  %1 = %0->major
+  %2 = const "."
+  %3 = to_string %1
+  %4 = concat %3, %2
+  %5 = %0->minor
+  %6 = to_string %5
+  %7 = concat %4, %6
+  return %7
+bb1:
+  unreachable
+
+fn Money.compareTo(%0: Money, %1: Money) -> i32 [lx_5Money_compareTo__S5Money]
+  %2: i32
+  %3: i64
+  %4: Money
+  %5: i64
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: i64
+  %10: Money
+  %11: i64
+  %12: bool
+  %13: i32
+  %14: i32
+bb0:
+  %3 = %0.cents
+  %4 = %1
+  %5 = %4.cents
+  %6 = lt %3, %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = const -1
+  %2 = %7
+  goto bb3
+bb2:
+  %9 = %0.cents
+  %10 = %1
+  %11 = %10.cents
+  %12 = gt %9, %11
+  branch %12, bb6, bb7
+bb3:
+  return %2
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %13 = const 1
+  %8 = %13
+  goto bb8
+bb7:
+  %14 = const 0
+  %8 = %14
+  goto bb8
+bb8:
+  %2 = %8
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn Shape.new(%0: object) -> void [lx_5Shape_new__]
+bb0:
+  call Object.new(%0)
+  return
+
+fn Square.new(%0: object, %1: f64) -> void [lx_6Square_new__f64]
+  %2: f64
+  %3: object
+  %4: f64
+bb0:
+  call Shape.new(%0)
+  %2 = const 0.0
+  %0->side = %2
+  %3 = %0
+  %4 = %1
+  %3->side = %4
+  return
+
+fn Square.area(%0: object) -> f64 [lx_6Square_area__]
+  %1: f64
+  %2: f64
+  %3: f64
+bb0:
+  %1 = %0->side
+  %2 = %0->side
+  %3 = mul %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn lambda#2.map(%0: object, %1: str) -> i32 [lxc_2_map__str]
+  %2: str
+  %3: i32
+bb0:
+  %2 = %1
+  %3 = str.length %2
+  return %3
+bb1:
+  unreachable
+
+fn lambda#3.visit(%0: object, %1: i32) -> void [lxc_3_visit__i32]
+  %2: object (sum)
+  %3: i32
+  %4: i32
+  %5: i32
+bb0:
+  %2 = %0->sum
+  %3 = %2->value
+  %4 = %1
+  %5 = add.trap %3, %4
+  %2->value = %5
+  return
+
+fn lambda#4.visit(%0: object, %1: str) -> void [lxc_4_visit__str]
+  %2: str
+  %3: str
+  %4: str
+bb0:
+  %2 = const "visit "
+  %3 = %1
+  %4 = concat %2, %3
+  call println<string>(%4)
+  return
+bb1:
+  return
+
+fn Box.toString<integer>(%0: object) -> str [lx_3Box_toString____G_i32]
+  %1: str
+  %2: i32
+  %3: str
+  %4: str
+  %5: str
+  %6: str
+bb0:
+  %1 = const "Box("
+  %2 = %0->value
+  %3 = to_string %2
+  %4 = concat %1, %3
+  %5 = const ")"
+  %6 = concat %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn Box.get<integer>(%0: object) -> i32 [lx_3Box_get____G_i32]
+  %1: i32
+bb0:
+  %1 = %0->value
+  return %1
+bb1:
+  unreachable
+
+fn Box.set<integer>(%0: object, %1: i32) -> void [lx_3Box_set__i32__G_i32]
+  %2: object
+  %3: i32
+bb0:
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.new<integer>(%0: object, %1: i32) -> void [lx_3Box_new__i32__G_i32]
+  %2: object
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.new<string>(%0: object, %1: str) -> void [lx_3Box_new__str__G_str]
+  %2: object
+  %3: str
+bb0:
+  call Object.new(%0)
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.toString<string>(%0: object) -> str [lx_3Box_toString____G_str]
+  %1: str
+  %2: str
+  %3: str
+  %4: str
+  %5: str
+bb0:
+  %1 = const "Box("
+  %2 = %0->value
+  %3 = concat %1, %2
+  %4 = const ")"
+  %5 = concat %3, %4
+  return %5
+bb1:
+  unreachable
+
+fn Box.get<string>(%0: object) -> str [lx_3Box_get____G_str]
+  %1: str
+bb0:
+  %1 = %0->value
+  return %1
+bb1:
+  unreachable
+
+fn Box.set<string>(%0: object, %1: str) -> void [lx_3Box_set__str__G_str]
+  %2: object
+  %3: str
+bb0:
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.new<double>(%0: object, %1: f64) -> void [lx_3Box_new__f64__G_f64]
+  %2: object
+  %3: f64
+bb0:
+  call Object.new(%0)
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.toString<double>(%0: object) -> str [lx_3Box_toString____G_f64]
+  %1: str
+  %2: f64
+  %3: str
+  %4: str
+  %5: str
+  %6: str
+bb0:
+  %1 = const "Box("
+  %2 = %0->value
+  %3 = to_string %2
+  %4 = concat %1, %3
+  %5 = const ")"
+  %6 = concat %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn Box.get<double>(%0: object) -> f64 [lx_3Box_get____G_f64]
+  %1: f64
+bb0:
+  %1 = %0->value
+  return %1
+bb1:
+  unreachable
+
+fn Box.set<double>(%0: object, %1: f64) -> void [lx_3Box_set__f64__G_f64]
+  %2: object
+  %3: f64
+bb0:
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn println<Box<integer>>(%0: object) -> void [lx_println__C3BoxG_i32_E__G_C3BoxG_i32_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn Box.map<string, integer>(%0: object, %1: object) -> object [lx_3Box_map__C6MapperG_str_i32_E__G_str_i32]
+  %2: object
+  %3: str
+  %4: i32
+  %5: object
+bb0:
+  %2 = %1
+  %3 = %0->value
+  %4 = call Mapper#0(%2, %3)
+  %5 = new Box<integer>
+  call Box.new<integer>(%5, %4)
+  return %5
+bb1:
+  unreachable
+
+fn Box.of<boolean>(%0: bool) -> object [lx_3Box_of__bool__G_bool]
+  %1: bool
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new Box<boolean>
+  call Box.new<boolean>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn println<Box<boolean>>(%0: object) -> void [lx_println__C3BoxG_bool_E__G_C3BoxG_bool_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn Box.of<long>(%0: i64) -> object [lx_3Box_of__i64__G_i64]
+  %1: i64
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new Box<long>
+  call Box.new<long>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn println<Box<long>>(%0: object) -> void [lx_println__C3BoxG_i64_E__G_C3BoxG_i64_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn Box.new<Box<integer>>(%0: object, %1: object) -> void [lx_3Box_new__C3BoxG_i32_E__G_C3BoxG_i32_E]
+  %2: object
+  %3: object
+bb0:
+  call Object.new(%0)
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.toString<Box<integer>>(%0: object) -> str [lx_3Box_toString____G_C3BoxG_i32_E]
+  %1: str
+  %2: object
+  %3: str
+  %4: bool
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: str
+bb0:
+  %1 = const "Box("
+  %2 = %0->value
+  %4 = is_null %2
+  branch %4, bb1, bb2
+bb1:
+  %5 = const "null"
+  %3 = %5
+  goto bb3
+bb2:
+  %6 = call virtual #0(%2)
+  %3 = %6
+  goto bb3
+bb3:
+  %7 = concat %1, %3
+  %8 = const ")"
+  %9 = concat %7, %8
+  return %9
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Box.get<Box<integer>>(%0: object) -> object [lx_3Box_get____G_C3BoxG_i32_E]
+  %1: object
+bb0:
+  %1 = %0->value
+  return %1
+bb1:
+  unreachable
+
+fn Box.set<Box<integer>>(%0: object, %1: object) -> void [lx_3Box_set__C3BoxG_i32_E__G_C3BoxG_i32_E]
+  %2: object
+  %3: object
+bb0:
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<Box<Box<integer>>>(%0: object) -> void [lx_println__C3BoxG_C3BoxG_i32_E_E__G_C3BoxG_C3BoxG_i32_E_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn LabeledBox.new<string>(%0: object, %1: str, %2: str) -> void [lx_10LabeledBox_new__str_str__G_str]
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+bb0:
+  %3 = %2
+  call Box.new<string>(%0, %3)
+  %4 = const ""
+  %0->label = %4
+  %5 = %0
+  %6 = %1
+  %5->label = %6
+  return
+
+fn LabeledBox.toString<string>(%0: object) -> str [lx_10LabeledBox_toString____G_str]
+  %1: str
+  %2: str
+  %3: str
+  %4: object
+  %5: str
+  %6: str
+bb0:
+  %1 = %0->label
+  %2 = const ": "
+  %3 = concat %1, %2
+  %4 = %0
+  %5 = call Box.toString<string>(%4)
+  %6 = concat %3, %5
+  return %6
+bb1:
+  unreachable
+
+fn println<Box<string>>(%0: object) -> void [lx_println__C3BoxG_str_E__G_C3BoxG_str_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn Pair.swap<integer, string>(%0: Pair<integer, string>) -> Pair<string, integer> [lx_4Pair_swap____G_i32_str]
+  %1: str
+  %2: i32
+  %3: Pair<string, integer>
+bb0:
+  %1 = %0.second
+  %2 = %0.first
+  %3 = Pair<string, integer> { %1, %2 }
+  return %3
+bb1:
+  unreachable
+
+fn println<Pair<integer, string>>(%0: Pair<integer, string>) -> void [lx_println__S4PairG_i32_str_E__G_S4PairG_i32_str_E]
+  %1: Pair<integer, string>
+  %2: str
+bb0:
+  %1 = %0
+  %2 = call Pair<integer, string>.toString(%1)
+  println %2
+  return
+
+fn println<Pair<double, character>>(%0: Pair<double, character>) -> void [lx_println__S4PairG_f64_char_E__G_S4PairG_f64_char_E]
+  %1: Pair<double, character>
+  %2: str
+bb0:
+  %1 = %0
+  %2 = call Pair<double, character>.toString(%1)
+  println %2
+  return
+
+fn println<long>(%0: i64) -> void [lx_println__i64__G_i64]
+  %1: i64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn max<integer>(%0: i32, %1: i32) -> i32 [lx_max__i32_i32__G_i32]
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: bool
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: bool
+  %13: i32
+  %14: i32
+bb0:
+  %3 = %0
+  %4 = %1
+  %6 = lt %3, %4
+  branch %6, bb1, bb2
+bb1:
+  %7 = const -1
+  %5 = %7
+  goto bb5
+bb2:
+  %8 = gt %3, %4
+  branch %8, bb3, bb4
+bb3:
+  %9 = const 1
+  %5 = %9
+  goto bb5
+bb4:
+  %10 = const 0
+  %5 = %10
+  goto bb5
+bb5:
+  %11 = const 0
+  %12 = ge %5, %11
+  branch %12, bb11, bb12
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  %13 = %0
+  %2 = %13
+  goto bb13
+bb12:
+  %14 = %1
+  %2 = %14
+  goto bb13
+bb13:
+  return %2
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn max<double>(%0: f64, %1: f64) -> f64 [lx_max__f64_f64__G_f64]
+  %2: f64
+  %3: f64
+  %4: f64
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: bool
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: bool
+  %13: f64
+  %14: f64
+bb0:
+  %3 = %0
+  %4 = %1
+  %6 = lt %3, %4
+  branch %6, bb1, bb2
+bb1:
+  %7 = const -1
+  %5 = %7
+  goto bb5
+bb2:
+  %8 = gt %3, %4
+  branch %8, bb3, bb4
+bb3:
+  %9 = const 1
+  %5 = %9
+  goto bb5
+bb4:
+  %10 = const 0
+  %5 = %10
+  goto bb5
+bb5:
+  %11 = const 0
+  %12 = ge %5, %11
+  branch %12, bb11, bb12
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  %13 = %0
+  %2 = %13
+  goto bb13
+bb12:
+  %14 = %1
+  %2 = %14
+  goto bb13
+bb13:
+  return %2
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn println<double>(%0: f64) -> void [lx_println__f64__G_f64]
+  %1: f64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn max<string>(%0: str, %1: str) -> str [lx_max__str_str__G_str]
+  %2: str
+  %3: str
+  %4: str
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: str
+  %9: str
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = str.compare %3, %4
+  %6 = const 0
+  %7 = ge %5, %6
+  branch %7, bb1, bb2
+bb1:
+  %8 = %0
+  %2 = %8
+  goto bb3
+bb2:
+  %9 = %1
+  %2 = %9
+  goto bb3
+bb3:
+  return %2
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn max<character>(%0: char, %1: char) -> char [lx_max__char_char__G_char]
+  %2: char
+  %3: char
+  %4: char
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: bool
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: bool
+  %13: char
+  %14: char
+bb0:
+  %3 = %0
+  %4 = %1
+  %6 = lt %3, %4
+  branch %6, bb1, bb2
+bb1:
+  %7 = const -1
+  %5 = %7
+  goto bb5
+bb2:
+  %8 = gt %3, %4
+  branch %8, bb3, bb4
+bb3:
+  %9 = const 1
+  %5 = %9
+  goto bb5
+bb4:
+  %10 = const 0
+  %5 = %10
+  goto bb5
+bb5:
+  %11 = const 0
+  %12 = ge %5, %11
+  branch %12, bb11, bb12
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  %13 = %0
+  %2 = %13
+  goto bb13
+bb12:
+  %14 = %1
+  %2 = %14
+  goto bb13
+bb13:
+  return %2
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn println<character>(%0: char) -> void [lx_println__char__G_char]
+  %1: char
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn max<Version>(%0: object, %1: object) -> object [lx_max__C7Version_C7Version__G_C7Version]
+  %2: object
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: object
+  %9: object
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call Comparable#0(%3, %4)
+  %6 = const 0
+  %7 = ge %5, %6
+  branch %7, bb1, bb2
+bb1:
+  %8 = %0
+  %2 = %8
+  goto bb3
+bb2:
+  %9 = %1
+  %2 = %9
+  goto bb3
+bb3:
+  return %2
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn println<Version>(%0: object) -> void [lx_println__C7Version__G_C7Version]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn max<Money>(%0: Money, %1: Money) -> Money [lx_max__S5Money_S5Money__G_S5Money]
+  %2: Money
+  %3: Money
+  %4: Money
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: Money
+  %9: Money
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call Money.compareTo(%3, %4)
+  %6 = const 0
+  %7 = ge %5, %6
+  branch %7, bb1, bb2
+bb1:
+  %8 = %0
+  %2 = %8
+  goto bb3
+bb2:
+  %9 = %1
+  %2 = %9
+  goto bb3
+bb3:
+  return %2
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn largest<integer>(%0: i32[]) -> i32 [lx_largest__Ai32__G_i32]
+  %1: i32 (best)
+  %2: i32[]
+  %3: i32
+  %4: i32
+  %5: i32[]
+  %6: i32 (value)
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: bool
+  %15: i32
+  %16: bool
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: i32
+  %22: i32
+  %23: i32
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = %2[%3]
+  %1 = %4
+  %5 = %0
+  %7 = length %5
+  %8 = const 0
+  goto bb1
+bb1:
+  %9 = lt %8, %7
+  branch %9, bb2, bb4
+bb2:
+  %10 = %5[%8]
+  %6 = %10
+  %11 = %6
+  %12 = %1
+  %14 = lt %11, %12
+  branch %14, bb7, bb8
+bb3:
+  %22 = const 1
+  %8 = add %8, %22
+  goto bb1
+bb4:
+  %23 = %1
+  return %23
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %15 = const -1
+  %13 = %15
+  goto bb11
+bb8:
+  %16 = gt %11, %12
+  branch %16, bb9, bb10
+bb9:
+  %17 = const 1
+  %13 = %17
+  goto bb11
+bb10:
+  %18 = const 0
+  %13 = %18
+  goto bb11
+bb11:
+  %19 = const 0
+  %20 = gt %13, %19
+  branch %20, bb17, bb18
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  %21 = %6
+  %1 = %21
+  goto bb19
+bb18:
+  goto bb19
+bb19:
+  goto bb3
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+bb23:
+  unreachable
+bb24:
+  unreachable
+bb25:
+  unreachable
+
+fn largest<string>(%0: str[]) -> str [lx_largest__Astr__G_str]
+  %1: str (best)
+  %2: str[]
+  %3: i32
+  %4: str
+  %5: str[]
+  %6: str (value)
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: str
+  %11: str
+  %12: str
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: str
+  %17: i32
+  %18: str
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = %2[%3]
+  %1 = %4
+  %5 = %0
+  %7 = length %5
+  %8 = const 0
+  goto bb1
+bb1:
+  %9 = lt %8, %7
+  branch %9, bb2, bb4
+bb2:
+  %10 = %5[%8]
+  %6 = %10
+  %11 = %6
+  %12 = %1
+  %13 = str.compare %11, %12
+  %14 = const 0
+  %15 = gt %13, %14
+  branch %15, bb7, bb8
+bb3:
+  %17 = const 1
+  %8 = add %8, %17
+  goto bb1
+bb4:
+  %18 = %1
+  return %18
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %16 = %6
+  %1 = %16
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn largest<Version>(%0: object[]) -> object [lx_largest__AC7Version__G_C7Version]
+  %1: object (best)
+  %2: object[]
+  %3: i32
+  %4: object
+  %5: object[]
+  %6: object (value)
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: object
+  %11: object
+  %12: object
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: object
+  %17: i32
+  %18: object
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = %2[%3]
+  %1 = %4
+  %5 = %0
+  %7 = length %5
+  %8 = const 0
+  goto bb1
+bb1:
+  %9 = lt %8, %7
+  branch %9, bb2, bb4
+bb2:
+  %10 = %5[%8]
+  %6 = %10
+  %11 = %6
+  %12 = %1
+  %13 = call Comparable#0(%11, %12)
+  %14 = const 0
+  %15 = gt %13, %14
+  branch %15, bb7, bb8
+bb3:
+  %17 = const 1
+  %8 = add %8, %17
+  goto bb1
+bb4:
+  %18 = %1
+  return %18
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %16 = %6
+  %1 = %16
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn totalArea<Square>(%0: object[]) -> f64 [lx_totalArea__AC6Square__G_C6Square]
+  %1: f64 (total)
+  %2: f64
+  %3: object[]
+  %4: object (shape)
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: object
+  %9: f64
+  %10: object
+  %11: f64
+  %12: f64
+  %13: i32
+  %14: f64
+bb0:
+  %2 = const 0.0
+  %1 = %2
+  %3 = %0
+  %5 = length %3
+  %6 = const 0
+  goto bb1
+bb1:
+  %7 = lt %6, %5
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3[%6]
+  %4 = %8
+  %9 = %1
+  %10 = %4
+  %11 = call virtual #3(%10)
+  %12 = add %9, %11
+  %1 = %12
+  goto bb3
+bb3:
+  %13 = const 1
+  %6 = add %6, %13
+  goto bb1
+bb4:
+  %14 = %1
+  return %14
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn each<integer>(%0: i32[], %1: object) -> void [lx_each__Ai32_C7VisitorG_i32_E__G_i32]
+  %2: i32[]
+  %3: i32 (item)
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: object
+  %9: i32
+  %10: i32
+bb0:
+  %2 = %0
+  %4 = length %2
+  %5 = const 0
+  goto bb1
+bb1:
+  %6 = lt %5, %4
+  branch %6, bb2, bb4
+bb2:
+  %7 = %2[%5]
+  %3 = %7
+  %8 = %1
+  %9 = %3
+  call Visitor#0(%8, %9)
+  goto bb3
+bb3:
+  %10 = const 1
+  %5 = add %5, %10
+  goto bb1
+bb4:
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn each<string>(%0: str[], %1: object) -> void [lx_each__Astr_C7VisitorG_str_E__G_str]
+  %2: str[]
+  %3: str (item)
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: str
+  %8: object
+  %9: str
+  %10: i32
+bb0:
+  %2 = %0
+  %4 = length %2
+  %5 = const 0
+  goto bb1
+bb1:
+  %6 = lt %5, %4
+  branch %6, bb2, bb4
+bb2:
+  %7 = %2[%5]
+  %3 = %7
+  %8 = %1
+  %9 = %3
+  call Visitor#0(%8, %9)
+  goto bb3
+bb3:
+  %10 = const 1
+  %5 = add %5, %10
+  goto bb1
+bb4:
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn same<integer>(%0: i32, %1: i32) -> bool [lx_same__i32_i32__G_i32]
+  %2: i32
+  %3: i32
+  %4: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = eq %2, %3
+  return %4
+bb1:
+  unreachable
+
+fn same<string>(%0: str, %1: str) -> bool [lx_same__str_str__G_str]
+  %2: str
+  %3: str
+  %4: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = eq %2, %3
+  return %4
+bb1:
+  unreachable
+
+fn same<Box<integer>>(%0: object, %1: object) -> bool [lx_same__C3BoxG_i32_E_C3BoxG_i32_E__G_C3BoxG_i32_E]
+  %2: object
+  %3: object
+  %4: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = eq %2, %3
+  return %4
+bb1:
+  unreachable
+
+fn Box.new<string?>(%0: object, %1: str?) -> void [lx_3Box_new__Nstr__G_Nstr]
+  %2: object
+  %3: str?
+bb0:
+  call Object.new(%0)
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.toString<string?>(%0: object) -> str [lx_3Box_toString____G_Nstr]
+  %1: str
+  %2: str?
+  %3: str
+  %4: bool
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: str
+bb0:
+  %1 = const "Box("
+  %2 = %0->value
+  %4 = is_null %2
+  branch %4, bb1, bb2
+bb1:
+  %5 = const "null"
+  %3 = %5
+  goto bb3
+bb2:
+  %6 = unwrap %2
+  %3 = %6
+  goto bb3
+bb3:
+  %7 = concat %1, %3
+  %8 = const ")"
+  %9 = concat %7, %8
+  return %9
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Box.get<string?>(%0: object) -> str? [lx_3Box_get____G_Nstr]
+  %1: str?
+bb0:
+  %1 = %0->value
+  return %1
+bb1:
+  unreachable
+
+fn Box.set<string?>(%0: object, %1: str?) -> void [lx_3Box_set__Nstr__G_Nstr]
+  %2: object
+  %3: str?
+bb0:
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn describe<integer>(%0: i32?) -> str [lx_describe__Ni32__G_i32]
+  %1: i32?
+  %2: bool
+  %3: str
+  %4: str
+  %5: i32?
+  %6: i32
+  %7: str
+  %8: str
+bb0:
+  %1 = %0
+  %2 = is_null %1
+  branch %2, bb1, bb2
+bb1:
+  %3 = const "nothing"
+  return %3
+bb2:
+  goto bb3
+bb3:
+  %4 = const "something: "
+  %5 = %0
+  %6 = unwrap %5
+  %7 = to_string %6
+  %8 = concat %4, %7
+  return %8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn describe<string>(%0: str?) -> str [lx_describe__Nstr__G_str]
+  %1: str?
+  %2: bool
+  %3: str
+  %4: str
+  %5: str?
+  %6: str
+  %7: str
+bb0:
+  %1 = %0
+  %2 = is_null %1
+  branch %2, bb1, bb2
+bb1:
+  %3 = const "nothing"
+  return %3
+bb2:
+  goto bb3
+bb3:
+  %4 = const "something: "
+  %5 = %0
+  %6 = unwrap %5
+  %7 = concat %4, %6
+  return %7
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn constant<string>(%0: str) -> object [lx_constant__str__G_str]
+  %1: object
+bb0:
+  %1 = new lambda#1<string>
+  %1->value = %0
+  return %1
+bb1:
+  unreachable
+
+fn lambda#1.map<string>(%0: object, %1: i32) -> str [lxc_1_map__i32__G_str]
+  %2: str (value)
+  %3: str
+bb0:
+  %2 = %0->value
+  %3 = %2
+  return %3
+bb1:
+  unreachable
+
+fn Pair<double, character>.toString(%0: Pair<double, character>) -> str [lx__str_S3]
+  %1: str
+  %2: str
+  %3: str
+  %4: f64
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: char
+  %10: str
+  %11: str
+  %12: str
+  %13: str
+bb0:
+  %1 = const "Pair<double, character> { "
+  %2 = const "first: "
+  %3 = concat %1, %2
+  %4 = %0.first
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %7 = const ", second: "
+  %8 = concat %6, %7
+  %9 = %0.second
+  %10 = to_string %9
+  %11 = concat %8, %10
+  %12 = const " }"
+  %13 = concat %11, %12
+  return %13
+bb1:
+  unreachable
+
+fn Pair<integer, string>.toString(%0: Pair<integer, string>) -> str [lx__str_S1]
+  %1: str
+  %2: str
+  %3: str
+  %4: i32
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+bb0:
+  %1 = const "Pair<integer, string> { "
+  %2 = const "first: "
+  %3 = concat %1, %2
+  %4 = %0.first
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %7 = const ", second: "
+  %8 = concat %6, %7
+  %9 = %0.second
+  %10 = concat %8, %9
+  %11 = const " }"
+  %12 = concat %10, %11
+  return %12
+bb1:
+  unreachable
+
+fn Box.new<long>(%0: object, %1: i64) -> void [lx_3Box_new__i64__G_i64]
+  %2: object
+  %3: i64
+bb0:
+  call Object.new(%0)
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.toString<long>(%0: object) -> str [lx_3Box_toString____G_i64]
+  %1: str
+  %2: i64
+  %3: str
+  %4: str
+  %5: str
+  %6: str
+bb0:
+  %1 = const "Box("
+  %2 = %0->value
+  %3 = to_string %2
+  %4 = concat %1, %3
+  %5 = const ")"
+  %6 = concat %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn Box.get<long>(%0: object) -> i64 [lx_3Box_get____G_i64]
+  %1: i64
+bb0:
+  %1 = %0->value
+  return %1
+bb1:
+  unreachable
+
+fn Box.set<long>(%0: object, %1: i64) -> void [lx_3Box_set__i64__G_i64]
+  %2: object
+  %3: i64
+bb0:
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.new<boolean>(%0: object, %1: bool) -> void [lx_3Box_new__bool__G_bool]
+  %2: object
+  %3: bool
+bb0:
+  call Object.new(%0)
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return
+
+fn Box.toString<boolean>(%0: object) -> str [lx_3Box_toString____G_bool]
+  %1: str
+  %2: bool
+  %3: str
+  %4: str
+  %5: str
+  %6: str
+bb0:
+  %1 = const "Box("
+  %2 = %0->value
+  %3 = to_string %2
+  %4 = concat %1, %3
+  %5 = const ")"
+  %6 = concat %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn Box.get<boolean>(%0: object) -> bool [lx_3Box_get____G_bool]
+  %1: bool
+bb0:
+  %1 = %0->value
+  return %1
+bb1:
+  unreachable
+
+fn Box.set<boolean>(%0: object, %1: bool) -> void [lx_3Box_set__bool__G_bool]
+  %2: object
+  %3: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %2->value = %3
+  return

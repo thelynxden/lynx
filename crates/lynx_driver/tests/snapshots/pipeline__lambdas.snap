@@ -216,7 +216,7 @@ bb0:
   %5 = %1
   %6 = call Transform#0(%4, %5)
   %7 = call Transform#0(%3, %6)
-  println %7
+  call println<string>(%7)
   %8 = %2
   %9 = const 3
   %10 = const 4
@@ -370,120 +370,112 @@ fn main() -> void [lx_main__]
   %73: i32
   %74: object
   %75: i32
-  %76: str
-  %77: object
-  %78: str
-  %79: object
-  %80: i32
-  %81: str
-  %82: object[] (runners)
-  %83: i32
-  %84: object[]
-  %85: i32 (i)
+  %76: object
+  %77: str
+  %78: object
+  %79: i32
+  %80: object[] (runners)
+  %81: i32
+  %82: object[]
+  %83: i32 (i)
+  %84: i32
+  %85: i32
   %86: i32
-  %87: i32
-  %88: i32
-  %89: bool
-  %90: i32 (copy)
+  %87: bool
+  %88: i32 (copy)
+  %89: i32
+  %90: i32
   %91: i32
-  %92: i32
+  %92: object[]
   %93: i32
-  %94: object[]
+  %94: object
   %95: i32
-  %96: object
+  %96: i32
   %97: i32
-  %98: i32
-  %99: i32
-  %100: object[]
-  %101: object (r)
-  %102: i32
-  %103: i32
-  %104: bool
-  %105: object
-  %106: object
+  %98: object[]
+  %99: object (r)
+  %100: i32
+  %101: i32
+  %102: bool
+  %103: object
+  %104: object
+  %105: i32
+  %106: object (total)
   %107: i32
-  %108: object (total)
-  %109: i32
-  %110: object (outer)
-  %111: object
-  %112: object
+  %108: object (outer)
+  %109: object
+  %110: object
+  %111: str
+  %112: i32
   %113: str
-  %114: i32
-  %115: str
-  %116: str
-  %117: object (account)
+  %114: str
+  %115: object (account)
+  %116: object
+  %117: object (deposit)
   %118: object
-  %119: object (deposit)
+  %119: i32
   %120: object
-  %121: i32
+  %121: object
   %122: object
-  %123: object
+  %123: str
   %124: object
-  %125: str
-  %126: object
-  %127: i32
-  %128: str
-  %129: str
-  %130: object (greeter)
-  %131: object
-  %132: object
-  %133: str
-  %134: object (created)
-  %135: i32
-  %136: object (named)
+  %125: i32
+  %126: str
+  %127: str
+  %128: object (greeter)
+  %129: object
+  %130: object
+  %131: str
+  %132: object (created)
+  %133: i32
+  %134: object (named)
+  %135: object
+  %136: i32
   %137: object
-  %138: i32
-  %139: object
+  %138: str
+  %139: str
   %140: str
-  %141: str
+  %141: object
   %142: str
-  %143: object
+  %143: str
   %144: str
   %145: str
-  %146: str
+  %146: i32
   %147: str
-  %148: i32
-  %149: str
-  %150: str
-  %151: object (side)
-  %152: f64
-  %153: object (square)
-  %154: str
-  %155: object
-  %156: object
-  %157: str
-  %158: f64
+  %148: str
+  %149: object (side)
+  %150: f64
+  %151: object (square)
+  %152: str
+  %153: object
+  %154: object
+  %155: str
+  %156: f64
+  %157: object
+  %158: str
   %159: object
-  %160: str
-  %161: object
-  %162: bool
-  %163: str
-  %164: object (message)
+  %160: bool
+  %161: object (message)
+  %162: str?
+  %163: object (setter)
+  %164: object
   %165: str?
-  %166: object (setter)
-  %167: object
-  %168: str?
+  %166: str
+  %167: bool
+  %168: str
   %169: str
-  %170: bool
-  %171: str
+  %170: object
+  %171: str?
   %172: str
-  %173: object
-  %174: str?
+  %173: bool
+  %174: str
   %175: str
-  %176: bool
-  %177: str
-  %178: str
-  %179: str?
-  %180: i32?
-  %181: bool
-  %182: str
-  %183: i32
-  %184: i32?
-  %185: str
-  %186: bool
-  %187: str
-  %188: i32
-  %189: str
+  %176: str?
+  %177: i32?
+  %178: bool
+  %179: str
+  %180: i32
+  %181: i32?
 bb0:
   %1 = new lambda#2
   %0 = %1
@@ -502,7 +494,7 @@ bb0:
   %14 = call IntegerOperation#0(%11, %12, %13)
   %15 = to_string %14
   %16 = concat %10, %15
-  println %16
+  call println<string>(%16)
   %18 = const 10
   %19 = call makeCounter(%18)
   %17 = %19
@@ -530,7 +522,7 @@ bb0:
   %41 = call Counter#0(%40)
   %42 = to_string %41
   %43 = concat %39, %42
-  println %43
+  call println<string>(%43)
   %45 = const 0
   %44 = new cell
   %44->value = %45
@@ -553,7 +545,7 @@ bb0:
   %57 = %44->value
   %58 = to_string %57
   %59 = concat %56, %58
-  println %59
+  call println<string>(%59)
   %61 = const 3
   %60 = %61
   %62 = const 1
@@ -576,48 +568,46 @@ bb0:
   %74 = new lambda#5
   %74->limit = %60
   %75 = call countMatching(%68, %74)
-  %76 = to_string %75
-  println %76
-  %77 = new lambda#6
-  %77->prefix = %46
-  %78 = const "x"
-  %79 = new lambda#7
-  %79->limit = %60
-  %80 = call applyTwice(%77, %78, %79)
-  %81 = to_string %80
-  println %81
-  %83 = const 3
-  %84 = new object[%83]
-  %82 = %84
-  %86 = const 0
-  %85 = %86
+  call println<integer>(%75)
+  %76 = new lambda#6
+  %76->prefix = %46
+  %77 = const "x"
+  %78 = new lambda#7
+  %78->limit = %60
+  %79 = call applyTwice(%76, %77, %78)
+  call println<integer>(%79)
+  %81 = const 3
+  %82 = new object[%81]
+  %80 = %82
+  %84 = const 0
+  %83 = %84
   goto bb1
 bb1:
-  %87 = %85
-  %88 = const 3
-  %89 = lt %87, %88
-  branch %89, bb2, bb4
+  %85 = %83
+  %86 = const 3
+  %87 = lt %85, %86
+  branch %87, bb2, bb4
 bb2:
-  %91 = %85
-  %92 = %85
-  %93 = mul.trap %91, %92
-  %90 = %93
-  %94 = %82
-  %95 = %85
-  %96 = new lambda#8
-  %96->copy = %90
-  %94[%95] = %96
+  %89 = %83
+  %90 = %83
+  %91 = mul.trap %89, %90
+  %88 = %91
+  %92 = %80
+  %93 = %83
+  %94 = new lambda#8
+  %94->copy = %88
+  %92[%93] = %94
   goto bb3
 bb3:
-  %97 = %85
-  %98 = const 1
-  %99 = add.trap %97, %98
-  %85 = %99
+  %95 = %83
+  %96 = const 1
+  %97 = add.trap %95, %96
+  %83 = %97
   goto bb1
 bb4:
-  %100 = %82
-  %102 = length %100
-  %103 = const 0
+  %98 = %80
+  %100 = length %98
+  %101 = const 0
   goto bb9
 bb5:
   unreachable
@@ -628,105 +618,104 @@ bb7:
 bb8:
   unreachable
 bb9:
-  %104 = lt %103, %102
-  branch %104, bb10, bb12
+  %102 = lt %101, %100
+  branch %102, bb10, bb12
 bb10:
-  %105 = %100[%103]
-  %101 = %105
-  %106 = %101
-  check_not_null %106
-  call Runner#0(%106)
+  %103 = %98[%101]
+  %99 = %103
+  %104 = %99
+  check_not_null %104
+  call Runner#0(%104)
   goto bb11
 bb11:
-  %107 = const 1
-  %103 = add %103, %107
+  %105 = const 1
+  %101 = add %101, %105
   goto bb9
 bb12:
-  %109 = const 0
-  %108 = new cell
-  %108->value = %109
-  %111 = new lambda#9
-  %111->total = %108
-  %110 = %111
-  %112 = %110
-  call Runner#0(%112)
-  %113 = const "total "
-  %114 = %108->value
-  %115 = to_string %114
-  %116 = concat %113, %115
-  println %116
-  %118 = new Account
-  call Account.new(%118)
-  %117 = %118
-  %120 = %117
-  %121 = const 25
-  %122 = call virtual #3(%120, %121)
-  %119 = %122
-  %123 = %119
-  call Runner#0(%123)
-  %124 = %119
-  call Runner#0(%124)
-  %125 = const "balance "
-  %126 = %117
-  %127 = call virtual #4(%126)
-  %128 = to_string %127
-  %129 = concat %125, %128
-  println %129
-  %131 = new lambda#11
-  %130 = %131
-  %132 = %130
-  %133 = call Greeter#0(%132)
-  println %133
-  %135 = const 0
-  %134 = new cell
-  %134->value = %135
-  %137 = new Named#12
-  %137->created = %134
-  %138 = const 0
-  %137->uses = %138
-  %136 = %137
-  %139 = %136
-  %140 = call Named#0(%139)
-  %141 = const ", "
-  %142 = concat %140, %141
-  %143 = %136
-  %144 = call Named#0(%143)
-  %145 = concat %142, %144
-  %146 = const ", created "
-  %147 = concat %145, %146
-  %148 = %134->value
-  %149 = to_string %148
-  %150 = concat %147, %149
-  println %150
-  %152 = const 3.0
-  %151 = new cell
-  %151->value = %152
-  %154 = const "square"
-  %155 = new Shape#13
-  %155->side = %151
-  call Shape.new(%155, %154)
-  %153 = %155
-  %156 = %153
-  %157 = call virtual #4(%156)
-  println %157
-  %158 = const 4.0
-  %151->value = %158
-  %159 = %153
-  %160 = call virtual #4(%159)
-  println %160
-  %161 = %153
-  %162 = %161 is Shape
-  %163 = to_string %162
-  println %163
-  %165 = null
-  %164 = new cell
-  %164->value = %165
-  %167 = new lambda#14
-  %167->message = %164
-  %166 = %167
-  %168 = %164->value
-  %170 = is_null %168
-  branch %170, bb17, bb18
+  %107 = const 0
+  %106 = new cell
+  %106->value = %107
+  %109 = new lambda#10
+  %109->total = %106
+  %108 = %109
+  %110 = %108
+  call Runner#0(%110)
+  %111 = const "total "
+  %112 = %106->value
+  %113 = to_string %112
+  %114 = concat %111, %113
+  call println<string>(%114)
+  %116 = new Account
+  call Account.new(%116)
+  %115 = %116
+  %118 = %115
+  %119 = const 25
+  %120 = call virtual #3(%118, %119)
+  %117 = %120
+  %121 = %117
+  call Runner#0(%121)
+  %122 = %117
+  call Runner#0(%122)
+  %123 = const "balance "
+  %124 = %115
+  %125 = call virtual #4(%124)
+  %126 = to_string %125
+  %127 = concat %123, %126
+  call println<string>(%127)
+  %129 = new lambda#11
+  %128 = %129
+  %130 = %128
+  %131 = call Greeter#0(%130)
+  call println<string>(%131)
+  %133 = const 0
+  %132 = new cell
+  %132->value = %133
+  %135 = new Named#12
+  %135->created = %132
+  %136 = const 0
+  %135->uses = %136
+  %134 = %135
+  %137 = %134
+  %138 = call Named#0(%137)
+  %139 = const ", "
+  %140 = concat %138, %139
+  %141 = %134
+  %142 = call Named#0(%141)
+  %143 = concat %140, %142
+  %144 = const ", created "
+  %145 = concat %143, %144
+  %146 = %132->value
+  %147 = to_string %146
+  %148 = concat %145, %147
+  call println<string>(%148)
+  %150 = const 3.0
+  %149 = new cell
+  %149->value = %150
+  %152 = const "square"
+  %153 = new Shape#13
+  %153->side = %149
+  call Shape.new(%153, %152)
+  %151 = %153
+  %154 = %151
+  %155 = call virtual #4(%154)
+  call println<string>(%155)
+  %156 = const 4.0
+  %149->value = %156
+  %157 = %151
+  %158 = call virtual #4(%157)
+  call println<string>(%158)
+  %159 = %151
+  %160 = %159 is Shape
+  call println<boolean>(%160)
+  %162 = null
+  %161 = new cell
+  %161->value = %162
+  %164 = new lambda#14
+  %164->message = %161
+  %163 = %164
+  %165 = %161->value
+  %167 = is_null %165
+  branch %167, bb17, bb18
 bb13:
   unreachable
 bb14:
@@ -736,20 +725,20 @@ bb15:
 bb16:
   unreachable
 bb17:
-  %172 = const "unset"
-  %169 = %172
+  %169 = const "unset"
+  %166 = %169
   goto bb19
 bb18:
-  %171 = unwrap %168
-  %169 = %171
+  %168 = unwrap %165
+  %166 = %168
   goto bb19
 bb19:
-  println %169
-  %173 = %166
-  call Runner#0(%173)
-  %174 = %164->value
-  %176 = is_null %174
-  branch %176, bb23, bb24
+  call println<string>(%166)
+  %170 = %163
+  call Runner#0(%170)
+  %171 = %161->value
+  %173 = is_null %171
+  branch %173, bb23, bb24
 bb20:
   unreachable
 bb21:
@@ -757,18 +746,18 @@ bb21:
 bb22:
   unreachable
 bb23:
-  %178 = const "unset"
-  %175 = %178
+  %175 = const "unset"
+  %172 = %175
   goto bb25
 bb24:
-  %177 = unwrap %174
-  %175 = %177
+  %174 = unwrap %171
+  %172 = %174
   goto bb25
 bb25:
-  println %175
-  %179 = %164->value
-  %181 = is_null %179
-  branch %181, bb29, bb30
+  call println<string>(%172)
+  %176 = %161->value
+  %178 = is_null %176
+  branch %178, bb29, bb30
 bb26:
   unreachable
 bb27:
@@ -776,40 +765,22 @@ bb27:
 bb28:
   unreachable
 bb29:
-  %180 = null
+  %177 = null
   goto bb31
 bb30:
-  %182 = unwrap %179
-  %183 = str.length %182
-  %184 = wrap %183
-  %180 = %184
+  %179 = unwrap %176
+  %180 = str.length %179
+  %181 = wrap %180
+  %177 = %181
   goto bb31
 bb31:
-  %186 = is_null %180
-  branch %186, bb35, bb36
+  call println<integer?>(%177)
+  return
 bb32:
   unreachable
 bb33:
   unreachable
 bb34:
-  unreachable
-bb35:
-  %187 = const "null"
-  %185 = %187
-  goto bb37
-bb36:
-  %188 = unwrap %180
-  %189 = to_string %188
-  %185 = %189
-  goto bb37
-bb37:
-  println %185
-  return
-bb38:
-  unreachable
-bb39:
-  unreachable
-bb40:
   unreachable
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -1118,29 +1089,12 @@ bb0:
   %3 = %1
   %4 = to_string %3
   %5 = concat %2, %4
-  println %5
+  call println<string>(%5)
   return
 bb1:
   return
 
 fn lambda#9.run(%0: object) -> void [lxc_9_run__]
-  %1: object (total)
-  %2: object (inner)
-  %3: object
-  %4: object
-  %5: object
-bb0:
-  %1 = %0->total
-  %3 = new lambda#10
-  %3->total = %1
-  %2 = %3
-  %4 = %2
-  call Runner#0(%4)
-  %5 = %2
-  call Runner#0(%5)
-  return
-
-fn lambda#10.run(%0: object) -> void [lxc_10_run__]
   %1: object (total)
   %2: i32
   %3: i32
@@ -1151,6 +1105,23 @@ bb0:
   %3 = const 5
   %4 = add.trap %2, %3
   %1->value = %4
+  return
+
+fn lambda#10.run(%0: object) -> void [lxc_10_run__]
+  %1: object (total)
+  %2: object (inner)
+  %3: object
+  %4: object
+  %5: object
+bb0:
+  %1 = %0->total
+  %3 = new lambda#9
+  %3->total = %1
+  %2 = %3
+  %4 = %2
+  call Runner#0(%4)
+  %5 = %2
+  call Runner#0(%5)
   return
 
 fn lambda#11.name(%0: object) -> str [lxc_11_name__]
@@ -1230,3 +1201,58 @@ bb0:
   %5 = add.trap %3, %4
   %1->balance = %5
   return
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<integer?>(%0: i32?) -> void [lx_println__Ni32__G_Ni32]
+  %1: i32?
+  %2: str
+  %3: bool
+  %4: str
+  %5: i32
+  %6: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = unwrap %1
+  %6 = to_string %5
+  %2 = %6
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable

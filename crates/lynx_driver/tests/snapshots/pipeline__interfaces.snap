@@ -68,7 +68,7 @@ bb0:
   %6 = %0
   %7 = call Shape.describe(%6)
   %8 = concat %5, %7
-  println %8
+  call println<string>(%8)
   return
 
 fn main() -> void [lx_main__]
@@ -83,42 +83,34 @@ fn main() -> void [lx_main__]
   %8: str
   %9: str
   %10: i32
-  %11: str
-  %12: Square (square)
-  %13: f64
-  %14: Square
-  %15: object (boxed)
-  %16: Square
-  %17: object
-  %18: f64
+  %11: Square (square)
+  %12: f64
+  %13: Square
+  %14: object (boxed)
+  %15: Square
+  %16: object
+  %17: f64
+  %18: object
   %19: object
-  %20: object
-  %21: str
-  %22: bool
-  %23: str
-  %24: str
-  %25: Square
-  %26: f64
-  %27: str
-  %28: object (drawable)
-  %29: object
+  %20: Square
+  %21: f64
+  %22: object (drawable)
+  %23: object
+  %24: object
+  %25: object (object)
+  %26: object
+  %27: object
+  %28: object
+  %29: bool
   %30: object
-  %31: object (object)
+  %31: i32
   %32: object
-  %33: object
-  %34: object
-  %35: bool
-  %36: str
+  %33: i32
+  %34: bool
+  %35: object (fromShape)
+  %36: object
   %37: object
-  %38: i32
-  %39: object
-  %40: i32
-  %41: bool
-  %42: str
-  %43: object (fromShape)
-  %44: object
-  %45: object
-  %46: str
+  %38: str
 bb0:
   %1 = const 1.0
   %2 = new Circle
@@ -134,69 +126,48 @@ bb0:
   %5 = %6
   %7 = %5
   %8 = call Named#1(%7)
-  println %8
+  call println<string>(%8)
   %9 = load Named.PREFIX
   %10 = str.length %9
-  %11 = to_string %10
-  println %11
-  %13 = const 3.0
-  %14 = Square { %13 }
-  %12 = %14
-  %16 = %12
-  %17 = new Square
-  %17->value = %16
-  %15 = %17
-  %18 = const 10.0
-  %12.side = %18
-  %19 = %15
-  call show(%19)
-  %20 = %15
-  %22 = is_null %20
-  branch %22, bb1, bb2
-bb1:
-  %23 = const "null"
-  %21 = %23
-  goto bb3
-bb2:
-  %24 = call virtual #0(%20)
-  %21 = %24
-  goto bb3
-bb3:
-  println %21
-  %25 = %12
-  %26 = call Square.area(%25)
-  %27 = to_string %26
-  println %27
-  %29 = %0
-  %28 = %29
-  %30 = %28
-  call Drawable#0(%30)
-  %32 = %28
-  %31 = %32
-  %33 = %31
-  %34 = %0
-  %35 = eq %33, %34
-  %36 = to_string %35
-  println %36
-  %37 = %28
-  %38 = call virtual #1(%37)
-  %39 = %0
-  %40 = call virtual #1(%39)
-  %41 = eq %38, %40
-  %42 = to_string %41
-  println %42
-  %44 = %15
-  %43 = %44
-  %45 = %43
-  %46 = call Named#0(%45)
-  println %46
+  call println<integer>(%10)
+  %12 = const 3.0
+  %13 = Square { %12 }
+  %11 = %13
+  %15 = %11
+  %16 = new Square
+  %16->value = %15
+  %14 = %16
+  %17 = const 10.0
+  %11.side = %17
+  %18 = %14
+  call show(%18)
+  %19 = %14
+  call println<Shape>(%19)
+  %20 = %11
+  %21 = call Square.area(%20)
+  call println<double>(%21)
+  %23 = %0
+  %22 = %23
+  %24 = %22
+  call Drawable#0(%24)
+  %26 = %22
+  %25 = %26
+  %27 = %25
+  %28 = %0
+  %29 = eq %27, %28
+  call println<boolean>(%29)
+  %30 = %22
+  %31 = call virtual #1(%30)
+  %32 = %0
+  %33 = call virtual #1(%32)
+  %34 = eq %31, %33
+  call println<boolean>(%34)
+  %36 = %14
+  %35 = %36
+  %37 = %35
+  %38 = call Named#0(%37)
+  call println<string>(%38)
   return
-bb4:
-  unreachable
-bb5:
-  unreachable
-bb6:
-  unreachable
 
 fn Named.label(%0: object) -> str [lx_5Named_label__]
   %1: str
@@ -261,7 +232,7 @@ fn Circle.draw(%0: object) -> void [lx_6Circle_draw__]
   %1: str
 bb0:
   %1 = const "( )"
-  println %1
+  call println<string>(%1)
   return
 
 fn Circle.getName(%0: object) -> str [lx_6Circle_getName__]
@@ -299,7 +270,7 @@ fn Ring.draw(%0: object) -> void [lx_4Ring_draw__]
   %1: str
 bb0:
   %1 = const "(o)"
-  println %1
+  call println<string>(%1)
   return
 
 fn Ring.label(%0: object) -> str [lx_4Ring_label__]
@@ -341,7 +312,7 @@ fn Square.draw(%0: Square) -> void [lx_6Square_draw__]
   %1: str
 bb0:
   %1 = const "[]"
-  println %1
+  call println<string>(%1)
   return
 
 fn Square.getName(%0: Square) -> str [lx_6Square_getName__]
@@ -363,6 +334,22 @@ bb0:
   return %3
 bb1:
   unreachable
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
 
 fn Square(boxed).toString(%0: object) -> str [lx__boxstr_S0]
   %1: Square
@@ -402,6 +389,52 @@ bb0:
   return %2
 bb1:
   unreachable
+
+fn println<Shape>(%0: object) -> void [lx_println__C5Shape__G_C5Shape]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<double>(%0: f64) -> void [lx_println__f64__G_f64]
+  %1: f64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
 
 fn Square.toString(%0: Square) -> str [lx__str_S0]
   %1: str

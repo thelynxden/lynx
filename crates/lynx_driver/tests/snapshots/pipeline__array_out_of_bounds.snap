@@ -164,13 +164,11 @@ fn main() -> void [lx_main__]
   %9: i32[]
   %10: i32
   %11: i32
-  %12: str
-  %13: i32 (i)
-  %14: i32
-  %15: i32[]
+  %12: i32 (i)
+  %13: i32
+  %14: i32[]
+  %15: i32
   %16: i32
-  %17: i32
-  %18: str
 bb0:
   %1 = const 1
   %2 = const 2
@@ -187,15 +185,13 @@ bb0:
   %9 = %0
   %10 = const 2
   %11 = %9[%10]
-  %12 = to_string %11
-  println %12
-  %14 = const 3
-  %13 = %14
-  %15 = %0
-  %16 = %13
-  %17 = %15[%16]
-  %18 = to_string %17
-  println %18
+  call println<integer>(%11)
+  %13 = const 3
+  %12 = %13
+  %14 = %0
+  %15 = %12
+  %16 = %14[%15]
+  call println<integer>(%16)
   return
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -315,4 +311,13 @@ fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
+  return
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
   return

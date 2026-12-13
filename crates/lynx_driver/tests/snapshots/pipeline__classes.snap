@@ -170,28 +170,28 @@ bb0:
   %2 = %0
   %3 = call virtual #4(%2)
   %4 = concat %1, %3
-  println %4
+  call println<string>(%4)
   return
 
 fn kind(%0: object) -> void [lx_kind__C6Animal]
   %1: str
 bb0:
   %1 = const "an animal"
-  println %1
+  call println<string>(%1)
   return
 
 fn kind(%0: object) -> void [lx_kind__C3Dog]
   %1: str
 bb0:
   %1 = const "a dog"
-  println %1
+  call println<string>(%1)
   return
 
 fn kind(%0: object) -> void [lx_kind__C6Object]
   %1: str
 bb0:
   %1 = const "an object"
-  println %1
+  call println<string>(%1)
   return
 
 fn rename(%0: object) -> void [lx_rename__C3Dog]
@@ -237,106 +237,92 @@ fn main() -> void [lx_main__]
   %32: object
   %33: object
   %34: i32
-  %35: str
-  %36: object (fixed)
+  %35: object (fixed)
+  %36: object
   %37: object
-  %38: object
-  %39: str
-  %40: object
-  %41: i32
-  %42: Point
-  %43: object
+  %38: str
+  %39: object
+  %40: i32
+  %41: Point
+  %42: object
+  %43: str
   %44: str
   %45: str
-  %46: str
-  %47: object
-  %48: Point
-  %49: i32
+  %46: object
+  %47: Point
+  %48: i32
+  %49: str
   %50: str
-  %51: str
+  %51: object
   %52: object
-  %53: object
-  %54: bool
-  %55: str
-  %56: object
-  %57: object
-  %58: bool
-  %59: str
-  %60: object (settings)
-  %61: object
-  %62: object
-  %63: bool
-  %64: str
-  %65: str
+  %53: bool
+  %54: object
+  %55: object
+  %56: bool
+  %57: object (settings)
+  %58: object
+  %59: object
+  %60: bool
+  %61: str
+  %62: str
+  %63: str
+  %64: object
+  %65: i32
   %66: str
-  %67: object
-  %68: i32
+  %67: str
+  %68: object (dog)
   %69: str
-  %70: str
-  %71: object (dog)
-  %72: str
-  %73: object
-  %74: object (puppy)
+  %70: object
+  %71: object (puppy)
+  %72: object
+  %73: object (bird)
+  %74: object
   %75: object
-  %76: object (bird)
+  %76: object
   %77: object
   %78: object
   %79: object
-  %80: object
-  %81: object
-  %82: object
-  %83: str
-  %84: str
+  %80: str
+  %81: str
+  %82: str
+  %83: object
+  %84: i32
   %85: str
-  %86: object
-  %87: i32
-  %88: str
-  %89: str
-  %90: object
+  %86: str
+  %87: object
+  %88: i32
+  %89: object
+  %90: i32
   %91: i32
   %92: object
-  %93: i32
-  %94: i32
-  %95: str
+  %93: object
+  %94: object
+  %95: object
   %96: object
-  %97: object
+  %97: str
   %98: object
-  %99: object
-  %100: object
+  %99: str
+  %100: bool
   %101: str
-  %102: bool
+  %102: str
   %103: str
-  %104: str
-  %105: str
+  %104: object (anything)
+  %105: object
   %106: object
-  %107: str
-  %108: bool
-  %109: str
-  %110: str
-  %111: str
-  %112: object (anything)
-  %113: object
-  %114: object
-  %115: str
-  %116: bool
-  %117: str
-  %118: str
+  %107: object
+  %108: i32
+  %109: object
+  %110: i32
+  %111: bool
+  %112: object
+  %113: str
+  %114: object (other)
+  %115: object
+  %116: object
+  %117: object
+  %118: bool
   %119: object
-  %120: i32
-  %121: object
-  %122: i32
-  %123: bool
-  %124: str
-  %125: object
-  %126: str
-  %127: object (other)
-  %128: object
-  %129: object
-  %130: object
-  %131: bool
-  %132: str
-  %133: object
-  %134: str
+  %120: str
 bb0:
   %1 = new Counter
   call Counter.new(%1)
@@ -364,7 +350,7 @@ bb0:
   %19 = load Counter.created
   %20 = to_string %19
   %21 = concat %18, %20
-  println %21
+  call println<string>(%21)
   %22 = %0
   %23 = %22->label
   %24 = const " "
@@ -373,183 +359,143 @@ bb0:
   %27 = %26->where
   %28 = call Point.toString(%27)
   %29 = concat %25, %28
-  println %29
+  call println<string>(%29)
   %31 = %0
   %30 = %31
   %32 = %30
   call virtual #3(%32)
   %33 = %0
   %34 = call virtual #4(%33)
-  %35 = to_string %34
-  println %35
-  %37 = %2
-  %36 = %37
-  %38 = %36
-  %39 = const "fixed"
-  %38->label = %39
-  %40 = %36
-  %41 = const 50
-  %42 = %40->where
-  %42.x = %41
-  %40->where = %42
-  %43 = %2
-  %44 = %43->label
-  %45 = const " "
-  %46 = concat %44, %45
-  %47 = %2
-  %48 = %47->where
-  %49 = %48.x
-  %50 = to_string %49
-  %51 = concat %46, %50
-  println %51
-  %52 = %0
-  %53 = %30
-  %54 = eq %52, %53
-  %55 = to_string %54
-  println %55
-  %56 = %0
-  %57 = %2
-  %58 = ne %56, %57
-  %59 = to_string %58
-  println %59
-  %61 = new Settings
-  call Settings.new(%61)
-  %60 = %61
-  %62 = %60
-  %63 = %62->verbose
-  %64 = const " "
-  %65 = to_string %63
-  %66 = concat %65, %64
-  %67 = %60
-  %68 = %67->level
-  %69 = to_string %68
-  %70 = concat %66, %69
-  println %70
-  %72 = const "Fido"
-  %73 = new Dog
-  call Dog.new(%73, %72)
-  %71 = %73
-  %75 = new Puppy
-  call Puppy.new(%75)
-  %74 = %75
-  %77 = new Bird
-  call Bird.new(%77)
-  %76 = %77
-  %78 = %71
-  call feed(%78)
-  %79 = %74
-  call feed(%79)
-  %80 = %76
-  call feed(%80)
-  %81 = %71
-  call rename(%81)
-  %82 = %71
-  %83 = call virtual #4(%82)
-  %84 = const ", tricks: "
-  %85 = concat %83, %84
-  %86 = %71
-  %87 = call virtual #7(%86)
-  %88 = to_string %87
-  %89 = concat %85, %88
-  println %89
-  %90 = %74
-  %91 = call Animal.getLegs(%90)
-  %92 = %76
-  %93 = call Animal.getLegs(%92)
-  %94 = add.trap %91, %93
-  %95 = to_string %94
-  println %95
-  %96 = %71
-  call kind(%96)
-  %97 = %74
-  call kind(%97)
-  %98 = %60
-  call kind(%98)
-  %99 = new Puppy
-  call Puppy.new(%99)
-  call kind(%99)
-  %100 = %71
-  %102 = is_null %100
-  branch %102, bb1, bb2
+  call println<integer>(%34)
+  %36 = %2
+  %35 = %36
+  %37 = %35
+  %38 = const "fixed"
+  %37->label = %38
+  %39 = %35
+  %40 = const 50
+  %41 = %39->where
+  %41.x = %40
+  %39->where = %41
+  %42 = %2
+  %43 = %42->label
+  %44 = const " "
+  %45 = concat %43, %44
+  %46 = %2
+  %47 = %46->where
+  %48 = %47.x
+  %49 = to_string %48
+  %50 = concat %45, %49
+  call println<string>(%50)
+  %51 = %0
+  %52 = %30
+  %53 = eq %51, %52
+  call println<boolean>(%53)
+  %54 = %0
+  %55 = %2
+  %56 = ne %54, %55
+  call println<boolean>(%56)
+  %58 = new Settings
+  call Settings.new(%58)
+  %57 = %58
+  %59 = %57
+  %60 = %59->verbose
+  %61 = const " "
+  %62 = to_string %60
+  %63 = concat %62, %61
+  %64 = %57
+  %65 = %64->level
+  %66 = to_string %65
+  %67 = concat %63, %66
+  call println<string>(%67)
+  %69 = const "Fido"
+  %70 = new Dog
+  call Dog.new(%70, %69)
+  %68 = %70
+  %72 = new Puppy
+  call Puppy.new(%72)
+  %71 = %72
+  %74 = new Bird
+  call Bird.new(%74)
+  %73 = %74
+  %75 = %68
+  call feed(%75)
+  %76 = %71
+  call feed(%76)
+  %77 = %73
+  call feed(%77)
+  %78 = %68
+  call rename(%78)
+  %79 = %68
+  %80 = call virtual #4(%79)
+  %81 = const ", tricks: "
+  %82 = concat %80, %81
+  %83 = %68
+  %84 = call virtual #7(%83)
+  %85 = to_string %84
+  %86 = concat %82, %85
+  call println<string>(%86)
+  %87 = %71
+  %88 = call Animal.getLegs(%87)
+  %89 = %73
+  %90 = call Animal.getLegs(%89)
+  %91 = add.trap %88, %90
+  call println<integer>(%91)
+  %92 = %68
+  call kind(%92)
+  %93 = %71
+  call kind(%93)
+  %94 = %57
+  call kind(%94)
+  %95 = new Puppy
+  call Puppy.new(%95)
+  call kind(%95)
+  %96 = %68
+  call println<Dog>(%96)
+  %97 = const "I am "
+  %98 = %71
+  %100 = is_null %98
+  branch %100, bb1, bb2
 bb1:
-  %103 = const "null"
-  %101 = %103
+  %101 = const "null"
+  %99 = %101
   goto bb3
 bb2:
-  %104 = call virtual #0(%100)
-  %101 = %104
+  %102 = call virtual #0(%98)
+  %99 = %102
   goto bb3
 bb3:
-  println %101
-  %105 = const "I am "
-  %106 = %74
-  %108 = is_null %106
-  branch %108, bb7, bb8
+  %103 = concat %97, %99
+  call println<string>(%103)
+  %105 = %57
+  %104 = %105
+  %106 = %104
+  call println<Object>(%106)
+  %107 = %104
+  %108 = call virtual #1(%107)
+  %109 = %57
+  %110 = call virtual #1(%109)
+  %111 = eq %108, %110
+  call println<boolean>(%111)
+  %112 = new Settings
+  call Settings.new(%112)
+  %113 = call virtual #0(%112)
+  call println<string>(%113)
+  %115 = %68
+  %114 = %115
+  %116 = %114
+  %117 = %68
+  %118 = eq %116, %117
+  call println<boolean>(%118)
+  %119 = %114
+  %120 = call virtual #0(%119)
+  call println<string>(%120)
+  return
 bb4:
   unreachable
 bb5:
   unreachable
 bb6:
-  unreachable
-bb7:
-  %109 = const "null"
-  %107 = %109
-  goto bb9
-bb8:
-  %110 = call virtual #0(%106)
-  %107 = %110
-  goto bb9
-bb9:
-  %111 = concat %105, %107
-  println %111
-  %113 = %60
-  %112 = %113
-  %114 = %112
-  %116 = is_null %114
-  branch %116, bb13, bb14
-bb10:
-  unreachable
-bb11:
-  unreachable
-bb12:
-  unreachable
-bb13:
-  %117 = const "null"
-  %115 = %117
-  goto bb15
-bb14:
-  %118 = call virtual #0(%114)
-  %115 = %118
-  goto bb15
-bb15:
-  println %115
-  %119 = %112
-  %120 = call virtual #1(%119)
-  %121 = %60
-  %122 = call virtual #1(%121)
-  %123 = eq %120, %122
-  %124 = to_string %123
-  println %124
-  %125 = new Settings
-  call Settings.new(%125)
-  %126 = call virtual #0(%125)
-  println %126
-  %128 = %71
-  %127 = %128
-  %129 = %127
-  %130 = %71
-  %131 = eq %129, %130
-  %132 = to_string %131
-  println %132
-  %133 = %127
-  %134 = call virtual #0(%133)
-  println %134
-  return
-bb16:
-  unreachable
-bb17:
-  unreachable
-bb18:
   unreachable
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -782,7 +728,7 @@ bb0:
   %14 = %0
   %15 = call virtual #4(%14)
   %16 = concat %13, %15
-  println %16
+  call println<string>(%16)
   return
 
 fn Animal.describe(%0: object) -> str [lx_6Animal_describe__]
@@ -855,7 +801,7 @@ bb0:
   %8 = concat %5, %7
   %9 = const " tricks"
   %10 = concat %8, %9
-  println %10
+  call println<string>(%10)
   return
 
 fn Dog.sound(%0: object) -> str [lx_3Dog_sound__]
@@ -945,6 +891,13 @@ bb0:
   store Counter.created, %0
   return
 
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
 fn Point.toString(%0: Point) -> str [lx__str_S0]
   %1: str
   %2: str
@@ -975,4 +928,78 @@ bb0:
   %13 = concat %11, %12
   return %13
 bb1:
+  unreachable
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<Dog>(%0: object) -> void [lx_println__C3Dog__G_C3Dog]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<Object>(%0: object) -> void [lx_println__C6Object__G_C6Object]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
   unreachable

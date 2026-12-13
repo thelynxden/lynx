@@ -1,8 +1,26 @@
 // lynx:core, the part written in Lynx (Specification §5.3, §20).
 //
 // The compiler adds these declarations to every program. Functions named with `__` are
-// used by the compiler and runtime. `typeName`, `stackTrace`, and `printError` are compiler
-// intrinsics that only this file can call.
+// used by the compiler and runtime. `writeText`, `writeLine`, `typeName`, `stackTrace`, and
+// `printError` are compiler intrinsics that only this file can call.
+
+// Prints a value's text (Specification §5.3): `toString()`, or `null`.
+void print<T>(T value)
+{
+    writeText(value.toString());
+}
+
+// Prints a value's text and a line break.
+void println<T>(T value)
+{
+    writeLine(value.toString());
+}
+
+// Prints a line break.
+void println()
+{
+    writeLine("");
+}
 
 /// The root of every exception (Specification §20.2).
 class Exception
@@ -153,6 +171,14 @@ class InvalidStateException extends Exception
 }
 
 /// A resource that try-with-resources closes (Specification §20.5).
+// Values with an order. Numbers, characters, and strings have `compareTo` too, so they
+// satisfy `T extends Comparable<T>`.
+interface Comparable<T>
+{
+    // Negative, zero, or positive as this value comes before, with, or after `other`.
+    integer compareTo(T other);
+}
+
 interface Closeable
 {
     void close();

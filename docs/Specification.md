@@ -196,7 +196,7 @@ String methods (more arrive with `lynx:strings`):
 
 ### 4.5 Methods on built-in types
 
-Built-in types have methods (`name.trim()`, `age.toString()`). Their method sets are declared in `lynx:core` and implemented with compiler intrinsics. User code cannot add methods to built-in types. Every primitive type except `void` has `toString()`; strings have the methods in §4.3.
+Built-in types have methods (`name.trim()`, `age.toString()`). Their method sets are declared in `lynx:core` and implemented with compiler intrinsics. User code cannot add methods to built-in types. Every primitive type except `void` has `toString()`; strings have the methods in §4.3. Numbers, `character`, and `string` have `compareTo(other)`, which takes the same type and returns `-1`, `0`, or `1` (strings compare byte by byte; a `NaN` compares as equal to everything), so they satisfy `Comparable` bounds (§15.2).
 
 `toString()` produces:
 
@@ -259,16 +259,16 @@ async Task<integer> main(string[] args)
 
 These `lynx:core` names are available in every module without an import:
 
-- `print`, `println`
+- `print`, `println`: generic functions written in `lynx:core` (`void println<T>(T value)`, and `println()` for an empty line)
 - `Object`, `Exception`, and the built-in exception types (§20.2)
 - `Task<T>`
-- `Iterable<T>`, `Iterator<T>`, `Comparable<T>`, `Closeable`
+- `Iterable<T>`, `Iterator<T>`, `Comparable<T>` (`integer compareTo(T other)`), `Closeable`
 - `Action`, `Function<T, R>`, `Predicate<T>`, `Supplier<T>`, `Consumer<T>`
 - The built-in annotations `Override`, `Deprecated`, `Target`, and `Retention`, with the enums `ElementType` and `RetentionPolicy` (§22)
 
 `print` and `println` accept a value of any type and print its `toString()`; `println()` with no argument prints an empty line. A local or imported declaration with the same name shadows a prelude name.
 
-Part of `lynx:core` is written in Lynx (stdlib/core.lynx): `Exception`, the built-in exception types, and `Closeable`. The compiler adds it to every program. Its names that start with `__` belong to the compiler.
+Part of `lynx:core` is written in Lynx (stdlib/core.lynx): `print`, `println`, `Exception`, the built-in exception types, `Comparable`, and `Closeable`. The compiler adds it to every program. Its names that start with `__` belong to the compiler.
 
 ## 6. Variables and constants
 
@@ -384,7 +384,7 @@ Narrowing applies to locals and parameters that are not reassigned between the c
 ### 7.4 Arrays and generics
 
 - `Player?[]` is an array of nullable players. `Player[]?` is a nullable array of players.
-- A type parameter `T` may be instantiated with a nullable type. `T?` where `T` is already nullable is the same type.
+- A type parameter `T` may be instantiated with a nullable type: `Box<string?>`. `T?` where `T` is already nullable is the same type.
 
 ### 7.5 Representation
 
@@ -798,14 +798,44 @@ T max<T extends Comparable<T>>(T a, T b)
 }
 ```
 
-`extends` names a class or interfaces that the type argument must satisfy; several are joined with `&`: `<T extends Comparable<T> & Closeable>`.
+`extends` names a class or interfaces that the type argument must satisfy; several are joined with `&`: `<T extends Comparable<T> & Closeable>`. A class bound comes first, and there is at most one.
 
-### 15.3 Implementation
+- Bounds are checked wherever type arguments are written or inferred: `Sorted<Player>` and `max(a, b)` are errors when `Player` does not satisfy them.
+- Numbers, `character`, and `string` have `compareTo` (§4.5) and satisfy `Comparable` of themselves, so `max(3, 7)` and `max("a", "b")` work. Nullable types satisfy no bound.
+
+### 15.3 Using type parameters
+
+Inside a generic declaration, a value of type `T` can be:
+
+- stored, passed, and returned as a `T`, or as a `T?`;
+- printed and concatenated (`toString()` works on every `T`), and compared with `==` and `!=` (with its type argument's own equality);
+- used through its bounds: `T extends Shape` has `Shape`'s fields and methods, and `T extends Comparable<T>` has `compareTo`.
+
+It does not convert to other types, and has no default value, so `new T[n]` is an error (use `new T?[n]`). A type parameter may be instantiated with a nullable type (§7.4).
+
+- The type parameters of a class, interface, or struct are in scope in its instance members, not its static ones. Static fields are shared by every instantiation.
+- A generic method (`Box<R> map<R>(Mapper<T, R> f)`) is called directly, not through a method table, so it cannot be `abstract`, override, or be overridden.
+- A class implements a generic interface at most once: `Comparable<A>` and `Comparable<B>` together are an error.
+- `is`, `as`, and type patterns can test generic classes and structs (`object is Box<integer>`), but not generic interfaces with type arguments (`object is Source<string>` is an error), because a class's method table for an interface is the same for every type argument.
+
+### 15.4 Inferring type arguments
+
+Type arguments can be written (`max<string>(a, b)`, `new Box<integer>(1)`, `Pair<integer, string> { ... }`) or left to the compiler:
+
+- A generic function's are inferred from its arguments. Numbers of different types infer their common type (§8.2): `max(3, 7.5)` uses `double`. An integer constant infers `integer` (or `long` when it does not fit), unless another argument chose a numeric type that it then converts to.
+- A lambda argument with an expression body can decide a type argument through its value: `box.map(s -> s.length())` makes `R` an `integer`.
+- A bare `null` argument infers `Object?`.
+- `new Box<>(...)` takes its type arguments from the target type (`Box<string> b = new Box<>("x")`), or else infers them from the constructor's arguments. A struct literal without type arguments does the same with its target and fields.
+- Arguments that give conflicting types (`pick(1, "a")`), or no information, are an error that asks for the type arguments to be written.
+
+### 15.5 Implementation
 
 Generics are monomorphized: each distinct set of type arguments produces specialized code. Unlike Java, `Box<integer>` stores an `integer` directly, with no boxing and no type erasure. The cost is larger binaries when there are many instantiations.
 
 - Generic types are invariant: `List<Circle>` is not a `List<Shape>`.
 - There are no raw types: a generic type always has type arguments, written or inferred.
+- Generic code that instantiates itself with ever deeper type arguments (`Node<T>` making a `Node<Node<T>>`) is a compile error, reported when type arguments nest more than 24 levels.
+- Names of instantiations include their type arguments: `Box<integer>` in stack traces, and `Pair<integer, string> { first: 1, second: one }` from a generic struct's `toString()`.
 
 **Open:** declaration-site variance and specialization.
 

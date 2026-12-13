@@ -167,7 +167,7 @@ fn main() -> void [lx_main__]
   %0: str
 bb0:
   %0 = const "start"
-  println %0
+  call println<string>(%0)
   call helper()
   return
 
@@ -295,4 +295,11 @@ fn InvalidStateException.new(%0: object, %1: str) -> void [lx_21InvalidStateExce
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
+  return
+
+fn println<string>(%0: str) -> void [lx_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
   return

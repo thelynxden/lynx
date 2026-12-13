@@ -157,263 +157,209 @@ fn main() -> void [lx_main__]
   %2: i8 (b2)
   %3: i8
   %4: i8
-  %5: str
+  %5: i8
   %6: i8
-  %7: str
+  %7: i8
   %8: i8
-  %9: i8
-  %10: i8
-  %11: str
-  %12: i16 (s1)
+  %9: i16 (s1)
+  %10: i16
+  %11: i16 (s2)
+  %12: i16
   %13: i16
-  %14: i16 (s2)
+  %14: i16
   %15: i16
   %16: i16
-  %17: str
-  %18: i16
-  %19: i16
-  %20: i16
-  %21: str
-  %22: i32 (i1)
+  %17: i32 (i1)
+  %18: i32
+  %19: i32 (i2)
+  %20: i32
+  %21: i32
+  %22: i32
   %23: i32
-  %24: i32 (i2)
-  %25: i32
-  %26: i32
-  %27: str
-  %28: i32
-  %29: i32
-  %30: i32
-  %31: str
-  %32: i64 (l1)
+  %24: i32
+  %25: i64 (l1)
+  %26: i64
+  %27: i64
+  %28: i64
+  %29: i64 (l2)
+  %30: i64
+  %31: i64
+  %32: i64
   %33: i64
   %34: i64
   %35: i64
-  %36: i64 (l2)
-  %37: i64
-  %38: i64
-  %39: str
-  %40: i64
-  %41: str
-  %42: i64
-  %43: i64
-  %44: i64
-  %45: str
-  %46: i64
-  %47: str
-  %48: u8 (ub)
-  %49: u8
-  %50: u16 (us)
-  %51: u16
-  %52: u32 (ui)
-  %53: u32
-  %54: u64 (ul)
-  %55: u64
-  %56: u8
-  %57: str
-  %58: u16
-  %59: str
-  %60: u32
-  %61: str
-  %62: u64
-  %63: str
+  %36: i64
+  %37: u8 (ub)
+  %38: u8
+  %39: u16 (us)
+  %40: u16
+  %41: u32 (ui)
+  %42: u32
+  %43: u64 (ul)
+  %44: u64
+  %45: u8
+  %46: u16
+  %47: u32
+  %48: u64
+  %49: u64
+  %50: u64
+  %51: u64
+  %52: u8
+  %53: u8
+  %54: u8
+  %55: u16
+  %56: u16
+  %57: u16
+  %58: i64 (signedSize)
+  %59: i64
+  %60: u64 (size)
+  %61: u64
+  %62: i64
+  %63: u64
   %64: u64
   %65: u64
   %66: u64
-  %67: str
-  %68: u8
-  %69: u8
-  %70: u8
-  %71: str
-  %72: u16
-  %73: u16
-  %74: u16
-  %75: str
-  %76: i64 (signedSize)
-  %77: i64
-  %78: u64 (size)
-  %79: u64
-  %80: i64
-  %81: str
-  %82: u64
-  %83: str
-  %84: u64
-  %85: u64
-  %86: u64
-  %87: str
-  %88: f32 (f)
-  %89: f32
-  %90: f64 (d)
-  %91: f64
-  %92: f32
-  %93: f32
-  %94: f32
-  %95: str
-  %96: f64
-  %97: f64
-  %98: f64
-  %99: str
-  %100: f32
-  %101: f64
-  %102: f64
-  %103: f64
-  %104: str
-  %105: char (c)
-  %106: char
-  %107: char
-  %108: str
-  %109: char
-  %110: i32
-  %111: str
-  %112: i32
-  %113: char
-  %114: char
-  %115: bool
-  %116: str
+  %67: f32 (f)
+  %68: f32
+  %69: f64 (d)
+  %70: f64
+  %71: f32
+  %72: f32
+  %73: f32
+  %74: f64
+  %75: f64
+  %76: f64
+  %77: f32
+  %78: f64
+  %79: f64
+  %80: f64
+  %81: char (c)
+  %82: char
+  %83: char
+  %84: char
+  %85: i32
+  %86: i32
+  %87: char
+  %88: char
+  %89: bool
 bb0:
   %1 = const -128
   %0 = %1
   %3 = const 127
   %2 = %3
   %4 = %0
-  %5 = to_string %4
-  println %5
+  call println<byte>(%4)
+  %5 = %2
+  call println<byte>(%5)
   %6 = %2
-  %7 = to_string %6
-  println %7
-  %8 = %2
-  %9 = const 27
-  %10 = sub.trap %8, %9
-  %11 = to_string %10
-  println %11
-  %13 = const -32768
-  %12 = %13
-  %15 = const 32767
-  %14 = %15
-  %16 = %12
-  %17 = to_string %16
-  println %17
-  %18 = %14
-  %19 = const 7
-  %20 = div.trap %18, %19
-  %21 = to_string %20
-  println %21
-  %23 = const -2147483648
-  %22 = %23
-  %25 = const 2147483647
-  %24 = %25
-  %26 = %22
-  %27 = to_string %26
-  println %27
-  %28 = %24
-  %29 = const 1000
-  %30 = rem.trap %28, %29
-  %31 = to_string %30
-  println %31
-  %33 = const -9223372036854775807
-  %34 = const 1
-  %35 = sub.trap %33, %34
-  %32 = %35
-  %37 = const 9223372036854775807
-  %36 = %37
-  %38 = %32
-  %39 = to_string %38
-  println %39
-  %40 = %36
-  %41 = to_string %40
-  println %41
-  %42 = %36
-  %43 = const 3
-  %44 = div.trap %42, %43
-  %45 = to_string %44
-  println %45
-  %46 = const -9223372036854775808
-  %47 = to_string %46
-  println %47
-  %49 = const 255
-  %48 = %49
-  %51 = const 65535
-  %50 = %51
-  %53 = const 4294967295
-  %52 = %53
-  %55 = const 18446744073709551615
-  %54 = %55
-  %56 = %48
-  %57 = to_string %56
-  println %57
-  %58 = %50
-  %59 = to_string %58
-  println %59
-  %60 = %52
-  %61 = to_string %60
-  println %61
-  %62 = %54
-  %63 = to_string %62
-  println %63
-  %64 = %54
-  %65 = const 2
-  %66 = div.trap %64, %65
-  %67 = to_string %66
-  println %67
-  %68 = %48
-  %69 = const 5
-  %70 = sub.trap %68, %69
-  %71 = to_string %70
-  println %71
-  %72 = %50
-  %73 = const 1
-  %74 = mul.trap %72, %73
-  %75 = to_string %74
-  println %75
-  %77 = const -5000000000
-  %76 = %77
-  %79 = const 5000000000
-  %78 = %79
-  %80 = %76
-  %81 = to_string %80
-  println %81
-  %82 = %78
-  %83 = to_string %82
-  println %83
-  %84 = %78
-  %85 = const 1
-  %86 = add.trap %84, %85
-  %87 = to_string %86
-  println %87
-  %89 = const 3.25
-  %88 = %89
-  %91 = const 2.5
-  %90 = %91
-  %92 = %88
-  %93 = const 2.0
-  %94 = mul %92, %93
-  %95 = to_string %94
-  println %95
-  %96 = %90
-  %97 = %90
-  %98 = mul %96, %97
-  %99 = to_string %98
-  println %99
-  %100 = %88
-  %101 = convert %100
-  %102 = %90
-  %103 = add %101, %102
-  %104 = to_string %103
-  println %104
-  %106 = const 'λ'
-  %105 = %106
-  %107 = %105
-  %108 = to_string %107
-  println %108
-  %109 = %105
-  %110 = convert %109
-  %111 = to_string %110
-  println %111
-  %112 = const 1
-  %113 = convert %112
-  %114 = const '\u{1}'
-  %115 = eq %113, %114
-  %116 = to_string %115
-  println %116
+  %7 = const 27
+  %8 = sub.trap %6, %7
+  call println<byte>(%8)
+  %10 = const -32768
+  %9 = %10
+  %12 = const 32767
+  %11 = %12
+  %13 = %9
+  call println<short>(%13)
+  %14 = %11
+  %15 = const 7
+  %16 = div.trap %14, %15
+  call println<short>(%16)
+  %18 = const -2147483648
+  %17 = %18
+  %20 = const 2147483647
+  %19 = %20
+  %21 = %17
+  call println<integer>(%21)
+  %22 = %19
+  %23 = const 1000
+  %24 = rem.trap %22, %23
+  call println<integer>(%24)
+  %26 = const -9223372036854775807
+  %27 = const 1
+  %28 = sub.trap %26, %27
+  %25 = %28
+  %30 = const 9223372036854775807
+  %29 = %30
+  %31 = %25
+  call println<long>(%31)
+  %32 = %29
+  call println<long>(%32)
+  %33 = %29
+  %34 = const 3
+  %35 = div.trap %33, %34
+  call println<long>(%35)
+  %36 = const -9223372036854775808
+  call println<long>(%36)
+  %38 = const 255
+  %37 = %38
+  %40 = const 65535
+  %39 = %40
+  %42 = const 4294967295
+  %41 = %42
+  %44 = const 18446744073709551615
+  %43 = %44
+  %45 = %37
+  call println<ubyte>(%45)
+  %46 = %39
+  call println<ushort>(%46)
+  %47 = %41
+  call println<uinteger>(%47)
+  %48 = %43
+  call println<ulong>(%48)
+  %49 = %43
+  %50 = const 2
+  %51 = div.trap %49, %50
+  call println<ulong>(%51)
+  %52 = %37
+  %53 = const 5
+  %54 = sub.trap %52, %53
+  call println<ubyte>(%54)
+  %55 = %39
+  %56 = const 1
+  %57 = mul.trap %55, %56
+  call println<ushort>(%57)
+  %59 = const -5000000000
+  %58 = %59
+  %61 = const 5000000000
+  %60 = %61
+  %62 = %58
+  call println<isize>(%62)
+  %63 = %60
+  call println<usize>(%63)
+  %64 = %60
+  %65 = const 1
+  %66 = add.trap %64, %65
+  call println<usize>(%66)
+  %68 = const 3.25
+  %67 = %68
+  %70 = const 2.5
+  %69 = %70
+  %71 = %67
+  %72 = const 2.0
+  %73 = mul %71, %72
+  call println<float>(%73)
+  %74 = %69
+  %75 = %69
+  %76 = mul %74, %75
+  call println<double>(%76)
+  %77 = %67
+  %78 = convert %77
+  %79 = %69
+  %80 = add %78, %79
+  call println<double>(%80)
+  %82 = const 'λ'
+  %81 = %82
+  %83 = %81
+  call println<character>(%83)
+  %84 = %81
+  %85 = convert %84
+  call println<integer>(%85)
+  %86 = const 1
+  %87 = convert %86
+  %88 = const '\u{1}'
+  %89 = eq %87, %88
+  call println<boolean>(%89)
   return
 
 fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
@@ -533,4 +479,130 @@ fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
+  return
+
+fn println<byte>(%0: i8) -> void [lx_println__i8__G_i8]
+  %1: i8
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<short>(%0: i16) -> void [lx_println__i16__G_i16]
+  %1: i16
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+  %1: i32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<long>(%0: i64) -> void [lx_println__i64__G_i64]
+  %1: i64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<ubyte>(%0: u8) -> void [lx_println__u8__G_u8]
+  %1: u8
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<ushort>(%0: u16) -> void [lx_println__u16__G_u16]
+  %1: u16
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<uinteger>(%0: u32) -> void [lx_println__u32__G_u32]
+  %1: u32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<ulong>(%0: u64) -> void [lx_println__u64__G_u64]
+  %1: u64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<isize>(%0: i64) -> void [lx_println__isize__G_isize]
+  %1: i64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<usize>(%0: u64) -> void [lx_println__usize__G_usize]
+  %1: u64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<float>(%0: f32) -> void [lx_println__f32__G_f32]
+  %1: f32
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<double>(%0: f64) -> void [lx_println__f64__G_f64]
+  %1: f64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<character>(%0: char) -> void [lx_println__char__G_char]
+  %1: char
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
   return
