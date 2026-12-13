@@ -1,0 +1,4 @@
+export string escape(string text)
+{
+    return "[" + text + "]";
+}

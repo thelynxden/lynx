@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "entry": "main.lynx",
+  "output": "build/main",
+  "mode": "debug",
+  "packages": {
+    "sqlite": { "root": "packages/sqlite/src", "entry": "main.lynx" }
+  }
+}

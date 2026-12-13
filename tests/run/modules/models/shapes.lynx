@@ -1,0 +1,18 @@
+export class Circle
+{
+    public static integer created = 0;
+    public double radius;
+
+    public Circle(double radius)
+    {
+        this.radius = radius;
+        created++;
+    }
+}
+
+export double area(Circle circle)
+{
+    return 3.0 * circle.radius * circle.radius;
+}
+
+export final integer UNIT = 1;

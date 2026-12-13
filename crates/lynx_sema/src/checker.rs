@@ -7,7 +7,9 @@ mod classes;
 mod closures;
 mod exceptions;
 mod generics;
+mod init;
 mod interfaces;
+mod modules;
 mod nulls;
 mod patterns;
 mod structs;
@@ -321,6 +323,9 @@ pub struct Checked {
     pub mutated: HashSet<LocalId>,
     /// The type each written type (`TypeId`) resolved to.
     pub resolved_types: HashMap<TypeId, Ty>,
+    /// Top-level and static variables in the order their initializers run
+    /// (Specification §19.6).
+    pub init_order: Vec<GlobalId>,
     pub expr_types: HashMap<ExprId, Ty>,
     /// Implicit conversions: the expression's value is converted to this type.
     pub coercions: HashMap<ExprId, Ty>,
@@ -344,16 +349,18 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
     let mut checker = Checker {
         ast: &module.ast,
         out: Checked::default(),
-        names: HashMap::new(),
+        modules: HashMap::new(),
+        current: module.file,
+        core: module.core,
+        ref_owner: None,
+        refs: HashMap::new(),
         type_names: HashSet::new(),
-        type_decls: HashMap::new(),
         recursive: HashSet::new(),
         context: None,
         override_marks: HashMap::new(),
         reported_reads: HashSet::new(),
         is_bindings: HashMap::new(),
         null_safe_receiver: false,
-        main_file: module.file,
         finally_depth: 0,
         closures: Vec::new(),
         closure_modified: HashSet::new(),
@@ -521,11 +528,18 @@ const PRELUDE_TYPES: &[&str] = &[
 struct Checker<'a> {
     ast: &'a Ast,
     out: Checked,
-    names: HashMap<String, TopLevel>,
-    /// Classes, interfaces, structs, enums, and annotations declared in the module.
+    /// Each module's top-level names, exports, and imports (Specification §19).
+    modules: HashMap<lynx_diagnostics::FileId, modules::ModuleScope>,
+    /// The module whose names are being looked up.
+    current: lynx_diagnostics::FileId,
+    /// `lynx:core`, whose exports every module sees (Specification §5.3).
+    core: Option<lynx_diagnostics::FileId>,
+    /// The code whose uses of variables and functions are being recorded.
+    ref_owner: Option<init::RefOwner>,
+    /// What each initializer, function, and set of field initializers uses.
+    refs: HashMap<init::RefOwner, init::Refs>,
+    /// Classes, interfaces, structs, enums, and annotations declared in any module.
     type_names: HashSet<String>,
-    /// The structs and enums among them.
-    type_decls: HashMap<String, TypeRef>,
     /// Structs that contain themselves (already reported).
     recursive: HashSet<DefId>,
     context: Option<StructContext>,
@@ -537,8 +551,6 @@ struct Checker<'a> {
     is_bindings: HashMap<ExprId, LocalId>,
     /// Checking the object of `?.`, which may be null.
     null_safe_receiver: bool,
-    /// The program's own file; other files are libraries such as `lynx:core`.
-    main_file: lynx_diagnostics::FileId,
     /// Inside `finally` blocks, where `return` is not allowed.
     finally_depth: u32,
     /// The lambdas and anonymous class methods being checked, innermost last.
@@ -617,9 +629,7 @@ impl Checker<'_> {
     // ===== module ================================================================
 
     fn module(&mut self, module: &Module, options: Options) {
-        for import in &module.imports {
-            self.unsupported(import.span, "imports", "Phase 14");
-        }
+        self.declare_exports(module);
         // Type names first, so any signature can use any struct, class, or enum.
         self.declare_object(module.file);
         let mut structs = Vec::new();
@@ -630,7 +640,9 @@ impl Checker<'_> {
             let Some(name) = type_decl_name(decl) else {
                 continue;
             };
-            if let Some(previous) = self.type_decls.get(&name.name).copied() {
+            self.enter_file(name.span.file);
+            let previous = self.scope().and_then(|s| s.types.get(&name.name)).copied();
+            if let Some(previous) = previous {
                 let span = self.type_ref_span(previous);
                 self.already_declared(name, span);
                 continue;
@@ -645,6 +657,9 @@ impl Checker<'_> {
             }
         }
 
+        // Imported types, which signatures may use.
+        self.bind_imports(module, false);
+
         // Bounds of the definitions' type parameters, which may name any type.
         for &(decl, id) in &structs {
             self.enter_def(id);
@@ -658,16 +673,9 @@ impl Checker<'_> {
         let mut variables = Vec::new();
         for item in &module.items {
             match item {
-                Item::ReExport { span, .. } => self.unsupported(*span, "re-exports", "Phase 14"),
-                Item::Decl { export, decl } => {
-                    if *export != Export::None {
-                        let span = decl.span();
-                        self.unsupported(
-                            Span::new(span.file, span.start, span.start),
-                            "exports",
-                            "Phase 14",
-                        );
-                    }
+                Item::ReExport { .. } => {}
+                Item::Decl { decl, .. } => {
+                    self.enter_file(decl.span().file);
                     match decl {
                         Decl::Function(function) => {
                             let id = self.declare_function(function);
@@ -692,6 +700,8 @@ impl Checker<'_> {
             .copied()
             .filter(|&(_, id)| self.is_class_def(id))
             .collect();
+        // Every import, now that functions and variables are declared.
+        self.bind_imports(module, true);
         let class_order = self.resolve_parents(&classes);
         self.resolve_interfaces(&structs);
         for index in 0..self.out.defs.len() {
@@ -744,7 +754,10 @@ impl Checker<'_> {
             }
         }
         self.check_bounds();
+        self.check_exposed_types(module);
+        self.init_order(module);
         if options.require_main {
+            self.enter_file(module.file);
             self.check_main(module);
         }
     }
@@ -821,9 +834,14 @@ impl Checker<'_> {
             type_params: own,
         });
 
-        match self.names.get(&function.name.name).cloned() {
+        let existing = self
+            .scope()
+            .and_then(|s| s.names.get(&function.name.name))
+            .cloned();
+        match existing {
             None => {
-                self.names
+                self.scope_mut()
+                    .names
                     .insert(function.name.name.clone(), TopLevel::Functions(vec![id]));
             }
             Some(TopLevel::Functions(mut overloads)) => {
@@ -846,7 +864,8 @@ impl Checker<'_> {
                     );
                 } else {
                     overloads.push(id);
-                    self.names
+                    self.scope_mut()
+                        .names
                         .insert(function.name.name.clone(), TopLevel::Functions(overloads));
                 }
             }
@@ -898,7 +917,11 @@ impl Checker<'_> {
             owner: None,
             access: Access::Public,
         });
-        if let Some(previous) = self.names.get(&variable.name.name).cloned() {
+        let previous = self
+            .scope()
+            .and_then(|s| s.names.get(&variable.name.name))
+            .cloned();
+        if let Some(previous) = previous {
             let previous_span = match previous {
                 TopLevel::Var(global) => self.out.globals[global.0 as usize].span,
                 TopLevel::Functions(overloads) => self.out.functions[overloads[0].0 as usize].span,
@@ -906,12 +929,16 @@ impl Checker<'_> {
             self.already_declared(&variable.name, previous_span);
             return None;
         }
-        self.names
+        self.scope_mut()
+            .names
             .insert(variable.name.name.clone(), TopLevel::Var(id));
         Some(id)
     }
 
     fn check_global(&mut self, id: GlobalId) {
+        let file = self.out.globals[id.0 as usize].span.file;
+        self.enter_file(file);
+        self.ref_owner = Some(init::RefOwner::Global(id));
         let global = &self.out.globals[id.0 as usize];
         let (ty, is_final, init, span, owner) = (
             global.ty,
@@ -999,7 +1026,7 @@ impl Checker<'_> {
                 Item::Decl {
                     decl: Decl::Function(f),
                     ..
-                } if f.name.name == "main" => Some(f),
+                } if f.name.name == "main" && f.name.span.file == module.file => Some(f),
                 _ => None,
             })
             .collect();
@@ -1074,7 +1101,11 @@ impl Checker<'_> {
             TypeKind::Named { name, args } => {
                 let first = &name.parts[0].name;
                 if name.parts.len() > 1 {
-                    self.unsupported(name.span, "types from other modules", "Phase 14");
+                    // `Files.Reader`: a type through a namespace import.
+                    return match self.qualified_type(name) {
+                        Some(found) => self.type_ref_ty(found, args, ast[id].span),
+                        None => self.error_ty(),
+                    };
                 } else if let Some(param) = self.find_type_param(first) {
                     if args.is_some() {
                         self.error(
@@ -1086,21 +1117,8 @@ impl Checker<'_> {
                         return self.error_ty();
                     }
                     return param;
-                } else if let Some(found) = self.type_decls.get(first).copied() {
-                    return match found {
-                        TypeRef::Def(d) => self.apply_type_args(d, args, ast[id].span),
-                        TypeRef::Enum(e) => {
-                            if args.is_some() {
-                                self.error(
-                                    codes::E0141,
-                                    name.span,
-                                    format!("enum `{first}` takes no type arguments"),
-                                    "remove the `<...>`",
-                                );
-                            }
-                            self.out.enums[e.0 as usize].ty
-                        }
-                    };
+                } else if let Some(found) = self.find_type(first) {
+                    return self.type_ref_ty(found, args, ast[id].span);
                 } else if self.type_names.contains(first) || PRELUDE_TYPES.contains(&first.as_str())
                 {
                     self.unsupported(name.span, "this type", "a later phase");
@@ -1150,6 +1168,7 @@ impl Checker<'_> {
             (sig.params.clone(), sig.ret, sig.kind, sig.owner)
         };
         self.enter_function(id);
+        self.ref_owner = Some(init::RefOwner::Function(id));
         self.return_type = Some(ret);
         self.flow = Flow::start();
         self.loops.clear();
@@ -1635,14 +1654,11 @@ impl Checker<'_> {
                 return Some(Resolution::Function(first));
             }
         }
-        match self.names.get(name) {
-            Some(TopLevel::Var(global)) => return Some(Resolution::Global(*global)),
-            Some(TopLevel::Functions(overloads)) => {
-                return Some(Resolution::Function(overloads[0]));
-            }
-            None => {}
+        match self.top_level(name)? {
+            modules::Entity::Var(global) => Some(Resolution::Global(global)),
+            modules::Entity::Functions(overloads) => Some(Resolution::Function(overloads[0])),
+            modules::Entity::Type(_) => None,
         }
-        None
     }
 
     fn not_found(&mut self, name: &Ident) {
@@ -1660,7 +1676,7 @@ impl Checker<'_> {
                     .chain(info.methods.keys().cloned())
                     .collect::<Vec<_>>()
             }))
-            .chain(self.names.keys().cloned())
+            .chain(self.top_level_names())
             .collect();
         candidates.sort();
         candidates.dedup();
@@ -1861,7 +1877,10 @@ impl Checker<'_> {
                     _ => ty,
                 }
             }
-            Resolution::Global(global) => self.out.globals[global.0 as usize].ty,
+            Resolution::Global(global) => {
+                self.note_global(global);
+                self.out.globals[global.0 as usize].ty
+            }
             Resolution::Field(owner, field) => self.this_field(owner, field, name.span),
             Resolution::EnumConstant(..) => unreachable!("plain names never name enum constants"),
             Resolution::Function(_) | Resolution::Intrinsic(_) | Resolution::Method(_) => {
@@ -2323,6 +2342,20 @@ impl Checker<'_> {
             Resolution::Global(global) => {
                 let info = &self.out.globals[global.0 as usize];
                 let (ty, is_final, declared) = (info.ty, info.is_final, info.span);
+                // An exported variable is read-only outside its module (Specification §19.3).
+                if info.owner.is_none() && declared.file != self.current {
+                    self.push(
+                        Diagnostic::error(format!(
+                            "cannot assign to `{}`: it is imported",
+                            name.name
+                        ))
+                        .with_code(codes::E0112)
+                        .with_primary(name.span, "assigned here")
+                        .with_secondary(declared, "declared in another module")
+                        .with_help("only the module that declares a variable can assign it"),
+                    );
+                    return None;
+                }
                 if is_final {
                     self.push(
                         Diagnostic::error(format!(
@@ -2577,7 +2610,7 @@ impl Checker<'_> {
             "stackTrace" => Some(Intrinsic::StackTrace),
             _ => None,
         };
-        if let Some(intrinsic) = core_intrinsic.filter(|_| name.span.file != self.main_file) {
+        if let Some(intrinsic) = core_intrinsic.filter(|_| Some(name.span.file) == self.core) {
             self.out
                 .resolutions
                 .insert(callee, Resolution::Intrinsic(intrinsic));
@@ -2628,8 +2661,8 @@ impl Checker<'_> {
                             Some(self.out.defs[here.0 as usize].ty),
                         )
                     }
-                    None => match self.names.get(&name.name) {
-                        Some(TopLevel::Functions(overloads)) => (overloads.clone(), None),
+                    None => match self.top_level(&name.name) {
+                        Some(modules::Entity::Functions(overloads)) => (overloads, None),
                         _ => unreachable!("functions resolve through the overload set"),
                     },
                 };
@@ -2949,6 +2982,7 @@ impl Checker<'_> {
         self.out
             .resolutions
             .insert(callee, Resolution::Function(chosen));
+        self.note_function(chosen);
         let (params, map) = match instances.remove(&chosen).expect("a candidate") {
             Ok(instance) => instance,
             Err(reason) => {

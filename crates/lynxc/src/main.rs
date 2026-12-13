@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use lynx_diagnostics::{Diagnostic, FileId, SourceMap, render_human, render_json};
-use lynx_driver::{BuildError, Mode};
+use lynx_driver::{BuildError, Mode, Packages};
 use lynx_ir::ir::Program;
 
 #[derive(Parser)]
@@ -51,9 +51,13 @@ enum Command {
         message_format: MessageFormat,
     },
     /// Compile and run a program
+    #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan"]))]
     Run {
         /// The `.lynx` file with `main`
-        file: PathBuf,
+        file: Option<PathBuf>,
+        /// A build plan written by Den, for its entry file and packages
+        #[arg(long)]
+        plan: Option<PathBuf>,
         /// Optimize, and wrap on integer overflow instead of stopping
         #[arg(long)]
         release: bool,
@@ -68,9 +72,13 @@ enum Command {
         args: Vec<String>,
     },
     /// Check a program for errors without building it
+    #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan"]))]
     Check {
         /// The `.lynx` file to check
-        file: PathBuf,
+        file: Option<PathBuf>,
+        /// A build plan written by Den, for its entry file and packages
+        #[arg(long)]
+        plan: Option<PathBuf>,
         /// How to print diagnostics
         #[arg(long, value_enum, default_value_t = MessageFormat::Human)]
         message_format: MessageFormat,
@@ -135,9 +143,9 @@ fn run(command: Command) -> ExitCode {
             dump_ir,
             message_format,
         } => {
-            let (entry, output, mode) = match plan {
+            let (entry, output, mode, packages) = match plan {
                 Some(plan) => match lynx_driver::BuildPlan::load(&plan) {
-                    Ok(plan) => (plan.entry, plan.output, plan.mode),
+                    Ok(plan) => (plan.entry, plan.output, plan.mode, plan.packages),
                     Err(message) => {
                         eprintln!("error: {message}");
                         return ExitCode::from(1);
@@ -150,11 +158,13 @@ fn run(command: Command) -> ExitCode {
                         file,
                         output,
                         if release { Mode::Release } else { Mode::Debug },
+                        Packages::default(),
                     )
                 }
             };
             build(
                 &entry,
+                &packages,
                 &output,
                 mode,
                 emit_c.as_deref(),
@@ -164,24 +174,54 @@ fn run(command: Command) -> ExitCode {
         }
         Command::Run {
             file,
+            plan,
             release,
             backend,
             message_format,
             args,
-        } => run_program(
-            &file,
-            if release { Mode::Release } else { Mode::Debug },
-            backend,
-            message_format,
-            &args,
-        ),
+        } => {
+            let (entry, packages, mode) = match input(file, plan) {
+                Ok((entry, packages, plan_mode)) => {
+                    let mode =
+                        plan_mode.unwrap_or(if release { Mode::Release } else { Mode::Debug });
+                    (entry, packages, mode)
+                }
+                Err(code) => return code,
+            };
+            run_program(&entry, &packages, mode, backend, message_format, &args)
+        }
         Command::Lex { file } => lex(&file),
         Command::Parse { file, dump_ast } => parse(&file, dump_ast),
         Command::Check {
             file,
+            plan,
             message_format,
             dump_types,
-        } => check(&file, message_format, dump_types),
+        } => match input(file, plan) {
+            Ok((entry, packages, _)) => check(&entry, &packages, message_format, dump_types),
+            Err(code) => code,
+        },
+    }
+}
+
+/// The entry file and packages from a file argument or a build plan, and the plan's mode.
+fn input(
+    file: Option<PathBuf>,
+    plan: Option<PathBuf>,
+) -> Result<(PathBuf, Packages, Option<Mode>), ExitCode> {
+    match plan {
+        Some(plan) => match lynx_driver::BuildPlan::load(&plan) {
+            Ok(plan) => Ok((plan.entry, plan.packages, Some(plan.mode))),
+            Err(message) => {
+                eprintln!("error: {message}");
+                Err(ExitCode::from(1))
+            }
+        },
+        None => Ok((
+            file.expect("clap requires a file or a plan"),
+            Packages::default(),
+            None,
+        )),
     }
 }
 
@@ -229,8 +269,13 @@ fn parse(path: &Path, dump_ast: bool) -> ExitCode {
 }
 
 /// The front end, with diagnostics printed. `None` when the program has errors.
-fn compile(path: &Path, mode: Mode, format: MessageFormat) -> Result<Program, ExitCode> {
-    let compiled = match lynx_driver::front_end(path, mode) {
+fn compile(
+    path: &Path,
+    packages: &Packages,
+    mode: Mode,
+    format: MessageFormat,
+) -> Result<Program, ExitCode> {
+    let compiled = match lynx_driver::front_end_with(path, mode, packages) {
         Ok(compiled) => compiled,
         Err(error) => {
             eprintln!("error: cannot read {}: {error}", path.display());
@@ -243,13 +288,14 @@ fn compile(path: &Path, mode: Mode, format: MessageFormat) -> Result<Program, Ex
 
 fn build(
     entry: &Path,
+    packages: &Packages,
     output: &Path,
     mode: Mode,
     emit_c: Option<&Path>,
     dump_ir: bool,
     format: MessageFormat,
 ) -> ExitCode {
-    let program = match compile(entry, mode, format) {
+    let program = match compile(entry, packages, mode, format) {
         Ok(program) => program,
         Err(code) => return code,
     };
@@ -281,12 +327,13 @@ fn native_build(program: &Program, mode: Mode, output: &Path) -> ExitCode {
 
 fn run_program(
     path: &Path,
+    packages: &Packages,
     mode: Mode,
     backend: Backend,
     format: MessageFormat,
     args: &[String],
 ) -> ExitCode {
-    let program = match compile(path, mode, format) {
+    let program = match compile(path, packages, mode, format) {
         Ok(program) => program,
         Err(code) => return code,
     };
@@ -334,15 +381,23 @@ fn exit_code_of(code: i32) -> ExitCode {
     ExitCode::from(code as u8)
 }
 
-fn check(path: &Path, format: MessageFormat, dump_types: bool) -> ExitCode {
-    let (mut sources, file) = match load(path, format) {
+fn check(path: &Path, packages: &Packages, format: MessageFormat, dump_types: bool) -> ExitCode {
+    let lynx_driver::Loaded {
+        sources,
+        parsed,
+        unresolved,
+    } = match lynx_driver::load_program(path, packages) {
         Ok(loaded) => loaded,
-        Err(code) => return code,
+        Err(error) => {
+            eprintln!("error: cannot read {}: {error}", path.display());
+            return ExitCode::from(1);
+        }
     };
-    let parsed = lynx_driver::parse_program(&mut sources, file);
     if parsed.has_errors() {
         // Type checking a broken syntax tree would only add follow-on errors.
-        report(&parsed.diagnostics, &sources, format);
+        let mut diagnostics = parsed.diagnostics;
+        diagnostics.extend(unresolved);
+        report(&diagnostics, &sources, format);
         return ExitCode::from(1);
     }
     let checked =
@@ -354,6 +409,7 @@ fn check(path: &Path, format: MessageFormat, dump_types: bool) -> ExitCode {
         );
     }
     let mut diagnostics = parsed.diagnostics;
+    diagnostics.extend(unresolved);
     diagnostics.extend(checked.diagnostics);
     report(&diagnostics, &sources, format);
     exit_code(&diagnostics)

@@ -370,3 +370,33 @@ fn unbounded_instantiation_is_an_error() {
     assert_eq!(output.status.code(), Some(1), "{stderr}");
     assert!(stderr.contains("E0143"), "{stderr}");
 }
+
+/// T14.7: a program of 50 modules, each importing the one before it, compiles and runs.
+#[test]
+fn fifty_modules_compile() {
+    let dir = Scratch::new("fifty");
+    for index in 0..50 {
+        let body = if index == 0 {
+            "export integer value0()\n{\n    return 1;\n}\n".to_string()
+        } else {
+            format!(
+                "import {{ value{previous} }} from \"./m{previous}.lynx\";\n\nexport integer value{index}()\n{{\n    return value{previous}() + {index};\n}}\n",
+                previous = index - 1
+            )
+        };
+        dir.file(&format!("m{index}.lynx"), &body);
+    }
+    let main = dir.file(
+        "main.lynx",
+        "import { value49 } from \"./m49.lynx\";\n\nvoid main()\n{\n    println(value49());\n}\n",
+    );
+    for backend in ["interp", "c"] {
+        let output = lynxc(&["run", "--backend", backend, main.to_str().unwrap()]);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "1226\n",
+            "{backend}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}

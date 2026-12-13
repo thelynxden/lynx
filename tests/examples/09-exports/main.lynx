@@ -1,0 +1,9 @@
+// Uses example 09, saved next to this file as 09-exports.lynx.
+import { formatName, Logger, VERSION, Player } from "./09-exports.lynx";
+
+void main()
+{
+    println(formatName("  ada lovelace "));
+    new Logger().info("version " + VERSION);
+    println(new Player("Grace").getName());
+}

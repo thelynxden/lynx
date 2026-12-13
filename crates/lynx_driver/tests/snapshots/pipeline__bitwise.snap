@@ -186,7 +186,7 @@ bb0:
   call println<boolean>(%79)
   return
 
-fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+fn println<integer>(%0: i32) -> void [lxm0_println__i32__G_i32]
   %1: i32
   %2: str
 bb0:
@@ -195,7 +195,7 @@ bb0:
   println %2
   return
 
-fn println<uinteger>(%0: u32) -> void [lx_println__u32__G_u32]
+fn println<uinteger>(%0: u32) -> void [lxm0_println__u32__G_u32]
   %1: u32
   %2: str
 bb0:
@@ -204,7 +204,7 @@ bb0:
   println %2
   return
 
-fn println<long>(%0: i64) -> void [lx_println__i64__G_i64]
+fn println<long>(%0: i64) -> void [lxm0_println__i64__G_i64]
   %1: i64
   %2: str
 bb0:
@@ -213,7 +213,7 @@ bb0:
   println %2
   return
 
-fn println<byte>(%0: i8) -> void [lx_println__i8__G_i8]
+fn println<byte>(%0: i8) -> void [lxm0_println__i8__G_i8]
   %1: i8
   %2: str
 bb0:
@@ -222,7 +222,7 @@ bb0:
   println %2
   return
 
-fn println<ubyte>(%0: u8) -> void [lx_println__u8__G_u8]
+fn println<ubyte>(%0: u8) -> void [lxm0_println__u8__G_u8]
   %1: u8
   %2: str
 bb0:
@@ -231,7 +231,7 @@ bb0:
   println %2
   return
 
-fn println<ulong>(%0: u64) -> void [lx_println__u64__G_u64]
+fn println<ulong>(%0: u64) -> void [lxm0_println__u64__G_u64]
   %1: u64
   %2: str
 bb0:
@@ -240,7 +240,7 @@ bb0:
   println %2
   return
 
-fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+fn println<boolean>(%0: bool) -> void [lxm0_println__bool__G_bool]
   %1: bool
   %2: str
 bb0:

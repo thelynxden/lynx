@@ -1,0 +1,7 @@
+export default class Database
+{
+    public void connect()
+    {
+        println("Connected.");
+    }
+}

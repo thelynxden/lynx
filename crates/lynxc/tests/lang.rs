@@ -19,6 +19,21 @@ impl Lynxc {
     fn command() -> Command {
         Command::new(env!("CARGO_BIN_EXE_lynxc"))
     }
+
+    /// The source, or its directory's build plan, and a stand-in standard library.
+    fn input(command: &mut Command, source: &Path) {
+        let dir = source.parent().unwrap_or(Path::new("."));
+        let plan = dir.join("build-plan.json");
+        if plan.is_file() {
+            command.arg("--plan").arg(plan);
+        } else {
+            command.arg(source);
+        }
+        let stdlib = dir.join("stdlib");
+        if stdlib.is_dir() {
+            command.env("LYNX_STDLIB", stdlib);
+        }
+    }
 }
 
 impl Compiler for Lynxc {
@@ -28,8 +43,8 @@ impl Compiler for Lynxc {
         if mode == Mode::Release {
             command.arg("--release");
         }
+        Self::input(&mut command, source);
         let output = command
-            .arg(source)
             .output()
             .map_err(|error| format!("cannot start lynxc: {error}"))?;
         // Exit code 2 means lynxc itself failed, not the program.
@@ -47,9 +62,10 @@ impl Compiler for Lynxc {
     }
 
     fn check(&self, source: &Path) -> Result<Vec<Reported>, String> {
-        let output = Self::command()
-            .args(["check", "--message-format", "json"])
-            .arg(source)
+        let mut command = Self::command();
+        command.args(["check", "--message-format", "json"]);
+        Self::input(&mut command, source);
+        let output = command
             .output()
             .map_err(|error| format!("cannot start lynxc: {error}"))?;
         if output.status.code() == Some(2) {

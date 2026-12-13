@@ -5,8 +5,8 @@ use super::*;
 impl Checker<'_> {
     /// A class or interface declared in `lynx:core`, such as `Exception`.
     pub(super) fn core_def(&self, name: &str) -> Option<DefId> {
-        match self.type_decls.get(name)? {
-            TypeRef::Def(def) => Some(*def),
+        match self.core_type(name)? {
+            TypeRef::Def(def) => Some(def),
             TypeRef::Enum(_) => None,
         }
     }

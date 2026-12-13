@@ -59,6 +59,8 @@ impl Checker<'_> {
 
     /// The type parameters in scope inside a definition's members (not its static ones).
     pub(super) fn enter_def(&mut self, def: DefId) {
+        let file = self.out.defs[def.0 as usize].span.file;
+        self.enter_file(file);
         self.type_scope.clear();
         let ids = self.out.defs[def.0 as usize].type_params.clone();
         self.push_type_params(&ids);
@@ -68,6 +70,7 @@ impl Checker<'_> {
     pub(super) fn enter_function(&mut self, function: FnId) {
         let sig = &self.out.functions[function.0 as usize];
         let (owner, kind, own) = (sig.owner, sig.kind, sig.type_params.clone());
+        self.enter_file(sig.span.file);
         self.type_scope.clear();
         if let Some(owner) = owner.filter(|_| kind != FnKind::Static) {
             let ids = self.out.defs[owner.0 as usize].type_params.clone();
@@ -347,7 +350,7 @@ impl Checker<'_> {
         match self.out.types.kind(ty) {
             TyKind::Interface { id, args, .. } => {
                 self.out.defs[*id as usize].name == "Comparable"
-                    && self.out.defs[*id as usize].span.file != self.main_file
+                    && Some(self.out.defs[*id as usize].span.file) == self.core
                     && args.as_slice() == [of]
             }
             _ => false,

@@ -1,0 +1,7 @@
+integer started = start();
+
+integer start()
+{
+    println("Initialized.");
+    return 1;
+}

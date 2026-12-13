@@ -85,10 +85,29 @@ pub struct QualifiedName {
 
 #[derive(Debug)]
 pub struct Module {
+    /// The entry file, which has `main`.
     pub file: FileId,
+    /// The entry file's imports.
     pub imports: Vec<Import>,
+    /// The items of every file, file by file.
     pub items: Vec<Item>,
     pub ast: Ast,
+    /// Each file of the program (Specification §19.1): one module each.
+    pub units: Vec<Unit>,
+    /// `lynx:core`, when the program includes it.
+    pub core: Option<FileId>,
+    /// The file each module specifier names, by the position of its string: from imports
+    /// and re-exports.
+    pub links: std::collections::HashMap<(FileId, u32), FileId>,
+}
+
+/// One file of a program.
+#[derive(Debug)]
+pub struct Unit {
+    pub file: FileId,
+    pub imports: Vec<Import>,
+    /// Its items in `Module::items`.
+    pub items: std::ops::Range<usize>,
 }
 
 #[derive(Debug)]

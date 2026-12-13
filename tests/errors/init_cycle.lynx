@@ -1,0 +1,14 @@
+integer a = b + 1; //~ ERROR E0146 the initializer of `a` depends on itself
+integer b = twice();
+final integer SAFE = 3;
+integer c = SAFE * 2;
+
+integer twice()
+{
+    return a * 2;
+}
+
+void main()
+{
+    println(c);
+}

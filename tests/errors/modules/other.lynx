@@ -1,0 +1,8 @@
+export string visible()
+{
+    return "other";
+}
+
+export void other()
+{
+}

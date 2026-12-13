@@ -1,0 +1,13 @@
+// A second `Logger` and `normalize`, private to their own module.
+export class Logger
+{
+    public void info(string message)
+    {
+        println("[OTHER] " + normalize(message));
+    }
+}
+
+string normalize(string text)
+{
+    return "<" + text + ">";
+}

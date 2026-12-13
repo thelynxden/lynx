@@ -257,7 +257,7 @@ async Task<integer> main(string[] args)
 
 ### 5.3 Prelude
 
-These `lynx:core` names are available in every module without an import:
+These names, the exports of `lynx:core`, are available in every module without an import:
 
 - `print`, `println`: generic functions written in `lynx:core` (`void println<T>(T value)`, and `println()` for an empty line)
 - `Object`, `Exception`, and the built-in exception types (§20.2)
@@ -1039,6 +1039,12 @@ Module specifiers:
 
 Absolute file paths are not allowed.
 
+- `lynx:<name>` is the file `<name>.lynx` in the toolchain's standard library (`lib/stdlib`). `lynx:core` is built into the compiler.
+- A relative specifier is relative to the directory of the importing file.
+- A package specifier `name` means the package's entry module; `name/path.lynx` means a file in the package's source directory. Den lists the packages in the build plan (Architecture §2.2); without a plan, there are none.
+- A module imported several times, under any specifier, is one module.
+- A specifier that names no module is an error.
+
 ### 19.3 Exports
 
 ```java
@@ -1067,13 +1073,17 @@ export { Player, Team as Squad } from "./models/player.lynx";   // re-export
 ```
 
 - Functions, classes, interfaces, structs, enums, and top-level variables can be exported. Importers can read an exported variable but not reassign it.
-- A module has at most one default export. The importer chooses its local name.
-- An exported declaration cannot expose a non-exported type in its signature.
+- A module has at most one default export. The importer chooses its local name. A default export is not also exported under its own name.
+- An exported declaration cannot expose a non-exported type in its signature: a function's parameters and result, a variable's type, or the superclass, interfaces, and non-private members of a class, interface, or struct.
+- Importing a declaration that is not exported, or a name the module does not export, is an error. A re-export makes another module's export part of this module's exports, under the same or a new name.
 
 ### 19.4 Names
 
-- Importing two declarations under the same local name is a compile error; rename one with `as`.
-- Members of a namespace import are accessed with a dot: `Files.read("config.json")`.
+- Importing two declarations under the same local name is a compile error; rename one with `as`. Importing the same declaration twice, such as through a re-export, is allowed.
+- An import cannot have the name of one of the module's own top-level declarations.
+- Members of a namespace import are accessed with a dot: `Files.read("config.json")`, `Files.VERSION`, `new Files.Reader(...)`, and types such as `Files.Reader`.
+- Each module has its own top-level names: two modules may both declare a private `helper()` or `Logger`.
+- Inside a module, a name means, in this order: a local variable or parameter, a member of the enclosing class or struct, a top-level declaration of the module, an import, then the prelude (§5.3).
 
 ### 19.5 Cycles
 
@@ -1082,8 +1092,9 @@ Modules may import each other in cycles. Types and functions in a cycle can refe
 ### 19.6 Initialization
 
 - Top-level variables are initialized once, before `main` runs.
-- Imported modules are initialized before the modules that import them. A side-effect import exists to force this for a module whose exports are not used.
-- Within an import cycle, initialization follows the dependencies between top-level initializers. If two initializers depend on each other, directly or indirectly, it is a compile error.
+- Imported modules are initialized before the modules that import them. A side-effect import exists to force this for a module whose exports are not used. Within a module, initializers run in declaration order.
+- An initializer always runs after the initializers of the variables it uses, directly or through the functions it calls (including constructors and the field initializers they run), in any module, even one declared later. Calls through method tables are not followed. Constants (`final` variables with constant values) need no initializer.
+- Within an import cycle, initialization follows these dependencies too. If two initializers depend on each other, directly or indirectly, it is a compile error, which also covers an initializer that uses its own variable.
 
 ## 20. Exceptions
 

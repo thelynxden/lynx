@@ -43,14 +43,14 @@ fn Object.new(%0: object) -> void [lx_6Object_new__]
 bb0:
   return
 
-fn println() -> void [lx_println__]
+fn println() -> void [lxm0_println__]
   %0: str
 bb0:
   %0 = const ""
   println %0
   return
 
-fn __raise(%0: i32, %1: str) -> void [lx___raise__i32_str]
+fn __raise(%0: i32, %1: str) -> void [lxm0___raise__i32_str]
   %2: i32
   %3: i32
   %4: bool
@@ -145,7 +145,7 @@ bb23:
 bb24:
   unreachable
 
-fn __reportUncaught(%0: object) -> void [lx___reportUncaught__C9Exception]
+fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
   %1: str
   %2: object
   %3: str
@@ -1366,7 +1366,7 @@ bb71:
 bb72:
   unreachable
 
-fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
+fn Exception.new(%0: object, %1: str) -> void [lxm0_9Exception_new__str]
   %2: str
   %3: object
 bb0:
@@ -1375,7 +1375,7 @@ bb0:
   call Exception.new(%0, %2, %3)
   return
 
-fn Exception.new(%0: object, %1: str, %2: object) -> void [lx_9Exception_new__str_NC9Exception]
+fn Exception.new(%0: object, %1: str, %2: object) -> void [lxm0_9Exception_new__str_NC9Exception]
   %3: str
   %4: str
   %5: object
@@ -1399,7 +1399,7 @@ bb0:
   %0->trace = %9
   return
 
-fn Exception.getStackTrace(%0: object) -> str [lx_9Exception_getStackTrace__]
+fn Exception.getStackTrace(%0: object) -> str [lxm0_9Exception_getStackTrace__]
   %1: str
 bb0:
   %1 = %0->trace
@@ -1407,7 +1407,7 @@ bb0:
 bb1:
   unreachable
 
-fn Exception.toString(%0: object) -> str [lx_9Exception_toString__]
+fn Exception.toString(%0: object) -> str [lxm0_9Exception_toString__]
   %1: str (name)
   %2: object
   %3: str
@@ -1450,35 +1450,35 @@ bb6:
 bb7:
   unreachable
 
-fn ArithmeticException.new(%0: object, %1: str) -> void [lx_19ArithmeticException_new__str]
+fn ArithmeticException.new(%0: object, %1: str) -> void [lxm0_19ArithmeticException_new__str]
   %2: str
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
   return
 
-fn OverflowException.new(%0: object, %1: str) -> void [lx_17OverflowException_new__str]
+fn OverflowException.new(%0: object, %1: str) -> void [lxm0_17OverflowException_new__str]
   %2: str
 bb0:
   %2 = %1
   call ArithmeticException.new(%0, %2)
   return
 
-fn NullException.new(%0: object, %1: str) -> void [lx_13NullException_new__str]
+fn NullException.new(%0: object, %1: str) -> void [lxm0_13NullException_new__str]
   %2: str
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
   return
 
-fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lx_25IndexOutOfBoundsException_new__str]
+fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lxm0_25IndexOutOfBoundsException_new__str]
   %2: str
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
   return
 
-fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
+fn CastException.new(%0: object, %1: str) -> void [lxm0_13CastException_new__str]
   %2: str
 bb0:
   %2 = %1
@@ -1512,7 +1512,7 @@ bb0:
   store counter, %0
   return
 
-fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+fn println<integer>(%0: i32) -> void [lxm0_println__i32__G_i32]
   %1: i32
   %2: str
 bb0:
@@ -1521,7 +1521,7 @@ bb0:
   println %2
   return
 
-fn println<integer[]>(%0: i32[]) -> void [lx_println__Ai32__G_Ai32]
+fn println<integer[]>(%0: i32[]) -> void [lxm0_println__Ai32__G_Ai32]
   %1: i32[]
   %2: str
   %3: bool
@@ -1549,7 +1549,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<byte[]>(%0: i8[]) -> void [lx_println__Ai8__G_Ai8]
+fn println<byte[]>(%0: i8[]) -> void [lxm0_println__Ai8__G_Ai8]
   %1: i8[]
   %2: str
   %3: bool
@@ -1577,7 +1577,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<double[]>(%0: f64[]) -> void [lx_println__Af64__G_Af64]
+fn println<double[]>(%0: f64[]) -> void [lxm0_println__Af64__G_Af64]
   %1: f64[]
   %2: str
   %3: bool
@@ -1605,7 +1605,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<string[]>(%0: str[]) -> void [lx_println__Astr__G_Astr]
+fn println<string[]>(%0: str[]) -> void [lxm0_println__Astr__G_Astr]
   %1: str[]
   %2: str
   %3: bool
@@ -1633,14 +1633,14 @@ bb5:
 bb6:
   unreachable
 
-fn println<string>(%0: str) -> void [lx_println__str__G_str]
+fn println<string>(%0: str) -> void [lxm0_println__str__G_str]
   %1: str
 bb0:
   %1 = %0
   println %1
   return
 
-fn println<boolean[]>(%0: bool[]) -> void [lx_println__Abool__G_Abool]
+fn println<boolean[]>(%0: bool[]) -> void [lxm0_println__Abool__G_Abool]
   %1: bool[]
   %2: str
   %3: bool
@@ -1668,7 +1668,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<Point[]>(%0: Point[]) -> void [lx_println__AS5Point__G_AS5Point]
+fn println<Point[]>(%0: Point[]) -> void [lxm0_println__AS5Point__G_AS5Point]
   %1: Point[]
   %2: str
   %3: bool
@@ -1696,7 +1696,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+fn println<boolean>(%0: bool) -> void [lxm0_println__bool__G_bool]
   %1: bool
   %2: str
 bb0:
@@ -1705,7 +1705,7 @@ bb0:
   println %2
   return
 
-fn println<string[][]>(%0: str[][]) -> void [lx_println__AAstr__G_AAstr]
+fn println<string[][]>(%0: str[][]) -> void [lxm0_println__AAstr__G_AAstr]
   %1: str[][]
   %2: str
   %3: bool
@@ -1792,14 +1792,14 @@ bb10:
 bb11:
   unreachable
 
-fn print<string>(%0: str) -> void [lx_print__str__G_str]
+fn print<string>(%0: str) -> void [lxm0_print__str__G_str]
   %1: str
 bb0:
   %1 = %0
   print %1
   return
 
-fn println<long>(%0: i64) -> void [lx_println__i64__G_i64]
+fn println<long>(%0: i64) -> void [lxm0_println__i64__G_i64]
   %1: i64
   %2: str
 bb0:
@@ -1856,7 +1856,7 @@ bb12:
 bb13:
   unreachable
 
-fn println<Suit[]>(%0: Suit[]) -> void [lx_println__AE4Suit__G_AE4Suit]
+fn println<Suit[]>(%0: Suit[]) -> void [lxm0_println__AE4Suit__G_AE4Suit]
   %1: Suit[]
   %2: str
   %3: bool
@@ -1884,7 +1884,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<Suit>(%0: Suit) -> void [lx_println__E4Suit__G_E4Suit]
+fn println<Suit>(%0: Suit) -> void [lxm0_println__E4Suit__G_E4Suit]
   %1: Suit
   %2: str
 bb0:

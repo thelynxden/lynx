@@ -15,7 +15,7 @@ use std::fmt::Write as _;
 use lynx_diagnostics::{Diagnostic, FileId, SourceMap, Span, codes};
 
 pub use lexer::{Lexed, lex};
-pub use parser::{MAX_NESTING, Parsed, parse, parse_with};
+pub use parser::{MAX_NESTING, Parsed, ProgramBuilder, parse, parse_with};
 pub use printer::{PrintMode, print_module};
 pub use token::{FloatSuffix, IntSuffix, Keyword, StringId, Token, TokenKind};
 

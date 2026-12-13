@@ -28,7 +28,8 @@ pub struct Compiled {
 /// `lynx:core`, the part of the core library written in Lynx (stdlib/core.lynx).
 pub const CORE: &str = include_str!("../../../stdlib/core.lynx");
 
-/// Parses a program's file together with `lynx:core`, which every program can use.
+/// Parses a program's file together with `lynx:core`, which every program can use, and
+/// no other module. For tools that look at one file.
 pub fn parse_program(
     sources: &mut SourceMap,
     file: lynx_diagnostics::FileId,
@@ -37,26 +38,265 @@ pub fn parse_program(
     lynx_syntax::parse_with(file, sources.file(file).text(), &[(core, CORE)])
 }
 
-/// Lexes, parses, type-checks, and lowers one file, then validates the IR.
-///
-/// Returns an error only when the file cannot be read; problems in the program are
-/// diagnostics. IR that fails validation is a compiler bug and panics.
-pub fn front_end(path: &Path, mode: Mode) -> std::io::Result<Compiled> {
-    let bytes = std::fs::read(path)?;
+/// Packages a program can import by name (Specification §19.2): each has a root directory
+/// and an entry module, as Den's build plan gives them.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(transparent)]
+pub struct Packages(pub std::collections::BTreeMap<String, Package>);
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Package {
+    /// The package's source directory; `"name/path.lynx"` imports are relative to it.
+    pub root: PathBuf,
+    /// The module `"name"` imports, relative to `root`.
+    pub entry: PathBuf,
+}
+
+/// A program's modules, parsed into one syntax tree.
+pub struct Loaded {
+    pub sources: SourceMap,
+    pub parsed: lynx_syntax::Parsed,
+    /// Imports that name no module. The rest of the program can still be checked.
+    pub unresolved: Vec<Diagnostic>,
+}
+
+/// The directory of the `lynx:` modules (Specification §19.2): `LYNX_STDLIB` if set, else
+/// `lib/stdlib` next to the toolchain's `bin`, else the source tree's `stdlib`.
+pub fn stdlib_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("LYNX_STDLIB") {
+        return PathBuf::from(dir);
+    }
+    let installed = std::env::current_exe().ok().and_then(|exe| {
+        exe.parent()?
+            .parent()
+            .map(|root| root.join("lib").join("stdlib"))
+    });
+    match installed {
+        Some(dir) if dir.is_dir() => dir,
+        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../stdlib"),
+    }
+}
+
+/// Reads the entry file and every module it imports, directly or not (docs/TASKS.md
+/// T14.1). Returns an error only when the entry cannot be read; other problems, such as a
+/// missing module, are diagnostics.
+pub fn load_program(entry: &Path, packages: &Packages) -> std::io::Result<Loaded> {
+    let bytes = std::fs::read(entry)?;
     let mut sources = SourceMap::new();
-    let file = match lynx_syntax::add_source(&mut sources, path.display().to_string(), bytes) {
+    let mut builder = lynx_syntax::ProgramBuilder::default();
+    let mut diagnostics = Vec::new();
+    // `lynx:core` comes first: every module sees it.
+    let core = sources.add("lynx:core", CORE);
+    builder.add(core, CORE);
+    let entry_file = match lynx_syntax::add_source(&mut sources, entry.display().to_string(), bytes)
+    {
         Ok(file) => file,
         Err(diagnostic) => {
-            return Ok(Compiled {
+            diagnostics.push(*diagnostic);
+            let parsed = lynx_syntax::Parsed {
+                module: builder.finish(core, Some(core)).module,
+                diagnostics,
+            };
+            return Ok(Loaded {
                 sources,
-                diagnostics: vec![*diagnostic],
-                program: None,
+                parsed,
+                unresolved: Vec::new(),
             });
         }
     };
-    let parsed = parse_program(&mut sources, file);
+    let stdlib = stdlib_dir();
+    // Files by their canonical path, so each module is read once however it is named.
+    let mut loaded: std::collections::HashMap<PathBuf, lynx_diagnostics::FileId> =
+        std::collections::HashMap::new();
+    loaded.insert(canonical(entry), entry_file);
+    let mut paths: std::collections::HashMap<lynx_diagnostics::FileId, PathBuf> =
+        std::collections::HashMap::new();
+    paths.insert(entry_file, entry.to_path_buf());
+    let mut queue = vec![entry_file];
+    while let Some(file) = queue.pop() {
+        let unit = builder.add(file, sources.file(file).text());
+        let unit = builder.unit(unit);
+        let mut specifiers: Vec<lynx_syntax::ast::StringLit> =
+            unit.imports.iter().map(|i| i.source.clone()).collect();
+        specifiers.extend(builder.items()[unit.items.clone()].iter().filter_map(
+            |item| match item {
+                lynx_syntax::ast::Item::ReExport { source, .. } => Some(source.clone()),
+                _ => None,
+            },
+        ));
+        let from = paths.get(&file).cloned();
+        for specifier in specifiers {
+            let target = match resolve(&specifier, from.as_deref(), packages, &stdlib) {
+                Ok(Target::Core) => core,
+                Ok(Target::File(path)) => {
+                    let key = canonical(&path);
+                    match loaded.get(&key) {
+                        Some(&file) => file,
+                        None => match std::fs::read(&path) {
+                            Ok(bytes) => {
+                                let name = path.display().to_string();
+                                let file = match lynx_syntax::add_source(&mut sources, name, bytes)
+                                {
+                                    Ok(file) => file,
+                                    Err(diagnostic) => {
+                                        diagnostics.push(*diagnostic);
+                                        continue;
+                                    }
+                                };
+                                loaded.insert(key, file);
+                                paths.insert(file, path);
+                                queue.push(file);
+                                file
+                            }
+                            Err(error) => {
+                                diagnostics.push(unresolved(
+                                    &specifier,
+                                    format!("cannot read `{}`: {error}", path.display()),
+                                    None,
+                                ));
+                                continue;
+                            }
+                        },
+                    }
+                }
+                Err(diagnostic) => {
+                    diagnostics.push(*diagnostic);
+                    continue;
+                }
+            };
+            builder.link(specifier.span, target);
+        }
+    }
+    let parsed = builder.finish(entry_file, Some(core));
+    Ok(Loaded {
+        sources,
+        parsed,
+        unresolved: diagnostics,
+    })
+}
+
+fn canonical(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+enum Target {
+    Core,
+    File(PathBuf),
+}
+
+fn unresolved(
+    specifier: &lynx_syntax::ast::StringLit,
+    message: String,
+    help: Option<String>,
+) -> Diagnostic {
+    let mut diagnostic = Diagnostic::error(message)
+        .with_code(lynx_diagnostics::codes::E0144)
+        .with_primary(specifier.span, "imported here");
+    if let Some(help) = help {
+        diagnostic = diagnostic.with_help(help);
+    }
+    diagnostic
+}
+
+/// What a module specifier names (Specification §19.2).
+fn resolve(
+    specifier: &lynx_syntax::ast::StringLit,
+    from: Option<&Path>,
+    packages: &Packages,
+    stdlib: &Path,
+) -> Result<Target, Box<Diagnostic>> {
+    let text = specifier.value.as_str();
+    let fail =
+        |message: String, help: Option<String>| Err(Box::new(unresolved(specifier, message, help)));
+    if let Some(name) = text.strip_prefix("lynx:") {
+        if name == "core" {
+            return Ok(Target::Core);
+        }
+        let path = stdlib.join(format!("{name}.lynx"));
+        if name.is_empty() || name.contains("..") || !path.is_file() {
+            return fail(
+                format!("there is no standard library module `{text}`"),
+                None,
+            );
+        }
+        return Ok(Target::File(path));
+    }
+    let absolute = text.starts_with('/')
+        || text.starts_with('\\')
+        || (text.len() > 1 && text.as_bytes()[1] == b':');
+    if absolute {
+        return fail(
+            format!("`{text}` is an absolute path"),
+            Some(
+                "import files with paths relative to this one, such as `./models/player.lynx`"
+                    .to_string(),
+            ),
+        );
+    }
+    if text.starts_with("./") || text.starts_with("../") {
+        if !text.ends_with(".lynx") {
+            return fail(
+                format!("`{text}` has no `.lynx` extension"),
+                Some(format!("write `{text}.lynx`")),
+            );
+        }
+        let base = from.and_then(Path::parent).unwrap_or(Path::new("."));
+        let path = base.join(text);
+        if !path.is_file() {
+            return fail(format!("cannot find module `{text}`"), None);
+        }
+        return Ok(Target::File(path));
+    }
+    if text.is_empty() {
+        return fail("an empty module specifier".to_string(), None);
+    }
+    let (name, rest) = match text.split_once('/') {
+        Some((name, rest)) => (name, Some(rest)),
+        None => (text, None),
+    };
+    let Some(package) = packages.0.get(name) else {
+        return fail(
+            format!("unknown package `{name}`"),
+            Some("packages are the project's dependencies, which Den resolves; a relative path starts with `./`".to_string()),
+        );
+    };
+    let path = match rest {
+        Some(rest) if !rest.ends_with(".lynx") => {
+            return fail(
+                format!("`{text}` has no `.lynx` extension"),
+                Some(format!("write `{text}.lynx`")),
+            );
+        }
+        Some(rest) => package.root.join(rest),
+        None => package.root.join(&package.entry),
+    };
+    if !path.is_file() {
+        return fail(
+            format!("package `{name}` has no module `{}`", path.display()),
+            None,
+        );
+    }
+    Ok(Target::File(path))
+}
+
+/// Lexes, parses, type-checks, and lowers a program, then validates the IR.
+///
+/// Returns an error only when the entry file cannot be read; problems in the program are
+/// diagnostics. IR that fails validation is a compiler bug and panics.
+pub fn front_end(path: &Path, mode: Mode) -> std::io::Result<Compiled> {
+    front_end_with(path, mode, &Packages::default())
+}
+
+pub fn front_end_with(path: &Path, mode: Mode, packages: &Packages) -> std::io::Result<Compiled> {
+    let Loaded {
+        sources,
+        parsed,
+        unresolved,
+    } = load_program(path, packages)?;
     let mut diagnostics = parsed.diagnostics;
     if diagnostics.iter().any(Diagnostic::is_error) {
+        diagnostics.extend(unresolved);
         return Ok(Compiled {
             sources,
             diagnostics,
@@ -65,7 +305,8 @@ pub fn front_end(path: &Path, mode: Mode) -> std::io::Result<Compiled> {
     }
     let checked =
         lynx_sema::check_module(&parsed.module, lynx_sema::Options { require_main: true });
-    let failed = checked.has_errors();
+    let failed = checked.has_errors() || !unresolved.is_empty();
+    diagnostics.extend(unresolved);
     diagnostics.extend(checked.diagnostics.iter().cloned());
     if failed {
         return Ok(Compiled {
@@ -111,6 +352,9 @@ pub struct BuildPlan {
     pub entry: PathBuf,
     pub output: PathBuf,
     pub mode: Mode,
+    /// The project's dependencies, by the name programs import them with.
+    #[serde(default)]
+    pub packages: Packages,
 }
 
 pub const BUILD_PLAN_VERSION: u32 = 1;
@@ -132,6 +376,9 @@ impl BuildPlan {
         let base = path.parent().unwrap_or(Path::new("."));
         plan.entry = base.join(&plan.entry);
         plan.output = base.join(&plan.output);
+        for package in plan.packages.0.values_mut() {
+            package.root = base.join(&package.root);
+        }
         Ok(plan)
     }
 }

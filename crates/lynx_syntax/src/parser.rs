@@ -33,35 +33,118 @@ pub fn parse(file: FileId, text: &str) -> Parsed {
     parse_with(file, text, &[])
 }
 
-/// Parses `text` and then `library` sources (such as `lynx:core`) into one module: the
+/// Parses `library` sources (such as `lynx:core`) and then `text` into one module: the
 /// library's declarations come first, and every node lives in the same syntax tree.
 pub fn parse_with(file: FileId, text: &str, library: &[(FileId, &str)]) -> Parsed {
-    let mut ast = Ast::default();
-    let mut items = Vec::new();
-    let mut diagnostics = Vec::new();
-    let mut imports = Vec::new();
-    for &(source, source_text) in library.iter().chain(&[(file, text)]) {
-        let lexed = lex(source, source_text);
-        let mut parser = Parser::new(source, source_text, lexed);
-        parser.ast = std::mem::take(&mut ast);
-        let module = parser.module();
-        ast = module.ast;
-        items.extend(module.items);
-        if source == file {
-            imports = module.imports;
-        }
-        diagnostics.extend(parser.lexer_diagnostics);
-        diagnostics.extend(parser.diagnostics);
+    let mut builder = ProgramBuilder::default();
+    for &(source, source_text) in library {
+        builder.add(source, source_text);
     }
-    diagnostics.sort_by_key(|d| d.primary_span().map_or(u32::MAX, |s| s.start));
-    Parsed {
-        module: Module {
+    builder.add(file, text);
+    let core = library.first().map(|&(core, _)| core);
+    builder.finish(file, core)
+}
+
+/// Parses the files of a program one at a time into one syntax tree, so a driver can read
+/// each file's imports before loading the files they name.
+#[derive(Default)]
+pub struct ProgramBuilder {
+    ast: Ast,
+    items: Vec<Item>,
+    units: Vec<Unit>,
+    diagnostics: Vec<Diagnostic>,
+    links: std::collections::HashMap<(FileId, u32), FileId>,
+}
+
+impl ProgramBuilder {
+    /// Parses one file and returns its index among the units.
+    pub fn add(&mut self, file: FileId, text: &str) -> usize {
+        let lexed = lex(file, text);
+        let mut parser = Parser::new(file, text, lexed);
+        parser.ast = std::mem::take(&mut self.ast);
+        let module = parser.module();
+        self.ast = module.ast;
+        let start = self.items.len();
+        self.items.extend(module.items);
+        self.units.push(Unit {
             file,
-            imports,
-            items,
-            ast,
+            imports: module.imports,
+            items: start..self.items.len(),
+        });
+        self.diagnostics.extend(parser.lexer_diagnostics);
+        self.diagnostics.extend(parser.diagnostics);
+        self.units.len() - 1
+    }
+
+    pub fn unit(&self, index: usize) -> &Unit {
+        &self.units[index]
+    }
+
+    pub fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    /// Records the file a module specifier (a string in an import or re-export) names.
+    pub fn link(&mut self, specifier: Span, target: FileId) {
+        self.links.insert((specifier.file, specifier.start), target);
+    }
+
+    pub fn has_errors(&self) -> bool {
+        self.diagnostics.iter().any(Diagnostic::is_error)
+    }
+
+    /// The program, with `entry` as the file that has `main`.
+    pub fn finish(mut self, entry: FileId, core: Option<FileId>) -> Parsed {
+        self.diagnostics.sort_by_key(|d| match d.primary_span() {
+            // Diagnostics without a location go last.
+            Some(s) => (false, Some(s.file), s.start),
+            None => (true, None, 0),
+        });
+        let imports = self
+            .units
+            .iter_mut()
+            .find(|u| u.file == entry)
+            .map(|u| std::mem::take(&mut u.imports))
+            .unwrap_or_default();
+        // The entry's imports stay with its unit too.
+        let unit_imports = imports.iter().map(clone_import).collect();
+        if let Some(unit) = self.units.iter_mut().find(|u| u.file == entry) {
+            unit.imports = unit_imports;
+        }
+        Parsed {
+            module: Module {
+                file: entry,
+                imports,
+                items: self.items,
+                ast: self.ast,
+                units: self.units,
+                core,
+                links: self.links,
+            },
+            diagnostics: self.diagnostics,
+        }
+    }
+}
+
+fn clone_import(import: &Import) -> Import {
+    let specs = |list: &[ImportSpec]| {
+        list.iter()
+            .map(|s| ImportSpec {
+                name: s.name.clone(),
+                alias: s.alias.clone(),
+                span: s.span,
+            })
+            .collect()
+    };
+    Import {
+        kind: match &import.kind {
+            ImportKind::SideEffect => ImportKind::SideEffect,
+            ImportKind::Default(name) => ImportKind::Default(name.clone()),
+            ImportKind::Named(list) => ImportKind::Named(specs(list)),
+            ImportKind::Namespace(name) => ImportKind::Namespace(name.clone()),
         },
-        diagnostics,
+        source: import.source.clone(),
+        span: import.span,
     }
 }
 
@@ -528,6 +611,9 @@ impl<'a> Parser<'a> {
             imports,
             items,
             ast: std::mem::take(&mut self.ast),
+            units: Vec::new(),
+            core: None,
+            links: std::collections::HashMap::new(),
         }
     }
 

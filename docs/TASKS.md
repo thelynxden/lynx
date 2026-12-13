@@ -243,13 +243,13 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 14 — Modules and packages
 
-- [ ] **T14.1** Module graph built from the entry file, with specifier resolution: `lynx:` from the toolchain's `lib/stdlib`, relative paths with `.lynx` required, packages from the build plan (§19.2). *Test:* multi-file fixtures under `tests/run/<name>/`.
-- [ ] **T14.2** All import forms, exports, default exports, and re-exports. *Test:* examples 08 and 09 with fixture modules.
-- [ ] **T14.3** Visibility: non-exported declarations are private; read-only exported variables; error when an export exposes a non-exported type. *Test:* error tests.
-- [ ] **T14.4** Name conflicts between imports and the `as` fix. *Test:* error test.
-- [ ] **T14.5** Import cycles, and module initialization ordered by initializer dependencies, with the cycle error (§19.6). *Test:* run test printing initialization order; error test for a cyclic initializer.
-- [ ] **T14.6** The prelude imported implicitly into every module; shadowing prelude names. *Test:* run tests.
-- [ ] **T14.7** Compile whole programs from source first. Write down when per-package metadata becomes necessary (for compile speed) as a follow-up. *Test:* a 50-module generated project compiles.
+- [x] **T14.1** Module graph built from the entry file, with specifier resolution: `lynx:` from the toolchain's `lib/stdlib`, relative paths with `.lynx` required, packages from the build plan (§19.2). *Test:* multi-file fixtures under `tests/run/<name>/`.
+- [x] **T14.2** All import forms, exports, default exports, and re-exports. *Test:* examples 08 and 09 with fixture modules.
+- [x] **T14.3** Visibility: non-exported declarations are private; read-only exported variables; error when an export exposes a non-exported type. *Test:* error tests.
+- [x] **T14.4** Name conflicts between imports and the `as` fix. *Test:* error test.
+- [x] **T14.5** Import cycles, and module initialization ordered by initializer dependencies, with the cycle error (§19.6). *Test:* run test printing initialization order; error test for a cyclic initializer.
+- [x] **T14.6** The prelude imported implicitly into every module; shadowing prelude names. *Test:* run tests.
+- [x] **T14.7** Compile whole programs from source first. Write down when per-package metadata becomes necessary (for compile speed) as a follow-up. *Test:* a 50-module generated project compiles.
 
 ## Phase 15 — Annotations
 

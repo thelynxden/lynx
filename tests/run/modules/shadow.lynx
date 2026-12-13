@@ -1,0 +1,11 @@
+// A module's own `print` hides the prelude's; `println` is still the prelude's.
+void print(string text)
+{
+    println("[custom] " + text);
+}
+
+export void printTwice(string text)
+{
+    print(text);
+    print(text);
+}

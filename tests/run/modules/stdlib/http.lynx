@@ -1,0 +1,8 @@
+// Stands in for `lynx:http` in this test.
+export class Http
+{
+    public static string get(string url)
+    {
+        return "GET " + url;
+    }
+}

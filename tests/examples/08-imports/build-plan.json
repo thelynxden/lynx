@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "entry": "08-imports.lynx",
+  "output": "build/08-imports",
+  "mode": "debug",
+  "packages": {
+    "sqlite": { "root": "packages/sqlite", "entry": "main.lynx" }
+  }
+}

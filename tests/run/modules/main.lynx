@@ -1,0 +1,53 @@
+// T14.1 to T14.6: a program of several modules.
+import { formatName, Logger, VERSION, Player, counted } from "./utils.lynx";
+import { Logger as OtherLogger } from "./util/other.lynx";
+import * as Shapes from "./models/shapes.lynx";
+import Database from "./database.lynx";
+import { Connection, version as sqliteVersion } from "sqlite";
+import { escape } from "sqlite/text.lynx";
+import { Http } from "lynx:http";
+import { ping } from "./cycle_a.lynx";
+import { printTwice } from "./shadow.lynx";
+import "./setup.lynx";
+
+// Initialized in the order their initializers need: `summary` uses `total`.
+string summary = describe();
+integer total = start();
+
+integer start()
+{
+    println("init total");
+    return 40 + 2;
+}
+
+string describe()
+{
+    println("init summary");
+    return "total is " + total;
+}
+
+void main()
+{
+    println(summary);
+    println(formatName("  ada  "));
+    new Logger().info("from utils, version " + VERSION);
+    new OtherLogger().info("a different Logger");
+    Player player = new Player("Grace");
+    println(player.describe());
+    println(counted(3) + counted(4));
+
+    Shapes.Circle circle = new Shapes.Circle(2.0);
+    println(Shapes.area(circle));
+    println(Shapes.UNIT);
+    println(Shapes.Circle.created);
+
+    Database database = new Database();
+    database.connect();
+
+    Connection connection = new Connection("memory");
+    println(connection.describe() + " " + sqliteVersion() + " " + escape("it's"));
+
+    println(Http.get("example.com"));
+    println(ping(3));
+    printTwice("shadowed");
+}

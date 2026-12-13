@@ -104,18 +104,21 @@ void main()
         expectations,
         [
             Expectation {
+                file: None,
                 line: 3,
                 severity: Severity::Error,
                 code: Some("E0402".into()),
                 message: Some("cannot access member".into()),
             },
             Expectation {
+                file: None,
                 line: 4,
                 severity: Severity::Warning,
                 code: None,
                 message: Some("unused variable".into()),
             },
             Expectation {
+                file: None,
                 line: 3,
                 severity: Severity::Note,
                 code: Some("E0001".into()),
@@ -181,18 +184,21 @@ fn error_check_matches_and_reports_missing_and_unexpected() {
     let expected = parse_expectations("a //~ ERROR E0402\nb //~ WARNING unused\n").unwrap();
     let reported = vec![
         Reported {
+            file: None,
             line: 1,
             severity: Severity::Error,
             code: Some("E0402".into()),
             message: "x".into(),
         },
         Reported {
+            file: None,
             line: 2,
             severity: Severity::Warning,
             code: None,
             message: "variable is unused".into(),
         },
         Reported {
+            file: None,
             line: 2,
             severity: Severity::Note,
             code: None,
@@ -202,6 +208,7 @@ fn error_check_matches_and_reports_missing_and_unexpected() {
     assert!(check_errors(&expected, &reported).is_ok());
 
     let wrong = vec![Reported {
+        file: None,
         line: 1,
         severity: Severity::Error,
         code: Some("E0001".into()),
@@ -255,6 +262,7 @@ fn discovery_and_running_with_a_fake_compiler() {
     compiler.checks.insert(
         "bad".into(),
         vec![Reported {
+            file: None,
             line: 1,
             severity: Severity::Error,
             code: Some("E0002".into()),
@@ -297,6 +305,7 @@ fn unlocated_expectations_target_line_zero() {
     assert_eq!(expectations[0].line, 0);
     assert_eq!(expectations[0].code.as_deref(), Some("E0116"));
     let reported = vec![Reported {
+        file: None,
         line: 0,
         severity: Severity::Error,
         code: Some("E0116".into()),

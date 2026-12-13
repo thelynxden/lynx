@@ -1,0 +1,33 @@
+export string visible()
+{
+    return helper();
+}
+
+string hidden()
+{
+    return "hidden";
+}
+
+string helper()
+{
+    return "helper";
+}
+
+export integer COUNT = 1;
+
+class Secret
+{
+}
+
+export Secret makeSecret() //~ ERROR E0145 exported `makeSecret` uses `Secret`
+{
+    return new Secret();
+}
+
+export default class First
+{
+}
+
+export default class Second //~ ERROR E0145 only one default export
+{
+}

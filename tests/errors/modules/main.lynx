@@ -1,0 +1,26 @@
+import { visible, hidden } from "./lib.lynx"; //~ ERROR E0145 `hidden` is not exported by `./lib.lynx`
+import { missing } from "./lib.lynx"; //~ ERROR E0145 has no export named `missing`
+import { COUNT, makeSecret } from "./lib.lynx";
+import { visible as again } from "./lib.lynx";
+import { visible } from "./other.lynx"; //~ ERROR E0145 `visible` is imported twice
+import { other } from "./other.lynx"; //~ ERROR E0145 already declared in this module
+import Nothing from "./other.lynx"; //~ ERROR E0145 has no default export
+import * as Lib from "./lib.lynx";
+import { x } from "./nowhere.lynx"; //~ ERROR E0144 cannot find module
+import { y } from "./lib"; //~ ERROR E0144 has no `.lynx` extension
+import { z } from "/abs/lib.lynx"; //~ ERROR E0144 is an absolute path
+import { w } from "sqlite"; //~ ERROR E0144 unknown package `sqlite`
+import { v } from "lynx:nothing"; //~ ERROR E0144 no standard library module
+
+void other()
+{
+}
+
+void main()
+{
+    println(visible());
+    COUNT = 2; //~ ERROR E0112 it is imported
+    Lib.COUNT = 3; //~ ERROR E0112 it is imported
+    println(Lib.hidden()); //~ ERROR E0145 not exported by its module
+    println(helper()); //~ ERROR E0100 cannot find `helper`
+}

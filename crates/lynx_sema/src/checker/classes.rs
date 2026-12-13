@@ -92,8 +92,6 @@ impl Checker<'_> {
         }
         let constructor = self.push_constructor(OBJECT, Vec::new(), span, Access::Public);
         self.out.functions[constructor.0 as usize].implicit = true;
-        self.type_decls
-            .insert("Object".to_string(), TypeRef::Def(OBJECT));
         self.type_names.insert("Object".to_string());
     }
 

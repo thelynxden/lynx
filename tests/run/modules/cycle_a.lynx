@@ -1,0 +1,7 @@
+// `cycle_a` and `cycle_b` import each other.
+import { pong } from "./cycle_b.lynx";
+
+export string ping(integer n)
+{
+    return n == 0 ? "done" : pong(n - 1);
+}

@@ -1,4 +1,4 @@
-import "first.lynx";
+import "lynx:core";
 
 public public void twice() //~ ERROR E0011
 {
@@ -11,4 +11,4 @@ class Outer
     }
 }
 
-import "late.lynx"; //~ ERROR E0015
+import "lynx:core"; //~ ERROR E0015

@@ -142,6 +142,17 @@ Linker + standard library + runtime
 Native output
 ```
 
+### 3.1 Modules in the compiler
+
+`lynxc` reads the entry file, then every module it imports, directly or not, and parses them all into one syntax tree with a list of the files. The type checker declares every module's types, functions, and variables in one program-wide numbering, but resolves names per module: each module has its own top-level names, exports, and import bindings, and sees `lynx:core`'s exports as the prelude. Lowering and the backends see one program. C symbols of modules other than the entry carry the module's number (`lxm2_helper__`), so private declarations with the same name do not collide.
+
+Programs are compiled whole, from source, every time (docs/TASKS.md T14.7): with no separate compilation there is nothing to keep in sync, and generics are instantiated across modules for free. A 50-module program compiles in well under a second. Per-package metadata (exported declarations and their types, plus the generic code other packages instantiate) becomes necessary when either holds:
+
+- Front-end time for dependencies dominates builds: in practice, when a project's dependencies reach the order of 100,000 lines, or a rebuild after a one-line change takes more than about two seconds.
+- Packages are distributed without source, which needs metadata to type-check against and prebuilt objects to link.
+
+Until then, Den passes package locations in the build plan, and `lynxc` reads the sources.
+
 ## 4. Compiler backend
 
 The compiler keeps its own IR, and backends consume only that IR. The language specification does not depend on any backend.

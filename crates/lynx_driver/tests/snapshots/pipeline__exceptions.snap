@@ -41,7 +41,7 @@ fn Object.new(%0: object) -> void [lx_6Object_new__]
 bb0:
   return
 
-fn __raise(%0: i32, %1: str) -> void [lx___raise__i32_str]
+fn __raise(%0: i32, %1: str) -> void [lxm0___raise__i32_str]
   %2: i32
   %3: i32
   %4: bool
@@ -136,7 +136,7 @@ bb23:
 bb24:
   unreachable
 
-fn __reportUncaught(%0: object) -> void [lx___reportUncaught__C9Exception]
+fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
   %1: str
   %2: object
   %3: str
@@ -1622,7 +1622,7 @@ bb248:
 bb249:
   unreachable
 
-fn Exception.new(%0: object) -> void [lx_9Exception_new__]
+fn Exception.new(%0: object) -> void [lxm0_9Exception_new__]
   %1: str
   %2: object
 bb0:
@@ -1631,7 +1631,7 @@ bb0:
   call Exception.new(%0, %1, %2)
   return
 
-fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
+fn Exception.new(%0: object, %1: str) -> void [lxm0_9Exception_new__str]
   %2: str
   %3: object
 bb0:
@@ -1640,7 +1640,7 @@ bb0:
   call Exception.new(%0, %2, %3)
   return
 
-fn Exception.new(%0: object, %1: str, %2: object) -> void [lx_9Exception_new__str_NC9Exception]
+fn Exception.new(%0: object, %1: str, %2: object) -> void [lxm0_9Exception_new__str_NC9Exception]
   %3: str
   %4: str
   %5: object
@@ -1664,7 +1664,7 @@ bb0:
   %0->trace = %9
   return
 
-fn Exception.getStackTrace(%0: object) -> str [lx_9Exception_getStackTrace__]
+fn Exception.getStackTrace(%0: object) -> str [lxm0_9Exception_getStackTrace__]
   %1: str
 bb0:
   %1 = %0->trace
@@ -1672,7 +1672,7 @@ bb0:
 bb1:
   unreachable
 
-fn Exception.toString(%0: object) -> str [lx_9Exception_toString__]
+fn Exception.toString(%0: object) -> str [lxm0_9Exception_toString__]
   %1: str (name)
   %2: object
   %3: str
@@ -1715,42 +1715,42 @@ bb6:
 bb7:
   unreachable
 
-fn ArithmeticException.new(%0: object, %1: str) -> void [lx_19ArithmeticException_new__str]
+fn ArithmeticException.new(%0: object, %1: str) -> void [lxm0_19ArithmeticException_new__str]
   %2: str
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
   return
 
-fn OverflowException.new(%0: object, %1: str) -> void [lx_17OverflowException_new__str]
+fn OverflowException.new(%0: object, %1: str) -> void [lxm0_17OverflowException_new__str]
   %2: str
 bb0:
   %2 = %1
   call ArithmeticException.new(%0, %2)
   return
 
-fn NullException.new(%0: object, %1: str) -> void [lx_13NullException_new__str]
+fn NullException.new(%0: object, %1: str) -> void [lxm0_13NullException_new__str]
   %2: str
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
   return
 
-fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lx_25IndexOutOfBoundsException_new__str]
+fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lxm0_25IndexOutOfBoundsException_new__str]
   %2: str
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
   return
 
-fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
+fn CastException.new(%0: object, %1: str) -> void [lxm0_13CastException_new__str]
   %2: str
 bb0:
   %2 = %1
   call Exception.new(%0, %2)
   return
 
-fn InvalidStateException.new(%0: object, %1: str) -> void [lx_21InvalidStateException_new__str]
+fn InvalidStateException.new(%0: object, %1: str) -> void [lxm0_21InvalidStateException_new__str]
   %2: str
 bb0:
   %2 = %1
@@ -1842,14 +1842,14 @@ bb6:
 bb7:
   unreachable
 
-fn println<string>(%0: str) -> void [lx_println__str__G_str]
+fn println<string>(%0: str) -> void [lxm0_println__str__G_str]
   %1: str
 bb0:
   %1 = %0
   println %1
   return
 
-fn println<ConfigException>(%0: object) -> void [lx_println__C15ConfigException__G_C15ConfigException]
+fn println<ConfigException>(%0: object) -> void [lxm0_println__C15ConfigException__G_C15ConfigException]
   %1: object
   %2: str
   %3: bool
@@ -1877,7 +1877,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+fn println<boolean>(%0: bool) -> void [lxm0_println__bool__G_bool]
   %1: bool
   %2: str
 bb0:
@@ -1886,7 +1886,7 @@ bb0:
   println %2
   return
 
-fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+fn println<integer>(%0: i32) -> void [lxm0_println__i32__G_i32]
   %1: i32
   %2: str
 bb0:
@@ -1895,7 +1895,7 @@ bb0:
   println %2
   return
 
-fn println<ArithmeticException>(%0: object) -> void [lx_println__C19ArithmeticException__G_C19ArithmeticException]
+fn println<ArithmeticException>(%0: object) -> void [lxm0_println__C19ArithmeticException__G_C19ArithmeticException]
   %1: object
   %2: str
   %3: bool
@@ -1923,7 +1923,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<OverflowException>(%0: object) -> void [lx_println__C17OverflowException__G_C17OverflowException]
+fn println<OverflowException>(%0: object) -> void [lxm0_println__C17OverflowException__G_C17OverflowException]
   %1: object
   %2: str
   %3: bool
@@ -1951,7 +1951,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<IndexOutOfBoundsException>(%0: object) -> void [lx_println__C25IndexOutOfBoundsException__G_C25IndexOutOfBoundsException]
+fn println<IndexOutOfBoundsException>(%0: object) -> void [lxm0_println__C25IndexOutOfBoundsException__G_C25IndexOutOfBoundsException]
   %1: object
   %2: str
   %3: bool
@@ -1979,7 +1979,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<NullException>(%0: object) -> void [lx_println__C13NullException__G_C13NullException]
+fn println<NullException>(%0: object) -> void [lxm0_println__C13NullException__G_C13NullException]
   %1: object
   %2: str
   %3: bool
@@ -2007,7 +2007,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<CastException>(%0: object) -> void [lx_println__C13CastException__G_C13CastException]
+fn println<CastException>(%0: object) -> void [lxm0_println__C13CastException__G_C13CastException]
   %1: object
   %2: str
   %3: bool
@@ -2035,7 +2035,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<Exception>(%0: object) -> void [lx_println__C9Exception__G_C9Exception]
+fn println<Exception>(%0: object) -> void [lxm0_println__C9Exception__G_C9Exception]
   %1: object
   %2: str
   %3: bool
@@ -2063,7 +2063,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<InvalidStateException>(%0: object) -> void [lx_println__C21InvalidStateException__G_C21InvalidStateException]
+fn println<InvalidStateException>(%0: object) -> void [lxm0_println__C21InvalidStateException__G_C21InvalidStateException]
   %1: object
   %2: str
   %3: bool

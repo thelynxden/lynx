@@ -1,0 +1,5 @@
+// Stands in for `lynx:filesystem` until the standard library has it (Phase 16).
+export string read(string path)
+{
+    return "";
+}

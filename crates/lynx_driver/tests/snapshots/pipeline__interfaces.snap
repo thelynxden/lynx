@@ -335,14 +335,14 @@ bb0:
 bb1:
   unreachable
 
-fn println<string>(%0: str) -> void [lx_println__str__G_str]
+fn println<string>(%0: str) -> void [lxm0_println__str__G_str]
   %1: str
 bb0:
   %1 = %0
   println %1
   return
 
-fn println<integer>(%0: i32) -> void [lx_println__i32__G_i32]
+fn println<integer>(%0: i32) -> void [lxm0_println__i32__G_i32]
   %1: i32
   %2: str
 bb0:
@@ -390,7 +390,7 @@ bb0:
 bb1:
   unreachable
 
-fn println<Shape>(%0: object) -> void [lx_println__C5Shape__G_C5Shape]
+fn println<Shape>(%0: object) -> void [lxm0_println__C5Shape__G_C5Shape]
   %1: object
   %2: str
   %3: bool
@@ -418,7 +418,7 @@ bb5:
 bb6:
   unreachable
 
-fn println<double>(%0: f64) -> void [lx_println__f64__G_f64]
+fn println<double>(%0: f64) -> void [lxm0_println__f64__G_f64]
   %1: f64
   %2: str
 bb0:
@@ -427,7 +427,7 @@ bb0:
   println %2
   return
 
-fn println<boolean>(%0: bool) -> void [lx_println__bool__G_bool]
+fn println<boolean>(%0: bool) -> void [lxm0_println__bool__G_bool]
   %1: bool
   %2: str
 bb0:

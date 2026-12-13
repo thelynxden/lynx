@@ -44,6 +44,28 @@ pub fn lower(
         types: checked.types.clone(),
         subst: Vec::new(),
         decls: HashMap::new(),
+        module_tags: module
+            .units
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| u.file != module.file)
+            .map(|(i, u)| (u.file, format!("m{i}")))
+            .collect(),
+        shared_names: {
+            let mut seen = std::collections::HashSet::new();
+            let mut shared = std::collections::HashSet::new();
+            let names = checked
+                .defs
+                .iter()
+                .map(|d| d.name.clone())
+                .chain(checked.enums.iter().map(|e| e.name.clone()));
+            for name in names {
+                if !seen.insert(name.clone()) {
+                    shared.insert(name);
+                }
+            }
+            shared
+        },
         fn_instances: HashMap::new(),
         class_instances: HashMap::new(),
         struct_instances: HashMap::new(),
@@ -150,6 +172,11 @@ struct Lowerer<'a> {
     subst: Vec<(u32, Ty)>,
     /// Declarations by the start of their name, which the type checker recorded.
     decls: HashMap<(FileId, u32), FnDecl<'a>>,
+    /// The part of C symbols that keeps each module's names apart: empty for the entry
+    /// module, `m3` for the fourth file.
+    module_tags: HashMap<FileId, String>,
+    /// Struct, class, interface, and enum names that more than one module declares.
+    shared_names: std::collections::HashSet<String>,
     /// The copy of each generic function, class, and struct for each set of type arguments.
     fn_instances: HashMap<(FnId, Vec<Ty>), FuncId>,
     class_instances: HashMap<(DefId, Vec<Ty>), ClassId>,
@@ -742,12 +769,24 @@ impl<'a> Lowerer<'a> {
             let codes: Vec<String> = args.iter().map(|&a| lowerer.type_code(a)).collect();
             format!("{base}G_{}_E", codes.join("_"))
         };
-        match kind {
-            TyKind::Struct { name, args, .. } => with_args(self, named('S', &name), &args),
-            TyKind::Class { name, args, .. } | TyKind::Interface { name, args, .. } => {
-                with_args(self, named('C', &name), &args)
+        // Two modules may each declare a `Logger`: their codes add the declaration's number.
+        let unique = |lowerer: &Self, code: String, name: &str, id: u32| {
+            if lowerer.shared_names.contains(name) {
+                format!("{code}_{id}")
+            } else {
+                code
             }
-            TyKind::Enum { name, .. } => named('E', &name),
+        };
+        match kind {
+            TyKind::Struct { name, args, id } => {
+                let code = unique(self, named('S', &name), &name, id);
+                with_args(self, code, &args)
+            }
+            TyKind::Class { name, args, id } | TyKind::Interface { name, args, id } => {
+                let code = unique(self, named('C', &name), &name, id);
+                with_args(self, code, &args)
+            }
+            TyKind::Enum { name, id } => unique(self, named('E', &name), &name, id),
             TyKind::Array(element) => format!("A{}", self.type_code(element)),
             TyKind::Nullable(inner) => format!("N{}", self.type_code(inner)),
             // These share their IR type with `long` and `ulong`, but not their overloads.
@@ -910,7 +949,7 @@ impl<'a> Lowerer<'a> {
             checked
                 .functions
                 .iter()
-                .position(|f| f.name == name && f.span.file != module.file)
+                .position(|f| f.name == name && Some(f.span.file) == module.core)
                 .map(|index| FuncId(index as u32))
         };
         self.program.raise = core_function("__raise");
@@ -944,13 +983,18 @@ impl<'a> Lowerer<'a> {
             if constant.is_none() && (global.init.is_some() || matches!(ty, Type::Struct(_))) {
                 dynamic.push((GlobalId(index as u32), global.init, global.ty));
             }
+            let tag = self
+                .module_tags
+                .get(&global.span.file)
+                .cloned()
+                .unwrap_or_default();
             let symbol = match global.owner {
                 Some(owner) => {
                     let owner = &self.checked.defs[owner.0 as usize].name;
                     let field = global.name.rsplit('.').next().expect("static field name");
-                    format!("lx_g_{}{owner}_{field}", owner.len())
+                    format!("lx{tag}_g_{}{owner}_{field}", owner.len())
                 }
-                None => format!("lx_g_{}", global.name),
+                None => format!("lx{tag}_g_{}", global.name),
             };
             self.program.globals.push(Global {
                 name: global.name.clone(),
@@ -959,6 +1003,15 @@ impl<'a> Lowerer<'a> {
                 init: constant,
             });
         }
+        // Initializers run in the order the type checker worked out (Specification §19.6).
+        let position = |global: GlobalId| {
+            self.checked
+                .init_order
+                .iter()
+                .position(|g| g.0 == global.0)
+                .unwrap_or(usize::MAX)
+        };
+        dynamic.sort_by_key(|&(global, _, _)| position(global));
         if !dynamic.is_empty() && self.diagnostics.is_empty() {
             self.begin_function();
             for (global, init, ty) in dynamic {
@@ -1026,6 +1079,12 @@ impl<'a> Lowerer<'a> {
             type_suffix = format!("<{}>", shown.join(", "));
         }
         let owner_name = owner.map(|o| checked.defs[o.0 as usize].name.clone());
+        // Each module's names are its own: `lxm2_helper__` and `lx_helper__` differ.
+        let tag = self
+            .module_tags
+            .get(&sig.span.file)
+            .cloned()
+            .unwrap_or_default();
         let symbol = match (sig.kind, &owner_name) {
             (FnKind::Function, _) if native => sig.name.clone(),
             // Closure classes are numbered: `lambda#3`, `Runnable#4`.
@@ -1033,10 +1092,10 @@ impl<'a> Lowerer<'a> {
                 let number = o.rsplit('#').next().unwrap_or_default();
                 format!("lxc_{number}_{}__{codes}", sig.name)
             }
-            (FnKind::Function, _) => format!("lx_{}__{codes}", sig.name),
+            (FnKind::Function, _) => format!("lx{tag}_{}__{codes}", sig.name),
             // The owner's length keeps these apart from top-level names.
-            (FnKind::Constructor, Some(o)) => format!("lx_{}{o}_new__{codes}", o.len()),
-            (_, Some(o)) => format!("lx_{}{o}_{}__{codes}", o.len(), sig.name),
+            (FnKind::Constructor, Some(o)) => format!("lx{tag}_{}{o}_new__{codes}", o.len()),
+            (_, Some(o)) => format!("lx{tag}_{}{o}_{}__{codes}", o.len(), sig.name),
             (_, None) => unreachable!("methods have an owner"),
         };
         let name = match (sig.kind, &owner_name) {

@@ -1,0 +1,32 @@
+// Exports, private helpers, and a re-export.
+export string formatName(string name)
+{
+    return normalize(name).toUpperCase();
+}
+
+export class Logger
+{
+    public void info(string message)
+    {
+        println("[INFO] " + message);
+    }
+}
+
+export final string VERSION = "1.0.0";
+
+// A generic function, exported.
+export integer counted<T>(T value)
+{
+    calls++;
+    return calls;
+}
+
+integer calls = 0;
+
+// Not exported: private to this module. `other.lynx` has a function with the same name.
+string normalize(string text)
+{
+    return text.trim();
+}
+
+export { Player } from "./models/player.lynx";

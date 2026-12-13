@@ -13,7 +13,7 @@ bb0:
 bb1:
   unreachable
 
-fn println<string>(%0: str) -> void [lx_println__str__G_str]
+fn println<string>(%0: str) -> void [lxm0_println__str__G_str]
   %1: str
 bb0:
   %1 = %0

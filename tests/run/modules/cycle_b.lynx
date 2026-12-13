@@ -1,0 +1,6 @@
+import { ping } from "./cycle_a.lynx";
+
+export string pong(integer n)
+{
+    return "pong " + ping(n);
+}

@@ -1,0 +1,18 @@
+setup runs
+init total
+init summary
+total is 42
+ADA
+[INFO] from utils, version 1.0.0
+[OTHER] <a different Logger>
+Player GRACE
+3
+12.0
+1
+1
+Connected.
+Connection(memory) 3.45 [it's]
+GET example.com
+pong pong pong done
+[custom] shadowed
+[custom] shadowed

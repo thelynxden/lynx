@@ -1,0 +1,8 @@
+// Imported for its initializer only.
+integer ready = announce();
+
+integer announce()
+{
+    println("setup runs");
+    return 1;
+}

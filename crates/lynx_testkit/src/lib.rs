@@ -3,7 +3,13 @@
 //! - `tests/run/NAME.lynx` with `NAME.out`: compile, run, compare standard output.
 //! - `tests/errors/NAME.lynx`: compile only; diagnostics must match the `//~` annotations.
 //! - `tests/examples/NAME.out`: run `docs/examples/NAME.lynx` and compare standard output.
-//!   An optional `NAME.headers` file holds header lines for the example.
+//!   An optional `NAME.headers` file holds header lines for the example, and an optional
+//!   `NAME/` directory holds the modules it imports: both are copied into a scratch
+//!   directory and run there (through the directory's `main.lynx`, when it has one).
+//! - `tests/run/NAME/main.lynx` with `NAME/main.out`, and `tests/errors/NAME/main.lynx`: a
+//!   program of several modules. Error annotations may be in any of its files. A
+//!   `build-plan.json` in the directory supplies packages, and a `stdlib/` directory
+//!   stands in for the standard library.
 //!
 //! Header lines at the top of a test file (`// key: value`):
 //! - `exit-code: N` — expected process exit code (default 0)
@@ -49,6 +55,10 @@ pub struct TestCase {
     pub expected_stdout: Option<PathBuf>,
     /// Separate header file, for example tests.
     pub headers_file: Option<PathBuf>,
+    /// Modules an example imports, copied next to it before it runs.
+    pub fixture: Option<PathBuf>,
+    /// The directory of a test made of several files.
+    pub dir: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,6 +97,8 @@ impl Severity {
 /// One `//~` annotation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Expectation {
+    /// The file the annotation is in, relative to the test; `None` matches any file.
+    pub file: Option<String>,
     pub line: u32,
     pub severity: Severity,
     pub code: Option<String>,
@@ -96,6 +108,8 @@ pub struct Expectation {
 /// One diagnostic reported by the compiler, reduced to what tests compare.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reported {
+    /// The file of the primary label, as the compiler names it.
+    pub file: Option<String>,
     pub line: u32,
     pub severity: Severity,
     pub code: Option<String>,
@@ -207,6 +221,7 @@ pub fn parse_expectations(source: &str) -> Result<Vec<Expectation>, String> {
             _ => (None, rest),
         };
         expectations.push(Expectation {
+            file: None,
             line: target,
             severity,
             code,
@@ -236,6 +251,9 @@ pub fn parse_json_diagnostics(output: &str) -> Result<Vec<Reported>, String> {
             .find(|label| label["primary"] == true)
             .or_else(|| labels.first());
         reported.push(Reported {
+            file: primary
+                .and_then(|label| label["file"].as_str())
+                .map(str::to_string),
             line: primary
                 .and_then(|label| label["line"].as_u64())
                 .unwrap_or(0) as u32,
@@ -298,7 +316,8 @@ pub fn check_errors(expected: &[Expectation], reported: &[Reported]) -> Result<(
     let mut problems = String::new();
     for expectation in expected {
         let found = unmatched.iter().position(|diagnostic| {
-            diagnostic.line == expectation.line
+            same_file(expectation.file.as_deref(), diagnostic.file.as_deref())
+                && diagnostic.line == expectation.line
                 && diagnostic.severity == expectation.severity
                 && expectation
                     .code
@@ -325,7 +344,13 @@ pub fn check_errors(expected: &[Expectation], reported: &[Reported]) -> Result<(
     for diagnostic in unmatched.iter().filter(|d| d.severity != Severity::Note) {
         writeln!(
             problems,
-            "unexpected: line {}: {:?} {} {}",
+            "unexpected: {}line {}: {:?} {} {}",
+            diagnostic
+                .file
+                .as_ref()
+                .filter(|_| expected.iter().any(|e| e.file.is_some()))
+                .map(|f| format!("{f}: "))
+                .unwrap_or_default(),
             diagnostic.line,
             diagnostic.severity,
             diagnostic.code.as_deref().unwrap_or("(no code)"),
@@ -340,9 +365,23 @@ pub fn check_errors(expected: &[Expectation], reported: &[Reported]) -> Result<(
     }
 }
 
+/// Whether a reported file is the annotated one: the same path, or one ending in it.
+fn same_file(expected: Option<&str>, reported: Option<&str>) -> bool {
+    let (Some(expected), Some(reported)) = (expected, reported) else {
+        return true;
+    };
+    let reported = reported.replace('\\', "/");
+    reported == expected || reported.ends_with(&format!("/{expected}"))
+}
+
 fn describe_expectation(expectation: &Expectation) -> String {
+    let place = expectation
+        .file
+        .as_ref()
+        .map(|f| format!("{f}: "))
+        .unwrap_or_default();
     format!(
-        "{:?} {} {}",
+        "{place}{:?} {} {}",
         expectation.severity,
         expectation.code.as_deref().unwrap_or("(any code)"),
         expectation.message.as_deref().unwrap_or("")
@@ -391,11 +430,54 @@ pub fn run_case(case: &TestCase, compiler: &dyn Compiler) -> Result<(), String> 
                 .as_ref()
                 .ok_or_else(|| format!("{} has no expected output file", case.source.display()))?;
             let expected = read(expected_path)?;
-            let output = compiler.run(&case.source, headers.mode)?;
+            let output = match &case.fixture {
+                // The example and the modules it imports, side by side.
+                Some(fixture) => {
+                    let scratch = Scratch::new(&case.name)?;
+                    copy_dir(fixture, &scratch.0)?;
+                    let name = case.source.file_name().expect("a file name");
+                    let source = scratch.0.join(name);
+                    fs::copy(&case.source, &source).map_err(|e| e.to_string())?;
+                    // A module without `main` runs through the fixture's `main.lynx`.
+                    let main = scratch.0.join("main.lynx");
+                    let entry = if main.is_file() { main } else { source };
+                    compiler.run(&entry, headers.mode)?
+                }
+                None => compiler.run(&case.source, headers.mode)?,
+            };
             check_run(&expected, &headers, &output)
         }
         TestKind::Error => {
-            let expected = parse_expectations(&source)?;
+            let expected = match &case.dir {
+                Some(dir) => {
+                    let mut all = Vec::new();
+                    for file in lynx_files(dir)? {
+                        let relative = file
+                            .strip_prefix(dir)
+                            .map_err(|e| e.to_string())?
+                            .to_string_lossy()
+                            .replace('\\', "/");
+                        let mut found = parse_expectations(&read(&file)?)
+                            .map_err(|e| format!("{relative}: {e}"))?;
+                        for expectation in &mut found {
+                            expectation.file = (expectation.line > 0).then(|| relative.clone());
+                        }
+                        all.extend(found);
+                    }
+                    all
+                }
+                None => {
+                    let file = case
+                        .source
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned());
+                    let mut found = parse_expectations(&source)?;
+                    for expectation in &mut found {
+                        expectation.file = file.clone().filter(|_| expectation.line > 0);
+                    }
+                    found
+                }
+            };
             if expected.is_empty() {
                 return Err("an error test needs at least one `//~` annotation".to_string());
             }
@@ -403,6 +485,57 @@ pub fn run_case(case: &TestCase, compiler: &dyn Compiler) -> Result<(), String> 
             check_errors(&expected, &reported)
         }
     }
+}
+
+/// A scratch directory, removed when dropped.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Result<Scratch, String> {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("lynx-test-{}-{n}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        Ok(Scratch(dir))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    let entries = fs::read_dir(from).map_err(|e| format!("cannot list {}: {e}", from.display()))?;
+    for entry in entries {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let target = to.join(path.file_name().expect("a file name"));
+        if path.is_dir() {
+            copy_dir(&path, &target)?;
+        } else {
+            fs::copy(&path, &target).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// Every `.lynx` file under a directory, sorted.
+fn lynx_files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    let entries = fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
+    for entry in entries {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.is_dir() {
+            files.extend(lynx_files(&path)?);
+        } else if path.extension().is_some_and(|ext| ext == "lynx") {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
 }
 
 fn read(path: &Path) -> Result<String, String> {
@@ -420,7 +553,21 @@ pub fn discover(repo_root: &Path) -> Result<Vec<TestCase>, String> {
             name: stem(&path),
             expected_stdout: Some(path.with_extension("out")),
             headers_file: None,
+            fixture: None,
+            dir: None,
             source: path,
+        });
+    }
+    for dir in test_dirs(&tests.join("run"))? {
+        let source = dir.join("main.lynx");
+        cases.push(TestCase {
+            kind: TestKind::Run,
+            name: stem(&dir),
+            expected_stdout: Some(source.with_extension("out")),
+            headers_file: None,
+            fixture: None,
+            dir: Some(dir),
+            source,
         });
     }
     for path in files_with_extension(&tests.join("errors"), "lynx")? {
@@ -429,18 +576,34 @@ pub fn discover(repo_root: &Path) -> Result<Vec<TestCase>, String> {
             name: stem(&path),
             expected_stdout: None,
             headers_file: None,
+            fixture: None,
+            dir: None,
             source: path,
+        });
+    }
+    for dir in test_dirs(&tests.join("errors"))? {
+        cases.push(TestCase {
+            kind: TestKind::Error,
+            name: stem(&dir),
+            expected_stdout: None,
+            headers_file: None,
+            fixture: None,
+            source: dir.join("main.lynx"),
+            dir: Some(dir),
         });
     }
     let examples = repo_root.join("docs").join("examples");
     for path in files_with_extension(&tests.join("examples"), "out")? {
         let name = stem(&path);
         let headers = path.with_extension("headers");
+        let fixture = tests.join("examples").join(&name);
         cases.push(TestCase {
             kind: TestKind::Example,
             source: examples.join(format!("{name}.lynx")),
             headers_file: headers.exists().then_some(headers),
             expected_stdout: Some(path),
+            fixture: fixture.is_dir().then_some(fixture),
+            dir: None,
             name,
         });
     }
@@ -463,6 +626,23 @@ fn files_with_extension(directory: &Path, extension: &str) -> Result<Vec<PathBuf
         }
     }
     Ok(files)
+}
+
+/// Directories with a `main.lynx`: tests made of several files.
+fn test_dirs(directory: &Path) -> Result<Vec<PathBuf>, String> {
+    if !directory.exists() {
+        return Ok(Vec::new());
+    }
+    let entries = fs::read_dir(directory)
+        .map_err(|error| format!("cannot list {}: {error}", directory.display()))?;
+    let mut dirs = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if path.join("main.lynx").is_file() {
+            dirs.push(path);
+        }
+    }
+    Ok(dirs)
 }
 
 fn stem(path: &Path) -> String {

@@ -134,7 +134,7 @@ impl Checker<'_> {
             type_params,
             supertypes: Vec::new(),
         });
-        self.type_decls.insert(name, TypeRef::Def(id));
+        self.scope_mut().types.insert(name, TypeRef::Def(id));
         id
     }
 
@@ -161,7 +161,8 @@ impl Checker<'_> {
             ty,
             constants: constants.iter().map(|c| c.name.clone()).collect(),
         });
-        self.type_decls
+        self.scope_mut()
+            .types
             .insert(decl.name.name.clone(), TypeRef::Enum(id));
     }
 
@@ -620,6 +621,7 @@ impl Checker<'_> {
             .filter_map(|f| f.init.map(|init| (init, f.ty)))
             .collect();
         self.enter_def(id);
+        self.ref_owner = Some(super::init::RefOwner::Fields(id));
         for (init, ty) in fields {
             self.flow = Flow::start();
             self.scopes = vec![Vec::new()];
@@ -647,6 +649,7 @@ impl Checker<'_> {
         };
         let void = self.prim(P::Void);
         self.enter_function(id);
+        self.ref_owner = Some(super::init::RefOwner::Function(id));
         self.return_type = Some(void);
         self.flow = Flow::start();
         self.loops.clear();
@@ -908,7 +911,15 @@ impl Checker<'_> {
                 if self.lookup(&name.name).is_some() {
                     return None;
                 }
-                self.type_decls.get(&name.name).copied()
+                self.find_type(&name.name)
+            }
+            // `Files.Reader.open(...)`: a type through a namespace import.
+            ExprKind::Member { object, name, .. } => {
+                let module = self.namespace_object(*object)?;
+                match self.export_of(module, &name.name)? {
+                    modules::Entity::Type(found) => Some(found),
+                    _ => None,
+                }
             }
             _ => None,
         }
@@ -1054,6 +1065,9 @@ impl Checker<'_> {
         if let Some(found) = self.type_object(object) {
             return self.static_member(id, found, name);
         }
+        if let Some(module) = self.namespace_object(object) {
+            return self.namespace_value(id, module, name);
+        }
         let Some((ty, _)) = self.receiver_type(object, false) else {
             return self.error_ty();
         };
@@ -1162,6 +1176,7 @@ impl Checker<'_> {
                     let (ty, access, owner) = (g.ty, g.access, g.owner.unwrap_or(s));
                     self.check_access(owner, access, name.span, &format!("`{}`", name.name));
                     self.out.resolutions.insert(id, Resolution::Global(global));
+                    self.note_global(global);
                     return ty;
                 }
                 let info_name = self.out.defs[s.0 as usize].name.clone();
@@ -1239,6 +1254,9 @@ impl Checker<'_> {
     ) -> Ty {
         if let Some(found) = self.type_object(object) {
             return self.static_call(callee, found, name, args, span);
+        }
+        if let Some(module) = self.namespace_object(object) {
+            return self.namespace_call(callee, module, name, args, span);
         }
         let Some((ty, via_super)) = self.receiver_type(object, true) else {
             self.check_args(args);
@@ -1568,6 +1586,18 @@ impl Checker<'_> {
             );
             return None;
         }
+        if let Some(module) = self.namespace_object(object) {
+            let ty = self.namespace_value(target, module, name);
+            if !self.is_error(ty) {
+                self.error(
+                    codes::E0112,
+                    span,
+                    format!("cannot assign to `{}`: it is imported", name.name),
+                    "only the module that declares a variable can assign it",
+                );
+            }
+            return None;
+        }
         if let Some(found) = self.type_object(object) {
             let ty = self.static_member(target, found, name);
             if self.is_error(ty) {
@@ -1837,13 +1867,18 @@ impl Checker<'_> {
                 checker.check_expr(value, None);
             }
         };
-        if name.parts.len() > 1 {
-            self.unsupported(name.span, "types from other modules", "Phase 14");
-            check_values(self);
-            return self.error_ty();
-        }
-        let first = &name.parts[0];
-        let s = match self.type_decls.get(&first.name).copied() {
+        let found = if name.parts.len() > 1 {
+            let found = self.qualified_type(name);
+            if found.is_none() {
+                check_values(self);
+                return self.error_ty();
+            }
+            found
+        } else {
+            self.find_type(&name.parts[0].name)
+        };
+        let first = name.parts.last().expect("a name");
+        let s = match found {
             Some(TypeRef::Def(s)) if self.out.defs[s.0 as usize].kind == DefKind::Struct => s,
             Some(TypeRef::Def(s)) => {
                 let kind = self.kind_word(s);

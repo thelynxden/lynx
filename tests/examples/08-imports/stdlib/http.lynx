@@ -1,0 +1,13 @@
+// Stands in for `lynx:http` until the standard library has it (Phase 16).
+export class HttpResponse
+{
+    public string body = "";
+}
+
+export class Http
+{
+}
+
+export class HttpClient
+{
+}

@@ -1,0 +1,19 @@
+export class Connection
+{
+    private string name;
+
+    public Connection(string name)
+    {
+        this.name = name;
+    }
+
+    public string describe()
+    {
+        return "Connection(" + name + ")";
+    }
+}
+
+export string version()
+{
+    return "3.45";
+}

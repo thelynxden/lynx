@@ -4,7 +4,12 @@
   "title": "Lynx build plan",
   "description": "Written by Den and read by `lynxc build --plan` (Architecture §2.2). Relative paths are relative to the directory of the plan file.",
   "type": "object",
-  "required": ["version", "entry", "output", "mode"],
+  "required": [
+    "version",
+    "entry",
+    "output",
+    "mode"
+  ],
   "additionalProperties": false,
   "properties": {
     "version": {
@@ -23,7 +28,34 @@
     },
     "mode": {
       "description": "`debug` checks integer overflow; `release` optimizes and wraps.",
-      "enum": ["debug", "release"]
+      "enum": [
+        "debug",
+        "release"
+      ]
+    },
+    "packages": {
+      "description": "The project's dependencies, by the name programs import them with (Specification §19.2).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "root",
+          "entry"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "root": {
+            "description": "The package's source directory. `\"name/path.lynx\"` imports are relative to it.",
+            "type": "string",
+            "minLength": 1
+          },
+          "entry": {
+            "description": "The module `\"name\"` imports, relative to `root`.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
     }
   }
 }

@@ -5,25 +5,25 @@
 // `printError` are compiler intrinsics that only this file can call.
 
 // Prints a value's text (Specification §5.3): `toString()`, or `null`.
-void print<T>(T value)
+export void print<T>(T value)
 {
     writeText(value.toString());
 }
 
 // Prints a value's text and a line break.
-void println<T>(T value)
+export void println<T>(T value)
 {
     writeLine(value.toString());
 }
 
 // Prints a line break.
-void println()
+export void println()
 {
     writeLine("");
 }
 
 /// The root of every exception (Specification §20.2).
-class Exception
+export class Exception
 {
     public final string message;
     public final Exception? cause;
@@ -62,7 +62,7 @@ class Exception
     }
 }
 
-class ArithmeticException extends Exception
+export class ArithmeticException extends Exception
 {
     public ArithmeticException()
     {
@@ -80,7 +80,7 @@ class ArithmeticException extends Exception
     }
 }
 
-class OverflowException extends ArithmeticException
+export class OverflowException extends ArithmeticException
 {
     public OverflowException()
     {
@@ -98,7 +98,7 @@ class OverflowException extends ArithmeticException
     }
 }
 
-class NullException extends Exception
+export class NullException extends Exception
 {
     public NullException()
     {
@@ -116,7 +116,7 @@ class NullException extends Exception
     }
 }
 
-class IndexOutOfBoundsException extends Exception
+export class IndexOutOfBoundsException extends Exception
 {
     public IndexOutOfBoundsException()
     {
@@ -134,7 +134,7 @@ class IndexOutOfBoundsException extends Exception
     }
 }
 
-class CastException extends Exception
+export class CastException extends Exception
 {
     public CastException()
     {
@@ -152,7 +152,7 @@ class CastException extends Exception
     }
 }
 
-class InvalidStateException extends Exception
+export class InvalidStateException extends Exception
 {
     public InvalidStateException()
     {
@@ -173,13 +173,13 @@ class InvalidStateException extends Exception
 /// A resource that try-with-resources closes (Specification §20.5).
 // Values with an order. Numbers, characters, and strings have `compareTo` too, so they
 // satisfy `T extends Comparable<T>`.
-interface Comparable<T>
+export interface Comparable<T>
 {
     // Negative, zero, or positive as this value comes before, with, or after `other`.
     integer compareTo(T other);
 }
 
-interface Closeable
+export interface Closeable
 {
     void close();
 }
