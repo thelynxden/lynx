@@ -1,0 +1,125 @@
+// T16.3: lynx:collections.
+import { List, Map, Set, sort } from "lynx:collections";
+
+struct Point
+{
+    integer x;
+    integer y;
+}
+
+class Key
+{
+    private string name;
+
+    public Key(string name)
+    {
+        this.name = name;
+    }
+
+    @Override
+    public boolean equals(Object? other)
+    {
+        return other is Key && (other as Key).name == name;
+    }
+
+    @Override
+    public integer hashCode()
+    {
+        return name.hashCode();
+    }
+
+    @Override
+    public string toString()
+    {
+        return "Key(" + name + ")";
+    }
+}
+
+void main()
+{
+    // Lists grow, keep their order, and check their indexes.
+    List<integer> numbers = new List<integer>();
+    for (integer i = 0; i < 20; i++)
+    {
+        numbers.add(i * i);
+    }
+    println(numbers.size() + " " + numbers.get(19) + " " + numbers.first() + " " + numbers.last());
+    numbers.insert(0, -1);
+    numbers.removeAt(5);
+    println(numbers.remove(400) + " " + numbers.remove(1000) + " " + numbers.contains(9) + " " + numbers.indexOf(16));
+    println(numbers.filter(n -> n % 2 == 0).map(n -> "#" + n));
+    try
+    {
+        numbers.get(100);
+    }
+    catch (IndexOutOfBoundsException e)
+    {
+        println(e.message);
+    }
+    List<string?> maybe = new List<>();
+    maybe.add(null);
+    maybe.add("x");
+    println(maybe + " " + maybe.get(0) + " " + maybe.contains(null));
+
+    List<string> words = new List<>();
+    for (string w : ["pear", "apple", "fig", "banana", "cherry"])
+    {
+        words.add(w);
+    }
+    sort(words);
+    println(words);
+
+    // Maps iterate in insertion order, replace values, and remove keys.
+    Map<string, integer> ages = new Map<>();
+    ages.put("Ada", 36);
+    ages.put("Grace", 85);
+    ages.put("Alan", 41);
+    ages.put("Ada", 37);
+    println(ages + " " + ages.size() + " " + ages.get("Ada") + " " + ages.get("Bob") + " " + ages.getOrDefault("Bob", 0));
+    println(ages.remove("Grace") + " " + ages.remove("Grace") + " " + ages.containsKey("Grace") + " " + ages.keys() + " " + ages.values());
+    ages.put("Grace", 1);
+    println(ages);
+
+    // Many keys force the table to grow and drop removed entries.
+    Map<integer, string> big = new Map<>();
+    for (integer i = 0; i < 1000; i++)
+    {
+        big.put(i, "v" + i);
+    }
+    for (integer i = 0; i < 1000; i += 2)
+    {
+        big.remove(i);
+    }
+    integer present = 0;
+    for (integer i = 0; i < 1000; i++)
+    {
+        if (big.containsKey(i))
+        {
+            present++;
+        }
+    }
+    println(big.size() + " " + present + " " + big.get(999) + " " + big.keys().first());
+
+    // Keys can be structs (compared field by field) and objects with their own equals.
+    Map<Point, string> places = new Map<>();
+    places.put(Point { x: 1, y: 2 }, "home");
+    println(places.get(Point { x: 1, y: 2 }) + " " + places.get(Point { x: 2, y: 1 }));
+    Map<Key, integer> keyed = new Map<>();
+    keyed.put(new Key("a"), 1);
+    keyed.put(new Key("a"), 2);
+    println(keyed.size() + " " + keyed.get(new Key("a")) + " " + keyed);
+
+    // Sets keep one of each value, in insertion order.
+    Set<string> seen = new Set<>();
+    for (string w : ["b", "a", "b", "c", "a"])
+    {
+        seen.add(w);
+    }
+    println(seen + " " + seen.size() + " " + seen.contains("c") + " " + seen.remove("b") + " " + seen);
+    integer total = 0;
+    for (string w : seen)
+    {
+        total += w.length();
+    }
+    println(total);
+}

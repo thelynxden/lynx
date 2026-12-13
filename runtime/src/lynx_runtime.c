@@ -8,6 +8,14 @@
  * Memory comes from the Boehm-Demers-Weiser garbage collector (runtime/bdwgc), which finds
  * pointers conservatively in the stack, registers, globals, and heap objects.
  */
+/* POSIX functions (files and directories), which -std=c11 hides otherwise. On Windows,
+ * the standard C functions without the CRT's `_s` variants' deprecation warnings. */
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#elif !defined(_CRT_SECURE_NO_WARNINGS)
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
 #include "lynx.h"
 
 #include "gc.h"
@@ -16,12 +24,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <errno.h>
+#include <sys/types.h>
+#include <sys/stat.h>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
+#include <direct.h>
 #include <fcntl.h>
 #include <io.h>
+#include <wchar.h>
 #include <windows.h>
+#else
+#include <dirent.h>
+#include <unistd.h>
 #endif
 
 LYNX_NORETURN static void lynx_fatal(const char *message) {
@@ -68,6 +85,8 @@ void *lynx_alloc_object(size_t size) {
 }
 
 int64_t lynx_heap_size(void) { return (int64_t)GC_get_heap_size(); }
+
+LYNX_NORETURN static void lynx_out_of_memory(void) { lynx_fatal("Fatal error: out of memory"); }
 
 static int32_t lynx_next_hash = 1;
 
@@ -522,6 +541,29 @@ lynx_array *lynx_args(int argc, char **argv) {
     return args;
 }
 
+lynx_array *lynx_str_chars(lynx_str s) {
+    int32_t count = 0;
+    for (int64_t i = 0; i < s.len; i++) {
+        if (((uint8_t)s.data[i] & 0xC0) != 0x80) count++;
+    }
+    lynx_array *array = lynx_new_array(count, sizeof(uint32_t));
+    uint32_t *out = (uint32_t *)LYNX_ARRAY_DATA(array);
+    int32_t n = 0;
+    for (int64_t i = 0; i < s.len;) {
+        uint8_t b = (uint8_t)s.data[i];
+        uint32_t c;
+        int extra;
+        if (b < 0x80) { c = b; extra = 0; }
+        else if (b < 0xE0) { c = b & 0x1F; extra = 1; }
+        else if (b < 0xF0) { c = b & 0x0F; extra = 2; }
+        else { c = b & 0x07; extra = 3; }
+        for (int k = 1; k <= extra && i + k < s.len; k++) c = (c << 6) | ((uint8_t)s.data[i + k] & 0x3F);
+        out[n++] = c;
+        i += 1 + extra;
+    }
+    return array;
+}
+
 bool lynx_is_class(void *object, const lynx_class *klass) {
     if (object == NULL) return false;
     for (const lynx_class *c = ((const lynx_object *)object)->klass; c != NULL; c = c->parent) {
@@ -642,6 +684,495 @@ void lynx_eprintln(lynx_str text) {
     fwrite(text.data, 1, (size_t)text.len, stderr);
     fputc('\n', stderr);
     fflush(stderr);
+}
+
+
+/* ===== Platform layer (Architecture 2.3) =================================================
+ * Runtime functions that standard-library modules declare `native`. They report errors
+ * through lynx_status(); the interpreter mirrors them in crates/lynx_ir/src/natives.rs. */
+
+static int32_t status_code = LYNX_STATUS_OK;
+static lynx_str status_text = {"", 0};
+
+static void status_ok(void) {
+    status_code = LYNX_STATUS_OK;
+    status_text = lynx_str_lit("", 0);
+}
+
+/* The status for an errno value from the C library. */
+static void status_errno(int error) {
+    switch (error) {
+    case ENOENT:
+    case ENOTDIR: status_code = LYNX_STATUS_NOT_FOUND; break;
+    case EACCES:
+    case EPERM: status_code = LYNX_STATUS_PERMISSION; break;
+    case EEXIST: status_code = LYNX_STATUS_EXISTS; break;
+    default: status_code = LYNX_STATUS_OTHER; break;
+    }
+    const char *message = strerror(error);
+    status_text = lynx_str_copy(message, strlen(message));
+}
+
+int32_t lynx_status(void) { return status_code; }
+lynx_str lynx_status_message(void) { return status_text; }
+
+lynx_str lynx_str_join(lynx_array *parts, lynx_str separator) {
+    const lynx_str *items = (const lynx_str *)LYNX_ARRAY_DATA(parts);
+    int64_t total = 0;
+    for (int32_t i = 0; i < parts->length; i++) total += items[i].len;
+    if (parts->length > 1) total += separator.len * (parts->length - 1);
+    char *memory = lynx_alloc((size_t)total);
+    int64_t at = 0;
+    for (int32_t i = 0; i < parts->length; i++) {
+        if (i > 0 && separator.len > 0) {
+            memcpy(memory + at, separator.data, (size_t)separator.len);
+            at += separator.len;
+        }
+        if (items[i].len > 0) memcpy(memory + at, items[i].data, (size_t)items[i].len);
+        at += items[i].len;
+    }
+    return lynx_str_lit(memory, total);
+}
+
+/* A NUL-terminated copy, for C library calls. The caller frees it. */
+static char *c_string(lynx_str s) {
+    char *copy = malloc((size_t)s.len + 1);
+    if (copy == NULL) lynx_out_of_memory();
+    memcpy(copy, s.data, (size_t)s.len);
+    copy[s.len] = '\0';
+    return copy;
+}
+
+int64_t lynx_parse_long(lynx_str text) {
+    int64_t i = 0;
+    bool negative = false;
+    if (i < text.len && (text.data[i] == '+' || text.data[i] == '-')) {
+        negative = text.data[i] == '-';
+        i++;
+    }
+    if (i == text.len) {
+        status_code = LYNX_STATUS_INVALID_FORMAT;
+        return 0;
+    }
+    /* Accumulated as a negative number, which reaches INT64_MIN. */
+    int64_t value = 0;
+    for (; i < text.len; i++) {
+        char c = text.data[i];
+        if (c < '0' || c > '9' || value < (INT64_MIN + (c - '0')) / 10) {
+            status_code = LYNX_STATUS_INVALID_FORMAT;
+            return 0;
+        }
+        value = value * 10 - (c - '0');
+    }
+    if (!negative) {
+        if (value == INT64_MIN) {
+            status_code = LYNX_STATUS_INVALID_FORMAT;
+            return 0;
+        }
+        value = -value;
+    }
+    status_ok();
+    return value;
+}
+
+/* [+-](digits[.digits] | .digits)[(e|E)[+-]digits], as the interpreter accepts it. */
+static bool valid_double(lynx_str s) {
+    int64_t i = 0, digits = 0;
+    if (i < s.len && (s.data[i] == '+' || s.data[i] == '-')) i++;
+    while (i < s.len && s.data[i] >= '0' && s.data[i] <= '9') { i++; digits++; }
+    if (i < s.len && s.data[i] == '.') {
+        i++;
+        while (i < s.len && s.data[i] >= '0' && s.data[i] <= '9') { i++; digits++; }
+    }
+    if (digits == 0) return false;
+    if (i < s.len && (s.data[i] == 'e' || s.data[i] == 'E')) {
+        i++;
+        if (i < s.len && (s.data[i] == '+' || s.data[i] == '-')) i++;
+        int64_t exponent = i;
+        while (i < s.len && s.data[i] >= '0' && s.data[i] <= '9') i++;
+        if (i == exponent) return false;
+    }
+    return i == s.len;
+}
+
+double lynx_parse_double(lynx_str text) {
+    if (!valid_double(text)) {
+        status_code = LYNX_STATUS_INVALID_FORMAT;
+        return 0.0;
+    }
+    char *copy = c_string(text);
+    double value = strtod(copy, NULL);
+    free(copy);
+    status_ok();
+    return value;
+}
+
+lynx_str lynx_format_fixed(double value, int32_t decimals) {
+    if (value != value) return lynx_str_lit("NaN", 3);
+    if (value > 1.7976931348623157e308) return lynx_str_lit("Infinity", 8);
+    if (value < -1.7976931348623157e308) return lynx_str_lit("-Infinity", 9);
+    if (decimals < 0) decimals = 0;
+    if (decimals > 20) decimals = 20;
+    int len = snprintf(NULL, 0, "%.*f", (int)decimals, value);
+    char *memory = lynx_alloc((size_t)len + 1);
+    snprintf(memory, (size_t)len + 1, "%.*f", (int)decimals, value);
+    return lynx_str_lit(memory, len);
+}
+
+double lynx_math_sqrt(double x) { return sqrt(x); }
+double lynx_math_sin(double x) { return sin(x); }
+double lynx_math_cos(double x) { return cos(x); }
+double lynx_math_tan(double x) { return tan(x); }
+double lynx_math_asin(double x) { return asin(x); }
+double lynx_math_acos(double x) { return acos(x); }
+double lynx_math_atan(double x) { return atan(x); }
+double lynx_math_atan2(double y, double x) { return atan2(y, x); }
+double lynx_math_exp(double x) { return exp(x); }
+double lynx_math_log(double x) { return log(x); }
+double lynx_math_log10(double x) { return log10(x); }
+double lynx_math_pow(double x, double y) { return pow(x, y); }
+double lynx_math_floor(double x) { return floor(x); }
+double lynx_math_ceil(double x) { return ceil(x); }
+double lynx_math_round(double x) { return round(x); }
+
+/* ----- files ----- */
+
+#if defined(_WIN32)
+/* Paths are UTF-8 in Lynx and UTF-16 in Windows. The caller frees the result. */
+static wchar_t *wide_path(lynx_str path) {
+    int count = MultiByteToWideChar(CP_UTF8, 0, path.data, (int)path.len, NULL, 0);
+    wchar_t *wide = malloc(((size_t)count + 1) * sizeof(wchar_t));
+    if (wide == NULL) lynx_out_of_memory();
+    MultiByteToWideChar(CP_UTF8, 0, path.data, (int)path.len, wide, count);
+    wide[count] = L'\0';
+    return wide;
+}
+
+static FILE *open_file(lynx_str path, const wchar_t *mode) {
+    wchar_t *wide = wide_path(path);
+    FILE *file = _wfopen(wide, mode);
+    free(wide);
+    return file;
+}
+
+typedef struct _stat64 file_info;
+
+static int path_info(lynx_str path, file_info *info) {
+    wchar_t *wide = wide_path(path);
+    int result = _wstat64(wide, info);
+    free(wide);
+    return result;
+}
+#define IS_DIRECTORY(info) (((info).st_mode & _S_IFDIR) != 0)
+#else
+static FILE *open_file(lynx_str path, const char *mode) {
+    char *c = c_string(path);
+    FILE *file = fopen(c, mode);
+    free(c);
+    return file;
+}
+
+typedef struct stat file_info;
+
+static int path_info(lynx_str path, file_info *info) {
+    char *c = c_string(path);
+    int result = stat(c, info);
+    free(c);
+    return result;
+}
+#define IS_DIRECTORY(info) S_ISDIR((info).st_mode)
+#endif
+
+#if defined(_WIN32)
+#define MODE(text) L##text
+#else
+#define MODE(text) text
+#endif
+
+/* Reads the rest of a file into a new string. */
+static lynx_str read_all(FILE *file) {
+    size_t capacity = 4096, len = 0;
+    char *buffer = malloc(capacity);
+    if (buffer == NULL) lynx_out_of_memory();
+    size_t got;
+    while ((got = fread(buffer + len, 1, capacity - len, file)) > 0) {
+        len += got;
+        if (len == capacity) {
+            capacity *= 2;
+            char *grown = realloc(buffer, capacity);
+            if (grown == NULL) lynx_out_of_memory();
+            buffer = grown;
+        }
+    }
+    lynx_str result = lynx_str_copy(buffer, len);
+    free(buffer);
+    return result;
+}
+
+lynx_str lynx_fs_read(lynx_str path) {
+    FILE *file = open_file(path, MODE("rb"));
+    if (file == NULL) {
+        status_errno(errno);
+        return lynx_str_lit("", 0);
+    }
+    lynx_str text = read_all(file);
+    fclose(file);
+    status_ok();
+    return text;
+}
+
+void lynx_fs_write(lynx_str path, lynx_str text, bool append) {
+    FILE *file = open_file(path, append ? MODE("ab") : MODE("wb"));
+    if (file == NULL) {
+        status_errno(errno);
+        return;
+    }
+    size_t written = text.len > 0 ? fwrite(text.data, 1, (size_t)text.len, file) : 0;
+    int error = errno;
+    if (fclose(file) != 0 || written != (size_t)text.len) {
+        status_errno(error);
+        return;
+    }
+    status_ok();
+}
+
+bool lynx_fs_exists(lynx_str path) {
+    file_info info;
+    status_ok();
+    return path_info(path, &info) == 0;
+}
+
+bool lynx_fs_is_directory(lynx_str path) {
+    file_info info;
+    status_ok();
+    return path_info(path, &info) == 0 && IS_DIRECTORY(info);
+}
+
+int64_t lynx_fs_size(lynx_str path) {
+    file_info info;
+    if (path_info(path, &info) != 0) {
+        status_errno(errno);
+        return 0;
+    }
+    status_ok();
+    return (int64_t)info.st_size;
+}
+
+void lynx_fs_create_directory(lynx_str path) {
+#if defined(_WIN32)
+    wchar_t *wide = wide_path(path);
+    int result = _wmkdir(wide);
+    free(wide);
+#else
+    char *c = c_string(path);
+    int result = mkdir(c, 0777);
+    free(c);
+#endif
+    if (result != 0) {
+        status_errno(errno);
+        return;
+    }
+    status_ok();
+}
+
+void lynx_fs_delete(lynx_str path) {
+    file_info info;
+    if (path_info(path, &info) != 0) {
+        status_errno(errno);
+        return;
+    }
+#if defined(_WIN32)
+    wchar_t *wide = wide_path(path);
+    int result = IS_DIRECTORY(info) ? _wrmdir(wide) : _wremove(wide);
+    free(wide);
+#else
+    char *c = c_string(path);
+    int result = IS_DIRECTORY(info) ? rmdir(c) : unlink(c);
+    free(c);
+#endif
+    if (result != 0) {
+        status_errno(errno);
+        return;
+    }
+    status_ok();
+}
+
+static int compare_names(const void *a, const void *b) {
+    return lynx_str_compare(*(const lynx_str *)a, *(const lynx_str *)b);
+}
+
+/* Room for more names. The buffer is collector memory, so it keeps the names alive. */
+static lynx_str *grow_names(lynx_str *names, size_t count, size_t *capacity) {
+    if (count < *capacity) return names;
+    *capacity *= 2;
+    lynx_str *grown = (lynx_str *)lynx_alloc_object(*capacity * sizeof(lynx_str));
+    if (count > 0) memcpy(grown, names, count * sizeof(lynx_str));
+    return grown;
+}
+
+lynx_array *lynx_fs_list(lynx_str path) {
+    size_t count = 0, capacity = 16;
+    lynx_str *names = (lynx_str *)lynx_alloc_object(capacity * sizeof(lynx_str));
+#if defined(_WIN32)
+    lynx_str pattern = lynx_str_concat(path, lynx_str_lit("\\*", 2));
+    wchar_t *wide = wide_path(pattern);
+    WIN32_FIND_DATAW entry;
+    HANDLE find = FindFirstFileW(wide, &entry);
+    free(wide);
+    if (find == INVALID_HANDLE_VALUE) {
+        DWORD error = GetLastError();
+        status_errno(error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? ENOENT
+                     : error == ERROR_ACCESS_DENIED                               ? EACCES
+                                                                                  : EIO);
+        return lynx_new_array(0, sizeof(lynx_str));
+    }
+    do {
+        if (wcscmp(entry.cFileName, L".") == 0 || wcscmp(entry.cFileName, L"..") == 0) continue;
+        int len = WideCharToMultiByte(CP_UTF8, 0, entry.cFileName, -1, NULL, 0, NULL, NULL) - 1;
+        char *utf8 = lynx_alloc((size_t)len + 1);
+        WideCharToMultiByte(CP_UTF8, 0, entry.cFileName, -1, utf8, len + 1, NULL, NULL);
+        names = grow_names(names, count, &capacity);
+        names[count++] = lynx_str_lit(utf8, len);
+    } while (FindNextFileW(find, &entry));
+    FindClose(find);
+#else
+    char *c = c_string(path);
+    DIR *dir = opendir(c);
+    free(c);
+    if (dir == NULL) {
+        status_errno(errno);
+        return lynx_new_array(0, sizeof(lynx_str));
+    }
+    struct dirent *entry;
+    while ((entry = readdir(dir)) != NULL) {
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+        names = grow_names(names, count, &capacity);
+        names[count++] = lynx_str_copy(entry->d_name, strlen(entry->d_name));
+    }
+    closedir(dir);
+#endif
+    qsort(names, count, sizeof(lynx_str), compare_names);
+    lynx_array *array = lynx_new_array((int32_t)count, sizeof(lynx_str));
+    if (count > 0) memcpy(LYNX_ARRAY_DATA(array), names, count * sizeof(lynx_str));
+    status_ok();
+    return array;
+}
+
+lynx_str lynx_fs_temp_directory(void) {
+    static uint32_t counter = 0;
+#if defined(_WIN32)
+    wchar_t base[MAX_PATH + 1];
+    DWORD len = GetTempPathW(MAX_PATH + 1, base);
+    if (len == 0) {
+        status_errno(EIO);
+        return lynx_str_lit("", 0);
+    }
+    int utf8_len = WideCharToMultiByte(CP_UTF8, 0, base, (int)len, NULL, 0, NULL, NULL);
+    char *utf8 = lynx_alloc((size_t)utf8_len);
+    WideCharToMultiByte(CP_UTF8, 0, base, (int)len, utf8, utf8_len, NULL, NULL);
+    lynx_str prefix = lynx_str_lit(utf8, utf8_len);
+    unsigned long process = (unsigned long)GetCurrentProcessId();
+#else
+    const char *tmp = getenv("TMPDIR");
+    if (tmp == NULL || tmp[0] == '\0') tmp = "/tmp";
+    lynx_str prefix = lynx_str_concat(lynx_str_copy(tmp, strlen(tmp)), lynx_str_lit("/", 1));
+    unsigned long process = (unsigned long)getpid();
+#endif
+    for (int attempt = 0; attempt < 1000; attempt++) {
+        char name[64];
+        int name_len = snprintf(name, sizeof name, "lynx-%lu-%" PRIu32 "-%d", process, ++counter,
+                                (int)(clock() & 0xffff));
+        lynx_str dir = lynx_str_concat(prefix, lynx_str_copy(name, (size_t)name_len));
+        lynx_fs_create_directory(dir);
+        if (status_code == LYNX_STATUS_OK) return dir;
+        if (status_code != LYNX_STATUS_EXISTS) return lynx_str_lit("", 0);
+    }
+    return lynx_str_lit("", 0);
+}
+
+/* Open files: a handle is the index plus one. Reading and writing files are separate. */
+static FILE **files = NULL;
+static int32_t file_count = 0;
+
+int32_t lynx_fs_open(lynx_str path, int32_t mode) {
+    FILE *file = open_file(path, mode == 0 ? MODE("rb") : mode == 2 ? MODE("ab") : MODE("wb"));
+    if (file == NULL) {
+        status_errno(errno);
+        return 0;
+    }
+    FILE **grown = realloc(files, ((size_t)file_count + 1) * sizeof(FILE *));
+    if (grown == NULL) lynx_out_of_memory();
+    files = grown;
+    files[file_count++] = file;
+    status_ok();
+    return file_count;
+}
+
+static FILE *file_of(int32_t handle) {
+    if (handle < 1 || handle > file_count || files[handle - 1] == NULL) {
+        status_code = LYNX_STATUS_OTHER;
+        status_text = lynx_str_lit("the file is closed", 18);
+        return NULL;
+    }
+    return files[handle - 1];
+}
+
+lynx_str lynx_fs_read_line(int32_t handle) {
+    FILE *file = file_of(handle);
+    if (file == NULL) return lynx_str_lit("", 0);
+    size_t capacity = 128, len = 0;
+    char *buffer = malloc(capacity);
+    if (buffer == NULL) lynx_out_of_memory();
+    int c;
+    bool any = false;
+    while ((c = fgetc(file)) != EOF) {
+        any = true;
+        if (c == '\n') break;
+        if (len == capacity) {
+            capacity *= 2;
+            char *grown = realloc(buffer, capacity);
+            if (grown == NULL) lynx_out_of_memory();
+            buffer = grown;
+        }
+        buffer[len++] = (char)c;
+    }
+    if (!any) {
+        free(buffer);
+        status_code = LYNX_STATUS_END_OF_FILE;
+        return lynx_str_lit("", 0);
+    }
+    if (c == '\n' && len > 0 && buffer[len - 1] == '\r') len--;
+    lynx_str line = lynx_str_copy(buffer, len);
+    free(buffer);
+    status_ok();
+    return line;
+}
+
+lynx_str lynx_fs_read_rest(int32_t handle) {
+    FILE *file = file_of(handle);
+    if (file == NULL) return lynx_str_lit("", 0);
+    lynx_str text = read_all(file);
+    status_ok();
+    return text;
+}
+
+void lynx_fs_write_handle(int32_t handle, lynx_str text) {
+    FILE *file = file_of(handle);
+    if (file == NULL) return;
+    if (text.len > 0 && fwrite(text.data, 1, (size_t)text.len, file) != (size_t)text.len) {
+        status_errno(errno);
+        return;
+    }
+    status_ok();
+}
+
+void lynx_fs_close(int32_t handle) {
+    FILE *file = file_of(handle);
+    if (file != NULL) {
+        fclose(file);
+        files[handle - 1] = NULL;
+    }
+    status_ok();
 }
 
 int main(int argc, char **argv) {

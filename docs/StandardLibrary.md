@@ -1,0 +1,75 @@
+# Lynx — Standard Library
+
+**Status:** Draft 0.1 (Phase 16)  
+**Language:** [Specification.md](Specification.md) · **Design:** [Architecture.md](Architecture.md) §2.3 · **Work plan:** [TASKS.md](TASKS.md)
+
+The modules that ship with Lynx, written in Lynx in `stdlib/`. Their declarations are the reference; this page summarizes them. Modules are imported with the `lynx:` prefix, except `lynx:core`, whose exports every module sees (Specification §5.3).
+
+## `lynx:core`
+
+- `Object`, `Exception` and the built-in exception types (Specification §20.2), `Comparable<T>`, `Closeable`.
+- `print`, `println`.
+- `Iterable<T>` (`iterator()`) and `Iterator<T>` (`hasNext()`, `next()`), which for-each loops use (Specification §16.2).
+- Functional interfaces: `Action` (`run()`), `Function<T, R>` (`apply`), `Predicate<T>` (`test`), `Supplier<T>` (`get`), `Consumer<T>` (`accept`).
+- The annotations of Specification §22.4.
+
+Methods every value has (Specification §4.5):
+
+| Method | On | Result |
+|---|---|---|
+| `toString()` | every type | Its text |
+| `hashCode()` | every type | An `integer` that equal values share: objects use `Object.hashCode`, strings and numbers hash their content, structs combine their fields (unless they declare `hashCode()`), `null` is 0 |
+| `equals(other)` | every type | `Object.equals` for objects; `==` for everything else |
+| `compareTo(other)` | numbers, `character`, `string` | -1, 0, or 1 |
+| `chars()` | `string` | Its characters, as a `character[]` |
+| `wrappingAdd`, `wrappingSub`, `wrappingMul` | integer types | The wrapped result, in every build |
+| `checkedAdd`, `checkedSub`, `checkedMul` | integer types | The result, or `null` on overflow |
+| `saturatingAdd`, `saturatingSub`, `saturatingMul` | integer types | The result, or the type's limit it went past |
+
+## `lynx:collections`
+
+| Type | Main operations |
+|---|---|
+| `List<T>` | `add`, `addAll`, `insert`, `get`, `set`, `removeAt`, `remove`, `indexOf`, `contains`, `size`, `isEmpty`, `clear`, `first`, `last`, `filter`, `map`, iteration |
+| `Map<K, V>` | `put`, `get` (null when missing), `getOrDefault`, `containsKey`, `remove`, `keys`, `values`, `size`, `isEmpty`, `clear` |
+| `Set<T>` | `add`, `contains`, `remove`, `size`, `isEmpty`, `clear`, iteration |
+| `sort(list)` | Sorts a `List<T extends Comparable<T>>` in place; stable |
+
+- `Map` and `Set` hash keys with `hashCode()` and compare them with `equals()`. They iterate in the order keys were first added; replacing a value keeps the key's place.
+- Indexes out of range throw `IndexOutOfBoundsException`.
+- `toString()` gives `[a, b]` for lists, `{key: value}` for maps, and `{a, b}` for sets.
+
+## `lynx:strings`
+
+- `StringBuilder`: `append(value)`, `appendLine(value)`, `length()`, `clear()`, `toString()`.
+- `join(parts, separator)`, `split(text, separator)` (an empty separator splits after every character), `replace`, `repeat`, `padLeft`, `padRight`, `reverse`, `fromChars`.
+- `format(template, values)`: each `{}` in the template takes the next string.
+- `formatFixed(value, decimals)`: a `double` with exactly that many decimals, rounded.
+- `parseInteger`, `parseLong`, `parseDouble`, which throw `FormatException`, and `tryParseInteger`, `tryParseDouble`, which return null. Integers are an optional sign and decimal digits; doubles are decimal numbers with an optional exponent (`-1.5e3`), without spaces, hexadecimal, or `NaN`.
+- `isDigit`, `isLetter`, `isWhitespace` (ASCII until the Unicode tables arrive).
+
+## `lynx:math`
+
+`Math.PI`, `Math.E`, and the static methods `abs`, `min`, `max`, `clamp` (for `integer`, `long`, and `double` where it applies), `sqrt`, `pow`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log` (natural), `log10`, `floor`, `ceil`, `round` (halves away from zero), `isNaN`, and `isInfinite`.
+
+## `lynx:filesystem`
+
+Paths are strings with `/` between parts (Windows also accepts `\`).
+
+- Whole files: `read`, `readLines`, `write` (replaces), `append`.
+- Information: `exists`, `isFile`, `isDirectory`, `size`.
+- Directories: `createDirectory`, `createDirectories`, `delete` (a file or an empty directory), `deleteRecursively`, `list` (sorted names), `tempDirectory` (creates a new one).
+- Paths: `join`, `fileName`, `parent`, `extension`.
+- `File` (`Closeable`), from `open` (append, creating the file), `openRead`, or `create` (truncate): `readLine` (null at the end), `readAll`, `write`, `writeLine`, `close`.
+- Errors throw `IOException` or its subclasses `FileNotFoundException`, `PermissionException`, and `FileExistsException`, with messages such as ``cannot read `config.json`: it does not exist``.
+
+## `lynx:json`
+
+- `JsonValue` and its subclasses `JsonNull`, `JsonBoolean`, `JsonNumber` (a `double`), `JsonString`, `JsonArray` (iterable), and `JsonObject` (members in insertion order).
+- `parse(text)` accepts exactly RFC 8259 JSON and throws `JsonException` with the character position otherwise; `stringify(value)` and `toString()` write it without spaces. Whole numbers are written without `.0`; NaN and infinities cannot be JSON numbers.
+
+## `lynx:testing`
+
+- `@Test` (Specification §22.4).
+- `assertEquals`, `assertNotEquals`, `assertTrue`, `assertFalse`, `assertNull`, `assertThrows` (returns the exception), and `fail`, which throw `AssertionException`. A failed `assertEquals` reports both values: `expected: 5, actual: 4`.
+- `TestRunner`: `run(name, test)` reports `PASS` or `FAIL` for each test, and `finish()` prints a summary and returns the exit code. `den test` will generate a program that uses it (T17.8).

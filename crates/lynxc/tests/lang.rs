@@ -23,6 +23,9 @@ impl Lynxc {
     /// The source, or its directory's build plan, and a stand-in standard library.
     fn input(command: &mut Command, source: &Path) {
         let dir = source.parent().unwrap_or(Path::new("."));
+        // Programs that create files create them next to themselves: for examples, in a
+        // scratch copy.
+        command.current_dir(dir);
         let plan = dir.join("build-plan.json");
         if plan.is_file() {
             command.arg("--plan").arg(plan);

@@ -1,0 +1,14 @@
+20 361 0 361
+false false true -1
+[#0, #4, #36, #64, #100, #144, #196, #256, #324]
+index 100 is out of range for a list of size 20
+[null, x] null true
+[apple, banana, cherry, fig, pear]
+{Ada: 37, Grace: 85, Alan: 41} 3 37 null 0
+true false false [Ada, Alan] [37, 41]
+{Ada: 37, Alan: 41, Grace: 1}
+500 500 v999 1
+home null
+1 2 {Key(a): 2}
+{b, a, c} 3 true true {a, c}
+2

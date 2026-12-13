@@ -16,6 +16,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #if defined(_MSC_VER)
 #define LYNX_NORETURN __declspec(noreturn)
@@ -260,6 +261,119 @@ static inline int64_t lynx_shl_i64(int64_t a, int64_t count) {
     return (int64_t)((uint64_t)a << ((uint64_t)count & 63u));
 }
 static inline int64_t lynx_shr_i64(int64_t a, int64_t count) { return a >> ((uint64_t)count & 63u); }
+
+/* ----- Hashing (hashCode() of values that are not objects; the interpreter matches) ----- */
+
+static inline int32_t lynx_hash_u64(uint64_t bits) { return (int32_t)(uint32_t)(bits ^ (bits >> 32)); }
+static inline int32_t lynx_hash_i64(int64_t value) { return lynx_hash_u64((uint64_t)value); }
+static inline int32_t lynx_hash_f64(double value) {
+    uint64_t bits;
+    if (value == 0.0) {
+        bits = 0; /* -0.0 equals 0.0 */
+    } else if (value != value) {
+        bits = 0x7ff8000000000000u; /* every NaN alike */
+    } else {
+        memcpy(&bits, &value, sizeof bits);
+    }
+    return lynx_hash_u64(bits);
+}
+static inline int32_t lynx_hash_str(lynx_str s) {
+    uint32_t hash = 0x811c9dc5u;
+    for (int64_t i = 0; i < s.len; i++) {
+        hash ^= (uint8_t)s.data[i];
+        hash *= 0x01000193u;
+    }
+    return (int32_t)hash;
+}
+
+/* ----- Platform layer: runtime functions the standard library declares `native` -----
+ * They set a status instead of throwing; the Lynx wrappers turn it into exceptions. The
+ * interpreter has the same functions (crates/lynx_ir/src/natives.rs). */
+
+enum {
+    LYNX_STATUS_OK = 0,
+    LYNX_STATUS_NOT_FOUND = 1,
+    LYNX_STATUS_PERMISSION = 2,
+    LYNX_STATUS_EXISTS = 3,
+    LYNX_STATUS_OTHER = 5,
+    LYNX_STATUS_END_OF_FILE = 6,
+    LYNX_STATUS_INVALID_FORMAT = 7
+};
+
+int32_t lynx_status(void);
+lynx_str lynx_status_message(void);
+lynx_str lynx_str_join(lynx_array *parts, lynx_str separator);
+int64_t lynx_parse_long(lynx_str text);
+double lynx_parse_double(lynx_str text);
+lynx_str lynx_format_fixed(double value, int32_t decimals);
+double lynx_math_sqrt(double x);
+double lynx_math_sin(double x);
+double lynx_math_cos(double x);
+double lynx_math_tan(double x);
+double lynx_math_asin(double x);
+double lynx_math_acos(double x);
+double lynx_math_atan(double x);
+double lynx_math_atan2(double y, double x);
+double lynx_math_exp(double x);
+double lynx_math_log(double x);
+double lynx_math_log10(double x);
+double lynx_math_pow(double x, double y);
+double lynx_math_floor(double x);
+double lynx_math_ceil(double x);
+double lynx_math_round(double x);
+lynx_str lynx_fs_read(lynx_str path);
+void lynx_fs_write(lynx_str path, lynx_str text, bool append);
+bool lynx_fs_exists(lynx_str path);
+bool lynx_fs_is_directory(lynx_str path);
+int64_t lynx_fs_size(lynx_str path);
+void lynx_fs_create_directory(lynx_str path);
+void lynx_fs_delete(lynx_str path);
+lynx_array *lynx_fs_list(lynx_str path);
+lynx_str lynx_fs_temp_directory(void);
+int32_t lynx_fs_open(lynx_str path, int32_t mode);
+lynx_str lynx_fs_read_line(int32_t handle);
+lynx_str lynx_fs_read_rest(int32_t handle);
+void lynx_fs_write_handle(int32_t handle, lynx_str text);
+void lynx_fs_close(int32_t handle);
+
+/* string.chars(): a new character[]. */
+lynx_array *lynx_str_chars(lynx_str s);
+
+/* ----- Checked arithmetic: the wrapped result, and whether it overflowed ----- */
+
+#define LYNX_CHECKED_SMALL(N, T, WIDE, MIN, MAX)                                                 \
+    static inline T lynx_cadd_##N(T a, T b, bool *o) { WIDE r = (WIDE)a + (WIDE)b; *o = r < MIN || r > MAX; return (T)r; } \
+    static inline T lynx_csub_##N(T a, T b, bool *o) { WIDE r = (WIDE)a - (WIDE)b; *o = r < MIN || r > MAX; return (T)r; } \
+    static inline T lynx_cmul_##N(T a, T b, bool *o) { WIDE r = (WIDE)a * (WIDE)b; *o = r < MIN || r > MAX; return (T)r; }
+
+LYNX_CHECKED_SMALL(i8, int8_t, int64_t, INT8_MIN, INT8_MAX)
+LYNX_CHECKED_SMALL(i16, int16_t, int64_t, INT16_MIN, INT16_MAX)
+LYNX_CHECKED_SMALL(i32, int32_t, int64_t, INT32_MIN, INT32_MAX)
+LYNX_CHECKED_SMALL(u8, uint8_t, int64_t, 0, UINT8_MAX)
+LYNX_CHECKED_SMALL(u16, uint16_t, int64_t, 0, UINT16_MAX)
+LYNX_CHECKED_SMALL(u32, uint32_t, int64_t, 0, UINT32_MAX)
+
+static inline int64_t lynx_cadd_i64(int64_t a, int64_t b, bool *o) {
+    *o = (b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b);
+    return (int64_t)((uint64_t)a + (uint64_t)b);
+}
+static inline int64_t lynx_csub_i64(int64_t a, int64_t b, bool *o) {
+    *o = (b < 0 && a > INT64_MAX + b) || (b > 0 && a < INT64_MIN + b);
+    return (int64_t)((uint64_t)a - (uint64_t)b);
+}
+static inline int64_t lynx_cmul_i64(int64_t a, int64_t b, bool *o) {
+    if (a > 0) {
+        *o = b > 0 ? a > INT64_MAX / b : b < INT64_MIN / a;
+    } else if (a < 0) {
+        *o = b > 0 ? a < INT64_MIN / b : (b != 0 && b < INT64_MAX / a);
+    } else {
+        *o = false;
+    }
+    return (int64_t)((uint64_t)a * (uint64_t)b);
+}
+static inline uint64_t lynx_cadd_u64(uint64_t a, uint64_t b, bool *o) { uint64_t r = a + b; *o = r < a; return r; }
+static inline uint64_t lynx_csub_u64(uint64_t a, uint64_t b, bool *o) { *o = b > a; return a - b; }
+static inline uint64_t lynx_cmul_u64(uint64_t a, uint64_t b, bool *o) { *o = a != 0 && b > UINT64_MAX / a; return a * b; }
 
 /* ----- unsigned integers ----- */
 

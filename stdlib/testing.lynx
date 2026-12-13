@@ -6,3 +6,114 @@
 export annotation Test
 {
 }
+
+// A failed assertion.
+export class AssertionException extends Exception
+{
+    public AssertionException(string message)
+    {
+        super(message);
+    }
+}
+
+export void fail(string message)
+{
+    throw new AssertionException(message);
+}
+
+export void assertTrue(boolean condition)
+{
+    if (!condition)
+    {
+        fail("expected true, but it was false");
+    }
+}
+
+export void assertTrue(boolean condition, string message)
+{
+    if (!condition)
+    {
+        fail(message);
+    }
+}
+
+export void assertFalse(boolean condition)
+{
+    if (condition)
+    {
+        fail("expected false, but it was true");
+    }
+}
+
+// Passes when `actual` equals `expected` (with `equals`).
+export void assertEquals<T>(T expected, T actual)
+{
+    if (!expected.equals(actual))
+    {
+        fail("expected: " + expected + ", actual: " + actual);
+    }
+}
+
+export void assertNotEquals<T>(T unexpected, T actual)
+{
+    if (unexpected.equals(actual))
+    {
+        fail("expected anything but " + unexpected);
+    }
+}
+
+export void assertNull<T>(T? value)
+{
+    if (value != null)
+    {
+        fail("expected null, actual: " + value);
+    }
+}
+
+// Passes when running `action` throws an exception, which it returns.
+export Exception assertThrows(Action action)
+{
+    try
+    {
+        action.run();
+    }
+    catch (Exception error)
+    {
+        return error;
+    }
+    throw new AssertionException("expected an exception, but none was thrown");
+}
+
+// Runs tests and reports each one; `den test` generates a program that uses it.
+export class TestRunner
+{
+    private integer passed = 0;
+    private integer failed = 0;
+
+    public TestRunner()
+    {
+    }
+
+    // Runs one test: it passes unless it throws.
+    public void run(string name, Action test)
+    {
+        try
+        {
+            test.run();
+            passed++;
+            println("PASS " + name);
+        }
+        catch (Exception error)
+        {
+            failed++;
+            println("FAIL " + name + ": " + error);
+        }
+    }
+
+    // Prints a summary and returns the exit code: 0 when every test passed.
+    public integer finish()
+    {
+        println((passed + failed) + " tests, " + passed + " passed, " + failed + " failed");
+        return failed == 0 ? 0 : 1;
+    }
+}

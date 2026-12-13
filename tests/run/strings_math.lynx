@@ -1,0 +1,21 @@
+// T16.4, T16.5: lynx:strings and lynx:math.
+import { StringBuilder, split, join, replace, repeat, padLeft, padRight, reverse, format, formatFixed, parseInteger, parseLong, parseDouble, tryParseInteger, tryParseDouble, FormatException } from "lynx:strings";
+import { Math } from "lynx:math";
+
+void main()
+{
+    StringBuilder builder = new StringBuilder();
+    builder.append("x = ").append(42).append(", ok = ").append(true).appendLine("!");
+    builder.append('é');
+    println(builder.toString() + " (" + builder.length() + " bytes)");
+    string[] parts = split("a,b,,c", ",");
+    println(parts.length() + " " + join(parts, "|") + " " + split("héllo", "").length());
+    println(replace("one two one", "one", "1") + " " + repeat("ab", 3) + " [" + padLeft("7", 3, '0') + "] [" + padRight("x", 3, '.') + "] " + reverse("héllo"));
+    println(format("{} of {}", ["3", "4"]));
+    println(formatFixed(2.5, 2) + " " + formatFixed(1.0 / 3.0, 4) + " " + formatFixed(2.675, 0));
+    println(parseInteger("-42") + parseLong("9000000000") + " " + parseDouble("1.5e3") + " " + tryParseInteger("12x") + " " + tryParseDouble("-.5"));
+    try { parseInteger("3000000000"); } catch (FormatException e) { println(e.message); }
+    try { parseDouble("1e"); } catch (FormatException e) { println(e.message); }
+    println(Math.sqrt(16.0) + " " + Math.pow(2.0, 10.0) + " " + Math.abs(-3) + " " + Math.max(2L, 9L) + " " + Math.floor(-1.5) + " " + Math.round(2.5) + " " + Math.clamp(15, 0, 10));
+    println(formatFixed(Math.sin(Math.PI / 2.0), 6) + " " + formatFixed(Math.log(Math.E), 6) + " " + Math.isNaN(0.0 / 0.0));
+}

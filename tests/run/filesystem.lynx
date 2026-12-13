@@ -1,0 +1,81 @@
+// T16.6: lynx:filesystem, in a new temporary directory.
+import * as Files from "lynx:filesystem";
+import { IOException, FileNotFoundException, FileExistsException } from "lynx:filesystem";
+
+void main()
+{
+    string dir = Files.tempDirectory();
+    println(Files.isDirectory(dir) + " " + Files.list(dir).length());
+
+    string notes = Files.join(dir, "notes.txt");
+    Files.write(notes, "first\n");
+    Files.append(notes, "second\r\nthird");
+    println(Files.read(notes).length() + " " + Files.size(notes) + " " + Files.isFile(notes));
+    for (string line : Files.readLines(notes))
+    {
+        println("[" + line + "]");
+    }
+
+    // Files written and read line by line, closed by try-with-resources.
+    string log = Files.join(dir, "log.txt");
+    try (Files.File file = Files.create(log))
+    {
+        file.writeLine("Started.");
+        file.write("Unicode: é");
+    }
+    try (Files.File file = Files.open(log))
+    {
+        file.writeLine("");
+        file.writeLine("Appended.");
+    }
+    try (Files.File file = Files.openRead(log))
+    {
+        string? line = file.readLine();
+        while (line != null)
+        {
+            println("> " + line);
+            line = file.readLine();
+        }
+    }
+
+    // Directories, listing in sorted order, and deleting.
+    Files.createDirectories(Files.join(dir, "a/b/c"));
+    Files.write(Files.join(dir, "a/z.txt"), "z");
+    Files.write(Files.join(dir, "a/m.txt"), "m");
+    string[] names = Files.list(Files.join(dir, "a"));
+    for (string name : names)
+    {
+        print(name + " ");
+    }
+    println();
+    println(Files.fileName("a/b/report.tar.gz") + " " + Files.extension("a/b/report.tar.gz") + " " + Files.parent("a/b/report.tar.gz") + " [" + Files.extension(".hidden") + "]");
+
+    // Errors become exceptions.
+    try
+    {
+        Files.read(Files.join(dir, "missing.txt"));
+    }
+    catch (FileNotFoundException e)
+    {
+        println("not found: " + e.message.startsWith("cannot read") + " " + e.message.endsWith("missing.txt`: it does not exist"));
+    }
+    try
+    {
+        Files.createDirectory(Files.join(dir, "a"));
+    }
+    catch (FileExistsException e)
+    {
+        println("exists");
+    }
+    try
+    {
+        Files.delete(Files.join(dir, "a"));
+    }
+    catch (IOException e)
+    {
+        println("cannot delete a directory that is not empty");
+    }
+
+    Files.deleteRecursively(dir);
+    println(Files.exists(dir));
+}

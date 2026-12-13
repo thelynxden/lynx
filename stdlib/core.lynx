@@ -238,6 +238,46 @@ export interface Comparable<T>
     integer compareTo(T other);
 }
 
+// Values a for-each loop can go through (Specification §16.2).
+export interface Iterable<T>
+{
+    Iterator<T> iterator();
+}
+
+// One pass over the elements of an `Iterable`.
+export interface Iterator<T>
+{
+    boolean hasNext();
+    T next();
+}
+
+// ===== functional interfaces (Specification §12.3) ====================================
+
+export interface Action
+{
+    void run();
+}
+
+export interface Function<T, R>
+{
+    R apply(T value);
+}
+
+export interface Predicate<T>
+{
+    boolean test(T value);
+}
+
+export interface Supplier<T>
+{
+    T get();
+}
+
+export interface Consumer<T>
+{
+    void accept(T value);
+}
+
 export interface Closeable
 {
     void close();

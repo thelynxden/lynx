@@ -1,0 +1,52 @@
+// T16.9: lynx:json: values, parsing, serialization, and the conformance cases of RFC 8259.
+import * as Json from "lynx:json";
+import { JsonValue, JsonObject, JsonArray, JsonString, JsonNumber, JsonBoolean, JsonNull, JsonException } from "lynx:json";
+
+void main()
+{
+    JsonValue value = Json.parse(" {\"name\": \"Ada\\n\\u00e9\\ud83d\\ude00\", \"age\": 36, \"tags\": [true, null, -1.5e2, 0.1], \"nested\": {}} ");
+    println(value);
+    JsonObject object = value as JsonObject;
+    println((object.get("age")!! as JsonNumber).value + " " + object.has("tags") + " " + object.get("missing") + " " + object.names());
+    for (JsonValue tag : object.get("tags")!! as JsonArray)
+    {
+        print(tag.isNull() + " ");
+    }
+    println();
+    JsonObject made = new JsonObject()
+        .put("text", new JsonString("quote \" backslash \\ tab \t bell \u{07}"))
+        .put("list", new JsonArray().add(new JsonNumber(1.0)).add(new JsonNumber(2.5)).add(new JsonBoolean(false)).add(new JsonNull()))
+        .put("big", new JsonNumber(1.0e21));
+    string text = Json.stringify(made);
+    println(text);
+    println(Json.stringify(Json.parse(text)) == text);
+
+    // Texts every JSON parser must accept.
+    string[] valid = ["0", "-0", "1E+2", "1e-2", "123.456e7", "\"\"", "[]", "{}", "[[[]]]", "{\"a\":{\"b\":[1,{\"c\":null}]}}", " \t\n\r true \n", "\"\\/\\b\\f\\n\\r\\t\\\\\\\"\"", "{\"a\":1,\"a\":2}"];
+    for (string sample : valid)
+    {
+        println("ok  " + Json.parse(sample));
+    }
+
+    // Texts every JSON parser must reject.
+    string[] invalid = ["", " ", "[1,]", "[,1]", "{\"a\" 1}", "{\"a\":1,}", "{a:1}", "01", "1.", ".5", "+1", "-", "1e", "0x10", "\"\\x\"", "\"\\u12\"", "\"tab\there\"", "tru", "nul", "[1] 2", "\"a", "[1", "{\"a\":1", "'a'", "\"\\ud800\"", "\"\\udc00\"", "NaN", "Infinity", "1e400"];
+    for (string sample : invalid)
+    {
+        try
+        {
+            println("accepted " + Json.parse(sample));
+        }
+        catch (JsonException e)
+        {
+            println("no  " + e.message);
+        }
+    }
+    try
+    {
+        new JsonNumber(0.0 / 0.0);
+    }
+    catch (JsonException e)
+    {
+        println(e.message);
+    }
+}

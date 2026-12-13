@@ -1,0 +1,620 @@
+// lynx:json: JSON (RFC 8259) values, parsing, and serialization.
+
+import { List, Map } from "lynx:collections";
+import { StringBuilder, parseDouble, fromChars } from "lynx:strings";
+
+// Text that is not valid JSON, or a value JSON cannot represent.
+export class JsonException extends Exception
+{
+    public JsonException(string message)
+    {
+        super(message);
+    }
+}
+
+// A JSON value: null, a boolean, a number, a string, an array, or an object.
+export abstract class JsonValue
+{
+    public boolean isNull()
+    {
+        return false;
+    }
+
+    // This value as JSON text, without spaces.
+    @Override
+    public string toString()
+    {
+        StringBuilder out = new StringBuilder();
+        write(out);
+        return out.toString();
+    }
+
+    public abstract void write(StringBuilder out);
+}
+
+export class JsonNull extends JsonValue
+{
+    public JsonNull()
+    {
+    }
+
+    @Override
+    public boolean isNull()
+    {
+        return true;
+    }
+
+    @Override
+    public void write(StringBuilder out)
+    {
+        out.append("null");
+    }
+}
+
+export class JsonBoolean extends JsonValue
+{
+    public final boolean value;
+
+    public JsonBoolean(boolean value)
+    {
+        this.value = value;
+    }
+
+    @Override
+    public void write(StringBuilder out)
+    {
+        out.append(value);
+    }
+}
+
+export class JsonNumber extends JsonValue
+{
+    public final double value;
+
+    public JsonNumber(double value)
+    {
+        if (value != value || value * 0.0 != 0.0)
+        {
+            throw new JsonException("JSON has no NaN or infinite numbers");
+        }
+        this.value = value;
+    }
+
+    @Override
+    public void write(StringBuilder out)
+    {
+        // Whole numbers without `.0`, as most JSON writers do.
+        if (value == (value as long) as double && value > -1.0e15 && value < 1.0e15)
+        {
+            out.append(value as long);
+        }
+        else
+        {
+            out.append(value);
+        }
+    }
+}
+
+export class JsonString extends JsonValue
+{
+    public final string value;
+
+    public JsonString(string value)
+    {
+        this.value = value;
+    }
+
+    @Override
+    public void write(StringBuilder out)
+    {
+        writeString(out, value);
+    }
+}
+
+export class JsonArray extends JsonValue implements Iterable<JsonValue>
+{
+    private List<JsonValue> items = new List<JsonValue>();
+
+    public JsonArray()
+    {
+    }
+
+    public JsonArray add(JsonValue item)
+    {
+        items.add(item);
+        return this;
+    }
+
+    public JsonValue get(integer index)
+    {
+        return items.get(index);
+    }
+
+    public integer size()
+    {
+        return items.size();
+    }
+
+    @Override
+    public Iterator<JsonValue> iterator()
+    {
+        return items.iterator();
+    }
+
+    @Override
+    public void write(StringBuilder out)
+    {
+        out.append("[");
+        for (integer i = 0; i < items.size(); i++)
+        {
+            if (i > 0)
+            {
+                out.append(",");
+            }
+            items.get(i).write(out);
+        }
+        out.append("]");
+    }
+}
+
+// Members keep the order they were added in; a repeated name replaces the earlier value.
+export class JsonObject extends JsonValue
+{
+    private Map<string, JsonValue> members = new Map<string, JsonValue>();
+
+    public JsonObject()
+    {
+    }
+
+    public JsonObject put(string name, JsonValue value)
+    {
+        members.put(name, value);
+        return this;
+    }
+
+    // The member called `name`, or null.
+    public JsonValue? get(string name)
+    {
+        return members.get(name);
+    }
+
+    public boolean has(string name)
+    {
+        return members.containsKey(name);
+    }
+
+    public List<string> names()
+    {
+        return members.keys();
+    }
+
+    public integer size()
+    {
+        return members.size();
+    }
+
+    @Override
+    public void write(StringBuilder out)
+    {
+        out.append("{");
+        boolean first = true;
+        for (string name : members.keys())
+        {
+            if (!first)
+            {
+                out.append(",");
+            }
+            first = false;
+            writeString(out, name);
+            out.append(":");
+            members.getOrDefault(name, new JsonNull()).write(out);
+        }
+        out.append("}");
+    }
+}
+
+void writeString(StringBuilder out, string text)
+{
+    out.append("\"");
+    for (character c : text.chars())
+    {
+        if (c == '"')
+        {
+            out.append("\\\"");
+        }
+        else if (c == '\\')
+        {
+            out.append("\\\\");
+        }
+        else if (c == '\n')
+        {
+            out.append("\\n");
+        }
+        else if (c == '\r')
+        {
+            out.append("\\r");
+        }
+        else if (c == '\t')
+        {
+            out.append("\\t");
+        }
+        else if ((c as integer) < 32)
+        {
+            out.append("\\u00");
+            out.append(hexDigit((c as integer) / 16));
+            out.append(hexDigit((c as integer) % 16));
+        }
+        else
+        {
+            out.append(c);
+        }
+    }
+    out.append("\"");
+}
+
+character hexDigit(integer value)
+{
+    return value < 10 ? ('0' as integer + value) as character : ('a' as integer + value - 10) as character;
+}
+
+// JSON text as a value. Throws `JsonException` for anything else, with the position.
+export JsonValue parse(string text)
+{
+    Parser parser = new Parser(text.chars());
+    parser.skipSpace();
+    JsonValue value = parser.value(0);
+    parser.skipSpace();
+    if (!parser.atEnd())
+    {
+        parser.fail("unexpected text after the value");
+    }
+    return value;
+}
+
+// A value as JSON text, without spaces.
+export string stringify(JsonValue value)
+{
+    return value.toString();
+}
+
+class Parser
+{
+    private character[] text;
+    private integer at = 0;
+
+    public Parser(character[] text)
+    {
+        this.text = text;
+    }
+
+    public boolean atEnd()
+    {
+        return at >= text.length();
+    }
+
+    public void fail(string message)
+    {
+        throw new JsonException(message + " at character " + (at + 1));
+    }
+
+    public void skipSpace()
+    {
+        while (at < text.length() && (text[at] == ' ' || text[at] == '\t' || text[at] == '\n' || text[at] == '\r'))
+        {
+            at++;
+        }
+    }
+
+    private character peek()
+    {
+        if (atEnd())
+        {
+            fail("unexpected end of the text");
+        }
+        return text[at];
+    }
+
+    private void expect(string word)
+    {
+        for (character c : word.chars())
+        {
+            if (atEnd() || text[at] != c)
+            {
+                fail("expected `" + word + "`");
+            }
+            at++;
+        }
+    }
+
+    // A value, nested `depth` arrays and objects deep.
+    public JsonValue value(integer depth)
+    {
+        if (depth > 500)
+        {
+            fail("too deeply nested");
+        }
+        character c = peek();
+        if (c == '{')
+        {
+            return object(depth);
+        }
+        if (c == '[')
+        {
+            return array(depth);
+        }
+        if (c == '"')
+        {
+            return new JsonString(stringValue());
+        }
+        if (c == 't')
+        {
+            expect("true");
+            return new JsonBoolean(true);
+        }
+        if (c == 'f')
+        {
+            expect("false");
+            return new JsonBoolean(false);
+        }
+        if (c == 'n')
+        {
+            expect("null");
+            return new JsonNull();
+        }
+        if (c == '-' || (c >= '0' && c <= '9'))
+        {
+            return number();
+        }
+        fail("unexpected character `" + c + "`");
+        return new JsonNull();
+    }
+
+    private JsonObject object(integer depth)
+    {
+        JsonObject result = new JsonObject();
+        at++;
+        skipSpace();
+        if (peek() == '}')
+        {
+            at++;
+            return result;
+        }
+        while (true)
+        {
+            skipSpace();
+            if (peek() != '"')
+            {
+                fail("expected a member name");
+            }
+            string name = stringValue();
+            skipSpace();
+            if (peek() != ':')
+            {
+                fail("expected `:`");
+            }
+            at++;
+            skipSpace();
+            result.put(name, value(depth + 1));
+            skipSpace();
+            character next = peek();
+            at++;
+            if (next == '}')
+            {
+                return result;
+            }
+            if (next != ',')
+            {
+                at--;
+                fail("expected `,` or `}`");
+            }
+        }
+    }
+
+    private JsonArray array(integer depth)
+    {
+        JsonArray result = new JsonArray();
+        at++;
+        skipSpace();
+        if (peek() == ']')
+        {
+            at++;
+            return result;
+        }
+        while (true)
+        {
+            skipSpace();
+            result.add(value(depth + 1));
+            skipSpace();
+            character next = peek();
+            at++;
+            if (next == ']')
+            {
+                return result;
+            }
+            if (next != ',')
+            {
+                at--;
+                fail("expected `,` or `]`");
+            }
+        }
+    }
+
+    private string stringValue()
+    {
+        at++;
+        StringBuilder out = new StringBuilder();
+        while (true)
+        {
+            character c = peek();
+            at++;
+            if (c == '"')
+            {
+                return out.toString();
+            }
+            if ((c as integer) < 32)
+            {
+                at--;
+                fail("control characters must be escaped in strings");
+            }
+            if (c != '\\')
+            {
+                out.append(c);
+                continue;
+            }
+            character escape = peek();
+            at++;
+            if (escape == '"' || escape == '\\' || escape == '/')
+            {
+                out.append(escape);
+            }
+            else if (escape == 'b')
+            {
+                out.append('\u{08}');
+            }
+            else if (escape == 'f')
+            {
+                out.append('\u{0C}');
+            }
+            else if (escape == 'n')
+            {
+                out.append('\n');
+            }
+            else if (escape == 'r')
+            {
+                out.append('\r');
+            }
+            else if (escape == 't')
+            {
+                out.append('\t');
+            }
+            else if (escape == 'u')
+            {
+                integer code = hex4();
+                // A surrogate pair stands for one character above U+FFFF.
+                if (code >= 0xD800 && code <= 0xDBFF)
+                {
+                    if (at + 1 < text.length() && text[at] == '\\' && text[at + 1] == 'u')
+                    {
+                        at += 2;
+                        integer low = hex4();
+                        if (low >= 0xDC00 && low <= 0xDFFF)
+                        {
+                            code = 0x10000 + (code - 0xD800) * 1024 + (low - 0xDC00);
+                        }
+                        else
+                        {
+                            fail("invalid surrogate pair");
+                        }
+                    }
+                    else
+                    {
+                        fail("a lone surrogate cannot be a character");
+                    }
+                }
+                else if (code >= 0xDC00 && code <= 0xDFFF)
+                {
+                    fail("a lone surrogate cannot be a character");
+                }
+                out.append(code as character);
+            }
+            else
+            {
+                at--;
+                fail("unknown escape `\\" + escape + "`");
+            }
+        }
+    }
+
+    private integer hex4()
+    {
+        integer value = 0;
+        for (integer i = 0; i < 4; i++)
+        {
+            character c = peek();
+            at++;
+            integer digit = -1;
+            if (c >= '0' && c <= '9')
+            {
+                digit = c as integer - '0' as integer;
+            }
+            else if (c >= 'a' && c <= 'f')
+            {
+                digit = c as integer - 'a' as integer + 10;
+            }
+            else if (c >= 'A' && c <= 'F')
+            {
+                digit = c as integer - 'A' as integer + 10;
+            }
+            else
+            {
+                at--;
+                fail("expected four hexadecimal digits");
+            }
+            value = value * 16 + digit;
+        }
+        return value;
+    }
+
+    // -?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?
+    private JsonNumber number()
+    {
+        integer start = at;
+        if (text[at] == '-')
+        {
+            at++;
+        }
+        if (peek() == '0')
+        {
+            at++;
+        }
+        else if (peek() >= '1' && peek() <= '9')
+        {
+            digits();
+        }
+        else
+        {
+            fail("expected a digit");
+        }
+        if (!atEnd() && text[at] == '.')
+        {
+            at++;
+            if (atEnd() || text[at] < '0' || text[at] > '9')
+            {
+                fail("expected a digit after `.`");
+            }
+            digits();
+        }
+        if (!atEnd() && (text[at] == 'e' || text[at] == 'E'))
+        {
+            at++;
+            if (!atEnd() && (text[at] == '+' || text[at] == '-'))
+            {
+                at++;
+            }
+            if (atEnd() || text[at] < '0' || text[at] > '9')
+            {
+                fail("expected a digit in the exponent");
+            }
+            digits();
+        }
+        character[] written = new character[at - start];
+        for (integer i = start; i < at; i++)
+        {
+            written[i - start] = text[i];
+        }
+        double value = parseDouble(fromChars(written));
+        if (value * 0.0 != 0.0)
+        {
+            fail("the number is too large");
+        }
+        return new JsonNumber(value);
+    }
+
+    private void digits()
+    {
+        while (!atEnd() && text[at] >= '0' && text[at] <= '9')
+        {
+            at++;
+        }
+    }
+}

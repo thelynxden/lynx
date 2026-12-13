@@ -1,0 +1,45 @@
+// T16.1, T16.2: hashCode and equals on every type, string.chars(), wrapping, checked, and
+// saturating arithmetic, and for-each over an Iterable.
+struct Point { integer x; integer y; }
+enum Color { RED, GREEN }
+
+class Range implements Iterable<integer>
+{
+    private integer end;
+    public Range(integer end) { this.end = end; }
+    @Override
+    public Iterator<integer> iterator()
+    {
+        integer current = 0;
+        integer last = end;
+        return new Iterator<integer>()
+        {
+            @Override
+            public boolean hasNext() { return current < last; }
+            @Override
+            public integer next() { current++; return current - 1; }
+        };
+    }
+}
+
+integer hashOf<T>(T value) { return value.hashCode(); }
+boolean same<T>(T a, T b) { return a.equals(b); }
+
+void main()
+{
+    println("abc".hashCode() + " " + 42.hashCode() + " " + (-1L).hashCode() + " " + true.hashCode() + " " + 'a'.hashCode());
+    println(0.0.hashCode() == (-0.0).hashCode());
+    println(hashOf(Point { x: 1, y: 2 }) == hashOf(Point { x: 1, y: 2 }));
+    println(hashOf(Color.GREEN) + " " + hashOf<string?>(null));
+    println(same("a", "a") + " " + same(Point { x: 1, y: 2 }, Point { x: 1, y: 3 }) + " " + same(new Range(1), new Range(1)));
+    for (character c : "héllo".chars()) { print(c); print(' '); }
+    println();
+    println(2147483647.wrappingAdd(1) + " " + 2147483647.checkedAdd(1) + " " + 5.checkedMul(4));
+    println(2147483647.saturatingAdd(5) + " " + (-2147483647).saturatingSub(10) + " " + (-3).saturatingMul(2147483647));
+    ubyte u = 3;
+    ubyte v = 5;
+    println(u.saturatingSub(v) + " " + u.checkedSub(v) + " " + 9223372036854775807L.saturatingMul(2L));
+    integer total = 0;
+    for (integer i : new Range(5)) { total += i; }
+    println(total);
+}

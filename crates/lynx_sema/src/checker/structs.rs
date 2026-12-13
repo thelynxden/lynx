@@ -1273,8 +1273,12 @@ impl Checker<'_> {
             self.check_args(args);
             return ty;
         }
-        if matches!(self.out.types.kind(ty), TyKind::Param { .. }) && name.name == "toString" {
-            return self.builtin_call(callee, BuiltinMethod::ToString, name, args, span);
+        // Every value has `toString`, `hashCode`, and `equals`; for a type parameter they are
+        // its type argument's own.
+        if matches!(self.out.types.kind(ty), TyKind::Param { .. }) {
+            if let Some(&(_, method)) = BuiltinMethod::VALUE.iter().find(|(n, _)| *n == name.name) {
+                return self.builtin_call(callee, method, name, args, span);
+            }
         }
         let ty = self.bound_with_member(ty, &name.name, false);
         if let TyKind::Param { name: param, .. } = self.out.types.kind(ty).clone() {
@@ -1290,9 +1294,12 @@ impl Checker<'_> {
             let overloads = self.find_methods(def, &name.name);
             let def_name = self.out.defs[def.0 as usize].name.clone();
             if overloads.is_empty() {
-                if self.out.defs[def.0 as usize].kind == DefKind::Struct && name.name == "toString"
-                {
-                    return self.builtin_call(callee, BuiltinMethod::ToString, name, args, span);
+                if self.out.defs[def.0 as usize].kind == DefKind::Struct {
+                    if let Some(&(_, method)) =
+                        BuiltinMethod::VALUE.iter().find(|(n, _)| *n == name.name)
+                    {
+                        return self.builtin_call(callee, method, name, args, span);
+                    }
                 }
                 let message = format!(
                     "{} `{def_name}` has no method `{}`",
@@ -1378,10 +1385,15 @@ impl Checker<'_> {
                 let method = match name.name.as_str() {
                     "length" => BuiltinMethod::Length,
                     "toString" => BuiltinMethod::ToString,
+                    "hashCode" => BuiltinMethod::HashCode,
+                    "equals" => BuiltinMethod::Equals,
                     _ => {
                         let message = format!("arrays have no method `{}`", name.name);
-                        let suggestion = suggest(&name.name, ["length", "toString"].into_iter())
-                            .map(str::to_string);
+                        let suggestion = suggest(
+                            &name.name,
+                            ["length", "toString", "hashCode", "equals"].into_iter(),
+                        )
+                        .map(str::to_string);
                         self.unknown_method_message(message, name.span, suggestion);
                         self.check_args(args);
                         return self.error_ty();
@@ -1532,14 +1544,30 @@ impl Checker<'_> {
             BuiltinMethod::IndexOf => (vec![string], integer),
             BuiltinMethod::Substring => (vec![integer, integer], string),
             BuiltinMethod::Values => unreachable!("checked by static_call"),
+            BuiltinMethod::HashCode => (vec![], integer),
+            BuiltinMethod::Chars => {
+                let character = self.prim(P::Character);
+                (vec![], self.out.types.array(character))
+            }
             // The receiver's own type: `a.compareTo(b)` needs `b` of the same type.
-            BuiltinMethod::CompareTo => {
+            BuiltinMethod::CompareTo
+            | BuiltinMethod::Equals
+            | BuiltinMethod::Wrapping(_)
+            | BuiltinMethod::Checked(_)
+            | BuiltinMethod::Saturating(_) => {
                 let receiver = match &self.ast[callee].kind {
                     ExprKind::Member { object, .. } => self.out.expr_types.get(object).copied(),
                     _ => None,
                 };
-                let receiver = receiver.map(|r| self.inner_of(r).unwrap_or(r));
-                (vec![receiver.unwrap_or(integer)], integer)
+                let receiver = receiver
+                    .map(|r| self.inner_of(r).unwrap_or(r))
+                    .unwrap_or(integer);
+                match method {
+                    BuiltinMethod::CompareTo => (vec![receiver], integer),
+                    BuiltinMethod::Equals => (vec![receiver], boolean),
+                    BuiltinMethod::Checked(_) => (vec![receiver], self.nullable_of(receiver)),
+                    _ => (vec![receiver], receiver),
+                }
             }
         };
         if args.len() != params.len() {

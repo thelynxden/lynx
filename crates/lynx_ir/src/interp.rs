@@ -8,7 +8,7 @@ use std::rc::Rc;
 use crate::ir::*;
 
 #[derive(Clone, Debug, PartialEq)]
-enum Value {
+pub(crate) enum Value {
     Int(i128),
     Float(f64),
     Bool(bool),
@@ -28,7 +28,7 @@ enum Value {
 
 /// shortcut: objects are reference-counted, so cycles are never freed; the interpreter is
 /// for tests, and native programs use the garbage collector.
-struct Object {
+pub(crate) struct Object {
     class: ClassId,
     hash: i32,
     fields: RefCell<Vec<Value>>,
@@ -105,6 +105,7 @@ pub fn run(
         stderr,
         depth: 0,
         next_hash: 1,
+        natives: crate::natives::Natives::default(),
         frames: Vec::new(),
         caught: None,
     };
@@ -162,6 +163,8 @@ struct Machine<'a> {
     caught: Option<Value>,
     /// The identity hash of the next object, counted like the C runtime's.
     next_hash: i32,
+    /// Open files and the status of the runtime functions.
+    natives: crate::natives::Natives,
 }
 
 fn default_value(program: &Program, ty: Type) -> Value {
@@ -195,6 +198,42 @@ fn const_value(value: &Const, ty: Type) -> Value {
 }
 
 /// Keeps the low `bits` bits of `value`, as a signed or unsigned number.
+/// `hashCode()` of a value that is not an object; the C runtime computes the same
+/// (`lynx_hash_*` in lynx.h).
+fn value_hash(value: Value, ty: Type) -> i32 {
+    let fold = |bits: u64| (bits ^ (bits >> 32)) as u32 as i32;
+    match value {
+        Value::Int(v) => fold(v as u64),
+        Value::Bool(b) => i32::from(b),
+        Value::Char(c) => c as i32,
+        Value::Float(x) => {
+            // `f32` values are exact as `f64`, so both hash the same way.
+            let x = if ty == Type::F32 {
+                f64::from(x as f32)
+            } else {
+                x
+            };
+            let bits = if x == 0.0 {
+                0
+            } else if x.is_nan() {
+                0x7ff8_0000_0000_0000
+            } else {
+                x.to_bits()
+            };
+            fold(bits)
+        }
+        Value::Str(text) => {
+            let mut hash: u32 = 0x811c_9dc5;
+            for byte in text.bytes() {
+                hash ^= u32::from(byte);
+                hash = hash.wrapping_mul(0x0100_0193);
+            }
+            hash as i32
+        }
+        other => unreachable!("validated: hash of {other:?}"),
+    }
+}
+
 fn wrap(value: i128, bits: u32, signed: bool) -> i128 {
     let mask = if bits == 128 {
         u128::MAX
@@ -238,6 +277,10 @@ impl Machine<'_> {
     fn call(&mut self, func: FuncId, args: Vec<Value>) -> Result<Value, Trap> {
         if self.depth >= MAX_CALL_DEPTH {
             return Err(Trap::StackOverflow);
+        }
+        let f = &self.program.functions[func.0 as usize];
+        if f.native {
+            return Ok(self.natives.call(&f.symbol, &args));
         }
         self.depth += 1;
         self.frames.push(func);
@@ -557,6 +600,41 @@ impl Machine<'_> {
             Inst::IdentityHash { dst, object } => {
                 let hash = expect_object(&locals[object.0 as usize]).hash;
                 locals[dst.0 as usize] = Value::Int(i128::from(hash));
+            }
+            Inst::Hash { dst, src } => {
+                let hash = value_hash(get(locals, *src), f.local_type(*src));
+                locals[dst.0 as usize] = Value::Int(i128::from(hash));
+            }
+            Inst::StringChars { dst, src } => {
+                let Value::Str(text) = get(locals, *src) else {
+                    unreachable!("validated: a string")
+                };
+                let chars = text.chars().map(Value::Char).collect();
+                locals[dst.0 as usize] = Value::Array(Rc::new(RefCell::new(chars)));
+            }
+            Inst::CheckedBinary {
+                dst,
+                overflowed,
+                op,
+                lhs,
+                rhs,
+            } => {
+                let (Value::Int(a), Value::Int(b)) = (get(locals, *lhs), get(locals, *rhs)) else {
+                    unreachable!("validated: integers")
+                };
+                let (bits, signed) = f.local_type(*lhs).int().expect("validated: integers");
+                let exact = match op {
+                    BinOp::Add => a.checked_add(b),
+                    BinOp::Sub => a.checked_sub(b),
+                    _ => a.checked_mul(b),
+                };
+                // A product too large even for 128 bits overflowed any Lynx type.
+                let (value, fit) = match exact {
+                    Some(exact) => (wrap(exact, bits, signed), fits(exact, bits, signed)),
+                    None => (wrap(a.wrapping_mul(b), bits, signed), false),
+                };
+                locals[dst.0 as usize] = Value::Int(value);
+                locals[overflowed.0 as usize] = Value::Bool(!fit);
             }
             Inst::NewArray { dst, len } => {
                 let Value::Int(len) = get(locals, *len) else {

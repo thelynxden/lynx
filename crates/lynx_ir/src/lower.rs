@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use lynx_diagnostics::{Diagnostic, FileId, Span, codes};
 use lynx_sema::{
-    BuiltinMethod, Checked, DefId, DefKind, FnId, FnKind, Intrinsic, Resolution,
+    ArithmeticOp, BuiltinMethod, Checked, DefId, DefKind, FnId, FnKind, Intrinsic, Resolution,
     consts::Const as SemaConst,
     types::{Ty, TyKind, Types},
 };
@@ -66,6 +66,7 @@ pub fn lower(
             }
             shared
         },
+        core: module.core,
         fn_instances: HashMap::new(),
         class_instances: HashMap::new(),
         struct_instances: HashMap::new(),
@@ -177,6 +178,8 @@ struct Lowerer<'a> {
     module_tags: HashMap<FileId, String>,
     /// Struct, class, interface, and enum names that more than one module declares.
     shared_names: std::collections::HashSet<String>,
+    /// `lynx:core`.
+    core: Option<FileId>,
     /// The copy of each generic function, class, and struct for each set of type arguments.
     fn_instances: HashMap<(FnId, Vec<Ty>), FuncId>,
     class_instances: HashMap<(DefId, Vec<Ty>), ClassId>,
@@ -282,6 +285,8 @@ enum Generated {
     StructToString(StructId),
     /// Field-by-field `==` of a struct.
     StructEq(StructId),
+    /// `hashCode()` of a struct without its own: its fields' hash codes combined.
+    StructHash(StructId),
     /// `name()` of an enum value.
     EnumName(EnumId),
     /// `toString()` of an array: `[a, b, c]`.
@@ -1632,6 +1637,10 @@ impl<'a> Lowerer<'a> {
                     .ir_type(self.checked.locals[sema_local.0 as usize].ty)
                     .expect("checked loop variable");
                 self.declare(sema_local, ty, Some(name.name.clone()));
+                if !matches!(self.fb.locals[array.0 as usize].ty, Type::Array(_)) {
+                    self.for_each_iterable(*iterable, array, sema_local, ty, *body);
+                    return;
+                }
                 let len = self.temp(Type::I32);
                 self.fb.emit(Inst::ArrayLength { dst: len, array });
                 let index = self.constant(Type::I32, Const::Int(0));
@@ -1692,6 +1701,118 @@ impl<'a> Lowerer<'a> {
                 unreachable!("rejected by the type checker")
             }
         }
+    }
+
+    /// `for (T x : iterable)` over an `Iterable<T>`: `iterator()`, then `hasNext()` and
+    /// `next()` until it is done (Specification §16.2).
+    fn for_each_iterable(
+        &mut self,
+        expr: ExprId,
+        iterable: LocalId,
+        variable: lynx_sema::LocalId,
+        ty: Type,
+        body: StmtId,
+    ) {
+        let core_method = |lowerer: &Self, interface: &str, name: &str| {
+            let def = lowerer
+                .checked
+                .defs
+                .iter()
+                .position(|d| d.name == interface && Some(d.span.file) == lowerer.core)
+                .expect("lynx:core declares the iteration interfaces");
+            lowerer.checked.defs[def].methods[name][0]
+        };
+        let (iterator_fn, has_next_fn, next_fn) = (
+            core_method(self, "Iterable", "iterator"),
+            core_method(self, "Iterator", "hasNext"),
+            core_method(self, "Iterator", "next"),
+        );
+        let iterable_ty = self.checked.expr_types[&expr];
+        let iterable_ty = self.concrete(iterable_ty);
+        let iterable_ty = match self.types.kind(iterable_ty) {
+            TyKind::Nullable(inner) => *inner,
+            _ => iterable_ty,
+        };
+        let iterator = self
+            .call_method(iterable, iterable_ty, iterator_fn, Vec::new())
+            .expect("iterator() returns an Iterator");
+        // The iterator is an object: `Iterator<T>` is an interface.
+        let iterator_def = self.checked.functions[iterator_fn.0 as usize].ret;
+        let iterator_ty = {
+            let iterable_def = self.checked.functions[iterator_fn.0 as usize]
+                .owner
+                .expect("an interface method");
+            let instance = self.instance_of(iterable_ty, iterable_def);
+            let map = match instance {
+                Some(instance) => self.def_map(iterable_def, instance),
+                None => Vec::new(),
+            };
+            self.subst_with(iterator_def, &map)
+        };
+        let (head, block, exit) = (self.fb.block(), self.fb.block(), self.fb.block());
+        self.goto(head);
+        self.fb.switch_to(head);
+        let more = self
+            .call_method(iterator, iterator_ty, has_next_fn, Vec::new())
+            .expect("hasNext() returns a boolean");
+        self.fb.terminate(Terminator::Branch {
+            cond: more,
+            then: block,
+            otherwise: exit,
+        });
+        self.fb.switch_to(block);
+        let element = self
+            .call_method(iterator, iterator_ty, next_fn, Vec::new())
+            .expect("next() returns the element");
+        let element = self.convert(element, ty);
+        self.init_local(variable, Some(element));
+        self.loops.push((exit, Some(head)));
+        self.stmt(body);
+        self.loops.pop();
+        self.goto(head);
+        self.fb.switch_to(exit);
+    }
+
+    /// Calls interface method `method` on `receiver`, a value of the concrete type
+    /// `receiver_ty`: through the method table for objects, directly for structs.
+    fn call_method(
+        &mut self,
+        receiver: LocalId,
+        receiver_ty: Ty,
+        method: FnId,
+        args: Vec<LocalId>,
+    ) -> Option<LocalId> {
+        let sig = &self.checked.functions[method.0 as usize];
+        let (owner, slot) = (sig.owner.expect("a method"), sig.slot);
+        let owner_args = self.owner_args(receiver_ty, owner);
+        let instance = self.func(method, owner_args);
+        let ret = self.program.functions[instance.0 as usize].ret;
+        let dst = (ret != Type::Void).then(|| self.temp(ret));
+        let mut operands = vec![receiver];
+        operands.extend(args);
+        if let TyKind::Struct { id, .. } = self.types.kind(receiver_ty).clone() {
+            let implementation = self.checked.defs[id as usize]
+                .itables
+                .iter()
+                .find(|(interface, _)| *interface == owner)
+                .and_then(|(_, slots)| slots[slot? as usize])
+                .expect("checked: the struct implements the interface");
+            let func = self.method_for(receiver_ty, implementation)?;
+            self.fb.emit(Inst::Call {
+                dst,
+                func,
+                args: operands,
+            });
+        } else {
+            let interface = self.ir_interface(owner);
+            self.fb.emit(Inst::CallInterface {
+                dst,
+                interface,
+                slot: slot.expect("interface methods have slots"),
+                args: operands,
+            });
+        }
+        dst
     }
 
     /// Jumps to `target` unless the current block already ended (after `return` or `break`).
@@ -3457,6 +3578,16 @@ impl<'a> Lowerer<'a> {
                 self.fb.emit(Inst::TypeName { dst, object });
                 Some(dst)
             }
+            Resolution::Intrinsic(Intrinsic::UncheckedValue) => {
+                // The value without a null check: when `T` is itself nullable, the
+                // `T?` and `T` are the same and nothing changes.
+                let value = self.value(args[0]);
+                let target = self.expr_type(id);
+                if self.fb.locals[value.0 as usize].ty == target {
+                    return Some(value);
+                }
+                Some(self.unwrap(value))
+            }
             Resolution::Intrinsic(Intrinsic::StackTrace) => {
                 let dst = self.temp(Type::Str);
                 self.fb.emit(Inst::StackTrace { dst });
@@ -3570,6 +3701,24 @@ impl<'a> Lowerer<'a> {
                     BuiltinMethod::ToString | BuiltinMethod::Name => {
                         return Some(self.stringify(receiver));
                     }
+                    BuiltinMethod::HashCode => return Some(self.hash_value(receiver)),
+                    BuiltinMethod::Equals => {
+                        let other = self.value(args[0]);
+                        return Some(self.equal_values(receiver, other));
+                    }
+                    BuiltinMethod::Chars => {
+                        let ty = self.expr_type(id);
+                        let dst = self.temp(ty);
+                        self.fb.emit(Inst::StringChars { dst, src: receiver });
+                        return Some(dst);
+                    }
+                    BuiltinMethod::Wrapping(op)
+                    | BuiltinMethod::Checked(op)
+                    | BuiltinMethod::Saturating(op) => {
+                        let other = self.value(args[0]);
+                        let result_ty = self.expr_type(id);
+                        return Some(self.integer_method(method, op, receiver, other, result_ty));
+                    }
                     BuiltinMethod::Ordinal => return Some(self.convert(receiver, Type::I32)),
                     BuiltinMethod::Values => unreachable!("handled above"),
                     BuiltinMethod::Length => StrOp::Length,
@@ -3659,6 +3808,252 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// `hashCode()` of any value (Specification §4.5): objects through their method table,
+    /// structs through their own `hashCode()` or their fields, `null` as 0.
+    fn hash_value(&mut self, value: LocalId) -> LocalId {
+        let ty = self.fb.locals[value.0 as usize].ty;
+        match ty {
+            Type::Object | Type::Array(_) | Type::Option(_) => {
+                // Null hashes to 0; anything else by its own rule.
+                let result = self.temp(Type::I32);
+                let is_null = self.temp(Type::Bool);
+                self.fb.emit(Inst::IsNull {
+                    dst: is_null,
+                    src: value,
+                });
+                let (null, present, join) = (self.fb.block(), self.fb.block(), self.fb.block());
+                self.fb.terminate(Terminator::Branch {
+                    cond: is_null,
+                    then: null,
+                    otherwise: present,
+                });
+                self.fb.switch_to(null);
+                let zero = self.constant(Type::I32, Const::Int(0));
+                self.fb.emit(Inst::Copy {
+                    dst: result,
+                    src: zero,
+                });
+                self.goto(join);
+                self.fb.switch_to(present);
+                let hash = match ty {
+                    Type::Object => {
+                        let dst = self.temp(Type::I32);
+                        self.fb.emit(Inst::CallVirtual {
+                            dst: Some(dst),
+                            slot: 1,
+                            args: vec![value],
+                        });
+                        dst
+                    }
+                    // Arrays are equal only to themselves, so their length is a valid hash.
+                    Type::Array(_) => {
+                        let dst = self.temp(Type::I32);
+                        self.fb.emit(Inst::ArrayLength { dst, array: value });
+                        dst
+                    }
+                    _ => {
+                        let inner = self.unwrap(value);
+                        self.hash_value(inner)
+                    }
+                };
+                self.fb.emit(Inst::Copy {
+                    dst: result,
+                    src: hash,
+                });
+                self.goto(join);
+                self.fb.switch_to(join);
+                result
+            }
+            Type::Struct(id) => {
+                let (def, args) = self.struct_defs[id.0 as usize].clone();
+                let own = self.checked.defs[def.0 as usize]
+                    .methods
+                    .get("hashCode")
+                    .and_then(|list| {
+                        list.iter()
+                            .copied()
+                            .find(|&f| self.checked.functions[f.0 as usize].params.is_empty())
+                    });
+                let func = match own {
+                    Some(f) => self.func(f, args),
+                    None => self.generated(Generated::StructHash(id)),
+                };
+                let dst = self.temp(Type::I32);
+                self.fb.emit(Inst::Call {
+                    dst: Some(dst),
+                    func,
+                    args: vec![value],
+                });
+                dst
+            }
+            Type::Enum(_) => self.convert(value, Type::I32),
+            _ => {
+                let dst = self.temp(Type::I32);
+                self.fb.emit(Inst::Hash { dst, src: value });
+                dst
+            }
+        }
+    }
+
+    /// `a.equals(b)` of any value: `Object.equals` for objects (`null` equals only
+    /// `null`), `==` for everything else.
+    fn equal_values(&mut self, a: LocalId, b: LocalId) -> LocalId {
+        if self.fb.locals[a.0 as usize].ty != Type::Object {
+            return self.operate(ast::BinaryOp::Eq, a, b, Type::Bool);
+        }
+        let result = self.temp(Type::Bool);
+        let a_null = self.temp(Type::Bool);
+        self.fb.emit(Inst::IsNull {
+            dst: a_null,
+            src: a,
+        });
+        let (null, present, join) = (self.fb.block(), self.fb.block(), self.fb.block());
+        self.fb.terminate(Terminator::Branch {
+            cond: a_null,
+            then: null,
+            otherwise: present,
+        });
+        self.fb.switch_to(null);
+        self.fb.emit(Inst::IsNull {
+            dst: result,
+            src: b,
+        });
+        self.goto(join);
+        self.fb.switch_to(present);
+        self.fb.emit(Inst::CallVirtual {
+            dst: Some(result),
+            slot: 2,
+            args: vec![a, b],
+        });
+        self.goto(join);
+        self.fb.switch_to(join);
+        result
+    }
+
+    /// `a.wrappingAdd(b)`, `a.checkedAdd(b)`, `a.saturatingAdd(b)`, and their relatives.
+    fn integer_method(
+        &mut self,
+        method: BuiltinMethod,
+        op: ArithmeticOp,
+        a: LocalId,
+        b: LocalId,
+        result_ty: Type,
+    ) -> LocalId {
+        let ty = self.fb.locals[a.0 as usize].ty;
+        let op = match op {
+            ArithmeticOp::Add => BinOp::Add,
+            ArithmeticOp::Sub => BinOp::Sub,
+            ArithmeticOp::Mul => BinOp::Mul,
+        };
+        if let BuiltinMethod::Wrapping(_) = method {
+            let dst = self.temp(ty);
+            self.fb.emit(Inst::Binary {
+                dst,
+                op,
+                lhs: a,
+                rhs: b,
+                overflow: Overflow::Wrap,
+            });
+            return dst;
+        }
+        let (value, overflowed) = (self.temp(ty), self.temp(Type::Bool));
+        self.fb.emit(Inst::CheckedBinary {
+            dst: value,
+            overflowed,
+            op,
+            lhs: a,
+            rhs: b,
+        });
+        let result = self.temp(result_ty);
+        let (over, fine, join) = (self.fb.block(), self.fb.block(), self.fb.block());
+        self.fb.terminate(Terminator::Branch {
+            cond: overflowed,
+            then: over,
+            otherwise: fine,
+        });
+        self.fb.switch_to(fine);
+        let fine_value = if let BuiltinMethod::Checked(_) = method {
+            let dst = self.temp(result_ty);
+            self.fb.emit(Inst::Wrap { dst, src: value });
+            dst
+        } else {
+            value
+        };
+        self.fb.emit(Inst::Copy {
+            dst: result,
+            src: fine_value,
+        });
+        self.goto(join);
+        self.fb.switch_to(over);
+        if let BuiltinMethod::Checked(_) = method {
+            self.fb.emit(Inst::Null { dst: result });
+        } else {
+            // The limit the exact result went past.
+            let (bits, signed) = ty.int().expect("checked: an integer type");
+            let (min, max) = if signed {
+                (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1)
+            } else {
+                (0, (1i128 << bits) - 1)
+            };
+            let high = self.constant(ty, Const::Int(max));
+            let low = self.constant(ty, Const::Int(min));
+            // Whether the exact result was above the type's range (else below it).
+            let zero = self.constant(ty, Const::Int(0));
+            let above = match (op, signed) {
+                (BinOp::Sub, false) => None,
+                (_, false) => Some(self.constant(Type::Bool, Const::Bool(true))),
+                (BinOp::Add, true) => Some(self.compare_op(BinOp::Gt, b, zero)),
+                (BinOp::Sub, true) => Some(self.compare_op(BinOp::Lt, b, zero)),
+                (_, true) => {
+                    let a_negative = self.compare_op(BinOp::Lt, a, zero);
+                    let b_negative = self.compare_op(BinOp::Lt, b, zero);
+                    Some(self.compare_op(BinOp::Eq, a_negative, b_negative))
+                }
+            };
+            match above {
+                None => self.fb.emit(Inst::Copy {
+                    dst: result,
+                    src: low,
+                }),
+                Some(above) => {
+                    let (to_high, to_low) = (self.fb.block(), self.fb.block());
+                    self.fb.terminate(Terminator::Branch {
+                        cond: above,
+                        then: to_high,
+                        otherwise: to_low,
+                    });
+                    self.fb.switch_to(to_high);
+                    self.fb.emit(Inst::Copy {
+                        dst: result,
+                        src: high,
+                    });
+                    self.goto(join);
+                    self.fb.switch_to(to_low);
+                    self.fb.emit(Inst::Copy {
+                        dst: result,
+                        src: low,
+                    });
+                }
+            }
+        }
+        self.goto(join);
+        self.fb.switch_to(join);
+        result
+    }
+
+    /// A comparison of two values of the same type.
+    fn compare_op(&mut self, op: BinOp, a: LocalId, b: LocalId) -> LocalId {
+        let dst = self.temp(Type::Bool);
+        self.fb.emit(Inst::Binary {
+            dst,
+            op,
+            lhs: a,
+            rhs: b,
+            overflow: Overflow::Wrap,
+        });
+        dst
+    }
+
     /// `a.compareTo(b)` of numbers, characters, and strings: -1, 0, or 1.
     fn compare(&mut self, a: LocalId, b: LocalId) -> LocalId {
         if self.fb.locals[a.0 as usize].ty == Type::Str {
@@ -3746,6 +4141,12 @@ impl<'a> Lowerer<'a> {
                 format!("lx__eq_S{}", s.0),
                 vec![Type::Struct(s), Type::Struct(s)],
                 Type::Bool,
+            ),
+            Generated::StructHash(s) => (
+                format!("{}.hashCode", self.program.structs[s.0 as usize].name),
+                format!("lx__hash_S{}", s.0),
+                vec![Type::Struct(s)],
+                Type::I32,
             ),
             Generated::EnumName(e) => (
                 format!("{}.name", self.program.enums[e.0 as usize].name),
@@ -3974,6 +4375,46 @@ impl<'a> Lowerer<'a> {
                 self.fb.switch_to(different);
                 let no = self.constant(Type::Bool, Const::Bool(false));
                 self.fb.terminate(Terminator::Return(Some(no)));
+            }
+            Generated::StructHash(s) => {
+                // 31 * hash + each field's hash, wrapping, starting at 17.
+                let fields: Vec<Type> = self.program.structs[s.0 as usize]
+                    .fields
+                    .iter()
+                    .map(|f| f.ty)
+                    .collect();
+                let hash = self.fb.local(Type::I32, None);
+                let start = self.constant(Type::I32, Const::Int(17));
+                self.fb.emit(Inst::Copy {
+                    dst: hash,
+                    src: start,
+                });
+                for (index, ty) in fields.into_iter().enumerate() {
+                    let field = self.temp(ty);
+                    self.fb.emit(Inst::Field {
+                        dst: field,
+                        src: params[0],
+                        field: index as u32,
+                    });
+                    let field_hash = self.hash_value(field);
+                    let factor = self.constant(Type::I32, Const::Int(31));
+                    let scaled = self.temp(Type::I32);
+                    self.fb.emit(Inst::Binary {
+                        dst: scaled,
+                        op: BinOp::Mul,
+                        lhs: hash,
+                        rhs: factor,
+                        overflow: Overflow::Wrap,
+                    });
+                    self.fb.emit(Inst::Binary {
+                        dst: hash,
+                        op: BinOp::Add,
+                        lhs: scaled,
+                        rhs: field_hash,
+                        overflow: Overflow::Wrap,
+                    });
+                }
+                self.fb.terminate(Terminator::Return(Some(hash)));
             }
             Generated::ArrayToString(a) => {
                 // `[a, b, c]`, each element with its own `toString()`.

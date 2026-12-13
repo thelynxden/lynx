@@ -65,7 +65,8 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 13: generics
 - [x] Phase 14: modules and packages
 - [x] Phase 15: annotations
-- [ ] Phase 16: standard library
+- [x] Phase 16: standard library (`lynx:collections`, `strings`, `math`, `filesystem`, `json`, `testing`)
+- [ ] Phase 17: Den
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 

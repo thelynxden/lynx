@@ -9,6 +9,7 @@
 pub mod interp;
 pub mod ir;
 mod lower;
+pub mod natives;
 mod print;
 mod prune;
 mod validate;

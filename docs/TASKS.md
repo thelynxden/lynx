@@ -263,15 +263,15 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 16 — Standard library
 
-- [ ] **T16.1** `lynx:core`: `Object`, string and numeric methods, wrapping/checked/saturating arithmetic, `Iterable`, `Iterator`, `Comparable`, `Closeable`, functional interfaces. *Test:* `@Test` tests inside the library, plus run tests.
-- [ ] **T16.2** For-each over `Iterable<T>`, and `string.chars()`. *Test:* run tests.
-- [ ] **T16.3** `lynx:collections`: `List<T>`, `Map<K, V>` (hash map using `hashCode` and `equals`), `Set<T>`. *Test:* library tests, including growth, removal, and iteration order rules.
-- [ ] **T16.4** `lynx:strings`: `StringBuilder`, formatting, number parsing. *Test:* library tests.
-- [ ] **T16.5** `lynx:math`. *Test:* library tests.
-- [ ] **T16.6** Runtime platform layer for files (Win32 and POSIX), then `lynx:filesystem`: read, write, open, directories, paths, and the `IOException` family. *Test:* tests using temporary directories on all three platforms.
-- [ ] **T16.7** `lynx:testing`: `@Test`, `assertEquals`, `assertTrue`, `assertThrows`, and a test runner entry point. *Test:* a failing assertion reports the expected and actual values.
-- [ ] **T16.8** Examples 10 and 19 pass. *Test:* example tests.
-- [ ] **T16.9** `lynx:json` (parse and serialize). *Test:* library tests against a JSON conformance suite.
+- [x] **T16.1** `lynx:core`: `Object`, string and numeric methods, wrapping/checked/saturating arithmetic, `Iterable`, `Iterator`, `Comparable`, `Closeable`, functional interfaces. *Test:* run tests; library tests use `TestRunner` from `lynx:testing` until `den test` runs `@Test` functions (T17.8).
+- [x] **T16.2** For-each over `Iterable<T>`, and `string.chars()`. *Test:* run tests.
+- [x] **T16.3** `lynx:collections`: `List<T>`, `Map<K, V>` (hash map using `hashCode` and `equals`), `Set<T>`. *Test:* library tests, including growth, removal, and iteration order rules.
+- [x] **T16.4** `lynx:strings`: `StringBuilder`, formatting, number parsing. *Test:* library tests.
+- [x] **T16.5** `lynx:math`. *Test:* library tests.
+- [x] **T16.6** Runtime platform layer for files (Win32 and POSIX), then `lynx:filesystem`: read, write, open, directories, paths, and the `IOException` family. *Test:* tests using temporary directories on all three platforms.
+- [x] **T16.7** `lynx:testing`: `@Test`, `assertEquals`, `assertTrue`, `assertThrows`, and a test runner entry point. *Test:* a failing assertion reports the expected and actual values.
+- [x] **T16.8** Examples 10 and 19 pass. *Test:* example tests.
+- [x] **T16.9** `lynx:json` (parse and serialize). *Test:* library tests against a JSON conformance suite.
 
 ## Phase 17 — Den (Go)
 
@@ -382,6 +382,6 @@ Each must be settled, and the specification updated, before the task that needs 
 | Data-race memory model | §21.2 | T19.5 |
 | TLS provider for `lynx:http` | — | T19.7 |
 | Registry protocol | Architecture §11 | T17.15 |
-| Mutating struct methods | §13.3 | Before `lynx:collections` needs struct-heavy APIs (T16.3) |
+| Mutating struct methods | §13.3 | Optional: `lynx:collections` (T16.3) is built from classes and did not need them |
 | Enums with data and pattern matching | §14 | Optional; after Phase 16 |
 | String interpolation | §3.5 | Optional; any time after Phase 6 |

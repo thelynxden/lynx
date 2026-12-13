@@ -1,0 +1,574 @@
+// lynx:collections (Specification §17.2): growable lists, maps, and sets.
+//
+// `List` keeps its elements in order. `Map` and `Set` hash their keys with `hashCode()`
+// and compare them with `equals()`, and iterate in the order keys were first added.
+
+// A growable array.
+export class List<T> implements Iterable<T>
+{
+    private T?[] items = new T?[8];
+    private integer count = 0;
+
+    public List()
+    {
+    }
+
+    public integer size()
+    {
+        return count;
+    }
+
+    public boolean isEmpty()
+    {
+        return count == 0;
+    }
+
+    // Adds an element at the end.
+    public void add(T item)
+    {
+        grow(count + 1);
+        items[count] = item;
+        count++;
+    }
+
+    // Adds every element of another list at the end.
+    public void addAll(List<T> other)
+    {
+        for (T item : other)
+        {
+            add(item);
+        }
+    }
+
+    // Inserts an element before the one at `index` (or at the end, for `index == size()`).
+    public void insert(integer index, T item)
+    {
+        if (index < 0 || index > count)
+        {
+            throw new IndexOutOfBoundsException("index " + index + " is out of range for a list of size " + count);
+        }
+        grow(count + 1);
+        integer i = count;
+        while (i > index)
+        {
+            items[i] = items[i - 1];
+            i--;
+        }
+        items[index] = item;
+        count++;
+    }
+
+    public T get(integer index)
+    {
+        check(index);
+        return uncheckedValue(items[index]);
+    }
+
+    public void set(integer index, T item)
+    {
+        check(index);
+        items[index] = item;
+    }
+
+    // Removes the element at `index` and returns it.
+    public T removeAt(integer index)
+    {
+        check(index);
+        T removed = uncheckedValue(items[index]);
+        for (integer i = index; i < count - 1; i++)
+        {
+            items[i] = items[i + 1];
+        }
+        count--;
+        items[count] = null;
+        return removed;
+    }
+
+    // Removes the first element equal to `item`; returns whether there was one.
+    public boolean remove(T item)
+    {
+        integer index = indexOf(item);
+        if (index < 0)
+        {
+            return false;
+        }
+        removeAt(index);
+        return true;
+    }
+
+    // The index of the first element equal to `item`, or -1.
+    public integer indexOf(T item)
+    {
+        for (integer i = 0; i < count; i++)
+        {
+            if (uncheckedValue(items[i]).equals(item))
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public boolean contains(T item)
+    {
+        return indexOf(item) >= 0;
+    }
+
+    public void clear()
+    {
+        items = new T?[8];
+        count = 0;
+    }
+
+    public T first()
+    {
+        return get(0);
+    }
+
+    public T last()
+    {
+        return get(count - 1);
+    }
+
+    // The elements that satisfy `predicate`, in order.
+    public List<T> filter(Predicate<T> predicate)
+    {
+        List<T> result = new List<T>();
+        for (T item : this)
+        {
+            if (predicate.test(item))
+            {
+                result.add(item);
+            }
+        }
+        return result;
+    }
+
+    // Each element converted with `mapper`, in order.
+    public List<R> map<R>(Function<T, R> mapper)
+    {
+        List<R> result = new List<R>();
+        for (T item : this)
+        {
+            result.add(mapper.apply(item));
+        }
+        return result;
+    }
+
+    @Override
+    public Iterator<T> iterator()
+    {
+        return new ListIterator<T>(this);
+    }
+
+    @Override
+    public string toString()
+    {
+        string text = "[";
+        for (integer i = 0; i < count; i++)
+        {
+            if (i > 0)
+            {
+                text = text + ", ";
+            }
+            text = text + uncheckedValue(items[i]);
+        }
+        return text + "]";
+    }
+
+    private void check(integer index)
+    {
+        if (index < 0 || index >= count)
+        {
+            throw new IndexOutOfBoundsException("index " + index + " is out of range for a list of size " + count);
+        }
+    }
+
+    private void grow(integer needed)
+    {
+        if (needed <= items.length())
+        {
+            return;
+        }
+        integer capacity = items.length() * 2;
+        while (capacity < needed)
+        {
+            capacity = capacity * 2;
+        }
+        T?[] larger = new T?[capacity];
+        for (integer i = 0; i < count; i++)
+        {
+            larger[i] = items[i];
+        }
+        items = larger;
+    }
+}
+
+class ListIterator<T> implements Iterator<T>
+{
+    private List<T> list;
+    private integer position = 0;
+
+    public ListIterator(List<T> list)
+    {
+        this.list = list;
+    }
+
+    @Override
+    public boolean hasNext()
+    {
+        return position < list.size();
+    }
+
+    @Override
+    public T next()
+    {
+        T item = list.get(position);
+        position++;
+        return item;
+    }
+}
+
+// A hash map from keys to values, iterated in the order keys were first added.
+export class Map<K, V>
+{
+    // Entries in the order they were added; removed ones are marked dead until the next
+    // rebuild. `table` maps hash slots to entry indexes (-1 for an empty slot).
+    private K?[] entryKeys = new K?[8];
+    private V?[] entryValues = new V?[8];
+    private integer[] hashes = new integer[8];
+    private boolean[] live = new boolean[8];
+    private integer entries = 0;
+    private integer count = 0;
+    private integer[] table = emptyTable(16);
+
+    public Map()
+    {
+    }
+
+    public integer size()
+    {
+        return count;
+    }
+
+    public boolean isEmpty()
+    {
+        return count == 0;
+    }
+
+    // Sets the value for `key`, replacing any earlier one.
+    public void put(K key, V value)
+    {
+        integer hash = key.hashCode();
+        integer found = find(key, hash);
+        if (found >= 0)
+        {
+            entryValues[found] = value;
+            return;
+        }
+        if (entries == entryKeys.length())
+        {
+            rebuild(count * 2 + 8);
+        }
+        entryKeys[entries] = key;
+        entryValues[entries] = value;
+        hashes[entries] = hash;
+        live[entries] = true;
+        insertIndex(hash, entries);
+        entries++;
+        count++;
+    }
+
+    // The value for `key`, or null when there is none.
+    public V? get(K key)
+    {
+        integer found = find(key, key.hashCode());
+        if (found < 0)
+        {
+            return null;
+        }
+        return entryValues[found];
+    }
+
+    // The value for `key`, or `fallback` when there is none.
+    public V getOrDefault(K key, V fallback)
+    {
+        integer found = find(key, key.hashCode());
+        if (found < 0)
+        {
+            return fallback;
+        }
+        return uncheckedValue(entryValues[found]);
+    }
+
+    public boolean containsKey(K key)
+    {
+        return find(key, key.hashCode()) >= 0;
+    }
+
+    // Removes `key` and its value; returns whether it was there.
+    public boolean remove(K key)
+    {
+        integer found = find(key, key.hashCode());
+        if (found < 0)
+        {
+            return false;
+        }
+        live[found] = false;
+        entryKeys[found] = null;
+        entryValues[found] = null;
+        count--;
+        return true;
+    }
+
+    public void clear()
+    {
+        entryKeys = new K?[8];
+        entryValues = new V?[8];
+        hashes = new integer[8];
+        live = new boolean[8];
+        entries = 0;
+        count = 0;
+        table = emptyTable(16);
+    }
+
+    // The keys, in the order they were added.
+    public List<K> keys()
+    {
+        List<K> result = new List<K>();
+        for (integer i = 0; i < entries; i++)
+        {
+            if (live[i])
+            {
+                result.add(uncheckedValue(entryKeys[i]));
+            }
+        }
+        return result;
+    }
+
+    // The values, in the order their keys were added.
+    public List<V> values()
+    {
+        List<V> result = new List<V>();
+        for (integer i = 0; i < entries; i++)
+        {
+            if (live[i])
+            {
+                result.add(uncheckedValue(entryValues[i]));
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public string toString()
+    {
+        string text = "{";
+        boolean first = true;
+        for (integer i = 0; i < entries; i++)
+        {
+            if (live[i])
+            {
+                if (!first)
+                {
+                    text = text + ", ";
+                }
+                first = false;
+                text = text + uncheckedValue(entryKeys[i]) + ": " + uncheckedValue(entryValues[i]);
+            }
+        }
+        return text + "}";
+    }
+
+    // The entry index of `key`, or -1.
+    private integer find(K key, integer hash)
+    {
+        integer mask = table.length() - 1;
+        integer slot = (hash ^ (hash >> 16)) & mask;
+        while (true)
+        {
+            integer entry = table[slot];
+            if (entry == -1)
+            {
+                return -1;
+            }
+            if (live[entry] && hashes[entry] == hash && uncheckedValue(entryKeys[entry]).equals(key))
+            {
+                return entry;
+            }
+            slot = (slot + 1) & mask;
+        }
+    }
+
+    private void insertIndex(integer hash, integer entry)
+    {
+        integer mask = table.length() - 1;
+        integer slot = (hash ^ (hash >> 16)) & mask;
+        while (table[slot] != -1)
+        {
+            slot = (slot + 1) & mask;
+        }
+        table[slot] = entry;
+    }
+
+    // Copies the live entries into arrays with room for `capacity`, dropping dead ones.
+    private void rebuild(integer capacity)
+    {
+        K?[] oldKeys = entryKeys;
+        V?[] oldValues = entryValues;
+        integer[] oldHashes = hashes;
+        boolean[] oldLive = live;
+        integer oldEntries = entries;
+        entryKeys = new K?[capacity];
+        entryValues = new V?[capacity];
+        hashes = new integer[capacity];
+        live = new boolean[capacity];
+        integer size = 16;
+        while (size < capacity * 2)
+        {
+            size = size * 2;
+        }
+        table = emptyTable(size);
+        entries = 0;
+        for (integer i = 0; i < oldEntries; i++)
+        {
+            if (oldLive[i])
+            {
+                entryKeys[entries] = oldKeys[i];
+                entryValues[entries] = oldValues[i];
+                hashes[entries] = oldHashes[i];
+                live[entries] = true;
+                insertIndex(oldHashes[i], entries);
+                entries++;
+            }
+        }
+    }
+}
+
+integer[] emptyTable(integer size)
+{
+    integer[] table = new integer[size];
+    for (integer i = 0; i < size; i++)
+    {
+        table[i] = -1;
+    }
+    return table;
+}
+
+// A set of distinct values, iterated in the order they were first added.
+export class Set<T> implements Iterable<T>
+{
+    private Map<T, boolean> members = new Map<T, boolean>();
+
+    public Set()
+    {
+    }
+
+    public integer size()
+    {
+        return members.size();
+    }
+
+    public boolean isEmpty()
+    {
+        return members.isEmpty();
+    }
+
+    // Adds `item`; returns whether it was new.
+    public boolean add(T item)
+    {
+        if (members.containsKey(item))
+        {
+            return false;
+        }
+        members.put(item, true);
+        return true;
+    }
+
+    public boolean contains(T item)
+    {
+        return members.containsKey(item);
+    }
+
+    // Removes `item`; returns whether it was there.
+    public boolean remove(T item)
+    {
+        return members.remove(item);
+    }
+
+    public void clear()
+    {
+        members.clear();
+    }
+
+    @Override
+    public Iterator<T> iterator()
+    {
+        return members.keys().iterator();
+    }
+
+    @Override
+    public string toString()
+    {
+        string text = "{";
+        boolean first = true;
+        for (T item : this)
+        {
+            if (!first)
+            {
+                text = text + ", ";
+            }
+            first = false;
+            text = text + item;
+        }
+        return text + "}";
+    }
+}
+
+// Sorts a list in place, smallest first. The sort is stable: equal elements keep their
+// order.
+export void sort<T extends Comparable<T>>(List<T> list)
+{
+    // Insertion sort into a merge sort for larger lists.
+    integer n = list.size();
+    if (n < 2)
+    {
+        return;
+    }
+    List<T> buffer = new List<T>();
+    for (T item : list)
+    {
+        buffer.add(item);
+    }
+    mergeSort(list, buffer, 0, n);
+}
+
+void mergeSort<T extends Comparable<T>>(List<T> list, List<T> buffer, integer start, integer end)
+{
+    if (end - start < 2)
+    {
+        return;
+    }
+    integer middle = start + (end - start) / 2;
+    mergeSort(list, buffer, start, middle);
+    mergeSort(list, buffer, middle, end);
+    integer left = start;
+    integer right = middle;
+    for (integer i = start; i < end; i++)
+    {
+        if (left < middle && (right >= end || list.get(left).compareTo(list.get(right)) <= 0))
+        {
+            buffer.set(i, list.get(left));
+            left++;
+        }
+        else
+        {
+            buffer.set(i, list.get(right));
+            right++;
+        }
+    }
+    for (integer i = start; i < end; i++)
+    {
+        list.set(i, buffer.get(i));
+    }
+}

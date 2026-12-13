@@ -352,7 +352,12 @@ fn run_program(
     };
     match backend {
         Backend::Interp => {
-            if program.functions.iter().any(|f| f.native) {
+            // The interpreter has the standard library's runtime functions, but not others.
+            if program
+                .functions
+                .iter()
+                .any(|f| f.native && !lynx_ir::natives::supported(&f.symbol))
+            {
                 eprintln!(
                     "error: the interpreter cannot call `native` functions; use `--backend c`"
                 );

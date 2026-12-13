@@ -133,7 +133,7 @@ Library-defined types keep PascalCase names, for example `Task<T>` and `List<T>`
 ### 4.1 Integer arithmetic
 
 - Integers use two's complement.
-- Overflow throws `OverflowException` in Debug builds and wraps in Release builds. `lynx:core` provides explicit wrapping, checked, and saturating operations for code that needs the same behavior in every build.
+- Overflow throws `OverflowException` in Debug builds and wraps in Release builds. Integer types have `wrappingAdd`, `checkedAdd` (null on overflow), and `saturatingAdd` methods, and the same for `Sub` and `Mul`, for code that needs the same behavior in every build (§4.5).
 - Integer division or remainder by zero always throws `ArithmeticException`.
 - Floating-point arithmetic follows IEEE 754: infinities and NaN, no exceptions.
 
@@ -184,6 +184,8 @@ String methods (more arrive with `lynx:strings`):
 | `contains(string)`, `startsWith(string)`, `endsWith(string)` | Substring tests (`boolean`); the empty string is contained everywhere |
 | `indexOf(string)` | Byte offset of the first occurrence, or `-1`; `0` for the empty string |
 | `substring(integer start, integer end)` | The bytes from `start` up to, not including, `end` |
+| `chars()` | The characters, as a `character[]` |
+| `compareTo(string)` | -1, 0, or 1, comparing bytes |
 | `toString()` | The string itself |
 
 `substring` throws `IndexOutOfBoundsException` when `start` is negative, `end` is past the end, `start` is after `end`, or either offset falls inside a multi-byte character.
@@ -196,7 +198,10 @@ String methods (more arrive with `lynx:strings`):
 
 ### 4.5 Methods on built-in types
 
-Built-in types have methods (`name.trim()`, `age.toString()`). Their method sets are declared in `lynx:core` and implemented with compiler intrinsics. User code cannot add methods to built-in types. Every primitive type except `void` has `toString()`; strings have the methods in §4.3. Numbers, `character`, and `string` have `compareTo(other)`, which takes the same type and returns `-1`, `0`, or `1` (strings compare byte by byte; a `NaN` compares as equal to everything), so they satisfy `Comparable` bounds (§15.2).
+Built-in types have methods (`name.trim()`, `age.toString()`). Their method sets are declared in `lynx:core` and implemented with compiler intrinsics. User code cannot add methods to built-in types. Strings have the methods in §4.3.
+
+- Every type has `toString()`, `hashCode()`, and `equals(other)`, including structs, enums, arrays, and type parameters (whose methods are their type argument's). Objects use `Object`'s methods, which classes override; for every other value `equals` is `==`, and `hashCode` is the same for equal values (structs combine their fields, unless they declare their own; `null` is 0). Collections rely on both (StandardLibrary.md).
+- Integer types have `wrappingAdd`, `wrappingSub`, and `wrappingMul`; `checkedAdd`, `checkedSub`, and `checkedMul`, which return `null` on overflow; and `saturatingAdd`, `saturatingSub`, and `saturatingMul`, which stop at the type's limits. They behave the same in Debug and Release builds. Numbers, `character`, and `string` have `compareTo(other)`, which takes the same type and returns `-1`, `0`, or `1` (strings compare byte by byte; a `NaN` compares as equal to everything), so they satisfy `Comparable` bounds (§15.2).
 
 `toString()` produces:
 
@@ -885,7 +890,7 @@ for (string name : names)
 }
 ```
 
-The for-each loop accepts arrays and any `Iterable<T>`. Its loop variable is a fresh variable on each iteration, so a lambda that captures it sees that iteration's value. The variable's declared type must be one the elements convert to (`for (long n : integers)`, `for (Animal a : cats)`), or `var`. The array is computed once, before the first iteration.
+The for-each loop accepts arrays and any `Iterable<T>` (`lynx:core`): it calls `iterator()` once, then `hasNext()` before and `next()` for each iteration. Its loop variable is a fresh variable on each iteration, so a lambda that captures it sees that iteration's value. The variable's declared type must be one the elements convert to (`for (long n : integers)`, `for (Animal a : cats)`), or `var`. The array is computed once, before the first iteration.
 
 ### 16.3 Jumps
 
@@ -962,7 +967,7 @@ println(numbers.length());
 
 ### 17.2 Collections
 
-Growable collections live in `lynx:collections`: `List<T>`, `Map<K, V>`, `Set<T>`, and others. They implement `Iterable<T>` and work with for-each.
+Growable collections live in `lynx:collections`: `List<T>`, `Map<K, V>`, and `Set<T>` (StandardLibrary.md). Lists and sets implement `Iterable<T>` and work with for-each. Maps and sets hash keys with `hashCode()`, compare them with `equals()` (§4.5), and iterate in the order keys were first added.
 
 ```java
 import { List, Map } from "lynx:collections";

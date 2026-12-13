@@ -1,0 +1,166 @@
+// lynx:math: constants and functions on numbers.
+
+native double lynx_math_sqrt(double x);
+native double lynx_math_sin(double x);
+native double lynx_math_cos(double x);
+native double lynx_math_tan(double x);
+native double lynx_math_asin(double x);
+native double lynx_math_acos(double x);
+native double lynx_math_atan(double x);
+native double lynx_math_atan2(double y, double x);
+native double lynx_math_exp(double x);
+native double lynx_math_log(double x);
+native double lynx_math_log10(double x);
+native double lynx_math_pow(double x, double y);
+native double lynx_math_floor(double x);
+native double lynx_math_ceil(double x);
+native double lynx_math_round(double x);
+
+export class Math
+{
+    public static final double PI = 3.141592653589793;
+    public static final double E = 2.718281828459045;
+
+    public static integer abs(integer x)
+    {
+        return x < 0 ? -x : x;
+    }
+
+    public static long abs(long x)
+    {
+        return x < 0 ? -x : x;
+    }
+
+    public static double abs(double x)
+    {
+        return x < 0.0 || (x == 0.0 && 1.0 / x < 0.0) ? -x : x;
+    }
+
+    public static integer min(integer a, integer b)
+    {
+        return a <= b ? a : b;
+    }
+
+    public static long min(long a, long b)
+    {
+        return a <= b ? a : b;
+    }
+
+    public static double min(double a, double b)
+    {
+        return a <= b ? a : b;
+    }
+
+    public static integer max(integer a, integer b)
+    {
+        return a >= b ? a : b;
+    }
+
+    public static long max(long a, long b)
+    {
+        return a >= b ? a : b;
+    }
+
+    public static double max(double a, double b)
+    {
+        return a >= b ? a : b;
+    }
+
+    // `x`, or the nearer limit when it is outside `low..high`.
+    public static integer clamp(integer x, integer low, integer high)
+    {
+        return x < low ? low : (x > high ? high : x);
+    }
+
+    public static double clamp(double x, double low, double high)
+    {
+        return x < low ? low : (x > high ? high : x);
+    }
+
+    public static double sqrt(double x)
+    {
+        return lynx_math_sqrt(x);
+    }
+
+    public static double pow(double x, double y)
+    {
+        return lynx_math_pow(x, y);
+    }
+
+    public static double sin(double x)
+    {
+        return lynx_math_sin(x);
+    }
+
+    public static double cos(double x)
+    {
+        return lynx_math_cos(x);
+    }
+
+    public static double tan(double x)
+    {
+        return lynx_math_tan(x);
+    }
+
+    public static double asin(double x)
+    {
+        return lynx_math_asin(x);
+    }
+
+    public static double acos(double x)
+    {
+        return lynx_math_acos(x);
+    }
+
+    public static double atan(double x)
+    {
+        return lynx_math_atan(x);
+    }
+
+    public static double atan2(double y, double x)
+    {
+        return lynx_math_atan2(y, x);
+    }
+
+    public static double exp(double x)
+    {
+        return lynx_math_exp(x);
+    }
+
+    // The natural logarithm.
+    public static double log(double x)
+    {
+        return lynx_math_log(x);
+    }
+
+    public static double log10(double x)
+    {
+        return lynx_math_log10(x);
+    }
+
+    public static double floor(double x)
+    {
+        return lynx_math_floor(x);
+    }
+
+    public static double ceil(double x)
+    {
+        return lynx_math_ceil(x);
+    }
+
+    // The nearest whole number, halves away from zero: `round(2.5)` is 3.0.
+    public static double round(double x)
+    {
+        return lynx_math_round(x);
+    }
+
+    public static boolean isNaN(double x)
+    {
+        return x != x;
+    }
+
+    public static boolean isInfinite(double x)
+    {
+        return x == 1.0 / 0.0 || x == -1.0 / 0.0;
+    }
+}

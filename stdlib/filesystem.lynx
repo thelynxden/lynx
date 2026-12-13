@@ -1,0 +1,359 @@
+// lynx:filesystem: files, directories, and paths. Paths are strings; `/` separates their
+// parts on every platform, and Windows also accepts `\`.
+
+native integer lynx_status();
+native string lynx_status_message();
+native string lynx_fs_read(string path);
+native void lynx_fs_write(string path, string text, boolean append);
+native boolean lynx_fs_exists(string path);
+native boolean lynx_fs_is_directory(string path);
+native long lynx_fs_size(string path);
+native void lynx_fs_create_directory(string path);
+native void lynx_fs_delete(string path);
+native string[] lynx_fs_list(string path);
+native string lynx_fs_temp_directory();
+native integer lynx_fs_open(string path, integer mode);
+native string lynx_fs_read_line(integer handle);
+native string lynx_fs_read_rest(integer handle);
+native void lynx_fs_write_handle(integer handle, string text);
+native void lynx_fs_close(integer handle);
+
+// Input or output failed. The subclasses name the common causes.
+export class IOException extends Exception
+{
+    public IOException(string message)
+    {
+        super(message);
+    }
+}
+
+export class FileNotFoundException extends IOException
+{
+    public FileNotFoundException(string message)
+    {
+        super(message);
+    }
+}
+
+export class PermissionException extends IOException
+{
+    public PermissionException(string message)
+    {
+        super(message);
+    }
+}
+
+export class FileExistsException extends IOException
+{
+    public FileExistsException(string message)
+    {
+        super(message);
+    }
+}
+
+// Throws the exception for the last runtime call's status, if it failed.
+void check(string action, string path)
+{
+    integer status = lynx_status();
+    if (status == 0)
+    {
+        return;
+    }
+    string what = "cannot " + action + " `" + path + "`";
+    if (status == 1)
+    {
+        throw new FileNotFoundException(what + ": it does not exist");
+    }
+    if (status == 2)
+    {
+        throw new PermissionException(what + ": permission denied");
+    }
+    if (status == 3)
+    {
+        throw new FileExistsException(what + ": it already exists");
+    }
+    throw new IOException(what + ": " + lynx_status_message());
+}
+
+// The whole content of a file, as text.
+export string read(string path)
+{
+    string text = lynx_fs_read(path);
+    check("read", path);
+    return text;
+}
+
+// The lines of a file, without their line breaks.
+export string[] readLines(string path)
+{
+    string text = read(path);
+    if (text.isEmpty())
+    {
+        return [];
+    }
+    integer count = 1;
+    for (character c : text.chars())
+    {
+        if (c == '\n')
+        {
+            count++;
+        }
+    }
+    if (text.endsWith("\n"))
+    {
+        count--;
+    }
+    string[] lines = new string[count];
+    File file = openRead(path);
+    for (integer i = 0; i < count; i++)
+    {
+        lines[i] = file.readLine() ?? "";
+    }
+    file.close();
+    return lines;
+}
+
+// Replaces a file's content with `text`, creating the file if needed.
+export void write(string path, string text)
+{
+    lynx_fs_write(path, text, false);
+    check("write", path);
+}
+
+// Adds `text` at the end of a file, creating the file if needed.
+export void append(string path, string text)
+{
+    lynx_fs_write(path, text, true);
+    check("write", path);
+}
+
+export boolean exists(string path)
+{
+    return lynx_fs_exists(path);
+}
+
+export boolean isDirectory(string path)
+{
+    return lynx_fs_is_directory(path);
+}
+
+export boolean isFile(string path)
+{
+    return lynx_fs_exists(path) && !lynx_fs_is_directory(path);
+}
+
+// A file's size in bytes.
+export long size(string path)
+{
+    long bytes = lynx_fs_size(path);
+    check("measure", path);
+    return bytes;
+}
+
+// Creates a directory; its parent must exist.
+export void createDirectory(string path)
+{
+    lynx_fs_create_directory(path);
+    check("create", path);
+}
+
+// Creates a directory and any missing parents. An existing directory is fine.
+export void createDirectories(string path)
+{
+    if (isDirectory(path))
+    {
+        return;
+    }
+    string above = parent(path);
+    if (!above.isEmpty() && above != path)
+    {
+        createDirectories(above);
+    }
+    createDirectory(path);
+}
+
+// Deletes a file, or an empty directory.
+export void delete(string path)
+{
+    lynx_fs_delete(path);
+    check("delete", path);
+}
+
+// Deletes a file, or a directory with everything in it.
+export void deleteRecursively(string path)
+{
+    if (isDirectory(path))
+    {
+        for (string name : list(path))
+        {
+            deleteRecursively(join(path, name));
+        }
+    }
+    delete(path);
+}
+
+// The names in a directory, sorted.
+export string[] list(string path)
+{
+    string[] names = lynx_fs_list(path);
+    check("list", path);
+    return names;
+}
+
+// Creates a new, empty directory for temporary files and returns its path.
+export string tempDirectory()
+{
+    string path = lynx_fs_temp_directory();
+    check("create a temporary directory in", "the system's temporary directory");
+    return path;
+}
+
+// `a` and `b` joined with `/`.
+export string join(string a, string b)
+{
+    if (a.isEmpty())
+    {
+        return b;
+    }
+    if (a.endsWith("/") || a.endsWith("\\"))
+    {
+        return a + b;
+    }
+    return a + "/" + b;
+}
+
+// The last part of a path: `fileName("a/b.txt")` is `b.txt`.
+export string fileName(string path)
+{
+    integer at = lastSeparator(path);
+    return at < 0 ? path : path.substring(at + 1, path.length());
+}
+
+// Everything before the last part: `parent("a/b.txt")` is `a`, and `parent("b.txt")` is
+// empty.
+export string parent(string path)
+{
+    integer at = lastSeparator(path);
+    return at <= 0 ? (at == 0 ? path.substring(0, 1) : "") : path.substring(0, at);
+}
+
+// The extension of the last part, without the dot: `txt` for `notes.txt`.
+export string extension(string path)
+{
+    string name = fileName(path);
+    integer dot = -1;
+    integer at = name.indexOf(".");
+    while (at >= 0)
+    {
+        dot = dot + 1 + at;
+        at = name.substring(dot + 1, name.length()).indexOf(".");
+    }
+    return dot <= 0 ? "" : name.substring(dot + 1, name.length());
+}
+
+integer lastSeparator(string path)
+{
+    integer found = -1;
+    integer index = 0;
+    for (character c : path.chars())
+    {
+        if (c == '/' || c == '\\')
+        {
+            found = index;
+        }
+        index += c.toString().length();
+    }
+    return found;
+}
+
+// An open file, for reading or for writing. Close it, ideally with try-with-resources.
+export class File implements Closeable
+{
+    private integer handle;
+    private string path;
+
+    private File(integer handle, string path)
+    {
+        this.handle = handle;
+        this.path = path;
+    }
+
+    // Opens a file for writing at its end, creating it if needed.
+    public static File open(string path)
+    {
+        integer handle = lynx_fs_open(path, 2);
+        check("open", path);
+        return new File(handle, path);
+    }
+
+    // Opens an existing file for reading.
+    public static File openRead(string path)
+    {
+        integer handle = lynx_fs_open(path, 0);
+        check("open", path);
+        return new File(handle, path);
+    }
+
+    // Creates a file for writing, or empties an existing one.
+    public static File create(string path)
+    {
+        integer handle = lynx_fs_open(path, 1);
+        check("create", path);
+        return new File(handle, path);
+    }
+
+    // The next line without its line break, or null at the end of the file.
+    public string? readLine()
+    {
+        string line = lynx_fs_read_line(handle);
+        if (lynx_status() == 6)
+        {
+            return null;
+        }
+        check("read", path);
+        return line;
+    }
+
+    // Everything not read yet.
+    public string readAll()
+    {
+        string text = lynx_fs_read_rest(handle);
+        check("read", path);
+        return text;
+    }
+
+    public void write(string text)
+    {
+        lynx_fs_write_handle(handle, text);
+        check("write", path);
+    }
+
+    public void writeLine(string text)
+    {
+        write(text + "\n");
+    }
+
+    @Override
+    public void close()
+    {
+        lynx_fs_close(handle);
+    }
+}
+
+// Opens a file for writing at its end, creating it if needed.
+export File open(string path)
+{
+    return File.open(path);
+}
+
+// Opens an existing file for reading.
+export File openRead(string path)
+{
+    return File.openRead(path);
+}
+
+// Creates a file for writing, or empties an existing one.
+export File create(string path)
+{
+    return File.create(path);
+}

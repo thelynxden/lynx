@@ -1,0 +1,14 @@
+true 0
+19 19 true
+[first]
+[second]
+[third]
+> Started.
+> Unicode: é
+> Appended.
+b m.txt z.txt 
+report.tar.gz gz a/b []
+not found: true true
+exists
+cannot delete a directory that is not empty
+false

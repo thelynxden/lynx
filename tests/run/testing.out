@@ -1,0 +1,7 @@
+PASS addsNumbers
+FAIL reportsWrongSums: AssertionException: expected: 5, actual: 4
+PASS catchesExceptions
+no exception here
+FAIL reportsMissingExceptions: AssertionException: expected an exception, but none was thrown
+FAIL failsOnPurpose: AssertionException: not done yet
+5 tests, 2 passed, 3 failed

@@ -300,6 +300,19 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             format!("%{} = object.to_string %{}", dst.0, object.0)
         }
         Inst::IdentityHash { dst, object } => format!("%{} = object.hash %{}", dst.0, object.0),
+        Inst::Hash { dst, src } => format!("%{} = hash %{}", dst.0, src.0),
+        Inst::StringChars { dst, src } => format!("%{} = str.chars %{}", dst.0, src.0),
+        Inst::CheckedBinary {
+            dst,
+            overflowed,
+            op,
+            lhs,
+            rhs,
+        } => format!(
+            "%{}, %{} = checked.{op:?} %{}, %{}",
+            dst.0, overflowed.0, lhs.0, rhs.0
+        )
+        .to_lowercase(),
         Inst::InstanceOf { dst, object, test } => format!(
             "%{} = %{} is {}",
             dst.0,

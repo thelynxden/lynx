@@ -96,6 +96,9 @@ pub struct Module {
     pub units: Vec<Unit>,
     /// `lynx:core`, when the program includes it.
     pub core: Option<FileId>,
+    /// The standard-library modules (`lynx:` specifiers, `lynx:core` included), which may
+    /// use the compiler's library intrinsics.
+    pub library: Vec<FileId>,
     /// The file each module specifier names, by the position of its string: from imports
     /// and re-exports.
     pub links: std::collections::HashMap<(FileId, u32), FileId>,

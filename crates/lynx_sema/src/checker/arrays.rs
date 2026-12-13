@@ -12,6 +12,18 @@ impl Checker<'_> {
         }
     }
 
+    /// The `T` of a type that is an `Iterable<T>` (Specification §16.2): itself, through its
+    /// supertypes, or through a type parameter's bounds.
+    pub(super) fn iterable_element(&mut self, ty: Ty) -> Option<Ty> {
+        let iterable = self.core_def("Iterable")?;
+        if let TyKind::Param { id, .. } = self.out.types.kind(ty) {
+            let bounds = self.out.type_params[*id as usize].bounds.clone();
+            return bounds.into_iter().find_map(|b| self.iterable_element(b));
+        }
+        let instance = self.instance_of(ty, iterable)?;
+        self.out.types.args(instance).first().copied()
+    }
+
     /// Values that live on the heap and compare by identity: objects and arrays.
     pub(super) fn is_heap(&self, ty: Ty) -> bool {
         self.is_reference(ty) || self.element_of(ty).is_some()
@@ -173,17 +185,15 @@ impl Checker<'_> {
         let ty = self.check_expr(iterable, None);
         let ty = self.require_non_null(ty, self.ast[iterable].span);
         self.forget_narrowing_in_loop(&[body], &[]);
-        let element = match self.element_of(ty) {
+        let element = match self.element_of(ty).or_else(|| self.iterable_element(ty)) {
             Some(element) => element,
             None if self.is_error(ty) => ty,
             None => {
                 self.push(
                     Diagnostic::error(format!("cannot loop over {}", self.show(ty)))
                         .with_code(codes::E0103)
-                        .with_primary(self.ast[iterable].span, "not an array")
-                        .with_note(
-                            "for-each loops over arrays; `Iterable<T>` arrives with generics",
-                        ),
+                        .with_primary(self.ast[iterable].span, "not an array or an `Iterable`")
+                        .with_note("for-each loops over arrays and `Iterable<T>` values"),
                 );
                 self.error_ty()
             }

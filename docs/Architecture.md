@@ -100,6 +100,11 @@ The standard library is written in Lynx, on top of a small set of compiler intri
 | `lynx:async` | Executor control and `Task` combinators |
 | `lynx:testing` | `@Test` and assertions, used by `den test` |
 
+The modules live in `stdlib/` as Lynx source (StandardLibrary.md). `lynx:core` is built into `lynxc`; the others are found in `lib/stdlib` of the toolchain (Specification §19.2). Two things are open only to these modules:
+
+- **Runtime functions:** they declare `native` functions named `lynx_*`, implemented in C by the runtime ("Platform layer" in `lynx_runtime.c`: files through the wide-character C library on Windows and POSIX elsewhere, number parsing and formatting, and math) and in Rust by the interpreter (`crates/lynx_ir/src/natives.rs`). They never throw: they return a placeholder and set a status, which `lynx_status()` reads and the Lynx wrapper turns into an exception with a message built in Lynx, so messages are the same on every platform and backend.
+- **Library intrinsics:** `uncheckedValue(value)` turns a `T?` into a `T` without a null check, for collections that keep elements in `T?[]` arrays (`new T[n]` has no default values).
+
 Library APIs are designed for predictable costs: no hidden allocations, no hidden copies of large structs, and no accidental dynamic dispatch in performance-sensitive APIs. Generic APIs over structs use constrained type parameters instead of interface parameters, which would box (Specification §12.2).
 
 ## 3. Compilation pipeline

@@ -55,6 +55,9 @@ pub enum Intrinsic {
     TypeName,
     /// `stackTrace()`: the running functions, innermost first. `lynx:core` only.
     StackTrace,
+    /// `uncheckedValue(value)`: a `T?` as a `T`, without a null check, for collections
+    /// that keep `T` values in `T?[]` arrays. Standard library only.
+    UncheckedValue,
 }
 
 /// What a name expression refers to.
@@ -98,21 +101,79 @@ pub enum BuiltinMethod {
     Values,
     /// `compareTo(other)` of numbers, characters, and strings: -1, 0, or 1.
     CompareTo,
+    /// `hashCode()` of every value that is not an object (objects have `Object.hashCode`).
+    HashCode,
+    /// `equals(other)` of every value that is not an object: the same as `==`.
+    Equals,
+    /// `chars()` of a string: its characters, as a `character[]`.
+    Chars,
+    /// Integer arithmetic that wraps, gives `null`, or stops at the type's limits on
+    /// overflow, in every build (Specification §4.1).
+    Wrapping(ArithmeticOp),
+    Checked(ArithmeticOp),
+    Saturating(ArithmeticOp),
+}
+
+/// The operations of `wrappingAdd` and its relatives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArithmeticOp {
+    Add,
+    Sub,
+    Mul,
 }
 
 impl BuiltinMethod {
-    const ENUM: [(&'static str, BuiltinMethod); 3] = [
+    const ENUM: [(&'static str, BuiltinMethod); 5] = [
         ("toString", BuiltinMethod::ToString),
         ("name", BuiltinMethod::Name),
         ("ordinal", BuiltinMethod::Ordinal),
+        ("hashCode", BuiltinMethod::HashCode),
+        ("equals", BuiltinMethod::Equals),
     ];
 
-    const ORDERED: [(&'static str, BuiltinMethod); 2] = [
+    /// What every value that is not an object has.
+    pub const VALUE: [(&'static str, BuiltinMethod); 3] = [
         ("toString", BuiltinMethod::ToString),
+        ("hashCode", BuiltinMethod::HashCode),
+        ("equals", BuiltinMethod::Equals),
+    ];
+
+    const ORDERED: [(&'static str, BuiltinMethod); 4] = [
+        ("toString", BuiltinMethod::ToString),
+        ("hashCode", BuiltinMethod::HashCode),
+        ("equals", BuiltinMethod::Equals),
         ("compareTo", BuiltinMethod::CompareTo),
     ];
 
-    const STRING: [(&'static str, BuiltinMethod); 12] = [
+    const INTEGER: [(&'static str, BuiltinMethod); 13] = [
+        ("toString", BuiltinMethod::ToString),
+        ("hashCode", BuiltinMethod::HashCode),
+        ("equals", BuiltinMethod::Equals),
+        ("compareTo", BuiltinMethod::CompareTo),
+        ("wrappingAdd", BuiltinMethod::Wrapping(ArithmeticOp::Add)),
+        ("wrappingSub", BuiltinMethod::Wrapping(ArithmeticOp::Sub)),
+        ("wrappingMul", BuiltinMethod::Wrapping(ArithmeticOp::Mul)),
+        ("checkedAdd", BuiltinMethod::Checked(ArithmeticOp::Add)),
+        ("checkedSub", BuiltinMethod::Checked(ArithmeticOp::Sub)),
+        ("checkedMul", BuiltinMethod::Checked(ArithmeticOp::Mul)),
+        (
+            "saturatingAdd",
+            BuiltinMethod::Saturating(ArithmeticOp::Add),
+        ),
+        (
+            "saturatingSub",
+            BuiltinMethod::Saturating(ArithmeticOp::Sub),
+        ),
+        (
+            "saturatingMul",
+            BuiltinMethod::Saturating(ArithmeticOp::Mul),
+        ),
+    ];
+
+    const STRING: [(&'static str, BuiltinMethod); 15] = [
+        ("hashCode", BuiltinMethod::HashCode),
+        ("equals", BuiltinMethod::Equals),
+        ("chars", BuiltinMethod::Chars),
         ("compareTo", BuiltinMethod::CompareTo),
         ("toString", BuiltinMethod::ToString),
         ("length", BuiltinMethod::Length),
@@ -132,8 +193,9 @@ impl BuiltinMethod {
         match receiver {
             P::Void => &[],
             P::String => &Self::STRING,
+            p if crate::types::is_integer(p) => &Self::INTEGER,
             p if crate::types::is_numeric(p) || p == P::Character => &Self::ORDERED,
-            _ => &Self::ORDERED[..1],
+            _ => &Self::VALUE,
         }
     }
 }
@@ -362,6 +424,7 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         core: module.core,
         ref_owner: None,
         annotation_decls: HashMap::new(),
+        library: module.library.clone(),
         deprecated: HashMap::new(),
         uses: Vec::new(),
         testing: module
@@ -562,6 +625,8 @@ struct Checker<'a> {
     uses: Vec<(Span, Span)>,
     /// `lynx:testing`, when the program imports it.
     testing: Option<lynx_diagnostics::FileId>,
+    /// Standard-library files, which may use library intrinsics.
+    library: Vec<lynx_diagnostics::FileId>,
     /// What each initializer, function, and set of field initializers uses.
     refs: HashMap<init::RefOwner, init::Refs>,
     /// Classes, interfaces, structs, enums, and annotations declared in any module.
@@ -2658,11 +2723,12 @@ impl Checker<'_> {
             "writeText" => Some(Intrinsic::Print),
             "writeLine" => Some(Intrinsic::Println),
             "printError" => Some(Intrinsic::PrintError),
+            "uncheckedValue" => Some(Intrinsic::UncheckedValue),
             "typeName" => Some(Intrinsic::TypeName),
             "stackTrace" => Some(Intrinsic::StackTrace),
             _ => None,
         };
-        if let Some(intrinsic) = core_intrinsic.filter(|_| Some(name.span.file) == self.core) {
+        if let Some(intrinsic) = core_intrinsic.filter(|_| self.library.contains(&name.span.file)) {
             self.out
                 .resolutions
                 .insert(callee, Resolution::Intrinsic(intrinsic));
@@ -2745,7 +2811,7 @@ impl Checker<'_> {
         } else if receiver == P::String {
             diagnostic = diagnostic.with_note(
                 "string methods: length, isEmpty, trim, toUpperCase, toLowerCase, contains, startsWith, \
-                 endsWith, indexOf, substring, toString",
+                 endsWith, indexOf, substring, chars, compareTo, hashCode, equals, toString",
             );
         }
         self.push(diagnostic);
@@ -2758,11 +2824,25 @@ impl Checker<'_> {
         args: &[ExprId],
         span: Span,
     ) -> Ty {
+        if intrinsic == Intrinsic::UncheckedValue {
+            let [value] = args else {
+                self.error(
+                    codes::E0106,
+                    span,
+                    "`uncheckedValue` takes 1 argument",
+                    "wrong number of arguments",
+                );
+                self.check_args(args);
+                return self.error_ty();
+            };
+            let ty = self.check_expr(*value, None);
+            return self.inner_of(ty).unwrap_or(ty);
+        }
         let (min, max) = match intrinsic {
             Intrinsic::Print | Intrinsic::Println | Intrinsic::PrintError | Intrinsic::TypeName => {
                 (1, 1)
             }
-            Intrinsic::StackTrace => (0, 0),
+            Intrinsic::StackTrace | Intrinsic::UncheckedValue => (0, 0),
         };
         if args.len() < min || args.len() > max {
             let expected = if min == max {

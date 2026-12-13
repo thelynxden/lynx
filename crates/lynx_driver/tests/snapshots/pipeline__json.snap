@@ -1,0 +1,8112 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
+class Exception extends Object { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class ArithmeticException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class OverflowException extends ArithmeticException { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class NullException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class IndexOutOfBoundsException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class CastException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class JsonException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+abstract class JsonValue extends Object {  } vtable [JsonValue.toString, Object.hashCode, Object.equals, JsonValue.isNull, abstract]
+class JsonNull extends JsonValue {  } vtable [JsonValue.toString, Object.hashCode, Object.equals, JsonNull.isNull, JsonNull.write]
+class JsonBoolean extends JsonValue { value: bool } vtable [JsonValue.toString, Object.hashCode, Object.equals, JsonValue.isNull, JsonBoolean.write]
+class JsonNumber extends JsonValue { value: f64 } vtable [JsonValue.toString, Object.hashCode, Object.equals, JsonValue.isNull, JsonNumber.write]
+class JsonString extends JsonValue { value: str } vtable [JsonValue.toString, Object.hashCode, Object.equals, JsonValue.isNull, JsonString.write]
+class JsonArray extends JsonValue { items: object } vtable [JsonValue.toString, Object.hashCode, Object.equals, JsonValue.isNull, JsonArray.write, JsonArray.add, JsonArray.get, JsonArray.size, JsonArray.iterator]
+  implements Iterable [JsonArray.iterator]
+class JsonObject extends JsonValue { members: object } vtable [JsonValue.toString, Object.hashCode, Object.equals, JsonValue.isNull, JsonObject.write, JsonObject.put, JsonObject.get, JsonObject.has, JsonObject.names, JsonObject.size]
+class Parser extends Object { text: char[], at: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Parser.atEnd, Parser.fail, Parser.skipSpace, Parser.value]
+class FormatException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class StringBuilder extends Object { parts: str?[], count: i32, bytes: i32 } vtable [StringBuilder.toString, Object.hashCode, Object.equals, StringBuilder.length, StringBuilder.clear]
+class List<JsonValue> extends Object { items: object[], count: i32 } vtable [List.toString<JsonValue>, Object.hashCode, Object.equals, List.size<JsonValue>, List.isEmpty<JsonValue>, List.add<JsonValue>, List.addAll<JsonValue>, List.insert<JsonValue>, List.get<JsonValue>, List.set<JsonValue>, List.removeAt<JsonValue>, List.remove<JsonValue>, List.indexOf<JsonValue>, List.contains<JsonValue>, List.clear<JsonValue>, List.first<JsonValue>, List.last<JsonValue>, List.filter<JsonValue>, List.iterator<JsonValue>]
+  implements Iterable [List.iterator<JsonValue>]
+class Map<string, JsonValue> extends Object { entryKeys: str?[], entryValues: object[], hashes: i32[], live: bool[], entries: i32, count: i32, table: i32[] } vtable [Map.toString<string, JsonValue>, Object.hashCode, Object.equals, Map.size<string, JsonValue>, Map.isEmpty<string, JsonValue>, Map.put<string, JsonValue>, Map.get<string, JsonValue>, Map.getOrDefault<string, JsonValue>, Map.containsKey<string, JsonValue>, Map.remove<string, JsonValue>, Map.clear<string, JsonValue>, Map.keys<string, JsonValue>, Map.values<string, JsonValue>]
+class List<string> extends Object { items: str?[], count: i32 } vtable [List.toString<string>, Object.hashCode, Object.equals, List.size<string>, List.isEmpty<string>, List.add<string>, List.addAll<string>, List.insert<string>, List.get<string>, List.set<string>, List.removeAt<string>, List.remove<string>, List.indexOf<string>, List.contains<string>, List.clear<string>, List.first<string>, List.last<string>, List.filter<string>, List.iterator<string>]
+  implements Iterable [List.iterator<string>]
+class ListIterator<string> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<string>, ListIterator.next<string>]
+  implements Iterator [ListIterator.hasNext<string>, ListIterator.next<string>]
+class ListIterator<JsonValue> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<JsonValue>, ListIterator.next<JsonValue>]
+  implements Iterator [ListIterator.hasNext<JsonValue>, ListIterator.next<JsonValue>]
+
+fn Object.toString(%0: object) -> str [lx_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lx_6Object_new__]
+bb0:
+  return
+
+fn println() -> void [lxm0_println__]
+  %0: str
+bb0:
+  %0 = const ""
+  println %0
+  return
+
+fn __raise(%0: i32, %1: str) -> void [lxm0___raise__i32_str]
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: str
+  %6: object
+  %7: i32
+  %8: bool
+  %9: str
+  %10: object
+  %11: i32
+  %12: bool
+  %13: str
+  %14: object
+  %15: i32
+  %16: bool
+  %17: str
+  %18: object
+  %19: str
+  %20: object
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = eq %2, %3
+  branch %4, bb2, bb7
+bb1:
+  return
+bb2:
+  %5 = %1
+  %6 = new ArithmeticException
+  call ArithmeticException.new(%6, %5)
+  throw %6
+bb3:
+  %9 = %1
+  %10 = new OverflowException
+  call OverflowException.new(%10, %9)
+  throw %10
+bb4:
+  %13 = %1
+  %14 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%14, %13)
+  throw %14
+bb5:
+  %17 = %1
+  %18 = new NullException
+  call NullException.new(%18, %17)
+  throw %18
+bb6:
+  unreachable
+bb7:
+  %7 = const 1
+  %8 = eq %2, %7
+  branch %8, bb3, bb11
+bb8:
+  unreachable
+bb9:
+  goto bb1
+bb10:
+  unreachable
+bb11:
+  %11 = const 2
+  %12 = eq %2, %11
+  branch %12, bb4, bb15
+bb12:
+  unreachable
+bb13:
+  goto bb1
+bb14:
+  unreachable
+bb15:
+  %15 = const 3
+  %16 = eq %2, %15
+  branch %16, bb5, bb19
+bb16:
+  unreachable
+bb17:
+  goto bb1
+bb18:
+  unreachable
+bb19:
+  %19 = %1
+  %20 = new CastException
+  call CastException.new(%20, %19)
+  throw %20
+bb20:
+  unreachable
+bb21:
+  goto bb1
+bb22:
+  unreachable
+bb23:
+  goto bb1
+bb24:
+  unreachable
+
+fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
+  %1: str
+  %2: object
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: str
+bb0:
+  %1 = const "Uncaught "
+  %2 = %0
+  %3 = call virtual #0(%2)
+  %4 = concat %1, %3
+  %5 = %0
+  %6 = call virtual #3(%5)
+  %7 = concat %4, %6
+  println_error %7
+  return
+
+fn main() -> void [lx_main__]
+  %0: object (value)
+  %1: str
+  %2: object
+  %3: object
+  %4: object (object)
+  %5: object
+  %6: object
+  %7: str
+  %8: object
+  %9: f64
+  %10: str
+  %11: str
+  %12: str
+  %13: object
+  %14: str
+  %15: bool
+  %16: str
+  %17: str
+  %18: str
+  %19: str
+  %20: object
+  %21: str
+  %22: object
+  %23: str
+  %24: bool
+  %25: str
+  %26: str
+  %27: str
+  %28: str
+  %29: str
+  %30: object
+  %31: object
+  %32: str
+  %33: bool
+  %34: str
+  %35: str
+  %36: str
+  %37: object
+  %38: str
+  %39: object
+  %40: object (tag)
+  %41: object
+  %42: bool
+  %43: object
+  %44: object
+  %45: bool
+  %46: str
+  %47: str
+  %48: str
+  %49: object (made)
+  %50: object
+  %51: str
+  %52: str
+  %53: object
+  %54: object
+  %55: str
+  %56: object
+  %57: f64
+  %58: object
+  %59: object
+  %60: f64
+  %61: object
+  %62: object
+  %63: bool
+  %64: object
+  %65: object
+  %66: object
+  %67: object
+  %68: object
+  %69: str
+  %70: f64
+  %71: object
+  %72: object
+  %73: str (text)
+  %74: object
+  %75: str
+  %76: str
+  %77: str
+  %78: object
+  %79: str
+  %80: str
+  %81: bool
+  %82: str[] (valid)
+  %83: str
+  %84: str
+  %85: str
+  %86: str
+  %87: str
+  %88: str
+  %89: str
+  %90: str
+  %91: str
+  %92: str
+  %93: str
+  %94: str
+  %95: str
+  %96: i32
+  %97: str[]
+  %98: i32
+  %99: i32
+  %100: i32
+  %101: i32
+  %102: i32
+  %103: i32
+  %104: i32
+  %105: i32
+  %106: i32
+  %107: i32
+  %108: i32
+  %109: i32
+  %110: i32
+  %111: str[]
+  %112: str (sample)
+  %113: i32
+  %114: i32
+  %115: bool
+  %116: str
+  %117: str
+  %118: str
+  %119: object
+  %120: str
+  %121: bool
+  %122: str
+  %123: str
+  %124: str
+  %125: i32
+  %126: str[] (invalid)
+  %127: str
+  %128: str
+  %129: str
+  %130: str
+  %131: str
+  %132: str
+  %133: str
+  %134: str
+  %135: str
+  %136: str
+  %137: str
+  %138: str
+  %139: str
+  %140: str
+  %141: str
+  %142: str
+  %143: str
+  %144: str
+  %145: str
+  %146: str
+  %147: str
+  %148: str
+  %149: str
+  %150: str
+  %151: str
+  %152: str
+  %153: str
+  %154: str
+  %155: str
+  %156: i32
+  %157: str[]
+  %158: i32
+  %159: i32
+  %160: i32
+  %161: i32
+  %162: i32
+  %163: i32
+  %164: i32
+  %165: i32
+  %166: i32
+  %167: i32
+  %168: i32
+  %169: i32
+  %170: i32
+  %171: i32
+  %172: i32
+  %173: i32
+  %174: i32
+  %175: i32
+  %176: i32
+  %177: i32
+  %178: i32
+  %179: i32
+  %180: i32
+  %181: i32
+  %182: i32
+  %183: i32
+  %184: i32
+  %185: i32
+  %186: i32
+  %187: str[]
+  %188: str (sample)
+  %189: i32
+  %190: i32
+  %191: bool
+  %192: str
+  %193: str
+  %194: str
+  %195: object
+  %196: str
+  %197: bool
+  %198: str
+  %199: str
+  %200: str
+  %201: object
+  %202: bool
+  %203: object (e)
+  %204: str
+  %205: object
+  %206: str
+  %207: str
+  %208: i32
+  %209: f64
+  %210: f64
+  %211: f64
+  %212: object
+  %213: object
+  %214: bool
+  %215: object (e)
+  %216: object
+  %217: str
+bb0:
+  %1 = const " {\"name\": \"Ada\\n\\u00e9\\ud83d\\ude00\", \"age\": 36, \"tags\": [true, null, -1.5e2, 0.1], \"nested\": {}} "
+  %2 = call parse(%1)
+  %0 = %2
+  %3 = %0
+  call println<JsonValue>(%3)
+  %5 = %0
+  check %5 is JsonObject
+  %4 = %5
+  %6 = %4
+  %7 = const "age"
+  %8 = call virtual #6(%6, %7)
+  check_not_null %8
+  check %8 is JsonNumber
+  %9 = %8->value
+  %10 = const " "
+  %11 = to_string %9
+  %12 = concat %11, %10
+  %13 = %4
+  %14 = const "tags"
+  %15 = call virtual #7(%13, %14)
+  %16 = to_string %15
+  %17 = concat %12, %16
+  %18 = const " "
+  %19 = concat %17, %18
+  %20 = %4
+  %21 = const "missing"
+  %22 = call virtual #6(%20, %21)
+  %24 = is_null %22
+  branch %24, bb1, bb2
+bb1:
+  %25 = const "null"
+  %23 = %25
+  goto bb3
+bb2:
+  %26 = call virtual #0(%22)
+  %23 = %26
+  goto bb3
+bb3:
+  %27 = concat %19, %23
+  %28 = const " "
+  %29 = concat %27, %28
+  %30 = %4
+  %31 = call virtual #8(%30)
+  %33 = is_null %31
+  branch %33, bb7, bb8
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %34 = const "null"
+  %32 = %34
+  goto bb9
+bb8:
+  %35 = call virtual #0(%31)
+  %32 = %35
+  goto bb9
+bb9:
+  %36 = concat %29, %32
+  call println<string>(%36)
+  %37 = %4
+  %38 = const "tags"
+  %39 = call virtual #6(%37, %38)
+  check_not_null %39
+  check %39 is JsonArray
+  %41 = call Iterable#0(%39)
+  goto bb13
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %42 = call Iterator#0(%41)
+  branch %42, bb14, bb15
+bb14:
+  %43 = call Iterator#1(%41)
+  %40 = %43
+  %44 = %40
+  %45 = call virtual #3(%44)
+  %46 = const " "
+  %47 = to_string %45
+  %48 = concat %47, %46
+  call print<string>(%48)
+  goto bb13
+bb15:
+  call println()
+  %50 = new JsonObject
+  call JsonObject.new(%50)
+  %51 = const "text"
+  %52 = const "quote \" backslash \\ tab \t bell \u{7}"
+  %53 = new JsonString
+  call JsonString.new(%53, %52)
+  %54 = call virtual #5(%50, %51, %53)
+  %55 = const "list"
+  %56 = new JsonArray
+  call JsonArray.new(%56)
+  %57 = const 1.0
+  %58 = new JsonNumber
+  call JsonNumber.new(%58, %57)
+  %59 = call virtual #5(%56, %58)
+  %60 = const 2.5
+  %61 = new JsonNumber
+  call JsonNumber.new(%61, %60)
+  %62 = call virtual #5(%59, %61)
+  %63 = const false
+  %64 = new JsonBoolean
+  call JsonBoolean.new(%64, %63)
+  %65 = call virtual #5(%62, %64)
+  %66 = new JsonNull
+  call JsonNull.new(%66)
+  %67 = call virtual #5(%65, %66)
+  %68 = call virtual #5(%54, %55, %67)
+  %69 = const "big"
+  %70 = const 1e21
+  %71 = new JsonNumber
+  call JsonNumber.new(%71, %70)
+  %72 = call virtual #5(%68, %69, %71)
+  %49 = %72
+  %74 = %49
+  %75 = call stringify(%74)
+  %73 = %75
+  %76 = %73
+  call println<string>(%76)
+  %77 = %73
+  %78 = call parse(%77)
+  %79 = call stringify(%78)
+  %80 = %73
+  %81 = eq %79, %80
+  call println<boolean>(%81)
+  %83 = const "0"
+  %84 = const "-0"
+  %85 = const "1E+2"
+  %86 = const "1e-2"
+  %87 = const "123.456e7"
+  %88 = const "\"\""
+  %89 = const "[]"
+  %90 = const "{}"
+  %91 = const "[[[]]]"
+  %92 = const "{\"a\":{\"b\":[1,{\"c\":null}]}}"
+  %93 = const " \t\n\r true \n"
+  %94 = const "\"\\/\\b\\f\\n\\r\\t\\\\\\\"\""
+  %95 = const "{\"a\":1,\"a\":2}"
+  %96 = const 13
+  %97 = new str[%96]
+  %98 = const 0
+  %97[%98] = %83
+  %99 = const 1
+  %97[%99] = %84
+  %100 = const 2
+  %97[%100] = %85
+  %101 = const 3
+  %97[%101] = %86
+  %102 = const 4
+  %97[%102] = %87
+  %103 = const 5
+  %97[%103] = %88
+  %104 = const 6
+  %97[%104] = %89
+  %105 = const 7
+  %97[%105] = %90
+  %106 = const 8
+  %97[%106] = %91
+  %107 = const 9
+  %97[%107] = %92
+  %108 = const 10
+  %97[%108] = %93
+  %109 = const 11
+  %97[%109] = %94
+  %110 = const 12
+  %97[%110] = %95
+  %82 = %97
+  %111 = %82
+  %113 = length %111
+  %114 = const 0
+  goto bb19
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  %115 = lt %114, %113
+  branch %115, bb20, bb22
+bb20:
+  %116 = %111[%114]
+  %112 = %116
+  %117 = const "ok  "
+  %118 = %112
+  %119 = call parse(%118)
+  %121 = is_null %119
+  branch %121, bb25, bb26
+bb21:
+  %125 = const 1
+  %114 = add %114, %125
+  goto bb19
+bb22:
+  %127 = const ""
+  %128 = const " "
+  %129 = const "[1,]"
+  %130 = const "[,1]"
+  %131 = const "{\"a\" 1}"
+  %132 = const "{\"a\":1,}"
+  %133 = const "{a:1}"
+  %134 = const "01"
+  %135 = const "1."
+  %136 = const ".5"
+  %137 = const "+1"
+  %138 = const "-"
+  %139 = const "1e"
+  %140 = const "0x10"
+  %141 = const "\"\\x\""
+  %142 = const "\"\\u12\""
+  %143 = const "\"tab\there\""
+  %144 = const "tru"
+  %145 = const "nul"
+  %146 = const "[1] 2"
+  %147 = const "\"a"
+  %148 = const "[1"
+  %149 = const "{\"a\":1"
+  %150 = const "'a'"
+  %151 = const "\"\\ud800\""
+  %152 = const "\"\\udc00\""
+  %153 = const "NaN"
+  %154 = const "Infinity"
+  %155 = const "1e400"
+  %156 = const 29
+  %157 = new str[%156]
+  %158 = const 0
+  %157[%158] = %127
+  %159 = const 1
+  %157[%159] = %128
+  %160 = const 2
+  %157[%160] = %129
+  %161 = const 3
+  %157[%161] = %130
+  %162 = const 4
+  %157[%162] = %131
+  %163 = const 5
+  %157[%163] = %132
+  %164 = const 6
+  %157[%164] = %133
+  %165 = const 7
+  %157[%165] = %134
+  %166 = const 8
+  %157[%166] = %135
+  %167 = const 9
+  %157[%167] = %136
+  %168 = const 10
+  %157[%168] = %137
+  %169 = const 11
+  %157[%169] = %138
+  %170 = const 12
+  %157[%170] = %139
+  %171 = const 13
+  %157[%171] = %140
+  %172 = const 14
+  %157[%172] = %141
+  %173 = const 15
+  %157[%173] = %142
+  %174 = const 16
+  %157[%174] = %143
+  %175 = const 17
+  %157[%175] = %144
+  %176 = const 18
+  %157[%176] = %145
+  %177 = const 19
+  %157[%177] = %146
+  %178 = const 20
+  %157[%178] = %147
+  %179 = const 21
+  %157[%179] = %148
+  %180 = const 22
+  %157[%180] = %149
+  %181 = const 23
+  %157[%181] = %150
+  %182 = const 24
+  %157[%182] = %151
+  %183 = const 25
+  %157[%183] = %152
+  %184 = const 26
+  %157[%184] = %153
+  %185 = const 27
+  %157[%185] = %154
+  %186 = const 28
+  %157[%186] = %155
+  %126 = %157
+  %187 = %126
+  %189 = length %187
+  %190 = const 0
+  goto bb33
+bb23:
+  unreachable
+bb24:
+  unreachable
+bb25:
+  %122 = const "null"
+  %120 = %122
+  goto bb27
+bb26:
+  %123 = call virtual #0(%119)
+  %120 = %123
+  goto bb27
+bb27:
+  %124 = concat %117, %120
+  call println<string>(%124)
+  goto bb21
+bb28:
+  unreachable
+bb29:
+  unreachable
+bb30:
+  unreachable
+bb31:
+  unreachable
+bb32:
+  unreachable
+bb33:
+  %191 = lt %190, %189
+  branch %191, bb34, bb36
+bb34:
+  %192 = %187[%190]
+  %188 = %192
+  try bb40
+  %193 = const "accepted "
+  %194 = %188
+  %195 = call parse(%194)
+  %197 = is_null %195
+  branch %197, bb41, bb42
+bb35:
+  %208 = const 1
+  %190 = add %190, %208
+  goto bb33
+bb36:
+  try bb58
+  %209 = const 0.0
+  %210 = const 0.0
+  %211 = div %209, %210
+  %212 = new JsonNumber
+  call JsonNumber.new(%212, %211)
+  end_try
+  goto bb57
+bb37:
+  unreachable
+bb38:
+  unreachable
+bb39:
+  goto bb35
+bb40:
+  %201 = caught
+  %202 = %201 is JsonException
+  branch %202, bb48, bb50
+bb41:
+  %198 = const "null"
+  %196 = %198
+  goto bb43
+bb42:
+  %199 = call virtual #0(%195)
+  %196 = %199
+  goto bb43
+bb43:
+  %200 = concat %193, %196
+  call println<string>(%200)
+  end_try
+  goto bb39
+bb44:
+  unreachable
+bb45:
+  unreachable
+bb46:
+  unreachable
+bb47:
+  unreachable
+bb48:
+  %203 = %201
+  %204 = const "no  "
+  %205 = %203
+  %206 = %205->message
+  %207 = concat %204, %206
+  call println<string>(%207)
+  goto bb39
+bb49:
+  throw %201
+bb50:
+  goto bb49
+bb51:
+  unreachable
+bb52:
+  unreachable
+bb53:
+  unreachable
+bb54:
+  unreachable
+bb55:
+  unreachable
+bb56:
+  unreachable
+bb57:
+  return
+bb58:
+  %213 = caught
+  %214 = %213 is JsonException
+  branch %214, bb60, bb62
+bb59:
+  unreachable
+bb60:
+  %215 = %213
+  %216 = %215
+  %217 = %216->message
+  call println<string>(%217)
+  goto bb57
+bb61:
+  throw %213
+bb62:
+  goto bb61
+bb63:
+  unreachable
+bb64:
+  unreachable
+bb65:
+  unreachable
+bb66:
+  unreachable
+
+fn writeString(%0: object, %1: str) -> void [lxm2_writeString__C13StringBuilder_str]
+  %2: object
+  %3: str
+  %4: object
+  %5: str
+  %6: char[]
+  %7: char (c)
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: char
+  %12: char
+  %13: char
+  %14: bool
+  %15: object
+  %16: str
+  %17: object
+  %18: char
+  %19: char
+  %20: bool
+  %21: object
+  %22: str
+  %23: object
+  %24: char
+  %25: char
+  %26: bool
+  %27: object
+  %28: str
+  %29: object
+  %30: char
+  %31: char
+  %32: bool
+  %33: object
+  %34: str
+  %35: object
+  %36: char
+  %37: char
+  %38: bool
+  %39: object
+  %40: str
+  %41: object
+  %42: char
+  %43: i32
+  %44: i32
+  %45: bool
+  %46: object
+  %47: str
+  %48: object
+  %49: object
+  %50: char
+  %51: i32
+  %52: i32
+  %53: i32
+  %54: char
+  %55: object
+  %56: object
+  %57: char
+  %58: i32
+  %59: i32
+  %60: i32
+  %61: char
+  %62: object
+  %63: object
+  %64: char
+  %65: object
+  %66: i32
+  %67: object
+  %68: str
+  %69: object
+bb0:
+  %2 = %0
+  %3 = const "\""
+  %4 = call StringBuilder.append<string>(%2, %3)
+  %5 = %1
+  %6 = str.chars %5
+  %8 = length %6
+  %9 = const 0
+  goto bb1
+bb1:
+  %10 = lt %9, %8
+  branch %10, bb2, bb4
+bb2:
+  %11 = %6[%9]
+  %7 = %11
+  %12 = %7
+  %13 = const '"'
+  %14 = eq %12, %13
+  branch %14, bb7, bb8
+bb3:
+  %66 = const 1
+  %9 = add %9, %66
+  goto bb1
+bb4:
+  %67 = %0
+  %68 = const "\""
+  %69 = call StringBuilder.append<string>(%67, %68)
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %15 = %0
+  %16 = const "\\\""
+  %17 = call StringBuilder.append<string>(%15, %16)
+  goto bb9
+bb8:
+  %18 = %7
+  %19 = const '\\'
+  %20 = eq %18, %19
+  branch %20, bb12, bb13
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  %21 = %0
+  %22 = const "\\\\"
+  %23 = call StringBuilder.append<string>(%21, %22)
+  goto bb14
+bb13:
+  %24 = %7
+  %25 = const '\n'
+  %26 = eq %24, %25
+  branch %26, bb17, bb18
+bb14:
+  goto bb9
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  %27 = %0
+  %28 = const "\\n"
+  %29 = call StringBuilder.append<string>(%27, %28)
+  goto bb19
+bb18:
+  %30 = %7
+  %31 = const '\r'
+  %32 = eq %30, %31
+  branch %32, bb22, bb23
+bb19:
+  goto bb14
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  %33 = %0
+  %34 = const "\\r"
+  %35 = call StringBuilder.append<string>(%33, %34)
+  goto bb24
+bb23:
+  %36 = %7
+  %37 = const '\t'
+  %38 = eq %36, %37
+  branch %38, bb27, bb28
+bb24:
+  goto bb19
+bb25:
+  unreachable
+bb26:
+  unreachable
+bb27:
+  %39 = %0
+  %40 = const "\\t"
+  %41 = call StringBuilder.append<string>(%39, %40)
+  goto bb29
+bb28:
+  %42 = %7
+  %43 = convert %42
+  %44 = const 32
+  %45 = lt %43, %44
+  branch %45, bb32, bb33
+bb29:
+  goto bb24
+bb30:
+  unreachable
+bb31:
+  unreachable
+bb32:
+  %46 = %0
+  %47 = const "\\u00"
+  %48 = call StringBuilder.append<string>(%46, %47)
+  %49 = %0
+  %50 = %7
+  %51 = convert %50
+  %52 = const 16
+  %53 = div.trap %51, %52
+  %54 = call hexDigit(%53)
+  %55 = call StringBuilder.append<character>(%49, %54)
+  %56 = %0
+  %57 = %7
+  %58 = convert %57
+  %59 = const 16
+  %60 = rem.trap %58, %59
+  %61 = call hexDigit(%60)
+  %62 = call StringBuilder.append<character>(%56, %61)
+  goto bb34
+bb33:
+  %63 = %0
+  %64 = %7
+  %65 = call StringBuilder.append<character>(%63, %64)
+  goto bb34
+bb34:
+  goto bb29
+bb35:
+  unreachable
+bb36:
+  unreachable
+bb37:
+  unreachable
+bb38:
+  unreachable
+bb39:
+  unreachable
+bb40:
+  unreachable
+bb41:
+  unreachable
+bb42:
+  unreachable
+bb43:
+  unreachable
+bb44:
+  unreachable
+
+fn hexDigit(%0: i32) -> char [lxm2_hexDigit__i32]
+  %1: char
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: char
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: char
+  %10: char
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: char
+bb0:
+  %2 = %0
+  %3 = const 10
+  %4 = lt %2, %3
+  branch %4, bb1, bb2
+bb1:
+  %5 = const '0'
+  %6 = convert %5
+  %7 = %0
+  %8 = add.trap %6, %7
+  %9 = convert %8
+  %1 = %9
+  goto bb3
+bb2:
+  %10 = const 'a'
+  %11 = convert %10
+  %12 = %0
+  %13 = add.trap %11, %12
+  %14 = const 10
+  %15 = sub.trap %13, %14
+  %16 = convert %15
+  %1 = %16
+  goto bb3
+bb3:
+  return %1
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn parse(%0: str) -> object [lxm2_parse__str]
+  %1: object (parser)
+  %2: str
+  %3: char[]
+  %4: object
+  %5: object
+  %6: object (value)
+  %7: object
+  %8: i32
+  %9: object
+  %10: object
+  %11: object
+  %12: bool
+  %13: bool
+  %14: object
+  %15: str
+  %16: object
+bb0:
+  %2 = %0
+  %3 = str.chars %2
+  %4 = new Parser
+  call Parser.new(%4, %3)
+  %1 = %4
+  %5 = %1
+  call virtual #5(%5)
+  %7 = %1
+  %8 = const 0
+  %9 = call virtual #6(%7, %8)
+  %6 = %9
+  %10 = %1
+  call virtual #5(%10)
+  %11 = %1
+  %12 = call virtual #3(%11)
+  %13 = not %12
+  branch %13, bb1, bb2
+bb1:
+  %14 = %1
+  %15 = const "unexpected text after the value"
+  call virtual #4(%14, %15)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %16 = %6
+  return %16
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn stringify(%0: object) -> str [lxm2_stringify__C9JsonValue]
+  %1: object
+  %2: str
+bb0:
+  %1 = %0
+  %2 = call virtual #0(%1)
+  return %2
+bb1:
+  unreachable
+
+native fn lynx_status() -> i32 [lynx_status]
+
+native fn lynx_str_join(%0: str[], %1: str) -> str [lynx_str_join]
+
+native fn lynx_parse_double(%0: str) -> f64 [lynx_parse_double]
+
+fn fromChars(%0: char[]) -> str [lxm3_fromChars__Achar]
+  %1: object (builder)
+  %2: object
+  %3: char[]
+  %4: char (c)
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: char
+  %9: object
+  %10: char
+  %11: object
+  %12: i32
+  %13: object
+  %14: str
+bb0:
+  %2 = new StringBuilder
+  call StringBuilder.new(%2)
+  %1 = %2
+  %3 = %0
+  %5 = length %3
+  %6 = const 0
+  goto bb1
+bb1:
+  %7 = lt %6, %5
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3[%6]
+  %4 = %8
+  %9 = %1
+  %10 = %4
+  %11 = call StringBuilder.append<character>(%9, %10)
+  goto bb3
+bb3:
+  %12 = const 1
+  %6 = add %6, %12
+  goto bb1
+bb4:
+  %13 = %1
+  %14 = call virtual #0(%13)
+  return %14
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn parseDouble(%0: str) -> f64 [lxm3_parseDouble__str]
+  %1: f64 (value)
+  %2: str
+  %3: f64
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: object
+  %13: f64
+bb0:
+  %2 = %0
+  %3 = call lynx_parse_double(%2)
+  %1 = %3
+  %4 = call lynx_status()
+  %5 = const 0
+  %6 = ne %4, %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = const "`"
+  %8 = %0
+  %9 = concat %7, %8
+  %10 = const "` is not a number"
+  %11 = concat %9, %10
+  %12 = new FormatException
+  call FormatException.new(%12, %11)
+  throw %12
+bb2:
+  goto bb3
+bb3:
+  %13 = %1
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn emptyTable(%0: i32) -> i32[] [lxm4_emptyTable__i32]
+  %1: i32[] (table)
+  %2: i32
+  %3: i32[]
+  %4: i32 (i)
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: i32[]
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32[]
+bb0:
+  %2 = %0
+  %3 = new i32[%2]
+  %1 = %3
+  %5 = const 0
+  %4 = %5
+  goto bb1
+bb1:
+  %6 = %4
+  %7 = %0
+  %8 = lt %6, %7
+  branch %8, bb2, bb4
+bb2:
+  %9 = %1
+  %10 = %4
+  %11 = const -1
+  %9[%10] = %11
+  goto bb3
+bb3:
+  %12 = %4
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %4 = %14
+  goto bb1
+bb4:
+  %15 = %1
+  return %15
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn Exception.new(%0: object, %1: str) -> void [lxm0_9Exception_new__str]
+  %2: str
+  %3: object
+bb0:
+  %2 = %1
+  %3 = null
+  call Exception.new(%0, %2, %3)
+  return
+
+fn Exception.new(%0: object, %1: str, %2: object) -> void [lxm0_9Exception_new__str_NC9Exception]
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: object
+  %8: object
+  %9: str
+bb0:
+  call Object.new(%0)
+  %3 = const ""
+  %0->message = %3
+  %4 = const ""
+  %0->trace = %4
+  %5 = %0
+  %6 = %1
+  %5->message = %6
+  %7 = %0
+  %8 = %2
+  %7->cause = %8
+  %9 = stack_trace
+  %0->trace = %9
+  return
+
+fn Exception.getStackTrace(%0: object) -> str [lxm0_9Exception_getStackTrace__]
+  %1: str
+bb0:
+  %1 = %0->trace
+  return %1
+bb1:
+  unreachable
+
+fn Exception.toString(%0: object) -> str [lxm0_9Exception_toString__]
+  %1: str (name)
+  %2: object
+  %3: str
+  %4: str
+  %5: str
+  %6: bool
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+bb0:
+  %2 = %0
+  %3 = type_name %2
+  %1 = %3
+  %5 = %0->message
+  %6 = str.is_empty %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = %1
+  %4 = %7
+  goto bb3
+bb2:
+  %8 = %1
+  %9 = const ": "
+  %10 = concat %8, %9
+  %11 = %0->message
+  %12 = concat %10, %11
+  %4 = %12
+  goto bb3
+bb3:
+  return %4
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn ArithmeticException.new(%0: object, %1: str) -> void [lxm0_19ArithmeticException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn OverflowException.new(%0: object, %1: str) -> void [lxm0_17OverflowException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call ArithmeticException.new(%0, %2)
+  return
+
+fn NullException.new(%0: object, %1: str) -> void [lxm0_13NullException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lxm0_25IndexOutOfBoundsException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn CastException.new(%0: object, %1: str) -> void [lxm0_13CastException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn JsonException.new(%0: object, %1: str) -> void [lxm2_13JsonException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn JsonValue.isNull(%0: object) -> bool [lxm2_9JsonValue_isNull__]
+  %1: bool
+bb0:
+  %1 = const false
+  return %1
+bb1:
+  unreachable
+
+fn JsonValue.toString(%0: object) -> str [lxm2_9JsonValue_toString__]
+  %1: object (out)
+  %2: object
+  %3: object
+  %4: object
+  %5: object
+  %6: str
+bb0:
+  %2 = new StringBuilder
+  call StringBuilder.new(%2)
+  %1 = %2
+  %3 = %0
+  %4 = %1
+  call virtual #4(%3, %4)
+  %5 = %1
+  %6 = call virtual #0(%5)
+  return %6
+bb1:
+  unreachable
+
+fn JsonValue.new(%0: object) -> void [lxm2_9JsonValue_new__]
+bb0:
+  call Object.new(%0)
+  return
+
+fn JsonNull.new(%0: object) -> void [lxm2_8JsonNull_new__]
+bb0:
+  call JsonValue.new(%0)
+  return
+
+fn JsonNull.isNull(%0: object) -> bool [lxm2_8JsonNull_isNull__]
+  %1: bool
+bb0:
+  %1 = const true
+  return %1
+bb1:
+  unreachable
+
+fn JsonNull.write(%0: object, %1: object) -> void [lxm2_8JsonNull_write__C13StringBuilder]
+  %2: object
+  %3: str
+  %4: object
+bb0:
+  %2 = %1
+  %3 = const "null"
+  %4 = call StringBuilder.append<string>(%2, %3)
+  return
+
+fn JsonBoolean.new(%0: object, %1: bool) -> void [lxm2_11JsonBoolean_new__bool]
+  %2: bool
+  %3: object
+  %4: bool
+bb0:
+  call JsonValue.new(%0)
+  %2 = const false
+  %0->value = %2
+  %3 = %0
+  %4 = %1
+  %3->value = %4
+  return
+
+fn JsonBoolean.write(%0: object, %1: object) -> void [lxm2_11JsonBoolean_write__C13StringBuilder]
+  %2: object
+  %3: bool
+  %4: object
+bb0:
+  %2 = %1
+  %3 = %0->value
+  %4 = call StringBuilder.append<boolean>(%2, %3)
+  return
+
+fn JsonNumber.new(%0: object, %1: f64) -> void [lxm2_10JsonNumber_new__f64]
+  %2: f64
+  %3: bool
+  %4: f64
+  %5: f64
+  %6: bool
+  %7: f64
+  %8: f64
+  %9: f64
+  %10: f64
+  %11: bool
+  %12: str
+  %13: object
+  %14: object
+  %15: f64
+bb0:
+  call JsonValue.new(%0)
+  %2 = const 0.0
+  %0->value = %2
+  %4 = %1
+  %5 = %1
+  %6 = ne %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = const 0.0
+  %9 = mul %7, %8
+  %10 = const 0.0
+  %11 = ne %9, %10
+  %3 = %11
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %12 = const "JSON has no NaN or infinite numbers"
+  %13 = new JsonException
+  call JsonException.new(%13, %12)
+  throw %13
+bb6:
+  goto bb7
+bb7:
+  %14 = %0
+  %15 = %1
+  %14->value = %15
+  return
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+
+fn JsonNumber.write(%0: object, %1: object) -> void [lxm2_10JsonNumber_write__C13StringBuilder]
+  %2: bool
+  %3: bool
+  %4: f64
+  %5: f64
+  %6: i64
+  %7: f64
+  %8: bool
+  %9: f64
+  %10: f64
+  %11: f64
+  %12: bool
+  %13: f64
+  %14: f64
+  %15: bool
+  %16: object
+  %17: f64
+  %18: i64
+  %19: object
+  %20: object
+  %21: f64
+  %22: object
+bb0:
+  %4 = %0->value
+  %5 = %0->value
+  %6 = convert %5
+  %7 = convert %6
+  %8 = eq %4, %7
+  %3 = %8
+  branch %8, bb1, bb2
+bb1:
+  %9 = %0->value
+  %10 = const 1000000000000000.0
+  %11 = neg %10
+  %12 = gt %9, %11
+  %3 = %12
+  goto bb2
+bb2:
+  %2 = %3
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %13 = %0->value
+  %14 = const 1000000000000000.0
+  %15 = lt %13, %14
+  %2 = %15
+  goto bb6
+bb6:
+  branch %2, bb9, bb10
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %16 = %1
+  %17 = %0->value
+  %18 = convert %17
+  %19 = call StringBuilder.append<long>(%16, %18)
+  goto bb11
+bb10:
+  %20 = %1
+  %21 = %0->value
+  %22 = call StringBuilder.append<double>(%20, %21)
+  goto bb11
+bb11:
+  return
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn JsonString.new(%0: object, %1: str) -> void [lxm2_10JsonString_new__str]
+  %2: str
+  %3: object
+  %4: str
+bb0:
+  call JsonValue.new(%0)
+  %2 = const ""
+  %0->value = %2
+  %3 = %0
+  %4 = %1
+  %3->value = %4
+  return
+
+fn JsonString.write(%0: object, %1: object) -> void [lxm2_10JsonString_write__C13StringBuilder]
+  %2: object
+  %3: str
+bb0:
+  %2 = %1
+  %3 = %0->value
+  call writeString(%2, %3)
+  return
+
+fn JsonArray.new(%0: object) -> void [lxm2_9JsonArray_new__]
+  %1: object
+bb0:
+  call JsonValue.new(%0)
+  %1 = new List<JsonValue>
+  call List.new<JsonValue>(%1)
+  %0->items = %1
+  return
+
+fn JsonArray.add(%0: object, %1: object) -> object [lxm2_9JsonArray_add__C9JsonValue]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0->items
+  %3 = %1
+  call virtual #5(%2, %3)
+  %4 = %0
+  return %4
+bb1:
+  unreachable
+
+fn JsonArray.get(%0: object, %1: i32) -> object [lxm2_9JsonArray_get__i32]
+  %2: object
+  %3: i32
+  %4: object
+bb0:
+  %2 = %0->items
+  %3 = %1
+  %4 = call virtual #8(%2, %3)
+  return %4
+bb1:
+  unreachable
+
+fn JsonArray.size(%0: object) -> i32 [lxm2_9JsonArray_size__]
+  %1: object
+  %2: i32
+bb0:
+  %1 = %0->items
+  %2 = call virtual #3(%1)
+  return %2
+bb1:
+  unreachable
+
+fn JsonArray.iterator(%0: object) -> object [lxm2_9JsonArray_iterator__]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0->items
+  %2 = call virtual #18(%1)
+  return %2
+bb1:
+  unreachable
+
+fn JsonArray.write(%0: object, %1: object) -> void [lxm2_9JsonArray_write__C13StringBuilder]
+  %2: object
+  %3: str
+  %4: object
+  %5: i32 (i)
+  %6: i32
+  %7: i32
+  %8: object
+  %9: i32
+  %10: bool
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: object
+  %15: str
+  %16: object
+  %17: object
+  %18: i32
+  %19: object
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: object
+  %25: str
+  %26: object
+bb0:
+  %2 = %1
+  %3 = const "["
+  %4 = call StringBuilder.append<string>(%2, %3)
+  %6 = const 0
+  %5 = %6
+  goto bb1
+bb1:
+  %7 = %5
+  %8 = %0->items
+  %9 = call virtual #3(%8)
+  %10 = lt %7, %9
+  branch %10, bb2, bb4
+bb2:
+  %11 = %5
+  %12 = const 0
+  %13 = gt %11, %12
+  branch %13, bb7, bb8
+bb3:
+  %21 = %5
+  %22 = const 1
+  %23 = add.trap %21, %22
+  %5 = %23
+  goto bb1
+bb4:
+  %24 = %1
+  %25 = const "]"
+  %26 = call StringBuilder.append<string>(%24, %25)
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %14 = %1
+  %15 = const ","
+  %16 = call StringBuilder.append<string>(%14, %15)
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %17 = %0->items
+  %18 = %5
+  %19 = call virtual #8(%17, %18)
+  %20 = %1
+  call virtual #4(%19, %20)
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn JsonObject.new(%0: object) -> void [lxm2_10JsonObject_new__]
+  %1: object
+bb0:
+  call JsonValue.new(%0)
+  %1 = new Map<string, JsonValue>
+  call Map.new<string, JsonValue>(%1)
+  %0->members = %1
+  return
+
+fn JsonObject.put(%0: object, %1: str, %2: object) -> object [lxm2_10JsonObject_put__str_C9JsonValue]
+  %3: object
+  %4: str
+  %5: object
+  %6: object
+bb0:
+  %3 = %0->members
+  %4 = %1
+  %5 = %2
+  call virtual #5(%3, %4, %5)
+  %6 = %0
+  return %6
+bb1:
+  unreachable
+
+fn JsonObject.get(%0: object, %1: str) -> object [lxm2_10JsonObject_get__str]
+  %2: object
+  %3: str
+  %4: object
+bb0:
+  %2 = %0->members
+  %3 = %1
+  %4 = call virtual #6(%2, %3)
+  return %4
+bb1:
+  unreachable
+
+fn JsonObject.has(%0: object, %1: str) -> bool [lxm2_10JsonObject_has__str]
+  %2: object
+  %3: str
+  %4: bool
+bb0:
+  %2 = %0->members
+  %3 = %1
+  %4 = call virtual #8(%2, %3)
+  return %4
+bb1:
+  unreachable
+
+fn JsonObject.names(%0: object) -> object [lxm2_10JsonObject_names__]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0->members
+  %2 = call virtual #11(%1)
+  return %2
+bb1:
+  unreachable
+
+fn JsonObject.size(%0: object) -> i32 [lxm2_10JsonObject_size__]
+  %1: object
+  %2: i32
+bb0:
+  %1 = %0->members
+  %2 = call virtual #3(%1)
+  return %2
+bb1:
+  unreachable
+
+fn JsonObject.write(%0: object, %1: object) -> void [lxm2_10JsonObject_write__C13StringBuilder]
+  %2: object
+  %3: str
+  %4: object
+  %5: bool (first)
+  %6: bool
+  %7: object
+  %8: object
+  %9: str (name)
+  %10: object
+  %11: bool
+  %12: str
+  %13: bool
+  %14: bool
+  %15: object
+  %16: str
+  %17: object
+  %18: bool
+  %19: object
+  %20: str
+  %21: object
+  %22: str
+  %23: object
+  %24: object
+  %25: str
+  %26: object
+  %27: object
+  %28: object
+  %29: object
+  %30: str
+  %31: object
+bb0:
+  %2 = %1
+  %3 = const "{"
+  %4 = call StringBuilder.append<string>(%2, %3)
+  %6 = const true
+  %5 = %6
+  %7 = %0->members
+  %8 = call virtual #11(%7)
+  %10 = call Iterable#0(%8)
+  goto bb1
+bb1:
+  %11 = call Iterator#0(%10)
+  branch %11, bb2, bb3
+bb2:
+  %12 = call Iterator#1(%10)
+  %9 = %12
+  %13 = %5
+  %14 = not %13
+  branch %14, bb6, bb7
+bb3:
+  %29 = %1
+  %30 = const "}"
+  %31 = call StringBuilder.append<string>(%29, %30)
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %15 = %1
+  %16 = const ","
+  %17 = call StringBuilder.append<string>(%15, %16)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  %18 = const false
+  %5 = %18
+  %19 = %1
+  %20 = %9
+  call writeString(%19, %20)
+  %21 = %1
+  %22 = const ":"
+  %23 = call StringBuilder.append<string>(%21, %22)
+  %24 = %0->members
+  %25 = %9
+  %26 = new JsonNull
+  call JsonNull.new(%26)
+  %27 = call virtual #7(%24, %25, %26)
+  %28 = %1
+  call virtual #4(%27, %28)
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+
+fn Parser.new(%0: object, %1: char[]) -> void [lxm2_6Parser_new__Achar]
+  %2: i32
+  %3: object
+  %4: char[]
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->at = %2
+  %3 = %0
+  %4 = %1
+  %3->text = %4
+  return
+
+fn Parser.atEnd(%0: object) -> bool [lxm2_6Parser_atEnd__]
+  %1: i32
+  %2: char[]
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->at
+  %2 = %0->text
+  %3 = length %2
+  %4 = ge %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn Parser.fail(%0: object, %1: str) -> void [lxm2_6Parser_fail__str]
+  %2: str
+  %3: str
+  %4: str
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: str
+  %9: str
+  %10: object
+bb0:
+  %2 = %1
+  %3 = const " at character "
+  %4 = concat %2, %3
+  %5 = %0->at
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %8 = to_string %7
+  %9 = concat %4, %8
+  %10 = new JsonException
+  call JsonException.new(%10, %9)
+  throw %10
+bb1:
+  return
+
+fn Parser.skipSpace(%0: object) -> void [lxm2_6Parser_skipSpace__]
+  %1: bool
+  %2: i32
+  %3: char[]
+  %4: i32
+  %5: bool
+  %6: bool
+  %7: bool
+  %8: bool
+  %9: char[]
+  %10: i32
+  %11: char
+  %12: char
+  %13: bool
+  %14: char[]
+  %15: i32
+  %16: char
+  %17: char
+  %18: bool
+  %19: char[]
+  %20: i32
+  %21: char
+  %22: char
+  %23: bool
+  %24: char[]
+  %25: i32
+  %26: char
+  %27: char
+  %28: bool
+  %29: i32
+  %30: i32
+  %31: i32
+bb0:
+  goto bb1
+bb1:
+  %2 = %0->at
+  %3 = %0->text
+  %4 = length %3
+  %5 = lt %2, %4
+  %1 = %5
+  branch %5, bb5, bb6
+bb2:
+  %29 = %0->at
+  %30 = const 1
+  %31 = add.trap %29, %30
+  %0->at = %31
+  goto bb1
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  %9 = %0->text
+  %10 = %0->at
+  %11 = %9[%10]
+  %12 = const ' '
+  %13 = eq %11, %12
+  %8 = %13
+  branch %13, bb9, bb8
+bb6:
+  branch %1, bb2, bb3
+bb7:
+  unreachable
+bb8:
+  %14 = %0->text
+  %15 = %0->at
+  %16 = %14[%15]
+  %17 = const '\t'
+  %18 = eq %16, %17
+  %8 = %18
+  goto bb9
+bb9:
+  %7 = %8
+  branch %8, bb13, bb12
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  %19 = %0->text
+  %20 = %0->at
+  %21 = %19[%20]
+  %22 = const '\n'
+  %23 = eq %21, %22
+  %7 = %23
+  goto bb13
+bb13:
+  %6 = %7
+  branch %7, bb17, bb16
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  %24 = %0->text
+  %25 = %0->at
+  %26 = %24[%25]
+  %27 = const '\r'
+  %28 = eq %26, %27
+  %6 = %28
+  goto bb17
+bb17:
+  %1 = %6
+  goto bb6
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn Parser.peek(%0: object) -> char [lxm2_6Parser_peek__]
+  %1: object
+  %2: bool
+  %3: object
+  %4: str
+  %5: char[]
+  %6: i32
+  %7: char
+bb0:
+  %1 = %0
+  %2 = call virtual #3(%1)
+  branch %2, bb1, bb2
+bb1:
+  %3 = %0
+  %4 = const "unexpected end of the text"
+  call virtual #4(%3, %4)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %5 = %0->text
+  %6 = %0->at
+  %7 = %5[%6]
+  return %7
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Parser.expect(%0: object, %1: str) -> void [lxm2_6Parser_expect__str]
+  %2: str
+  %3: char[]
+  %4: char (c)
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: char
+  %9: bool
+  %10: object
+  %11: bool
+  %12: char[]
+  %13: i32
+  %14: char
+  %15: char
+  %16: bool
+  %17: object
+  %18: str
+  %19: str
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32
+bb0:
+  %2 = %1
+  %3 = str.chars %2
+  %5 = length %3
+  %6 = const 0
+  goto bb1
+bb1:
+  %7 = lt %6, %5
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3[%6]
+  %4 = %8
+  %10 = %0
+  %11 = call virtual #3(%10)
+  %9 = %11
+  branch %11, bb8, bb7
+bb3:
+  %26 = const 1
+  %6 = add %6, %26
+  goto bb1
+bb4:
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %12 = %0->text
+  %13 = %0->at
+  %14 = %12[%13]
+  %15 = %4
+  %16 = ne %14, %15
+  %9 = %16
+  goto bb8
+bb8:
+  branch %9, bb11, bb12
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  %17 = %0
+  %18 = const "expected `"
+  %19 = %1
+  %20 = concat %18, %19
+  %21 = const "`"
+  %22 = concat %20, %21
+  call virtual #4(%17, %22)
+  goto bb13
+bb12:
+  goto bb13
+bb13:
+  %23 = %0->at
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %0->at = %25
+  goto bb3
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+
+fn Parser.value(%0: object, %1: i32) -> object [lxm2_6Parser_value__i32]
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: object
+  %6: str
+  %7: char (c)
+  %8: object
+  %9: char
+  %10: char
+  %11: char
+  %12: bool
+  %13: object
+  %14: i32
+  %15: object
+  %16: char
+  %17: char
+  %18: bool
+  %19: object
+  %20: i32
+  %21: object
+  %22: char
+  %23: char
+  %24: bool
+  %25: object
+  %26: str
+  %27: object
+  %28: char
+  %29: char
+  %30: bool
+  %31: object
+  %32: str
+  %33: bool
+  %34: object
+  %35: char
+  %36: char
+  %37: bool
+  %38: object
+  %39: str
+  %40: bool
+  %41: object
+  %42: char
+  %43: char
+  %44: bool
+  %45: object
+  %46: str
+  %47: object
+  %48: bool
+  %49: char
+  %50: char
+  %51: bool
+  %52: bool
+  %53: char
+  %54: char
+  %55: bool
+  %56: char
+  %57: char
+  %58: bool
+  %59: object
+  %60: object
+  %61: object
+  %62: str
+  %63: char
+  %64: str
+  %65: str
+  %66: str
+  %67: str
+  %68: object
+bb0:
+  %2 = %1
+  %3 = const 500
+  %4 = gt %2, %3
+  branch %4, bb1, bb2
+bb1:
+  %5 = %0
+  %6 = const "too deeply nested"
+  call virtual #4(%5, %6)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %8 = %0
+  %9 = call Parser.peek(%8)
+  %7 = %9
+  %10 = %7
+  %11 = const '{'
+  %12 = eq %10, %11
+  branch %12, bb7, bb8
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %13 = %0
+  %14 = %1
+  %15 = call Parser.object(%13, %14)
+  return %15
+bb8:
+  goto bb9
+bb9:
+  %16 = %7
+  %17 = const '['
+  %18 = eq %16, %17
+  branch %18, bb14, bb15
+bb10:
+  unreachable
+bb11:
+  goto bb9
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  %19 = %0
+  %20 = %1
+  %21 = call Parser.array(%19, %20)
+  return %21
+bb15:
+  goto bb16
+bb16:
+  %22 = %7
+  %23 = const '"'
+  %24 = eq %22, %23
+  branch %24, bb21, bb22
+bb17:
+  unreachable
+bb18:
+  goto bb16
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  %25 = %0
+  %26 = call Parser.stringValue(%25)
+  %27 = new JsonString
+  call JsonString.new(%27, %26)
+  return %27
+bb22:
+  goto bb23
+bb23:
+  %28 = %7
+  %29 = const 't'
+  %30 = eq %28, %29
+  branch %30, bb28, bb29
+bb24:
+  unreachable
+bb25:
+  goto bb23
+bb26:
+  unreachable
+bb27:
+  unreachable
+bb28:
+  %31 = %0
+  %32 = const "true"
+  call Parser.expect(%31, %32)
+  %33 = const true
+  %34 = new JsonBoolean
+  call JsonBoolean.new(%34, %33)
+  return %34
+bb29:
+  goto bb30
+bb30:
+  %35 = %7
+  %36 = const 'f'
+  %37 = eq %35, %36
+  branch %37, bb35, bb36
+bb31:
+  unreachable
+bb32:
+  goto bb30
+bb33:
+  unreachable
+bb34:
+  unreachable
+bb35:
+  %38 = %0
+  %39 = const "false"
+  call Parser.expect(%38, %39)
+  %40 = const false
+  %41 = new JsonBoolean
+  call JsonBoolean.new(%41, %40)
+  return %41
+bb36:
+  goto bb37
+bb37:
+  %42 = %7
+  %43 = const 'n'
+  %44 = eq %42, %43
+  branch %44, bb42, bb43
+bb38:
+  unreachable
+bb39:
+  goto bb37
+bb40:
+  unreachable
+bb41:
+  unreachable
+bb42:
+  %45 = %0
+  %46 = const "null"
+  call Parser.expect(%45, %46)
+  %47 = new JsonNull
+  call JsonNull.new(%47)
+  return %47
+bb43:
+  goto bb44
+bb44:
+  %49 = %7
+  %50 = const '-'
+  %51 = eq %49, %50
+  %48 = %51
+  branch %51, bb50, bb49
+bb45:
+  unreachable
+bb46:
+  goto bb44
+bb47:
+  unreachable
+bb48:
+  unreachable
+bb49:
+  %53 = %7
+  %54 = const '0'
+  %55 = ge %53, %54
+  %52 = %55
+  branch %55, bb52, bb53
+bb50:
+  branch %48, bb57, bb58
+bb51:
+  unreachable
+bb52:
+  %56 = %7
+  %57 = const '9'
+  %58 = le %56, %57
+  %52 = %58
+  goto bb53
+bb53:
+  %48 = %52
+  goto bb50
+bb54:
+  unreachable
+bb55:
+  unreachable
+bb56:
+  unreachable
+bb57:
+  %59 = %0
+  %60 = call Parser.number(%59)
+  return %60
+bb58:
+  goto bb59
+bb59:
+  %61 = %0
+  %62 = const "unexpected character `"
+  %63 = %7
+  %64 = to_string %63
+  %65 = concat %62, %64
+  %66 = const "`"
+  %67 = concat %65, %66
+  call virtual #4(%61, %67)
+  %68 = new JsonNull
+  call JsonNull.new(%68)
+  return %68
+bb60:
+  unreachable
+bb61:
+  goto bb59
+bb62:
+  unreachable
+bb63:
+  unreachable
+bb64:
+  unreachable
+
+fn Parser.object(%0: object, %1: i32) -> object [lxm2_6Parser_object__i32]
+  %2: object (result)
+  %3: object
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: object
+  %8: object
+  %9: char
+  %10: char
+  %11: bool
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: object
+  %16: bool
+  %17: object
+  %18: object
+  %19: char
+  %20: char
+  %21: bool
+  %22: object
+  %23: str
+  %24: str (name)
+  %25: object
+  %26: str
+  %27: object
+  %28: object
+  %29: char
+  %30: char
+  %31: bool
+  %32: object
+  %33: str
+  %34: i32
+  %35: i32
+  %36: i32
+  %37: object
+  %38: object
+  %39: str
+  %40: object
+  %41: i32
+  %42: i32
+  %43: i32
+  %44: object
+  %45: object
+  %46: object
+  %47: char (next)
+  %48: object
+  %49: char
+  %50: i32
+  %51: i32
+  %52: i32
+  %53: char
+  %54: char
+  %55: bool
+  %56: object
+  %57: char
+  %58: char
+  %59: bool
+  %60: i32
+  %61: i32
+  %62: i32
+  %63: object
+  %64: str
+bb0:
+  %3 = new JsonObject
+  call JsonObject.new(%3)
+  %2 = %3
+  %4 = %0->at
+  %5 = const 1
+  %6 = add.trap %4, %5
+  %0->at = %6
+  %7 = %0
+  call virtual #5(%7)
+  %8 = %0
+  %9 = call Parser.peek(%8)
+  %10 = const '}'
+  %11 = eq %9, %10
+  branch %11, bb1, bb2
+bb1:
+  %12 = %0->at
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %0->at = %14
+  %15 = %2
+  return %15
+bb2:
+  goto bb3
+bb3:
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %16 = const true
+  branch %16, bb9, bb10
+bb9:
+  %17 = %0
+  call virtual #5(%17)
+  %18 = %0
+  %19 = call Parser.peek(%18)
+  %20 = const '"'
+  %21 = ne %19, %20
+  branch %21, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %22 = %0
+  %23 = const "expected a member name"
+  call virtual #4(%22, %23)
+  goto bb15
+bb14:
+  goto bb15
+bb15:
+  %25 = %0
+  %26 = call Parser.stringValue(%25)
+  %24 = %26
+  %27 = %0
+  call virtual #5(%27)
+  %28 = %0
+  %29 = call Parser.peek(%28)
+  %30 = const ':'
+  %31 = ne %29, %30
+  branch %31, bb19, bb20
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  %32 = %0
+  %33 = const "expected `:`"
+  call virtual #4(%32, %33)
+  goto bb21
+bb20:
+  goto bb21
+bb21:
+  %34 = %0->at
+  %35 = const 1
+  %36 = add.trap %34, %35
+  %0->at = %36
+  %37 = %0
+  call virtual #5(%37)
+  %38 = %2
+  %39 = %24
+  %40 = %0
+  %41 = %1
+  %42 = const 1
+  %43 = add.trap %41, %42
+  %44 = call virtual #6(%40, %43)
+  %45 = call virtual #5(%38, %39, %44)
+  %46 = %0
+  call virtual #5(%46)
+  %48 = %0
+  %49 = call Parser.peek(%48)
+  %47 = %49
+  %50 = %0->at
+  %51 = const 1
+  %52 = add.trap %50, %51
+  %0->at = %52
+  %53 = %47
+  %54 = const '}'
+  %55 = eq %53, %54
+  branch %55, bb25, bb26
+bb22:
+  unreachable
+bb23:
+  unreachable
+bb24:
+  unreachable
+bb25:
+  %56 = %2
+  return %56
+bb26:
+  goto bb27
+bb27:
+  %57 = %47
+  %58 = const ','
+  %59 = ne %57, %58
+  branch %59, bb32, bb33
+bb28:
+  unreachable
+bb29:
+  goto bb27
+bb30:
+  unreachable
+bb31:
+  unreachable
+bb32:
+  %60 = %0->at
+  %61 = const 1
+  %62 = sub.trap %60, %61
+  %0->at = %62
+  %63 = %0
+  %64 = const "expected `,` or `}`"
+  call virtual #4(%63, %64)
+  goto bb34
+bb33:
+  goto bb34
+bb34:
+  goto bb8
+bb35:
+  unreachable
+bb36:
+  unreachable
+bb37:
+  unreachable
+bb38:
+  unreachable
+
+fn Parser.array(%0: object, %1: i32) -> object [lxm2_6Parser_array__i32]
+  %2: object (result)
+  %3: object
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: object
+  %8: object
+  %9: char
+  %10: char
+  %11: bool
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: object
+  %16: bool
+  %17: object
+  %18: object
+  %19: object
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: object
+  %24: object
+  %25: object
+  %26: char (next)
+  %27: object
+  %28: char
+  %29: i32
+  %30: i32
+  %31: i32
+  %32: char
+  %33: char
+  %34: bool
+  %35: object
+  %36: char
+  %37: char
+  %38: bool
+  %39: i32
+  %40: i32
+  %41: i32
+  %42: object
+  %43: str
+bb0:
+  %3 = new JsonArray
+  call JsonArray.new(%3)
+  %2 = %3
+  %4 = %0->at
+  %5 = const 1
+  %6 = add.trap %4, %5
+  %0->at = %6
+  %7 = %0
+  call virtual #5(%7)
+  %8 = %0
+  %9 = call Parser.peek(%8)
+  %10 = const ']'
+  %11 = eq %9, %10
+  branch %11, bb1, bb2
+bb1:
+  %12 = %0->at
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %0->at = %14
+  %15 = %2
+  return %15
+bb2:
+  goto bb3
+bb3:
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %16 = const true
+  branch %16, bb9, bb10
+bb9:
+  %17 = %0
+  call virtual #5(%17)
+  %18 = %2
+  %19 = %0
+  %20 = %1
+  %21 = const 1
+  %22 = add.trap %20, %21
+  %23 = call virtual #6(%19, %22)
+  %24 = call virtual #5(%18, %23)
+  %25 = %0
+  call virtual #5(%25)
+  %27 = %0
+  %28 = call Parser.peek(%27)
+  %26 = %28
+  %29 = %0->at
+  %30 = const 1
+  %31 = add.trap %29, %30
+  %0->at = %31
+  %32 = %26
+  %33 = const ']'
+  %34 = eq %32, %33
+  branch %34, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %35 = %2
+  return %35
+bb14:
+  goto bb15
+bb15:
+  %36 = %26
+  %37 = const ','
+  %38 = ne %36, %37
+  branch %38, bb20, bb21
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  %39 = %0->at
+  %40 = const 1
+  %41 = sub.trap %39, %40
+  %0->at = %41
+  %42 = %0
+  %43 = const "expected `,` or `]`"
+  call virtual #4(%42, %43)
+  goto bb22
+bb21:
+  goto bb22
+bb22:
+  goto bb8
+bb23:
+  unreachable
+bb24:
+  unreachable
+bb25:
+  unreachable
+bb26:
+  unreachable
+
+fn Parser.stringValue(%0: object) -> str [lxm2_6Parser_stringValue__]
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: object (out)
+  %5: object
+  %6: bool
+  %7: char (c)
+  %8: object
+  %9: char
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: char
+  %14: char
+  %15: bool
+  %16: object
+  %17: str
+  %18: char
+  %19: i32
+  %20: i32
+  %21: bool
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: object
+  %26: str
+  %27: char
+  %28: char
+  %29: bool
+  %30: object
+  %31: char
+  %32: object
+  %33: char (escape)
+  %34: object
+  %35: char
+  %36: i32
+  %37: i32
+  %38: i32
+  %39: bool
+  %40: bool
+  %41: char
+  %42: char
+  %43: bool
+  %44: char
+  %45: char
+  %46: bool
+  %47: char
+  %48: char
+  %49: bool
+  %50: object
+  %51: char
+  %52: object
+  %53: char
+  %54: char
+  %55: bool
+  %56: object
+  %57: char
+  %58: object
+  %59: char
+  %60: char
+  %61: bool
+  %62: object
+  %63: char
+  %64: object
+  %65: char
+  %66: char
+  %67: bool
+  %68: object
+  %69: char
+  %70: object
+  %71: char
+  %72: char
+  %73: bool
+  %74: object
+  %75: char
+  %76: object
+  %77: char
+  %78: char
+  %79: bool
+  %80: object
+  %81: char
+  %82: object
+  %83: char
+  %84: char
+  %85: bool
+  %86: i32 (code)
+  %87: object
+  %88: i32
+  %89: bool
+  %90: i32
+  %91: i32
+  %92: bool
+  %93: i32
+  %94: i32
+  %95: bool
+  %96: bool
+  %97: bool
+  %98: i32
+  %99: i32
+  %100: i32
+  %101: char[]
+  %102: i32
+  %103: bool
+  %104: char[]
+  %105: i32
+  %106: char
+  %107: char
+  %108: bool
+  %109: char[]
+  %110: i32
+  %111: i32
+  %112: i32
+  %113: char
+  %114: char
+  %115: bool
+  %116: i32
+  %117: i32
+  %118: i32
+  %119: i32 (low)
+  %120: object
+  %121: i32
+  %122: bool
+  %123: i32
+  %124: i32
+  %125: bool
+  %126: i32
+  %127: i32
+  %128: bool
+  %129: i32
+  %130: i32
+  %131: i32
+  %132: i32
+  %133: i32
+  %134: i32
+  %135: i32
+  %136: i32
+  %137: i32
+  %138: i32
+  %139: i32
+  %140: object
+  %141: str
+  %142: object
+  %143: str
+  %144: bool
+  %145: i32
+  %146: i32
+  %147: bool
+  %148: i32
+  %149: i32
+  %150: bool
+  %151: object
+  %152: str
+  %153: object
+  %154: i32
+  %155: char
+  %156: object
+  %157: i32
+  %158: i32
+  %159: i32
+  %160: object
+  %161: str
+  %162: char
+  %163: str
+  %164: str
+  %165: str
+  %166: str
+bb0:
+  %1 = %0->at
+  %2 = const 1
+  %3 = add.trap %1, %2
+  %0->at = %3
+  %5 = new StringBuilder
+  call StringBuilder.new(%5)
+  %4 = %5
+  goto bb1
+bb1:
+  %6 = const true
+  branch %6, bb2, bb3
+bb2:
+  %8 = %0
+  %9 = call Parser.peek(%8)
+  %7 = %9
+  %10 = %0->at
+  %11 = const 1
+  %12 = add.trap %10, %11
+  %0->at = %12
+  %13 = %7
+  %14 = const '"'
+  %15 = eq %13, %14
+  branch %15, bb6, bb7
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %16 = %4
+  %17 = call virtual #0(%16)
+  return %17
+bb7:
+  goto bb8
+bb8:
+  %18 = %7
+  %19 = convert %18
+  %20 = const 32
+  %21 = lt %19, %20
+  branch %21, bb13, bb14
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %22 = %0->at
+  %23 = const 1
+  %24 = sub.trap %22, %23
+  %0->at = %24
+  %25 = %0
+  %26 = const "control characters must be escaped in strings"
+  call virtual #4(%25, %26)
+  goto bb15
+bb14:
+  goto bb15
+bb15:
+  %27 = %7
+  %28 = const '\\'
+  %29 = ne %27, %28
+  branch %29, bb19, bb20
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  %30 = %4
+  %31 = %7
+  %32 = call StringBuilder.append<character>(%30, %31)
+  goto bb1
+bb20:
+  goto bb21
+bb21:
+  %34 = %0
+  %35 = call Parser.peek(%34)
+  %33 = %35
+  %36 = %0->at
+  %37 = const 1
+  %38 = add.trap %36, %37
+  %0->at = %38
+  %41 = %33
+  %42 = const '"'
+  %43 = eq %41, %42
+  %40 = %43
+  branch %43, bb27, bb26
+bb22:
+  unreachable
+bb23:
+  goto bb21
+bb24:
+  unreachable
+bb25:
+  unreachable
+bb26:
+  %44 = %33
+  %45 = const '\\'
+  %46 = eq %44, %45
+  %40 = %46
+  goto bb27
+bb27:
+  %39 = %40
+  branch %40, bb31, bb30
+bb28:
+  unreachable
+bb29:
+  unreachable
+bb30:
+  %47 = %33
+  %48 = const '/'
+  %49 = eq %47, %48
+  %39 = %49
+  goto bb31
+bb31:
+  branch %39, bb34, bb35
+bb32:
+  unreachable
+bb33:
+  unreachable
+bb34:
+  %50 = %4
+  %51 = %33
+  %52 = call StringBuilder.append<character>(%50, %51)
+  goto bb36
+bb35:
+  %53 = %33
+  %54 = const 'b'
+  %55 = eq %53, %54
+  branch %55, bb39, bb40
+bb36:
+  goto bb1
+bb37:
+  unreachable
+bb38:
+  unreachable
+bb39:
+  %56 = %4
+  %57 = const '\u{8}'
+  %58 = call StringBuilder.append<character>(%56, %57)
+  goto bb41
+bb40:
+  %59 = %33
+  %60 = const 'f'
+  %61 = eq %59, %60
+  branch %61, bb44, bb45
+bb41:
+  goto bb36
+bb42:
+  unreachable
+bb43:
+  unreachable
+bb44:
+  %62 = %4
+  %63 = const '\u{c}'
+  %64 = call StringBuilder.append<character>(%62, %63)
+  goto bb46
+bb45:
+  %65 = %33
+  %66 = const 'n'
+  %67 = eq %65, %66
+  branch %67, bb49, bb50
+bb46:
+  goto bb41
+bb47:
+  unreachable
+bb48:
+  unreachable
+bb49:
+  %68 = %4
+  %69 = const '\n'
+  %70 = call StringBuilder.append<character>(%68, %69)
+  goto bb51
+bb50:
+  %71 = %33
+  %72 = const 'r'
+  %73 = eq %71, %72
+  branch %73, bb54, bb55
+bb51:
+  goto bb46
+bb52:
+  unreachable
+bb53:
+  unreachable
+bb54:
+  %74 = %4
+  %75 = const '\r'
+  %76 = call StringBuilder.append<character>(%74, %75)
+  goto bb56
+bb55:
+  %77 = %33
+  %78 = const 't'
+  %79 = eq %77, %78
+  branch %79, bb59, bb60
+bb56:
+  goto bb51
+bb57:
+  unreachable
+bb58:
+  unreachable
+bb59:
+  %80 = %4
+  %81 = const '\t'
+  %82 = call StringBuilder.append<character>(%80, %81)
+  goto bb61
+bb60:
+  %83 = %33
+  %84 = const 'u'
+  %85 = eq %83, %84
+  branch %85, bb64, bb65
+bb61:
+  goto bb56
+bb62:
+  unreachable
+bb63:
+  unreachable
+bb64:
+  %87 = %0
+  %88 = call Parser.hex4(%87)
+  %86 = %88
+  %90 = %86
+  %91 = const 55296
+  %92 = ge %90, %91
+  %89 = %92
+  branch %92, bb68, bb69
+bb65:
+  %157 = %0->at
+  %158 = const 1
+  %159 = sub.trap %157, %158
+  %0->at = %159
+  %160 = %0
+  %161 = const "unknown escape `\\"
+  %162 = %33
+  %163 = to_string %162
+  %164 = concat %161, %163
+  %165 = const "`"
+  %166 = concat %164, %165
+  call virtual #4(%160, %166)
+  goto bb66
+bb66:
+  goto bb61
+bb67:
+  unreachable
+bb68:
+  %93 = %86
+  %94 = const 56319
+  %95 = le %93, %94
+  %89 = %95
+  goto bb69
+bb69:
+  branch %89, bb72, bb73
+bb70:
+  unreachable
+bb71:
+  unreachable
+bb72:
+  %98 = %0->at
+  %99 = const 1
+  %100 = add.trap %98, %99
+  %101 = %0->text
+  %102 = length %101
+  %103 = lt %100, %102
+  %97 = %103
+  branch %103, bb76, bb77
+bb73:
+  %145 = %86
+  %146 = const 56320
+  %147 = ge %145, %146
+  %144 = %147
+  branch %147, bb101, bb102
+bb74:
+  %153 = %4
+  %154 = %86
+  %155 = convert %154
+  %156 = call StringBuilder.append<character>(%153, %155)
+  goto bb66
+bb75:
+  unreachable
+bb76:
+  %104 = %0->text
+  %105 = %0->at
+  %106 = %104[%105]
+  %107 = const '\\'
+  %108 = eq %106, %107
+  %97 = %108
+  goto bb77
+bb77:
+  %96 = %97
+  branch %97, bb80, bb81
+bb78:
+  unreachable
+bb79:
+  unreachable
+bb80:
+  %109 = %0->text
+  %110 = %0->at
+  %111 = const 1
+  %112 = add.trap %110, %111
+  %113 = %109[%112]
+  %114 = const 'u'
+  %115 = eq %113, %114
+  %96 = %115
+  goto bb81
+bb81:
+  branch %96, bb84, bb85
+bb82:
+  unreachable
+bb83:
+  unreachable
+bb84:
+  %116 = %0->at
+  %117 = const 2
+  %118 = add.trap %116, %117
+  %0->at = %118
+  %120 = %0
+  %121 = call Parser.hex4(%120)
+  %119 = %121
+  %123 = %119
+  %124 = const 56320
+  %125 = ge %123, %124
+  %122 = %125
+  branch %125, bb88, bb89
+bb85:
+  %142 = %0
+  %143 = const "a lone surrogate cannot be a character"
+  call virtual #4(%142, %143)
+  goto bb86
+bb86:
+  goto bb74
+bb87:
+  unreachable
+bb88:
+  %126 = %119
+  %127 = const 57343
+  %128 = le %126, %127
+  %122 = %128
+  goto bb89
+bb89:
+  branch %122, bb92, bb93
+bb90:
+  unreachable
+bb91:
+  unreachable
+bb92:
+  %129 = const 65536
+  %130 = %86
+  %131 = const 55296
+  %132 = sub.trap %130, %131
+  %133 = const 1024
+  %134 = mul.trap %132, %133
+  %135 = add.trap %129, %134
+  %136 = %119
+  %137 = const 56320
+  %138 = sub.trap %136, %137
+  %139 = add.trap %135, %138
+  %86 = %139
+  goto bb94
+bb93:
+  %140 = %0
+  %141 = const "invalid surrogate pair"
+  call virtual #4(%140, %141)
+  goto bb94
+bb94:
+  goto bb86
+bb95:
+  unreachable
+bb96:
+  unreachable
+bb97:
+  unreachable
+bb98:
+  unreachable
+bb99:
+  unreachable
+bb100:
+  unreachable
+bb101:
+  %148 = %86
+  %149 = const 57343
+  %150 = le %148, %149
+  %144 = %150
+  goto bb102
+bb102:
+  branch %144, bb105, bb106
+bb103:
+  unreachable
+bb104:
+  unreachable
+bb105:
+  %151 = %0
+  %152 = const "a lone surrogate cannot be a character"
+  call virtual #4(%151, %152)
+  goto bb107
+bb106:
+  goto bb107
+bb107:
+  goto bb74
+bb108:
+  unreachable
+bb109:
+  unreachable
+bb110:
+  unreachable
+bb111:
+  unreachable
+bb112:
+  unreachable
+bb113:
+  unreachable
+bb114:
+  unreachable
+bb115:
+  unreachable
+bb116:
+  unreachable
+bb117:
+  unreachable
+bb118:
+  unreachable
+bb119:
+  unreachable
+bb120:
+  unreachable
+
+fn Parser.hex4(%0: object) -> i32 [lxm2_6Parser_hex4__]
+  %1: i32 (value)
+  %2: i32
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: char (c)
+  %9: object
+  %10: char
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32 (digit)
+  %15: i32
+  %16: bool
+  %17: char
+  %18: char
+  %19: bool
+  %20: char
+  %21: char
+  %22: bool
+  %23: char
+  %24: i32
+  %25: char
+  %26: i32
+  %27: i32
+  %28: bool
+  %29: char
+  %30: char
+  %31: bool
+  %32: char
+  %33: char
+  %34: bool
+  %35: char
+  %36: i32
+  %37: char
+  %38: i32
+  %39: i32
+  %40: i32
+  %41: i32
+  %42: bool
+  %43: char
+  %44: char
+  %45: bool
+  %46: char
+  %47: char
+  %48: bool
+  %49: char
+  %50: i32
+  %51: char
+  %52: i32
+  %53: i32
+  %54: i32
+  %55: i32
+  %56: i32
+  %57: i32
+  %58: i32
+  %59: object
+  %60: str
+  %61: i32
+  %62: i32
+  %63: i32
+  %64: i32
+  %65: i32
+  %66: i32
+  %67: i32
+  %68: i32
+  %69: i32
+bb0:
+  %2 = const 0
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = const 4
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %9 = %0
+  %10 = call Parser.peek(%9)
+  %8 = %10
+  %11 = %0->at
+  %12 = const 1
+  %13 = add.trap %11, %12
+  %0->at = %13
+  %15 = const -1
+  %14 = %15
+  %17 = %8
+  %18 = const '0'
+  %19 = ge %17, %18
+  %16 = %19
+  branch %19, bb7, bb8
+bb3:
+  %66 = %3
+  %67 = const 1
+  %68 = add.trap %66, %67
+  %3 = %68
+  goto bb1
+bb4:
+  %69 = %1
+  return %69
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %20 = %8
+  %21 = const '9'
+  %22 = le %20, %21
+  %16 = %22
+  goto bb8
+bb8:
+  branch %16, bb11, bb12
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  %23 = %8
+  %24 = convert %23
+  %25 = const '0'
+  %26 = convert %25
+  %27 = sub.trap %24, %26
+  %14 = %27
+  goto bb13
+bb12:
+  %29 = %8
+  %30 = const 'a'
+  %31 = ge %29, %30
+  %28 = %31
+  branch %31, bb16, bb17
+bb13:
+  %61 = %1
+  %62 = const 16
+  %63 = mul.trap %61, %62
+  %64 = %14
+  %65 = add.trap %63, %64
+  %1 = %65
+  goto bb3
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  %32 = %8
+  %33 = const 'f'
+  %34 = le %32, %33
+  %28 = %34
+  goto bb17
+bb17:
+  branch %28, bb20, bb21
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  %35 = %8
+  %36 = convert %35
+  %37 = const 'a'
+  %38 = convert %37
+  %39 = sub.trap %36, %38
+  %40 = const 10
+  %41 = add.trap %39, %40
+  %14 = %41
+  goto bb22
+bb21:
+  %43 = %8
+  %44 = const 'A'
+  %45 = ge %43, %44
+  %42 = %45
+  branch %45, bb25, bb26
+bb22:
+  goto bb13
+bb23:
+  unreachable
+bb24:
+  unreachable
+bb25:
+  %46 = %8
+  %47 = const 'F'
+  %48 = le %46, %47
+  %42 = %48
+  goto bb26
+bb26:
+  branch %42, bb29, bb30
+bb27:
+  unreachable
+bb28:
+  unreachable
+bb29:
+  %49 = %8
+  %50 = convert %49
+  %51 = const 'A'
+  %52 = convert %51
+  %53 = sub.trap %50, %52
+  %54 = const 10
+  %55 = add.trap %53, %54
+  %14 = %55
+  goto bb31
+bb30:
+  %56 = %0->at
+  %57 = const 1
+  %58 = sub.trap %56, %57
+  %0->at = %58
+  %59 = %0
+  %60 = const "expected four hexadecimal digits"
+  call virtual #4(%59, %60)
+  goto bb31
+bb31:
+  goto bb22
+bb32:
+  unreachable
+bb33:
+  unreachable
+bb34:
+  unreachable
+bb35:
+  unreachable
+bb36:
+  unreachable
+bb37:
+  unreachable
+bb38:
+  unreachable
+bb39:
+  unreachable
+
+fn Parser.number(%0: object) -> object [lxm2_6Parser_number__]
+  %1: i32 (start)
+  %2: i32
+  %3: char[]
+  %4: i32
+  %5: char
+  %6: char
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: object
+  %12: char
+  %13: char
+  %14: bool
+  %15: i32
+  %16: i32
+  %17: i32
+  %18: bool
+  %19: object
+  %20: char
+  %21: char
+  %22: bool
+  %23: object
+  %24: char
+  %25: char
+  %26: bool
+  %27: object
+  %28: object
+  %29: str
+  %30: bool
+  %31: object
+  %32: bool
+  %33: bool
+  %34: char[]
+  %35: i32
+  %36: char
+  %37: char
+  %38: bool
+  %39: i32
+  %40: i32
+  %41: i32
+  %42: bool
+  %43: bool
+  %44: object
+  %45: bool
+  %46: char[]
+  %47: i32
+  %48: char
+  %49: char
+  %50: bool
+  %51: char[]
+  %52: i32
+  %53: char
+  %54: char
+  %55: bool
+  %56: object
+  %57: str
+  %58: object
+  %59: bool
+  %60: object
+  %61: bool
+  %62: bool
+  %63: bool
+  %64: char[]
+  %65: i32
+  %66: char
+  %67: char
+  %68: bool
+  %69: char[]
+  %70: i32
+  %71: char
+  %72: char
+  %73: bool
+  %74: i32
+  %75: i32
+  %76: i32
+  %77: bool
+  %78: object
+  %79: bool
+  %80: bool
+  %81: bool
+  %82: char[]
+  %83: i32
+  %84: char
+  %85: char
+  %86: bool
+  %87: char[]
+  %88: i32
+  %89: char
+  %90: char
+  %91: bool
+  %92: i32
+  %93: i32
+  %94: i32
+  %95: bool
+  %96: bool
+  %97: object
+  %98: bool
+  %99: char[]
+  %100: i32
+  %101: char
+  %102: char
+  %103: bool
+  %104: char[]
+  %105: i32
+  %106: char
+  %107: char
+  %108: bool
+  %109: object
+  %110: str
+  %111: object
+  %112: char[] (written)
+  %113: i32
+  %114: i32
+  %115: i32
+  %116: char[]
+  %117: i32 (i)
+  %118: i32
+  %119: i32
+  %120: i32
+  %121: bool
+  %122: char[]
+  %123: i32
+  %124: i32
+  %125: i32
+  %126: char[]
+  %127: i32
+  %128: char
+  %129: i32
+  %130: i32
+  %131: i32
+  %132: f64 (value)
+  %133: char[]
+  %134: str
+  %135: f64
+  %136: f64
+  %137: f64
+  %138: f64
+  %139: f64
+  %140: bool
+  %141: object
+  %142: str
+  %143: f64
+  %144: object
+bb0:
+  %2 = %0->at
+  %1 = %2
+  %3 = %0->text
+  %4 = %0->at
+  %5 = %3[%4]
+  %6 = const '-'
+  %7 = eq %5, %6
+  branch %7, bb1, bb2
+bb1:
+  %8 = %0->at
+  %9 = const 1
+  %10 = add.trap %8, %9
+  %0->at = %10
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %11 = %0
+  %12 = call Parser.peek(%11)
+  %13 = const '0'
+  %14 = eq %12, %13
+  branch %14, bb7, bb8
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %15 = %0->at
+  %16 = const 1
+  %17 = add.trap %15, %16
+  %0->at = %17
+  goto bb9
+bb8:
+  %19 = %0
+  %20 = call Parser.peek(%19)
+  %21 = const '1'
+  %22 = ge %20, %21
+  %18 = %22
+  branch %22, bb12, bb13
+bb9:
+  %31 = %0
+  %32 = call virtual #3(%31)
+  %33 = not %32
+  %30 = %33
+  branch %33, bb23, bb24
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  %23 = %0
+  %24 = call Parser.peek(%23)
+  %25 = const '9'
+  %26 = le %24, %25
+  %18 = %26
+  goto bb13
+bb13:
+  branch %18, bb16, bb17
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  %27 = %0
+  call Parser.digits(%27)
+  goto bb18
+bb17:
+  %28 = %0
+  %29 = const "expected a digit"
+  call virtual #4(%28, %29)
+  goto bb18
+bb18:
+  goto bb9
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+bb23:
+  %34 = %0->text
+  %35 = %0->at
+  %36 = %34[%35]
+  %37 = const '.'
+  %38 = eq %36, %37
+  %30 = %38
+  goto bb24
+bb24:
+  branch %30, bb27, bb28
+bb25:
+  unreachable
+bb26:
+  unreachable
+bb27:
+  %39 = %0->at
+  %40 = const 1
+  %41 = add.trap %39, %40
+  %0->at = %41
+  %44 = %0
+  %45 = call virtual #3(%44)
+  %43 = %45
+  branch %45, bb32, bb31
+bb28:
+  goto bb29
+bb29:
+  %60 = %0
+  %61 = call virtual #3(%60)
+  %62 = not %61
+  %59 = %62
+  branch %62, bb47, bb48
+bb30:
+  unreachable
+bb31:
+  %46 = %0->text
+  %47 = %0->at
+  %48 = %46[%47]
+  %49 = const '0'
+  %50 = lt %48, %49
+  %43 = %50
+  goto bb32
+bb32:
+  %42 = %43
+  branch %43, bb36, bb35
+bb33:
+  unreachable
+bb34:
+  unreachable
+bb35:
+  %51 = %0->text
+  %52 = %0->at
+  %53 = %51[%52]
+  %54 = const '9'
+  %55 = gt %53, %54
+  %42 = %55
+  goto bb36
+bb36:
+  branch %42, bb39, bb40
+bb37:
+  unreachable
+bb38:
+  unreachable
+bb39:
+  %56 = %0
+  %57 = const "expected a digit after `.`"
+  call virtual #4(%56, %57)
+  goto bb41
+bb40:
+  goto bb41
+bb41:
+  %58 = %0
+  call Parser.digits(%58)
+  goto bb29
+bb42:
+  unreachable
+bb43:
+  unreachable
+bb44:
+  unreachable
+bb45:
+  unreachable
+bb46:
+  unreachable
+bb47:
+  %64 = %0->text
+  %65 = %0->at
+  %66 = %64[%65]
+  %67 = const 'e'
+  %68 = eq %66, %67
+  %63 = %68
+  branch %68, bb51, bb50
+bb48:
+  branch %59, bb55, bb56
+bb49:
+  unreachable
+bb50:
+  %69 = %0->text
+  %70 = %0->at
+  %71 = %69[%70]
+  %72 = const 'E'
+  %73 = eq %71, %72
+  %63 = %73
+  goto bb51
+bb51:
+  %59 = %63
+  goto bb48
+bb52:
+  unreachable
+bb53:
+  unreachable
+bb54:
+  unreachable
+bb55:
+  %74 = %0->at
+  %75 = const 1
+  %76 = add.trap %74, %75
+  %0->at = %76
+  %78 = %0
+  %79 = call virtual #3(%78)
+  %80 = not %79
+  %77 = %80
+  branch %80, bb59, bb60
+bb56:
+  goto bb57
+bb57:
+  %113 = %0->at
+  %114 = %1
+  %115 = sub.trap %113, %114
+  %116 = new char[%115]
+  %112 = %116
+  %118 = %1
+  %117 = %118
+  goto bb89
+bb58:
+  unreachable
+bb59:
+  %82 = %0->text
+  %83 = %0->at
+  %84 = %82[%83]
+  %85 = const '+'
+  %86 = eq %84, %85
+  %81 = %86
+  branch %86, bb63, bb62
+bb60:
+  branch %77, bb67, bb68
+bb61:
+  unreachable
+bb62:
+  %87 = %0->text
+  %88 = %0->at
+  %89 = %87[%88]
+  %90 = const '-'
+  %91 = eq %89, %90
+  %81 = %91
+  goto bb63
+bb63:
+  %77 = %81
+  goto bb60
+bb64:
+  unreachable
+bb65:
+  unreachable
+bb66:
+  unreachable
+bb67:
+  %92 = %0->at
+  %93 = const 1
+  %94 = add.trap %92, %93
+  %0->at = %94
+  goto bb69
+bb68:
+  goto bb69
+bb69:
+  %97 = %0
+  %98 = call virtual #3(%97)
+  %96 = %98
+  branch %98, bb74, bb73
+bb70:
+  unreachable
+bb71:
+  unreachable
+bb72:
+  unreachable
+bb73:
+  %99 = %0->text
+  %100 = %0->at
+  %101 = %99[%100]
+  %102 = const '0'
+  %103 = lt %101, %102
+  %96 = %103
+  goto bb74
+bb74:
+  %95 = %96
+  branch %96, bb78, bb77
+bb75:
+  unreachable
+bb76:
+  unreachable
+bb77:
+  %104 = %0->text
+  %105 = %0->at
+  %106 = %104[%105]
+  %107 = const '9'
+  %108 = gt %106, %107
+  %95 = %108
+  goto bb78
+bb78:
+  branch %95, bb81, bb82
+bb79:
+  unreachable
+bb80:
+  unreachable
+bb81:
+  %109 = %0
+  %110 = const "expected a digit in the exponent"
+  call virtual #4(%109, %110)
+  goto bb83
+bb82:
+  goto bb83
+bb83:
+  %111 = %0
+  call Parser.digits(%111)
+  goto bb57
+bb84:
+  unreachable
+bb85:
+  unreachable
+bb86:
+  unreachable
+bb87:
+  unreachable
+bb88:
+  unreachable
+bb89:
+  %119 = %117
+  %120 = %0->at
+  %121 = lt %119, %120
+  branch %121, bb90, bb92
+bb90:
+  %122 = %112
+  %123 = %117
+  %124 = %1
+  %125 = sub.trap %123, %124
+  %126 = %0->text
+  %127 = %117
+  %128 = %126[%127]
+  %122[%125] = %128
+  goto bb91
+bb91:
+  %129 = %117
+  %130 = const 1
+  %131 = add.trap %129, %130
+  %117 = %131
+  goto bb89
+bb92:
+  %133 = %112
+  %134 = call fromChars(%133)
+  %135 = call parseDouble(%134)
+  %132 = %135
+  %136 = %132
+  %137 = const 0.0
+  %138 = mul %136, %137
+  %139 = const 0.0
+  %140 = ne %138, %139
+  branch %140, bb97, bb98
+bb93:
+  unreachable
+bb94:
+  unreachable
+bb95:
+  unreachable
+bb96:
+  unreachable
+bb97:
+  %141 = %0
+  %142 = const "the number is too large"
+  call virtual #4(%141, %142)
+  goto bb99
+bb98:
+  goto bb99
+bb99:
+  %143 = %132
+  %144 = new JsonNumber
+  call JsonNumber.new(%144, %143)
+  return %144
+bb100:
+  unreachable
+bb101:
+  unreachable
+bb102:
+  unreachable
+bb103:
+  unreachable
+
+fn Parser.digits(%0: object) -> void [lxm2_6Parser_digits__]
+  %1: bool
+  %2: bool
+  %3: object
+  %4: bool
+  %5: bool
+  %6: char[]
+  %7: i32
+  %8: char
+  %9: char
+  %10: bool
+  %11: char[]
+  %12: i32
+  %13: char
+  %14: char
+  %15: bool
+  %16: i32
+  %17: i32
+  %18: i32
+bb0:
+  goto bb1
+bb1:
+  %3 = %0
+  %4 = call virtual #3(%3)
+  %5 = not %4
+  %2 = %5
+  branch %5, bb5, bb6
+bb2:
+  %16 = %0->at
+  %17 = const 1
+  %18 = add.trap %16, %17
+  %0->at = %18
+  goto bb1
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  %6 = %0->text
+  %7 = %0->at
+  %8 = %6[%7]
+  %9 = const '0'
+  %10 = ge %8, %9
+  %2 = %10
+  goto bb6
+bb6:
+  %1 = %2
+  branch %2, bb9, bb10
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %11 = %0->text
+  %12 = %0->at
+  %13 = %11[%12]
+  %14 = const '9'
+  %15 = le %13, %14
+  %1 = %15
+  goto bb10
+bb10:
+  branch %1, bb2, bb3
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn FormatException.new(%0: object, %1: str) -> void [lxm3_15FormatException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn StringBuilder.new(%0: object) -> void [lxm3_13StringBuilder_new__]
+  %1: i32
+  %2: str?[]
+  %3: i32
+  %4: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 16
+  %2 = new str?[%1]
+  %0->parts = %2
+  %3 = const 0
+  %0->count = %3
+  %4 = const 0
+  %0->bytes = %4
+  return
+
+fn StringBuilder.length(%0: object) -> i32 [lxm3_13StringBuilder_length__]
+  %1: i32
+bb0:
+  %1 = %0->bytes
+  return %1
+bb1:
+  unreachable
+
+fn StringBuilder.clear(%0: object) -> void [lxm3_13StringBuilder_clear__]
+  %1: i32
+  %2: str?[]
+  %3: i32
+  %4: i32
+bb0:
+  %1 = const 16
+  %2 = new str?[%1]
+  %0->parts = %2
+  %3 = const 0
+  %0->count = %3
+  %4 = const 0
+  %0->bytes = %4
+  return
+
+fn StringBuilder.toString(%0: object) -> str [lxm3_13StringBuilder_toString__]
+  %1: str[] (pieces)
+  %2: i32
+  %3: str[]
+  %4: str
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32 (i)
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: str[]
+  %15: i32
+  %16: str?[]
+  %17: i32
+  %18: str?
+  %19: str
+  %20: bool
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str (joined)
+  %27: str[]
+  %28: str
+  %29: str
+  %30: i32
+  %31: str?[]
+  %32: str?[]
+  %33: i32
+  %34: str
+  %35: str?
+  %36: i32
+  %37: str
+bb0:
+  %2 = %0->count
+  %3 = new str[%2]
+  %4 = const ""
+  %5 = length %3
+  %6 = const 0
+  goto bb1
+bb1:
+  %7 = lt %6, %5
+  branch %7, bb2, bb3
+bb2:
+  %3[%6] = %4
+  %8 = const 1
+  %6 = add %6, %8
+  goto bb1
+bb3:
+  %1 = %3
+  %10 = const 0
+  %9 = %10
+  goto bb7
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %9
+  %12 = %0->count
+  %13 = lt %11, %12
+  branch %13, bb8, bb10
+bb8:
+  %14 = %1
+  %15 = %9
+  %16 = %0->parts
+  %17 = %9
+  %18 = %16[%17]
+  %20 = is_null %18
+  branch %20, bb13, bb14
+bb9:
+  %23 = %9
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %9 = %25
+  goto bb7
+bb10:
+  %27 = %1
+  %28 = const ""
+  %29 = call lynx_str_join(%27, %28)
+  %26 = %29
+  %30 = const 16
+  %31 = new str?[%30]
+  %0->parts = %31
+  %32 = %0->parts
+  %33 = const 0
+  %34 = %26
+  %35 = wrap %34
+  %32[%33] = %35
+  %36 = const 1
+  %0->count = %36
+  %37 = %26
+  return %37
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %22 = const ""
+  %19 = %22
+  goto bb15
+bb14:
+  %21 = unwrap %18
+  %19 = %21
+  goto bb15
+bb15:
+  %14[%15] = %19
+  goto bb9
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn println<JsonValue>(%0: object) -> void [lxm0_println__C9JsonValue__G_C9JsonValue]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<string>(%0: str) -> void [lxm0_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn print<string>(%0: str) -> void [lxm0_print__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  print %1
+  return
+
+fn println<boolean>(%0: bool) -> void [lxm0_println__bool__G_bool]
+  %1: bool
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn StringBuilder.append<string>(%0: object, %1: str) -> object [lxm3_13StringBuilder_append__str__G_str]
+  %2: str (text)
+  %3: str
+  %4: str
+  %5: str
+  %6: i32
+  %7: str?[]
+  %8: i32
+  %9: bool
+  %10: str?[] (larger)
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: str?[]
+  %15: i32 (i)
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: bool
+  %20: str?[]
+  %21: i32
+  %22: str?[]
+  %23: i32
+  %24: str?
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: str?[]
+  %29: str?[]
+  %30: i32
+  %31: str
+  %32: str?
+  %33: i32
+  %34: i32
+  %35: i32
+  %36: i32
+  %37: str
+  %38: i32
+  %39: i32
+  %40: object
+bb0:
+  %3 = const ""
+  %4 = %1
+  %5 = concat %3, %4
+  %2 = %5
+  %6 = %0->count
+  %7 = %0->parts
+  %8 = length %7
+  %9 = eq %6, %8
+  branch %9, bb1, bb2
+bb1:
+  %11 = %0->count
+  %12 = const 2
+  %13 = mul.trap %11, %12
+  %14 = new str?[%13]
+  %10 = %14
+  %16 = const 0
+  %15 = %16
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %29 = %0->parts
+  %30 = %0->count
+  %31 = %2
+  %32 = wrap %31
+  %29[%30] = %32
+  %33 = %0->count
+  %34 = const 1
+  %35 = add.trap %33, %34
+  %0->count = %35
+  %36 = %0->bytes
+  %37 = %2
+  %38 = str.length %37
+  %39 = add.trap %36, %38
+  %0->bytes = %39
+  %40 = %0
+  return %40
+bb4:
+  unreachable
+bb5:
+  %17 = %15
+  %18 = %0->count
+  %19 = lt %17, %18
+  branch %19, bb6, bb8
+bb6:
+  %20 = %10
+  %21 = %15
+  %22 = %0->parts
+  %23 = %15
+  %24 = %22[%23]
+  %20[%21] = %24
+  goto bb7
+bb7:
+  %25 = %15
+  %26 = const 1
+  %27 = add.trap %25, %26
+  %15 = %27
+  goto bb5
+bb8:
+  %28 = %10
+  %0->parts = %28
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn StringBuilder.append<character>(%0: object, %1: char) -> object [lxm3_13StringBuilder_append__char__G_char]
+  %2: str (text)
+  %3: str
+  %4: char
+  %5: str
+  %6: str
+  %7: i32
+  %8: str?[]
+  %9: i32
+  %10: bool
+  %11: str?[] (larger)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: str?[]
+  %16: i32 (i)
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: str?[]
+  %22: i32
+  %23: str?[]
+  %24: i32
+  %25: str?
+  %26: i32
+  %27: i32
+  %28: i32
+  %29: str?[]
+  %30: str?[]
+  %31: i32
+  %32: str
+  %33: str?
+  %34: i32
+  %35: i32
+  %36: i32
+  %37: i32
+  %38: str
+  %39: i32
+  %40: i32
+  %41: object
+bb0:
+  %3 = const ""
+  %4 = %1
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %2 = %6
+  %7 = %0->count
+  %8 = %0->parts
+  %9 = length %8
+  %10 = eq %7, %9
+  branch %10, bb1, bb2
+bb1:
+  %12 = %0->count
+  %13 = const 2
+  %14 = mul.trap %12, %13
+  %15 = new str?[%14]
+  %11 = %15
+  %17 = const 0
+  %16 = %17
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %30 = %0->parts
+  %31 = %0->count
+  %32 = %2
+  %33 = wrap %32
+  %30[%31] = %33
+  %34 = %0->count
+  %35 = const 1
+  %36 = add.trap %34, %35
+  %0->count = %36
+  %37 = %0->bytes
+  %38 = %2
+  %39 = str.length %38
+  %40 = add.trap %37, %39
+  %0->bytes = %40
+  %41 = %0
+  return %41
+bb4:
+  unreachable
+bb5:
+  %18 = %16
+  %19 = %0->count
+  %20 = lt %18, %19
+  branch %20, bb6, bb8
+bb6:
+  %21 = %11
+  %22 = %16
+  %23 = %0->parts
+  %24 = %16
+  %25 = %23[%24]
+  %21[%22] = %25
+  goto bb7
+bb7:
+  %26 = %16
+  %27 = const 1
+  %28 = add.trap %26, %27
+  %16 = %28
+  goto bb5
+bb8:
+  %29 = %11
+  %0->parts = %29
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn StringBuilder.append<boolean>(%0: object, %1: bool) -> object [lxm3_13StringBuilder_append__bool__G_bool]
+  %2: str (text)
+  %3: str
+  %4: bool
+  %5: str
+  %6: str
+  %7: i32
+  %8: str?[]
+  %9: i32
+  %10: bool
+  %11: str?[] (larger)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: str?[]
+  %16: i32 (i)
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: str?[]
+  %22: i32
+  %23: str?[]
+  %24: i32
+  %25: str?
+  %26: i32
+  %27: i32
+  %28: i32
+  %29: str?[]
+  %30: str?[]
+  %31: i32
+  %32: str
+  %33: str?
+  %34: i32
+  %35: i32
+  %36: i32
+  %37: i32
+  %38: str
+  %39: i32
+  %40: i32
+  %41: object
+bb0:
+  %3 = const ""
+  %4 = %1
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %2 = %6
+  %7 = %0->count
+  %8 = %0->parts
+  %9 = length %8
+  %10 = eq %7, %9
+  branch %10, bb1, bb2
+bb1:
+  %12 = %0->count
+  %13 = const 2
+  %14 = mul.trap %12, %13
+  %15 = new str?[%14]
+  %11 = %15
+  %17 = const 0
+  %16 = %17
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %30 = %0->parts
+  %31 = %0->count
+  %32 = %2
+  %33 = wrap %32
+  %30[%31] = %33
+  %34 = %0->count
+  %35 = const 1
+  %36 = add.trap %34, %35
+  %0->count = %36
+  %37 = %0->bytes
+  %38 = %2
+  %39 = str.length %38
+  %40 = add.trap %37, %39
+  %0->bytes = %40
+  %41 = %0
+  return %41
+bb4:
+  unreachable
+bb5:
+  %18 = %16
+  %19 = %0->count
+  %20 = lt %18, %19
+  branch %20, bb6, bb8
+bb6:
+  %21 = %11
+  %22 = %16
+  %23 = %0->parts
+  %24 = %16
+  %25 = %23[%24]
+  %21[%22] = %25
+  goto bb7
+bb7:
+  %26 = %16
+  %27 = const 1
+  %28 = add.trap %26, %27
+  %16 = %28
+  goto bb5
+bb8:
+  %29 = %11
+  %0->parts = %29
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn StringBuilder.append<long>(%0: object, %1: i64) -> object [lxm3_13StringBuilder_append__i64__G_i64]
+  %2: str (text)
+  %3: str
+  %4: i64
+  %5: str
+  %6: str
+  %7: i32
+  %8: str?[]
+  %9: i32
+  %10: bool
+  %11: str?[] (larger)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: str?[]
+  %16: i32 (i)
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: str?[]
+  %22: i32
+  %23: str?[]
+  %24: i32
+  %25: str?
+  %26: i32
+  %27: i32
+  %28: i32
+  %29: str?[]
+  %30: str?[]
+  %31: i32
+  %32: str
+  %33: str?
+  %34: i32
+  %35: i32
+  %36: i32
+  %37: i32
+  %38: str
+  %39: i32
+  %40: i32
+  %41: object
+bb0:
+  %3 = const ""
+  %4 = %1
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %2 = %6
+  %7 = %0->count
+  %8 = %0->parts
+  %9 = length %8
+  %10 = eq %7, %9
+  branch %10, bb1, bb2
+bb1:
+  %12 = %0->count
+  %13 = const 2
+  %14 = mul.trap %12, %13
+  %15 = new str?[%14]
+  %11 = %15
+  %17 = const 0
+  %16 = %17
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %30 = %0->parts
+  %31 = %0->count
+  %32 = %2
+  %33 = wrap %32
+  %30[%31] = %33
+  %34 = %0->count
+  %35 = const 1
+  %36 = add.trap %34, %35
+  %0->count = %36
+  %37 = %0->bytes
+  %38 = %2
+  %39 = str.length %38
+  %40 = add.trap %37, %39
+  %0->bytes = %40
+  %41 = %0
+  return %41
+bb4:
+  unreachable
+bb5:
+  %18 = %16
+  %19 = %0->count
+  %20 = lt %18, %19
+  branch %20, bb6, bb8
+bb6:
+  %21 = %11
+  %22 = %16
+  %23 = %0->parts
+  %24 = %16
+  %25 = %23[%24]
+  %21[%22] = %25
+  goto bb7
+bb7:
+  %26 = %16
+  %27 = const 1
+  %28 = add.trap %26, %27
+  %16 = %28
+  goto bb5
+bb8:
+  %29 = %11
+  %0->parts = %29
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn StringBuilder.append<double>(%0: object, %1: f64) -> object [lxm3_13StringBuilder_append__f64__G_f64]
+  %2: str (text)
+  %3: str
+  %4: f64
+  %5: str
+  %6: str
+  %7: i32
+  %8: str?[]
+  %9: i32
+  %10: bool
+  %11: str?[] (larger)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: str?[]
+  %16: i32 (i)
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: str?[]
+  %22: i32
+  %23: str?[]
+  %24: i32
+  %25: str?
+  %26: i32
+  %27: i32
+  %28: i32
+  %29: str?[]
+  %30: str?[]
+  %31: i32
+  %32: str
+  %33: str?
+  %34: i32
+  %35: i32
+  %36: i32
+  %37: i32
+  %38: str
+  %39: i32
+  %40: i32
+  %41: object
+bb0:
+  %3 = const ""
+  %4 = %1
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %2 = %6
+  %7 = %0->count
+  %8 = %0->parts
+  %9 = length %8
+  %10 = eq %7, %9
+  branch %10, bb1, bb2
+bb1:
+  %12 = %0->count
+  %13 = const 2
+  %14 = mul.trap %12, %13
+  %15 = new str?[%14]
+  %11 = %15
+  %17 = const 0
+  %16 = %17
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %30 = %0->parts
+  %31 = %0->count
+  %32 = %2
+  %33 = wrap %32
+  %30[%31] = %33
+  %34 = %0->count
+  %35 = const 1
+  %36 = add.trap %34, %35
+  %0->count = %36
+  %37 = %0->bytes
+  %38 = %2
+  %39 = str.length %38
+  %40 = add.trap %37, %39
+  %0->bytes = %40
+  %41 = %0
+  return %41
+bb4:
+  unreachable
+bb5:
+  %18 = %16
+  %19 = %0->count
+  %20 = lt %18, %19
+  branch %20, bb6, bb8
+bb6:
+  %21 = %11
+  %22 = %16
+  %23 = %0->parts
+  %24 = %16
+  %25 = %23[%24]
+  %21[%22] = %25
+  goto bb7
+bb7:
+  %26 = %16
+  %27 = const 1
+  %28 = add.trap %26, %27
+  %16 = %28
+  goto bb5
+bb8:
+  %29 = %11
+  %0->parts = %29
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn List.new<JsonValue>(%0: object) -> void [lxm4_4List_new____G_C9JsonValue]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<JsonValue>(%0: object) -> str [lxm4_4List_toString____G_C9JsonValue]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: object[]
+  %16: i32
+  %17: object
+  %18: str
+  %19: bool
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %23 = %3
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %3 = %25
+  goto bb1
+bb4:
+  %26 = %1
+  %27 = const "]"
+  %28 = concat %26, %27
+  return %28
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %19 = is_null %17
+  branch %19, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %20 = const "null"
+  %18 = %20
+  goto bb15
+bb14:
+  %21 = call virtual #0(%17)
+  %18 = %21
+  goto bb15
+bb15:
+  %22 = concat %14, %18
+  %1 = %22
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn List.size<JsonValue>(%0: object) -> i32 [lxm4_4List_size____G_C9JsonValue]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<JsonValue>(%0: object) -> bool [lxm4_4List_isEmpty____G_C9JsonValue]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<JsonValue>(%0: object, %1: object) -> void [lxm4_4List_add__C9JsonValue__G_C9JsonValue]
+  %2: object
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: object[]
+  %7: i32
+  %8: object
+  %9: i32
+  %10: i32
+  %11: i32
+bb0:
+  %2 = %0
+  %3 = %0->count
+  %4 = const 1
+  %5 = add.trap %3, %4
+  call List.grow<JsonValue>(%2, %5)
+  %6 = %0->items
+  %7 = %0->count
+  %8 = %1
+  %6[%7] = %8
+  %9 = %0->count
+  %10 = const 1
+  %11 = add.trap %9, %10
+  %0->count = %11
+  return
+
+fn List.addAll<JsonValue>(%0: object, %1: object) -> void [lxm4_4List_addAll__C4ListG_C9JsonValue_E__G_C9JsonValue]
+  %2: object
+  %3: object (item)
+  %4: object
+  %5: bool
+  %6: object
+  %7: object
+  %8: object
+bb0:
+  %2 = %1
+  %4 = call Iterable#0(%2)
+  goto bb1
+bb1:
+  %5 = call Iterator#0(%4)
+  branch %5, bb2, bb3
+bb2:
+  %6 = call Iterator#1(%4)
+  %3 = %6
+  %7 = %0
+  %8 = %3
+  call virtual #5(%7, %8)
+  goto bb1
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.insert<JsonValue>(%0: object, %1: i32, %2: object) -> void [lxm4_4List_insert__i32_C9JsonValue__G_C9JsonValue]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: str
+  %11: i32
+  %12: str
+  %13: str
+  %14: str
+  %15: str
+  %16: i32
+  %17: str
+  %18: str
+  %19: object
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32 (i)
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: bool
+  %29: object[]
+  %30: i32
+  %31: object[]
+  %32: i32
+  %33: i32
+  %34: i32
+  %35: object
+  %36: i32
+  %37: i32
+  %38: i32
+  %39: object[]
+  %40: i32
+  %41: object
+  %42: i32
+  %43: i32
+  %44: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = const "index "
+  %11 = %1
+  %12 = to_string %11
+  %13 = concat %10, %12
+  %14 = const " is out of range for a list of size "
+  %15 = concat %13, %14
+  %16 = %0->count
+  %17 = to_string %16
+  %18 = concat %15, %17
+  %19 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%19, %18)
+  throw %19
+bb6:
+  goto bb7
+bb7:
+  %20 = %0
+  %21 = %0->count
+  %22 = const 1
+  %23 = add.trap %21, %22
+  call List.grow<JsonValue>(%20, %23)
+  %25 = %0->count
+  %24 = %25
+  goto bb12
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  %26 = %24
+  %27 = %1
+  %28 = gt %26, %27
+  branch %28, bb13, bb14
+bb13:
+  %29 = %0->items
+  %30 = %24
+  %31 = %0->items
+  %32 = %24
+  %33 = const 1
+  %34 = sub.trap %32, %33
+  %35 = %31[%34]
+  %29[%30] = %35
+  %36 = %24
+  %37 = const 1
+  %38 = sub.trap %36, %37
+  %24 = %38
+  goto bb12
+bb14:
+  %39 = %0->items
+  %40 = %1
+  %41 = %2
+  %39[%40] = %41
+  %42 = %0->count
+  %43 = const 1
+  %44 = add.trap %42, %43
+  %0->count = %44
+  return
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn List.get<JsonValue>(%0: object, %1: i32) -> object [lxm4_4List_get__i32__G_C9JsonValue]
+  %2: object
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<JsonValue>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<JsonValue>(%0: object, %1: i32, %2: object) -> void [lxm4_4List_set__i32_C9JsonValue__G_C9JsonValue]
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+  %7: object
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<JsonValue>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<JsonValue>(%0: object, %1: i32) -> object [lxm4_4List_removeAt__i32__G_C9JsonValue]
+  %2: object
+  %3: i32
+  %4: object (removed)
+  %5: object[]
+  %6: i32
+  %7: object
+  %8: i32 (i)
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: bool
+  %15: object[]
+  %16: i32
+  %17: object[]
+  %18: i32
+  %19: i32
+  %20: i32
+  %21: object
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: object[]
+  %29: i32
+  %30: object
+  %31: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<JsonValue>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %9 = %1
+  %8 = %9
+  goto bb1
+bb1:
+  %10 = %8
+  %11 = %0->count
+  %12 = const 1
+  %13 = sub.trap %11, %12
+  %14 = lt %10, %13
+  branch %14, bb2, bb4
+bb2:
+  %15 = %0->items
+  %16 = %8
+  %17 = %0->items
+  %18 = %8
+  %19 = const 1
+  %20 = add.trap %18, %19
+  %21 = %17[%20]
+  %15[%16] = %21
+  goto bb3
+bb3:
+  %22 = %8
+  %23 = const 1
+  %24 = add.trap %22, %23
+  %8 = %24
+  goto bb1
+bb4:
+  %25 = %0->count
+  %26 = const 1
+  %27 = sub.trap %25, %26
+  %0->count = %27
+  %28 = %0->items
+  %29 = %0->count
+  %30 = null
+  %28[%29] = %30
+  %31 = %4
+  return %31
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn List.remove<JsonValue>(%0: object, %1: object) -> bool [lxm4_4List_remove__C9JsonValue__G_C9JsonValue]
+  %2: i32 (index)
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call virtual #12(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call virtual #10(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<JsonValue>(%0: object, %1: object) -> i32 [lxm4_4List_indexOf__C9JsonValue__G_C9JsonValue]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object
+  %11: bool
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %12 = is_null %9
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = is_null %10
+  goto bb9
+bb8:
+  %11 = call virtual #2(%9, %10)
+  goto bb9
+bb9:
+  branch %11, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %13 = %2
+  return %13
+bb14:
+  goto bb15
+bb15:
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn List.contains<JsonValue>(%0: object, %1: object) -> bool [lxm4_4List_contains__C9JsonValue__G_C9JsonValue]
+  %2: object
+  %3: object
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call virtual #12(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<JsonValue>(%0: object) -> void [lxm4_4List_clear____G_C9JsonValue]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<JsonValue>(%0: object) -> object [lxm4_4List_first____G_C9JsonValue]
+  %1: object
+  %2: i32
+  %3: object
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call virtual #8(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<JsonValue>(%0: object) -> object [lxm4_4List_last____G_C9JsonValue]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: object
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call virtual #8(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<JsonValue>(%0: object, %1: object) -> object [lxm4_4List_filter__C9PredicateG_C9JsonValue_E__G_C9JsonValue]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: object (item)
+  %6: object
+  %7: bool
+  %8: object
+  %9: object
+  %10: object
+  %11: bool
+  %12: object
+  %13: object
+  %14: object
+bb0:
+  %3 = new List<JsonValue>
+  call List.new<JsonValue>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call virtual #5(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<JsonValue>(%0: object) -> object [lxm4_4List_iterator____G_C9JsonValue]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<JsonValue>
+  call ListIterator.new<JsonValue>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn Map.new<string, JsonValue>(%0: object) -> void [lxm4_3Map_new____G_str_C9JsonValue]
+  %1: i32
+  %2: str?[]
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: i32[]
+  %7: i32
+  %8: bool[]
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32[]
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new str?[%1]
+  %0->entryKeys = %2
+  %3 = const 8
+  %4 = new object[%3]
+  %0->entryValues = %4
+  %5 = const 8
+  %6 = new i32[%5]
+  %0->hashes = %6
+  %7 = const 8
+  %8 = new bool[%7]
+  %0->live = %8
+  %9 = const 0
+  %0->entries = %9
+  %10 = const 0
+  %0->count = %10
+  %11 = const 16
+  %12 = call emptyTable(%11)
+  %0->table = %12
+  return
+
+fn Map.toString<string, JsonValue>(%0: object) -> str [lxm4_3Map_toString____G_str_C9JsonValue]
+  %1: str (text)
+  %2: str
+  %3: bool (first)
+  %4: bool
+  %5: i32 (i)
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: bool[]
+  %11: i32
+  %12: bool
+  %13: bool
+  %14: bool
+  %15: str
+  %16: str
+  %17: str
+  %18: bool
+  %19: str
+  %20: str?[]
+  %21: i32
+  %22: str?
+  %23: str
+  %24: str
+  %25: str
+  %26: str
+  %27: object[]
+  %28: i32
+  %29: object
+  %30: str
+  %31: bool
+  %32: str
+  %33: str
+  %34: str
+  %35: i32
+  %36: i32
+  %37: i32
+  %38: str
+  %39: str
+  %40: str
+bb0:
+  %2 = const "{"
+  %1 = %2
+  %4 = const true
+  %3 = %4
+  %6 = const 0
+  %5 = %6
+  goto bb1
+bb1:
+  %7 = %5
+  %8 = %0->entries
+  %9 = lt %7, %8
+  branch %9, bb2, bb4
+bb2:
+  %10 = %0->live
+  %11 = %5
+  %12 = %10[%11]
+  branch %12, bb7, bb8
+bb3:
+  %35 = %5
+  %36 = const 1
+  %37 = add.trap %35, %36
+  %5 = %37
+  goto bb1
+bb4:
+  %38 = %1
+  %39 = const "}"
+  %40 = concat %38, %39
+  return %40
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %13 = %3
+  %14 = not %13
+  branch %14, bb11, bb12
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  %15 = %1
+  %16 = const ", "
+  %17 = concat %15, %16
+  %1 = %17
+  goto bb13
+bb12:
+  goto bb13
+bb13:
+  %18 = const false
+  %3 = %18
+  %19 = %1
+  %20 = %0->entryKeys
+  %21 = %5
+  %22 = %20[%21]
+  %23 = unwrap %22
+  %24 = concat %19, %23
+  %25 = const ": "
+  %26 = concat %24, %25
+  %27 = %0->entryValues
+  %28 = %5
+  %29 = %27[%28]
+  %31 = is_null %29
+  branch %31, bb17, bb18
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  %32 = const "null"
+  %30 = %32
+  goto bb19
+bb18:
+  %33 = call virtual #0(%29)
+  %30 = %33
+  goto bb19
+bb19:
+  %34 = concat %26, %30
+  %1 = %34
+  goto bb9
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+bb23:
+  unreachable
+bb24:
+  unreachable
+bb25:
+  unreachable
+bb26:
+  unreachable
+bb27:
+  unreachable
+
+fn Map.size<string, JsonValue>(%0: object) -> i32 [lxm4_3Map_size____G_str_C9JsonValue]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn Map.isEmpty<string, JsonValue>(%0: object) -> bool [lxm4_3Map_isEmpty____G_str_C9JsonValue]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn Map.put<string, JsonValue>(%0: object, %1: str, %2: object) -> void [lxm4_3Map_put__str_C9JsonValue__G_str_C9JsonValue]
+  %3: i32 (hash)
+  %4: str
+  %5: i32
+  %6: i32 (found)
+  %7: object
+  %8: str
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: object[]
+  %15: i32
+  %16: object
+  %17: i32
+  %18: str?[]
+  %19: i32
+  %20: bool
+  %21: object
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32
+  %27: str?[]
+  %28: i32
+  %29: str
+  %30: str?
+  %31: object[]
+  %32: i32
+  %33: object
+  %34: i32[]
+  %35: i32
+  %36: i32
+  %37: bool[]
+  %38: i32
+  %39: bool
+  %40: object
+  %41: i32
+  %42: i32
+  %43: i32
+  %44: i32
+  %45: i32
+  %46: i32
+  %47: i32
+  %48: i32
+bb0:
+  %4 = %1
+  %5 = hash %4
+  %3 = %5
+  %7 = %0
+  %8 = %1
+  %9 = %3
+  %10 = call Map.find<string, JsonValue>(%7, %8, %9)
+  %6 = %10
+  %11 = %6
+  %12 = const 0
+  %13 = ge %11, %12
+  branch %13, bb1, bb2
+bb1:
+  %14 = %0->entryValues
+  %15 = %6
+  %16 = %2
+  %14[%15] = %16
+  return
+bb2:
+  goto bb3
+bb3:
+  %17 = %0->entries
+  %18 = %0->entryKeys
+  %19 = length %18
+  %20 = eq %17, %19
+  branch %20, bb8, bb9
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %21 = %0
+  %22 = %0->count
+  %23 = const 2
+  %24 = mul.trap %22, %23
+  %25 = const 8
+  %26 = add.trap %24, %25
+  call Map.rebuild<string, JsonValue>(%21, %26)
+  goto bb10
+bb9:
+  goto bb10
+bb10:
+  %27 = %0->entryKeys
+  %28 = %0->entries
+  %29 = %1
+  %30 = wrap %29
+  %27[%28] = %30
+  %31 = %0->entryValues
+  %32 = %0->entries
+  %33 = %2
+  %31[%32] = %33
+  %34 = %0->hashes
+  %35 = %0->entries
+  %36 = %3
+  %34[%35] = %36
+  %37 = %0->live
+  %38 = %0->entries
+  %39 = const true
+  %37[%38] = %39
+  %40 = %0
+  %41 = %3
+  %42 = %0->entries
+  call Map.insertIndex<string, JsonValue>(%40, %41, %42)
+  %43 = %0->entries
+  %44 = const 1
+  %45 = add.trap %43, %44
+  %0->entries = %45
+  %46 = %0->count
+  %47 = const 1
+  %48 = add.trap %46, %47
+  %0->count = %48
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn Map.get<string, JsonValue>(%0: object, %1: str) -> object [lxm4_3Map_get__str__G_str_C9JsonValue]
+  %2: i32 (found)
+  %3: object
+  %4: str
+  %5: str
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: object
+  %12: object[]
+  %13: i32
+  %14: object
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = %1
+  %6 = hash %5
+  %7 = call Map.find<string, JsonValue>(%3, %4, %6)
+  %2 = %7
+  %8 = %2
+  %9 = const 0
+  %10 = lt %8, %9
+  branch %10, bb1, bb2
+bb1:
+  %11 = null
+  return %11
+bb2:
+  goto bb3
+bb3:
+  %12 = %0->entryValues
+  %13 = %2
+  %14 = %12[%13]
+  return %14
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Map.getOrDefault<string, JsonValue>(%0: object, %1: str, %2: object) -> object [lxm4_3Map_getOrDefault__str_C9JsonValue__G_str_C9JsonValue]
+  %3: i32 (found)
+  %4: object
+  %5: str
+  %6: str
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: bool
+  %12: object
+  %13: object[]
+  %14: i32
+  %15: object
+bb0:
+  %4 = %0
+  %5 = %1
+  %6 = %1
+  %7 = hash %6
+  %8 = call Map.find<string, JsonValue>(%4, %5, %7)
+  %3 = %8
+  %9 = %3
+  %10 = const 0
+  %11 = lt %9, %10
+  branch %11, bb1, bb2
+bb1:
+  %12 = %2
+  return %12
+bb2:
+  goto bb3
+bb3:
+  %13 = %0->entryValues
+  %14 = %3
+  %15 = %13[%14]
+  return %15
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Map.containsKey<string, JsonValue>(%0: object, %1: str) -> bool [lxm4_3Map_containsKey__str__G_str_C9JsonValue]
+  %2: object
+  %3: str
+  %4: str
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = %1
+  %5 = hash %4
+  %6 = call Map.find<string, JsonValue>(%2, %3, %5)
+  %7 = const 0
+  %8 = ge %6, %7
+  return %8
+bb1:
+  unreachable
+
+fn Map.remove<string, JsonValue>(%0: object, %1: str) -> bool [lxm4_3Map_remove__str__G_str_C9JsonValue]
+  %2: i32 (found)
+  %3: object
+  %4: str
+  %5: str
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: bool
+  %12: bool[]
+  %13: i32
+  %14: bool
+  %15: str?[]
+  %16: i32
+  %17: str?
+  %18: object[]
+  %19: i32
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = %1
+  %6 = hash %5
+  %7 = call Map.find<string, JsonValue>(%3, %4, %6)
+  %2 = %7
+  %8 = %2
+  %9 = const 0
+  %10 = lt %8, %9
+  branch %10, bb1, bb2
+bb1:
+  %11 = const false
+  return %11
+bb2:
+  goto bb3
+bb3:
+  %12 = %0->live
+  %13 = %2
+  %14 = const false
+  %12[%13] = %14
+  %15 = %0->entryKeys
+  %16 = %2
+  %17 = null
+  %15[%16] = %17
+  %18 = %0->entryValues
+  %19 = %2
+  %20 = null
+  %18[%19] = %20
+  %21 = %0->count
+  %22 = const 1
+  %23 = sub.trap %21, %22
+  %0->count = %23
+  %24 = const true
+  return %24
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Map.clear<string, JsonValue>(%0: object) -> void [lxm4_3Map_clear____G_str_C9JsonValue]
+  %1: i32
+  %2: str?[]
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: i32[]
+  %7: i32
+  %8: bool[]
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32[]
+bb0:
+  %1 = const 8
+  %2 = new str?[%1]
+  %0->entryKeys = %2
+  %3 = const 8
+  %4 = new object[%3]
+  %0->entryValues = %4
+  %5 = const 8
+  %6 = new i32[%5]
+  %0->hashes = %6
+  %7 = const 8
+  %8 = new bool[%7]
+  %0->live = %8
+  %9 = const 0
+  %0->entries = %9
+  %10 = const 0
+  %0->count = %10
+  %11 = const 16
+  %12 = call emptyTable(%11)
+  %0->table = %12
+  return
+
+fn Map.keys<string, JsonValue>(%0: object) -> object [lxm4_3Map_keys____G_str_C9JsonValue]
+  %1: object (result)
+  %2: object
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: bool[]
+  %9: i32
+  %10: bool
+  %11: object
+  %12: str?[]
+  %13: i32
+  %14: str?
+  %15: str
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: object
+bb0:
+  %2 = new List<string>
+  call List.new<string>(%2)
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->entries
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %0->live
+  %9 = %3
+  %10 = %8[%9]
+  branch %10, bb7, bb8
+bb3:
+  %16 = %3
+  %17 = const 1
+  %18 = add.trap %16, %17
+  %3 = %18
+  goto bb1
+bb4:
+  %19 = %1
+  return %19
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = %0->entryKeys
+  %13 = %3
+  %14 = %12[%13]
+  %15 = unwrap %14
+  call virtual #5(%11, %15)
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn Map.values<string, JsonValue>(%0: object) -> object [lxm4_3Map_values____G_str_C9JsonValue]
+  %1: object (result)
+  %2: object
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: bool[]
+  %9: i32
+  %10: bool
+  %11: object
+  %12: object[]
+  %13: i32
+  %14: object
+  %15: i32
+  %16: i32
+  %17: i32
+  %18: object
+bb0:
+  %2 = new List<JsonValue>
+  call List.new<JsonValue>(%2)
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->entries
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %0->live
+  %9 = %3
+  %10 = %8[%9]
+  branch %10, bb7, bb8
+bb3:
+  %15 = %3
+  %16 = const 1
+  %17 = add.trap %15, %16
+  %3 = %17
+  goto bb1
+bb4:
+  %18 = %1
+  return %18
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = %0->entryValues
+  %13 = %3
+  %14 = %12[%13]
+  call virtual #5(%11, %14)
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn List.new<string>(%0: object) -> void [lxm4_4List_new____G_str]
+  %1: i32
+  %2: str?[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new str?[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<string>(%0: object) -> str [lxm4_4List_toString____G_str]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: str?[]
+  %16: i32
+  %17: str?
+  %18: str
+  %19: str
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: str
+  %24: str
+  %25: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %20 = %3
+  %21 = const 1
+  %22 = add.trap %20, %21
+  %3 = %22
+  goto bb1
+bb4:
+  %23 = %1
+  %24 = const "]"
+  %25 = concat %23, %24
+  return %25
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %18 = unwrap %17
+  %19 = concat %14, %18
+  %1 = %19
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn List.size<string>(%0: object) -> i32 [lxm4_4List_size____G_str]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<string>(%0: object) -> bool [lxm4_4List_isEmpty____G_str]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<string>(%0: object, %1: str) -> void [lxm4_4List_add__str__G_str]
+  %2: object
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: str?[]
+  %7: i32
+  %8: str
+  %9: str?
+  %10: i32
+  %11: i32
+  %12: i32
+bb0:
+  %2 = %0
+  %3 = %0->count
+  %4 = const 1
+  %5 = add.trap %3, %4
+  call List.grow<string>(%2, %5)
+  %6 = %0->items
+  %7 = %0->count
+  %8 = %1
+  %9 = wrap %8
+  %6[%7] = %9
+  %10 = %0->count
+  %11 = const 1
+  %12 = add.trap %10, %11
+  %0->count = %12
+  return
+
+fn List.addAll<string>(%0: object, %1: object) -> void [lxm4_4List_addAll__C4ListG_str_E__G_str]
+  %2: object
+  %3: str (item)
+  %4: object
+  %5: bool
+  %6: str
+  %7: object
+  %8: str
+bb0:
+  %2 = %1
+  %4 = call Iterable#0(%2)
+  goto bb1
+bb1:
+  %5 = call Iterator#0(%4)
+  branch %5, bb2, bb3
+bb2:
+  %6 = call Iterator#1(%4)
+  %3 = %6
+  %7 = %0
+  %8 = %3
+  call virtual #5(%7, %8)
+  goto bb1
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.insert<string>(%0: object, %1: i32, %2: str) -> void [lxm4_4List_insert__i32_str__G_str]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: str
+  %11: i32
+  %12: str
+  %13: str
+  %14: str
+  %15: str
+  %16: i32
+  %17: str
+  %18: str
+  %19: object
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32 (i)
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: bool
+  %29: str?[]
+  %30: i32
+  %31: str?[]
+  %32: i32
+  %33: i32
+  %34: i32
+  %35: str?
+  %36: i32
+  %37: i32
+  %38: i32
+  %39: str?[]
+  %40: i32
+  %41: str
+  %42: str?
+  %43: i32
+  %44: i32
+  %45: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = const "index "
+  %11 = %1
+  %12 = to_string %11
+  %13 = concat %10, %12
+  %14 = const " is out of range for a list of size "
+  %15 = concat %13, %14
+  %16 = %0->count
+  %17 = to_string %16
+  %18 = concat %15, %17
+  %19 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%19, %18)
+  throw %19
+bb6:
+  goto bb7
+bb7:
+  %20 = %0
+  %21 = %0->count
+  %22 = const 1
+  %23 = add.trap %21, %22
+  call List.grow<string>(%20, %23)
+  %25 = %0->count
+  %24 = %25
+  goto bb12
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  %26 = %24
+  %27 = %1
+  %28 = gt %26, %27
+  branch %28, bb13, bb14
+bb13:
+  %29 = %0->items
+  %30 = %24
+  %31 = %0->items
+  %32 = %24
+  %33 = const 1
+  %34 = sub.trap %32, %33
+  %35 = %31[%34]
+  %29[%30] = %35
+  %36 = %24
+  %37 = const 1
+  %38 = sub.trap %36, %37
+  %24 = %38
+  goto bb12
+bb14:
+  %39 = %0->items
+  %40 = %1
+  %41 = %2
+  %42 = wrap %41
+  %39[%40] = %42
+  %43 = %0->count
+  %44 = const 1
+  %45 = add.trap %43, %44
+  %0->count = %45
+  return
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn List.get<string>(%0: object, %1: i32) -> str [lxm4_4List_get__i32__G_str]
+  %2: object
+  %3: i32
+  %4: str?[]
+  %5: i32
+  %6: str?
+  %7: str
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<string>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  %7 = unwrap %6
+  return %7
+bb1:
+  unreachable
+
+fn List.set<string>(%0: object, %1: i32, %2: str) -> void [lxm4_4List_set__i32_str__G_str]
+  %3: object
+  %4: i32
+  %5: str?[]
+  %6: i32
+  %7: str
+  %8: str?
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<string>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %8 = wrap %7
+  %5[%6] = %8
+  return
+
+fn List.removeAt<string>(%0: object, %1: i32) -> str [lxm4_4List_removeAt__i32__G_str]
+  %2: object
+  %3: i32
+  %4: str (removed)
+  %5: str?[]
+  %6: i32
+  %7: str?
+  %8: str
+  %9: i32 (i)
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: str?[]
+  %17: i32
+  %18: str?[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: str?
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: i32
+  %29: str?[]
+  %30: i32
+  %31: str?
+  %32: str
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<string>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %8 = unwrap %7
+  %4 = %8
+  %10 = %1
+  %9 = %10
+  goto bb1
+bb1:
+  %11 = %9
+  %12 = %0->count
+  %13 = const 1
+  %14 = sub.trap %12, %13
+  %15 = lt %11, %14
+  branch %15, bb2, bb4
+bb2:
+  %16 = %0->items
+  %17 = %9
+  %18 = %0->items
+  %19 = %9
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %18[%21]
+  %16[%17] = %22
+  goto bb3
+bb3:
+  %23 = %9
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %9 = %25
+  goto bb1
+bb4:
+  %26 = %0->count
+  %27 = const 1
+  %28 = sub.trap %26, %27
+  %0->count = %28
+  %29 = %0->items
+  %30 = %0->count
+  %31 = null
+  %29[%30] = %31
+  %32 = %4
+  return %32
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn List.remove<string>(%0: object, %1: str) -> bool [lxm4_4List_remove__str__G_str]
+  %2: i32 (index)
+  %3: object
+  %4: str
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: str
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call virtual #12(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call virtual #10(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<string>(%0: object, %1: str) -> i32 [lxm4_4List_indexOf__str__G_str]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: str?[]
+  %8: i32
+  %9: str?
+  %10: str
+  %11: str
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = unwrap %9
+  %11 = %1
+  %12 = eq %10, %11
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %13 = %2
+  return %13
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  goto bb9
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+
+fn List.contains<string>(%0: object, %1: str) -> bool [lxm4_4List_contains__str__G_str]
+  %2: object
+  %3: str
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call virtual #12(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<string>(%0: object) -> void [lxm4_4List_clear____G_str]
+  %1: i32
+  %2: str?[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new str?[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<string>(%0: object) -> str [lxm4_4List_first____G_str]
+  %1: object
+  %2: i32
+  %3: str
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call virtual #8(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<string>(%0: object) -> str [lxm4_4List_last____G_str]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: str
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call virtual #8(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<string>(%0: object, %1: object) -> object [lxm4_4List_filter__C9PredicateG_str_E__G_str]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: str (item)
+  %6: object
+  %7: bool
+  %8: str
+  %9: object
+  %10: str
+  %11: bool
+  %12: object
+  %13: str
+  %14: object
+bb0:
+  %3 = new List<string>
+  call List.new<string>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call virtual #5(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<string>(%0: object) -> object [lxm4_4List_iterator____G_str]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<string>
+  call ListIterator.new<string>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn ListIterator.new<string>(%0: object, %1: object) -> void [lxm4_12ListIterator_new__C4ListG_str_E__G_str]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<string>(%0: object) -> bool [lxm4_12ListIterator_hasNext____G_str]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call virtual #3(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<string>(%0: object) -> str [lxm4_12ListIterator_next____G_str]
+  %1: str (item)
+  %2: object
+  %3: i32
+  %4: str
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: str
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call virtual #8(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<string>(%0: object, %1: i32) -> void [lxm4_4List_check__i32__G_str]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: str
+  %10: i32
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: i32
+  %16: str
+  %17: str
+  %18: object
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = const "index "
+  %10 = %1
+  %11 = to_string %10
+  %12 = concat %9, %11
+  %13 = const " is out of range for a list of size "
+  %14 = concat %12, %13
+  %15 = %0->count
+  %16 = to_string %15
+  %17 = concat %14, %16
+  %18 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%18, %17)
+  throw %18
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+
+fn List.grow<string>(%0: object, %1: i32) -> void [lxm4_4List_grow__i32__G_str]
+  %2: i32
+  %3: str?[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: str?[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: str?[] (larger)
+  %18: i32
+  %19: str?[]
+  %20: i32 (i)
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: bool
+  %25: str?[]
+  %26: i32
+  %27: str?[]
+  %28: i32
+  %29: str?
+  %30: i32
+  %31: i32
+  %32: i32
+  %33: str?[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new str?[%18]
+  %17 = %19
+  %21 = const 0
+  %20 = %21
+  goto bb14
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  %22 = %20
+  %23 = %0->count
+  %24 = lt %22, %23
+  branch %24, bb15, bb17
+bb15:
+  %25 = %17
+  %26 = %20
+  %27 = %0->items
+  %28 = %20
+  %29 = %27[%28]
+  %25[%26] = %29
+  goto bb16
+bb16:
+  %30 = %20
+  %31 = const 1
+  %32 = add.trap %30, %31
+  %20 = %32
+  goto bb14
+bb17:
+  %33 = %17
+  %0->items = %33
+  return
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn Map.find<string, JsonValue>(%0: object, %1: str, %2: i32) -> i32 [lxm4_3Map_find__str_i32__G_str_C9JsonValue]
+  %3: i32 (mask)
+  %4: i32[]
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: i32 (slot)
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: bool
+  %17: i32 (entry)
+  %18: i32[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: bool
+  %24: i32
+  %25: bool
+  %26: bool
+  %27: bool[]
+  %28: i32
+  %29: bool
+  %30: i32[]
+  %31: i32
+  %32: i32
+  %33: i32
+  %34: bool
+  %35: str?[]
+  %36: i32
+  %37: str?
+  %38: str
+  %39: str
+  %40: bool
+  %41: i32
+  %42: i32
+  %43: i32
+  %44: i32
+  %45: i32
+  %46: i32
+bb0:
+  %4 = %0->table
+  %5 = length %4
+  %6 = const 1
+  %7 = sub.trap %5, %6
+  %3 = %7
+  %9 = %2
+  %10 = %2
+  %11 = const 16
+  %12 = shr %10, %11
+  %13 = xor %9, %12
+  %14 = %3
+  %15 = and %13, %14
+  %8 = %15
+  goto bb1
+bb1:
+  %16 = const true
+  branch %16, bb2, bb3
+bb2:
+  %18 = %0->table
+  %19 = %8
+  %20 = %18[%19]
+  %17 = %20
+  %21 = %17
+  %22 = const -1
+  %23 = eq %21, %22
+  branch %23, bb6, bb7
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %24 = const -1
+  return %24
+bb7:
+  goto bb8
+bb8:
+  %27 = %0->live
+  %28 = %17
+  %29 = %27[%28]
+  %26 = %29
+  branch %29, bb13, bb14
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %30 = %0->hashes
+  %31 = %17
+  %32 = %30[%31]
+  %33 = %2
+  %34 = eq %32, %33
+  %26 = %34
+  goto bb14
+bb14:
+  %25 = %26
+  branch %26, bb17, bb18
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  %35 = %0->entryKeys
+  %36 = %17
+  %37 = %35[%36]
+  %38 = unwrap %37
+  %39 = %1
+  %40 = eq %38, %39
+  %25 = %40
+  goto bb18
+bb18:
+  branch %25, bb21, bb22
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  %41 = %17
+  return %41
+bb22:
+  goto bb23
+bb23:
+  %42 = %8
+  %43 = const 1
+  %44 = add.trap %42, %43
+  %45 = %3
+  %46 = and %44, %45
+  %8 = %46
+  goto bb1
+bb24:
+  unreachable
+bb25:
+  goto bb23
+bb26:
+  unreachable
+bb27:
+  unreachable
+bb28:
+  unreachable
+
+fn Map.rebuild<string, JsonValue>(%0: object, %1: i32) -> void [lxm4_3Map_rebuild__i32__G_str_C9JsonValue]
+  %2: str?[] (oldKeys)
+  %3: str?[]
+  %4: object[] (oldValues)
+  %5: object[]
+  %6: i32[] (oldHashes)
+  %7: i32[]
+  %8: bool[] (oldLive)
+  %9: bool[]
+  %10: i32 (oldEntries)
+  %11: i32
+  %12: i32
+  %13: str?[]
+  %14: i32
+  %15: object[]
+  %16: i32
+  %17: i32[]
+  %18: i32
+  %19: bool[]
+  %20: i32 (size)
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: bool
+  %27: i32
+  %28: i32
+  %29: i32
+  %30: i32
+  %31: i32[]
+  %32: i32
+  %33: i32 (i)
+  %34: i32
+  %35: i32
+  %36: i32
+  %37: bool
+  %38: bool[]
+  %39: i32
+  %40: bool
+  %41: str?[]
+  %42: i32
+  %43: str?[]
+  %44: i32
+  %45: str?
+  %46: object[]
+  %47: i32
+  %48: object[]
+  %49: i32
+  %50: object
+  %51: i32[]
+  %52: i32
+  %53: i32[]
+  %54: i32
+  %55: i32
+  %56: bool[]
+  %57: i32
+  %58: bool
+  %59: object
+  %60: i32[]
+  %61: i32
+  %62: i32
+  %63: i32
+  %64: i32
+  %65: i32
+  %66: i32
+  %67: i32
+  %68: i32
+  %69: i32
+bb0:
+  %3 = %0->entryKeys
+  %2 = %3
+  %5 = %0->entryValues
+  %4 = %5
+  %7 = %0->hashes
+  %6 = %7
+  %9 = %0->live
+  %8 = %9
+  %11 = %0->entries
+  %10 = %11
+  %12 = %1
+  %13 = new str?[%12]
+  %0->entryKeys = %13
+  %14 = %1
+  %15 = new object[%14]
+  %0->entryValues = %15
+  %16 = %1
+  %17 = new i32[%16]
+  %0->hashes = %17
+  %18 = %1
+  %19 = new bool[%18]
+  %0->live = %19
+  %21 = const 16
+  %20 = %21
+  goto bb1
+bb1:
+  %22 = %20
+  %23 = %1
+  %24 = const 2
+  %25 = mul.trap %23, %24
+  %26 = lt %22, %25
+  branch %26, bb2, bb3
+bb2:
+  %27 = %20
+  %28 = const 2
+  %29 = mul.trap %27, %28
+  %20 = %29
+  goto bb1
+bb3:
+  %30 = %20
+  %31 = call emptyTable(%30)
+  %0->table = %31
+  %32 = const 0
+  %0->entries = %32
+  %34 = const 0
+  %33 = %34
+  goto bb7
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %35 = %33
+  %36 = %10
+  %37 = lt %35, %36
+  branch %37, bb8, bb10
+bb8:
+  %38 = %8
+  %39 = %33
+  %40 = %38[%39]
+  branch %40, bb13, bb14
+bb9:
+  %67 = %33
+  %68 = const 1
+  %69 = add.trap %67, %68
+  %33 = %69
+  goto bb7
+bb10:
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %41 = %0->entryKeys
+  %42 = %0->entries
+  %43 = %2
+  %44 = %33
+  %45 = %43[%44]
+  %41[%42] = %45
+  %46 = %0->entryValues
+  %47 = %0->entries
+  %48 = %4
+  %49 = %33
+  %50 = %48[%49]
+  %46[%47] = %50
+  %51 = %0->hashes
+  %52 = %0->entries
+  %53 = %6
+  %54 = %33
+  %55 = %53[%54]
+  %51[%52] = %55
+  %56 = %0->live
+  %57 = %0->entries
+  %58 = const true
+  %56[%57] = %58
+  %59 = %0
+  %60 = %6
+  %61 = %33
+  %62 = %60[%61]
+  %63 = %0->entries
+  call Map.insertIndex<string, JsonValue>(%59, %62, %63)
+  %64 = %0->entries
+  %65 = const 1
+  %66 = add.trap %64, %65
+  %0->entries = %66
+  goto bb15
+bb14:
+  goto bb15
+bb15:
+  goto bb9
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+
+fn Map.insertIndex<string, JsonValue>(%0: object, %1: i32, %2: i32) -> void [lxm4_3Map_insertIndex__i32_i32__G_str_C9JsonValue]
+  %3: i32 (mask)
+  %4: i32[]
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: i32 (slot)
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32[]
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32[]
+  %27: i32
+  %28: i32
+bb0:
+  %4 = %0->table
+  %5 = length %4
+  %6 = const 1
+  %7 = sub.trap %5, %6
+  %3 = %7
+  %9 = %1
+  %10 = %1
+  %11 = const 16
+  %12 = shr %10, %11
+  %13 = xor %9, %12
+  %14 = %3
+  %15 = and %13, %14
+  %8 = %15
+  goto bb1
+bb1:
+  %16 = %0->table
+  %17 = %8
+  %18 = %16[%17]
+  %19 = const -1
+  %20 = ne %18, %19
+  branch %20, bb2, bb3
+bb2:
+  %21 = %8
+  %22 = const 1
+  %23 = add.trap %21, %22
+  %24 = %3
+  %25 = and %23, %24
+  %8 = %25
+  goto bb1
+bb3:
+  %26 = %0->table
+  %27 = %8
+  %28 = %2
+  %26[%27] = %28
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn ListIterator.new<JsonValue>(%0: object, %1: object) -> void [lxm4_12ListIterator_new__C4ListG_C9JsonValue_E__G_C9JsonValue]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<JsonValue>(%0: object) -> bool [lxm4_12ListIterator_hasNext____G_C9JsonValue]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call virtual #3(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<JsonValue>(%0: object) -> object [lxm4_12ListIterator_next____G_C9JsonValue]
+  %1: object (item)
+  %2: object
+  %3: i32
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: object
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call virtual #8(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<JsonValue>(%0: object, %1: i32) -> void [lxm4_4List_check__i32__G_C9JsonValue]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: str
+  %10: i32
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: i32
+  %16: str
+  %17: str
+  %18: object
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = const "index "
+  %10 = %1
+  %11 = to_string %10
+  %12 = concat %9, %11
+  %13 = const " is out of range for a list of size "
+  %14 = concat %12, %13
+  %15 = %0->count
+  %16 = to_string %15
+  %17 = concat %14, %16
+  %18 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%18, %17)
+  throw %18
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+
+fn List.grow<JsonValue>(%0: object, %1: i32) -> void [lxm4_4List_grow__i32__G_C9JsonValue]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: object[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: object[] (larger)
+  %18: i32
+  %19: object[]
+  %20: i32 (i)
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: bool
+  %25: object[]
+  %26: i32
+  %27: object[]
+  %28: i32
+  %29: object
+  %30: i32
+  %31: i32
+  %32: i32
+  %33: object[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new object[%18]
+  %17 = %19
+  %21 = const 0
+  %20 = %21
+  goto bb14
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  %22 = %20
+  %23 = %0->count
+  %24 = lt %22, %23
+  branch %24, bb15, bb17
+bb15:
+  %25 = %17
+  %26 = %20
+  %27 = %0->items
+  %28 = %20
+  %29 = %27[%28]
+  %25[%26] = %29
+  goto bb16
+bb16:
+  %30 = %20
+  %31 = const 1
+  %32 = add.trap %30, %31
+  %20 = %32
+  goto bb14
+bb17:
+  %33 = %17
+  %0->items = %33
+  return
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable

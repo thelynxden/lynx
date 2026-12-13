@@ -89,6 +89,7 @@ pub fn load_program(entry: &Path, packages: &Packages) -> std::io::Result<Loaded
     // `lynx:core` comes first: every module sees it.
     let core = sources.add("lynx:core", CORE);
     builder.add(core, CORE);
+    builder.library(core);
     let entry_file = match lynx_syntax::add_source(&mut sources, entry.display().to_string(), bytes)
     {
         Ok(file) => file,
@@ -165,6 +166,9 @@ pub fn load_program(entry: &Path, packages: &Packages) -> std::io::Result<Loaded
                     continue;
                 }
             };
+            if specifier.value.starts_with("lynx:") {
+                builder.library(target);
+            }
             builder.link(specifier.span, target);
         }
     }

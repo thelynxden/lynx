@@ -665,6 +665,39 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
         Inst::IdentityHash { dst, object } => {
             format!("l{} = lynx_identity_hash(l{});", dst.0, object.0)
         }
+        Inst::Hash { dst, src } => {
+            let call = match ty(*src) {
+                Type::Str => "lynx_hash_str",
+                Type::F32 | Type::F64 => "lynx_hash_f64",
+                Type::Bool => "(int32_t)",
+                Type::Char => "(int32_t)",
+                t if t.int().is_some_and(|(_, signed)| signed) => "lynx_hash_i64",
+                _ => "lynx_hash_u64",
+            };
+            format!("l{} = {call}(l{});", dst.0, src.0)
+        }
+        Inst::StringChars { dst, src } => format!("l{} = lynx_str_chars(l{});", dst.0, src.0),
+        Inst::CheckedBinary {
+            dst,
+            overflowed,
+            op,
+            lhs,
+            rhs,
+        } => {
+            let name = match op {
+                BinOp::Add => "cadd",
+                BinOp::Sub => "csub",
+                _ => "cmul",
+            };
+            format!(
+                "l{} = lynx_{name}_{}(l{}, l{}, &l{});",
+                dst.0,
+                ty(*lhs).name(),
+                lhs.0,
+                rhs.0,
+                overflowed.0
+            )
+        }
         Inst::NewArray { dst, len } => {
             let Type::Array(id) = ty(*dst) else {
                 unreachable!("validated: array")

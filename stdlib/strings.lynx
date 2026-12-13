@@ -1,0 +1,282 @@
+// lynx:strings (Specification §4.3): building, splitting, padding, formatting, and parsing
+// text. Positions are byte offsets, as everywhere in Lynx strings.
+
+native integer lynx_status();
+native string lynx_str_join(string[] parts, string separator);
+native long lynx_parse_long(string text);
+native double lynx_parse_double(string text);
+native string lynx_format_fixed(double value, integer decimals);
+
+// Text that is not a valid number.
+export class FormatException extends Exception
+{
+    public FormatException(string message)
+    {
+        super(message);
+    }
+}
+
+// Builds a string from pieces without copying it at every step.
+export class StringBuilder
+{
+    private string?[] parts = new string?[16];
+    private integer count = 0;
+    private integer bytes = 0;
+
+    public StringBuilder()
+    {
+    }
+
+    // Appends a value's text.
+    public StringBuilder append<T>(T value)
+    {
+        string text = "" + value;
+        if (count == parts.length())
+        {
+            string?[] larger = new string?[count * 2];
+            for (integer i = 0; i < count; i++)
+            {
+                larger[i] = parts[i];
+            }
+            parts = larger;
+        }
+        parts[count] = text;
+        count++;
+        bytes += text.length();
+        return this;
+    }
+
+    // Appends a value's text and a line break.
+    public StringBuilder appendLine<T>(T value)
+    {
+        append(value);
+        return append("\n");
+    }
+
+    // The length of the text so far, in bytes.
+    public integer length()
+    {
+        return bytes;
+    }
+
+    public void clear()
+    {
+        parts = new string?[16];
+        count = 0;
+        bytes = 0;
+    }
+
+    @Override
+    public string toString()
+    {
+        string[] pieces = new string[count];
+        for (integer i = 0; i < count; i++)
+        {
+            pieces[i] = parts[i] ?? "";
+        }
+        // One string from all the pieces, which is cheaper than joining them pairwise.
+        string joined = lynx_str_join(pieces, "");
+        parts = new string?[16];
+        parts[0] = joined;
+        count = 1;
+        return joined;
+    }
+}
+
+// The parts joined, with `separator` between them.
+export string join(string[] parts, string separator)
+{
+    return lynx_str_join(parts, separator);
+}
+
+// The parts of `text` between occurrences of `separator`. An empty separator splits after
+// every character.
+export string[] split(string text, string separator)
+{
+    if (separator.isEmpty())
+    {
+        character[] characters = text.chars();
+        string[] pieces = new string[characters.length()];
+        for (integer i = 0; i < characters.length(); i++)
+        {
+            pieces[i] = characters[i].toString();
+        }
+        return pieces;
+    }
+    integer count = 1;
+    string rest = text;
+    integer at = rest.indexOf(separator);
+    while (at >= 0)
+    {
+        count++;
+        rest = rest.substring(at + separator.length(), rest.length());
+        at = rest.indexOf(separator);
+    }
+    string[] pieces = new string[count];
+    rest = text;
+    for (integer i = 0; i < count - 1; i++)
+    {
+        at = rest.indexOf(separator);
+        pieces[i] = rest.substring(0, at);
+        rest = rest.substring(at + separator.length(), rest.length());
+    }
+    pieces[count - 1] = rest;
+    return pieces;
+}
+
+// `text` with every occurrence of `target` replaced.
+export string replace(string text, string target, string replacement)
+{
+    if (target.isEmpty())
+    {
+        return text;
+    }
+    return join(split(text, target), replacement);
+}
+
+// `text` repeated `times` times.
+export string repeat(string text, integer times)
+{
+    StringBuilder builder = new StringBuilder();
+    for (integer i = 0; i < times; i++)
+    {
+        builder.append(text);
+    }
+    return builder.toString();
+}
+
+// `text` with `fill` added at the start until it has `width` characters.
+export string padLeft(string text, integer width, character fill)
+{
+    integer missing = width - text.chars().length();
+    return missing > 0 ? repeat(fill.toString(), missing) + text : text;
+}
+
+// `text` with `fill` added at the end until it has `width` characters.
+export string padRight(string text, integer width, character fill)
+{
+    integer missing = width - text.chars().length();
+    return missing > 0 ? text + repeat(fill.toString(), missing) : text;
+}
+
+// The characters of `text` in reverse order.
+export string reverse(string text)
+{
+    character[] characters = text.chars();
+    StringBuilder builder = new StringBuilder();
+    for (integer i = characters.length() - 1; i >= 0; i--)
+    {
+        builder.append(characters[i]);
+    }
+    return builder.toString();
+}
+
+// The characters as a string.
+export string fromChars(character[] characters)
+{
+    StringBuilder builder = new StringBuilder();
+    for (character c : characters)
+    {
+        builder.append(c);
+    }
+    return builder.toString();
+}
+
+// `template` with each `{}` replaced by the next value: `format("{} of {}", ["1", "2"])`.
+export string format(string template, string[] values)
+{
+    string[] pieces = split(template, "{}");
+    if (pieces.length() - 1 != values.length())
+    {
+        throw new FormatException("the template has " + (pieces.length() - 1) + " placeholders, but " + values.length() + " values were given");
+    }
+    StringBuilder builder = new StringBuilder();
+    for (integer i = 0; i < pieces.length(); i++)
+    {
+        builder.append(pieces[i]);
+        if (i < values.length())
+        {
+            builder.append(values[i]);
+        }
+    }
+    return builder.toString();
+}
+
+// `value` with exactly `decimals` digits after the point, rounded: `formatFixed(2.5, 2)` is
+// `2.50`.
+export string formatFixed(double value, integer decimals)
+{
+    return lynx_format_fixed(value, decimals);
+}
+
+// An optional sign and decimal digits, as an `integer`.
+export integer parseInteger(string text)
+{
+    long value = parseLong(text);
+    if (value < -2147483648L || value > 2147483647L)
+    {
+        throw new FormatException("`" + text + "` is too large for an integer");
+    }
+    return value as integer;
+}
+
+// An optional sign and decimal digits, as a `long`.
+export long parseLong(string text)
+{
+    long value = lynx_parse_long(text);
+    if (lynx_status() != 0)
+    {
+        throw new FormatException("`" + text + "` is not a whole number that fits in a long");
+    }
+    return value;
+}
+
+// A decimal number such as `-1.5` or `2e10`, as a `double`.
+export double parseDouble(string text)
+{
+    double value = lynx_parse_double(text);
+    if (lynx_status() != 0)
+    {
+        throw new FormatException("`" + text + "` is not a number");
+    }
+    return value;
+}
+
+// `parseInteger`, but null instead of an exception.
+export integer? tryParseInteger(string text)
+{
+    long value = lynx_parse_long(text);
+    if (lynx_status() != 0 || value < -2147483648L || value > 2147483647L)
+    {
+        return null;
+    }
+    return value as integer;
+}
+
+// `parseDouble`, but null instead of an exception.
+export double? tryParseDouble(string text)
+{
+    double value = lynx_parse_double(text);
+    if (lynx_status() != 0)
+    {
+        return null;
+    }
+    return value;
+}
+
+export boolean isDigit(character c)
+{
+    return c >= '0' && c <= '9';
+}
+
+// ASCII letters only, until the Unicode tables arrive.
+export boolean isLetter(character c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+// ASCII whitespace: space, tab, line feed, carriage return, vertical tab, and form feed.
+export boolean isWhitespace(character c)
+{
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u{0B}' || c == '\u{0C}';
+}

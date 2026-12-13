@@ -395,6 +395,27 @@ pub enum Inst {
         dst: LocalId,
         object: LocalId,
     },
+    /// `hashCode()` of a number, `boolean`, `character`, or string: the same in every
+    /// backend. Numbers fold their 64 bits to 32; `-0.0` hashes like `0.0`, and every NaN
+    /// alike. Strings use 32-bit FNV-1a over their bytes.
+    Hash {
+        dst: LocalId,
+        src: LocalId,
+    },
+    /// `string.chars()`: the characters, as a new `character[]`.
+    StringChars {
+        dst: LocalId,
+        src: LocalId,
+    },
+    /// Integer `+`, `-`, or `*` that reports overflow instead of stopping: `dst` gets the
+    /// wrapped result and `overflowed` whether it did not fit.
+    CheckedBinary {
+        dst: LocalId,
+        overflowed: LocalId,
+        op: BinOp,
+        lhs: LocalId,
+        rhs: LocalId,
+    },
     /// `object is T`.
     InstanceOf {
         dst: LocalId,

@@ -42,6 +42,9 @@ pub fn parse_with(file: FileId, text: &str, library: &[(FileId, &str)]) -> Parse
     }
     builder.add(file, text);
     let core = library.first().map(|&(core, _)| core);
+    for &(source, _) in library {
+        builder.library(source);
+    }
     builder.finish(file, core)
 }
 
@@ -54,6 +57,7 @@ pub struct ProgramBuilder {
     units: Vec<Unit>,
     diagnostics: Vec<Diagnostic>,
     links: std::collections::HashMap<(FileId, u32), FileId>,
+    library: Vec<FileId>,
 }
 
 impl ProgramBuilder {
@@ -82,6 +86,13 @@ impl ProgramBuilder {
 
     pub fn items(&self) -> &[Item] {
         &self.items
+    }
+
+    /// Marks a file as part of the standard library.
+    pub fn library(&mut self, file: FileId) {
+        if !self.library.contains(&file) {
+            self.library.push(file);
+        }
     }
 
     /// Records the file a module specifier (a string in an import or re-export) names.
@@ -119,6 +130,7 @@ impl ProgramBuilder {
                 ast: self.ast,
                 units: self.units,
                 core,
+                library: self.library,
                 links: self.links,
             },
             diagnostics: self.diagnostics,
@@ -616,6 +628,7 @@ impl<'a> Parser<'a> {
             ast: std::mem::take(&mut self.ast),
             units: Vec::new(),
             core: None,
+            library: Vec::new(),
             links: std::collections::HashMap::new(),
         }
     }

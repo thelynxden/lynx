@@ -1,0 +1,52 @@
+// exit-code: 1
+// T16.7: lynx:testing assertions and the test runner; a failing assertion reports the
+// expected and actual values.
+import { Test, TestRunner, assertEquals, assertTrue, assertFalse, assertNull, assertThrows, assertNotEquals, fail } from "lynx:testing";
+import { List } from "lynx:collections";
+
+@Test
+void addsNumbers()
+{
+    assertEquals(5, 2 + 3);
+    assertEquals("ab", "a" + "b");
+    assertTrue(1 < 2);
+    assertFalse(2 < 1);
+    assertNull<string>(null);
+    assertNotEquals(1, 2);
+}
+
+@Test
+void reportsWrongSums()
+{
+    assertEquals(5, 2 + 2);
+}
+
+@Test
+void catchesExceptions()
+{
+    Exception error = assertThrows(() -> new List<integer>().get(3));
+    assertTrue(error is IndexOutOfBoundsException);
+}
+
+@Test
+void reportsMissingExceptions()
+{
+    assertThrows(() -> println("no exception here"));
+}
+
+@Test
+void failsOnPurpose()
+{
+    fail("not done yet");
+}
+
+integer main()
+{
+    TestRunner runner = new TestRunner();
+    runner.run("addsNumbers", () -> addsNumbers());
+    runner.run("reportsWrongSums", () -> reportsWrongSums());
+    runner.run("catchesExceptions", () -> catchesExceptions());
+    runner.run("reportsMissingExceptions", () -> reportsMissingExceptions());
+    runner.run("failsOnPurpose", () -> failsOnPurpose());
+    return runner.finish();
+}

@@ -517,6 +517,43 @@ impl<'a> FnValidator<'a> {
                 self.expect(*object, Type::Object, "object hash");
                 self.expect(*dst, Type::I32, "object hash");
             }
+            Inst::Hash { dst, src } => {
+                match self.ty(*src) {
+                    Some(ty)
+                        if !(ty.is_numeric()
+                            || matches!(ty, Type::Bool | Type::Char | Type::Str)) =>
+                    {
+                        self.error(format!("bb{block}: hash of a {}", ty.name()));
+                    }
+                    _ => {}
+                }
+                self.expect(*dst, Type::I32, "hash");
+            }
+            Inst::StringChars { dst, src } => {
+                self.expect(*src, Type::Str, "chars");
+                match self.ty(*dst) {
+                    Some(Type::Array(id)) if self.program.element(id) == Type::Char => {}
+                    _ => self.error(format!(
+                        "bb{block}: chars into a value that is not a character[]"
+                    )),
+                }
+            }
+            Inst::CheckedBinary {
+                dst,
+                overflowed,
+                op,
+                lhs,
+                rhs,
+            } => {
+                if let Some(ty) = self.ty(*lhs) {
+                    if !ty.is_int() || !matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul) {
+                        self.error(format!("bb{block}: checked {op:?} of {}", ty.name()));
+                    }
+                    self.expect(*rhs, ty, "checked arithmetic");
+                    self.expect(*dst, ty, "checked arithmetic");
+                }
+                self.expect(*overflowed, Type::Bool, "checked arithmetic");
+            }
             Inst::InstanceOf { dst, object, test } => {
                 self.expect(*object, Type::Object, "type test");
                 self.expect(*dst, Type::Bool, "type test");
