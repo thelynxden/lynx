@@ -10,6 +10,35 @@ set -euo pipefail
 version=23.1.7
 dir="${LLVM_DIR:-$HOME/.lynx-llvm}/$version"
 
+# CMake and Ninja for the build: the system's, or the official binaries in LLVM_DIR (the
+# self-hosted runner has neither, nor root to install them).
+build_tools() {
+    local tools="${LLVM_DIR:-$HOME/.lynx-llvm}/tools"
+    export PATH="$tools/cmake/bin:$tools:$PATH"
+    command -v cmake >/dev/null && command -v ninja >/dev/null && return
+    [ "$(uname -s)" = Linux ] || { echo "install CMake and Ninja" >&2; exit 1; }
+    local arch cmake_arch ninja_zip
+    arch="$(uname -m)"
+    case "$arch" in
+    x86_64) cmake_arch=x86_64 ninja_zip=ninja-linux.zip ;;
+    aarch64 | arm64) cmake_arch=aarch64 ninja_zip=ninja-linux-aarch64.zip ;;
+    *) echo "unsupported machine $arch" >&2; exit 1 ;;
+    esac
+    mkdir -p "$tools/cmake"
+    if ! command -v cmake >/dev/null; then
+        curl -fsSL "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-$cmake_arch.tar.gz" |
+            tar -xz -C "$tools/cmake" --strip-components=1
+    fi
+    if ! command -v ninja >/dev/null; then
+        curl -fsSL -o "$tools/ninja.zip" "https://github.com/ninja-build/ninja/releases/download/v1.13.2/$ninja_zip"
+        python3 -m zipfile -e "$tools/ninja.zip" "$tools"
+        chmod +x "$tools/ninja"
+        rm "$tools/ninja.zip"
+    fi
+    cmake --version | head -1
+    ninja --version
+}
+
 build_from_source() {
     # On the workspace's disk ($RUNNER_TEMP), not /tmp, which can be small; removed even
     # when the build fails. The compiler's own temporary files go there too.
@@ -24,8 +53,7 @@ build_from_source() {
     curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$src.tar.xz" |
         xz -d -c | tar -x -C "$work" --strip-components=1 --exclude="$src/llvm/utils/mlgo-utils" \
             "$src/llvm" "$src/cmake" "$src/third-party"
-    command -v ninja >/dev/null && command -v cmake >/dev/null || python3 -m pip install --user cmake ninja
-    export PATH="$HOME/.local/bin:$PATH"
+    build_tools
     local extra=()
     if [ "$windows" = 1 ]; then
         # cl.exe, the DLL C runtime like Rust's, and no DIA SDK (CODE.md §3.5).
