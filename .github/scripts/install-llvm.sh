@@ -11,11 +11,19 @@ version=23.1.7
 dir="${LLVM_DIR:-$HOME/.lynx-llvm}/$version"
 
 build_from_source() {
-    local work
-    work="$(mktemp -d)"
+    # On the workspace's disk ($RUNNER_TEMP), not /tmp, which can be small; removed even
+    # when the build fails. The compiler's own temporary files go there too.
+    local base="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+    [ "$windows" = 1 ] && base="$(cygpath -u "$base")"
+    work="$(mktemp -d "$base/llvm-src.XXXXXX")"
+    trap 'rm -rf "$work"' EXIT
+    export TMPDIR="$work" TMP="$work" TEMP="$work"
     echo "Building LLVM $version from source into $dir (once per runner)"
-    curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/llvm-project-$version.src.tar.xz" |
-        xz -d -c | tar -x -C "$work" --strip-components=1 --wildcards '*/llvm/*' '*/cmake/*' '*/third-party/*'
+    # Only llvm/, cmake/, and third-party/; mlgo-utils has symlinks Windows' tar cannot make.
+    local src="llvm-project-$version.src"
+    curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$src.tar.xz" |
+        xz -d -c | tar -x -C "$work" --strip-components=1 --exclude="$src/llvm/utils/mlgo-utils" \
+            "$src/llvm" "$src/cmake" "$src/third-party"
     command -v ninja >/dev/null && command -v cmake >/dev/null || python3 -m pip install --user cmake ninja
     export PATH="$HOME/.local/bin:$PATH"
     local extra=()
@@ -33,7 +41,6 @@ build_from_source() {
     # The libraries, headers, and llvm-config only; everything if those targets are missing.
     cmake --build "$work/build" --target install-llvm-libraries install-llvm-headers install-llvm-config ||
         cmake --build "$work/build" --target install
-    rm -rf "$work"
 }
 
 windows=0
