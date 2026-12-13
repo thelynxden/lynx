@@ -3,6 +3,8 @@ source: crates/lynx_driver/tests/pipeline.rs
 expression: ir
 ---
 struct Square { side: f64 }
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
 class Circle extends Object { radius: f64 } vtable [Object.toString, Object.hashCode, Object.equals, Circle.draw, Circle.getName, Circle.area]
   implements Shape [Circle.area]
   implements Drawable [Circle.draw, Drawable.drawTwice]

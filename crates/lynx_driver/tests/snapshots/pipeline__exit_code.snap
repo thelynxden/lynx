@@ -2,6 +2,9 @@
 source: crates/lynx_driver/tests/pipeline.rs
 expression: ir
 ---
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
+
 fn main() -> i32 [lx_main__]
   %0: str
   %1: i32

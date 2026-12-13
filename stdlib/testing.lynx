@@ -1,0 +1,8 @@
+// lynx:testing (Specification §22.4).
+
+// Marks a `void` function or method without parameters as a test for `den test`.
+@Target([ElementType.FUNCTION, ElementType.METHOD])
+@Retention(RetentionPolicy.METADATA)
+export annotation Test
+{
+}

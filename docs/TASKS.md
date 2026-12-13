@@ -253,13 +253,13 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 15 — Annotations
 
-- [ ] **T15.1** `annotation` declarations with elements, `default` values, and the element-type restrictions (§22.2). *Test:* error tests for invalid element types and methods with bodies.
-- [ ] **T15.2** Annotation uses: marker, single `value`, and named forms, with constant evaluation of values and required elements. *Test:* run tests; error tests for missing and unknown elements.
-- [ ] **T15.3** `@Target` and `@Retention` checking, duplicate annotations, and the error for `RUNTIME` retention (§22.3). *Test:* error tests.
-- [ ] **T15.4** Declare `Override`, `Deprecated`, `Target`, `Retention`, `ElementType`, and `RetentionPolicy` in `lynx:core` source; switch `@Override` checking (T8.7) to the real declaration. *Test:* existing `@Override` tests still pass.
-- [ ] **T15.5** `@Deprecated` warnings at every use, including from other modules. *Test:* error tests expecting warnings.
-- [ ] **T15.6** `lynxc list-tests --plan <file>`: prints `@Test` functions as JSON for Den. *Test:* snapshot of the JSON.
-- [ ] **T15.7** Example 20 passes. *Test:* example test.
+- [x] **T15.1** `annotation` declarations with elements, `default` values, and the element-type restrictions (§22.2). *Test:* error tests for invalid element types and methods with bodies.
+- [x] **T15.2** Annotation uses: marker, single `value`, and named forms, with constant evaluation of values and required elements. *Test:* run tests; error tests for missing and unknown elements.
+- [x] **T15.3** `@Target` and `@Retention` checking, duplicate annotations, and the error for `RUNTIME` retention (§22.3). *Test:* error tests.
+- [x] **T15.4** Declare `Override`, `Deprecated`, `Target`, `Retention`, `ElementType`, and `RetentionPolicy` in `lynx:core` source; switch `@Override` checking (T8.7) to the real declaration. *Test:* existing `@Override` tests still pass.
+- [x] **T15.5** `@Deprecated` warnings at every use, including from other modules. *Test:* error tests expecting warnings.
+- [x] **T15.6** `lynxc list-tests --plan <file>`: prints `@Test` functions as JSON for Den. *Test:* snapshot of the JSON.
+- [x] **T15.7** Example 20 passes. *Test:* example test.
 
 ## Phase 16 — Standard library
 

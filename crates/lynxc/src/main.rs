@@ -71,6 +71,15 @@ enum Command {
         #[arg(last = true)]
         args: Vec<String>,
     },
+    /// Print a program's `@Test` functions and methods as JSON, for `den test`
+    #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan"]))]
+    ListTests {
+        /// The `.lynx` file with `main`
+        file: Option<PathBuf>,
+        /// A build plan written by Den, for its entry file and packages
+        #[arg(long)]
+        plan: Option<PathBuf>,
+    },
     /// Check a program for errors without building it
     #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan"]))]
     Check {
@@ -192,6 +201,10 @@ fn run(command: Command) -> ExitCode {
         }
         Command::Lex { file } => lex(&file),
         Command::Parse { file, dump_ast } => parse(&file, dump_ast),
+        Command::ListTests { file, plan } => match input(file, plan) {
+            Ok((entry, packages, _)) => list_tests(&entry, &packages),
+            Err(code) => code,
+        },
         Command::Check {
             file,
             plan,
@@ -413,6 +426,59 @@ fn check(path: &Path, packages: &Packages, format: MessageFormat, dump_types: bo
     diagnostics.extend(checked.diagnostics);
     report(&diagnostics, &sources, format);
     exit_code(&diagnostics)
+}
+
+/// The `@Test` functions and methods of a program (docs/TASKS.md T15.6), one JSON object
+/// on standard output: `{"version":1,"tests":[{"name":..., "owner":..., "file":..., "line":...}]}`.
+/// Files are relative to the entry file's directory. Diagnostics go to standard error.
+fn list_tests(path: &Path, packages: &Packages) -> ExitCode {
+    let lynx_driver::Loaded {
+        sources,
+        parsed,
+        unresolved,
+    } = match lynx_driver::load_program(path, packages) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            eprintln!("error: cannot read {}: {error}", path.display());
+            return ExitCode::from(1);
+        }
+    };
+    let mut diagnostics = parsed.diagnostics;
+    diagnostics.extend(unresolved);
+    if diagnostics.iter().any(Diagnostic::is_error) {
+        report(&diagnostics, &sources, MessageFormat::Human);
+        return ExitCode::from(1);
+    }
+    let checked = lynx_sema::check_module(
+        &parsed.module,
+        lynx_sema::Options {
+            require_main: false,
+        },
+    );
+    diagnostics.extend(checked.diagnostics.iter().cloned());
+    report(&diagnostics, &sources, MessageFormat::Human);
+    if checked.has_errors() {
+        return ExitCode::from(1);
+    }
+    let root = path.parent().unwrap_or(Path::new(""));
+    let tests: Vec<serde_json::Value> = checked
+        .tests
+        .iter()
+        .map(|&f| {
+            let sig = &checked.functions[f.0 as usize];
+            let file = sources.file(sig.span.file);
+            let name = Path::new(file.name());
+            let relative = name.strip_prefix(root).unwrap_or(name);
+            serde_json::json!({
+                "name": sig.name,
+                "owner": sig.owner.map(|o| checked.defs[o.0 as usize].name.clone()),
+                "file": relative.to_string_lossy().replace('\\', "/"),
+                "line": file.line_col(sig.span.start).line,
+            })
+        })
+        .collect();
+    println!("{}", serde_json::json!({ "version": 1, "tests": tests }));
+    ExitCode::SUCCESS
 }
 
 fn exit_code(diagnostics: &[Diagnostic]) -> ExitCode {

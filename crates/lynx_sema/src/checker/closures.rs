@@ -456,6 +456,7 @@ impl Checker<'_> {
             }
         }
         let bodies = self.declare_members(members, class);
+        self.member_annotations(members);
         // `declare_members` gives classes without constructors an implicit one; an anonymous
         // class is created by its `new` instead, so that one never runs.
         for constructor in std::mem::take(&mut self.out.defs[class.0 as usize].constructors) {

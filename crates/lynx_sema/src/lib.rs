@@ -14,9 +14,9 @@ use lynx_diagnostics::SourceMap;
 use lynx_syntax::ast::Module;
 
 pub use checker::{
-    Access, BuiltinMethod, Checked, DefId, DefKind, EnumId, EnumInfo, Field, FnId, FnKind, FnSig,
-    GlobalId, GlobalVar, Intrinsic, Local, LocalId, Options, Resolution, TypeDef, TypeParamDef,
-    check_module,
+    Access, AnnotationInfo, Applied, BuiltinMethod, Checked, DefId, DefKind, ElementInfo, EnumId,
+    EnumInfo, Field, FnId, FnKind, FnSig, GlobalId, GlobalVar, Intrinsic, Local, LocalId, Options,
+    Resolution, TypeDef, TypeParamDef, check_module,
 };
 
 /// The type of every expression, one per line in source order (outer expressions first):

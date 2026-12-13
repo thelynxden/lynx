@@ -3,6 +3,8 @@ source: crates/lynx_driver/tests/pipeline.rs
 expression: ir
 ---
 struct Pixel { color: Color, brightness: i32 }
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
 enum Color { RED, GREEN, BLUE }
 enum Empty {  }
 class Exception extends Object { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
@@ -1089,7 +1091,7 @@ bb0:
   println %2
   return
 
-fn Color.name(%0: Color) -> str [lx__name_E0]
+fn Color.name(%0: Color) -> str [lx__name_E2]
   %1: Color
   %2: bool
   %3: str

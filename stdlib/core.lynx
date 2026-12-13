@@ -4,6 +4,65 @@
 // used by the compiler and runtime. `writeText`, `writeLine`, `typeName`, `stackTrace`, and
 // `printError` are compiler intrinsics that only this file can call.
 
+// ===== annotations (Specification §22) ================================================
+
+// The kinds of declaration an annotation can be used on.
+export enum ElementType
+{
+    CLASS,
+    INTERFACE,
+    STRUCT,
+    ENUM,
+    ANNOTATION,
+    FUNCTION,
+    METHOD,
+    CONSTRUCTOR,
+    FIELD,
+    PARAMETER,
+    VARIABLE
+}
+
+// How long an annotation is kept. `RUNTIME` is reserved for reflection.
+export enum RetentionPolicy
+{
+    SOURCE,
+    METADATA,
+    RUNTIME
+}
+
+// Where an annotation can be used.
+@Target([ElementType.ANNOTATION])
+@Retention(RetentionPolicy.SOURCE)
+export annotation Target
+{
+    ElementType[] value();
+}
+
+// How long an annotation is kept.
+@Target([ElementType.ANNOTATION])
+@Retention(RetentionPolicy.SOURCE)
+export annotation Retention
+{
+    RetentionPolicy value();
+}
+
+// Required on a method that overrides or implements another (Specification §11.4).
+@Target([ElementType.METHOD])
+@Retention(RetentionPolicy.SOURCE)
+export annotation Override
+{
+}
+
+// Every use of the declaration produces a warning.
+@Retention(RetentionPolicy.METADATA)
+export annotation Deprecated
+{
+    string message() default "";
+    string since() default "";
+}
+
+// ===== printing =======================================================================
+
 // Prints a value's text (Specification §5.3): `toString()`, or `null`.
 export void print<T>(T value)
 {

@@ -2,6 +2,7 @@
 //! enums, and statements (docs/TASKS.md Phases 3 to 7). Constructs from later phases are
 //! reported as not supported yet (E0014) instead of being half-checked.
 
+mod annotations;
 mod arrays;
 mod classes;
 mod closures;
@@ -25,6 +26,7 @@ use crate::types::{
     IntInfo, Ty, TyKind, Types, as_allowed, common_numeric, int_info, is_float, is_integer,
     is_numeric, widens,
 };
+pub use annotations::{AnnotationInfo, Applied, ElementInfo};
 use generics::TypeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -310,6 +312,12 @@ pub struct Checked {
     pub types: Types,
     /// Type parameters, by the `id` of `TyKind::Param`.
     pub type_params: Vec<TypeParamDef>,
+    /// `annotation` declarations (Specification §22.2).
+    pub annotations: Vec<AnnotationInfo>,
+    /// The annotations on each declaration, by the declaration's name.
+    pub applied: HashMap<Span, Vec<Applied>>,
+    /// Functions and methods marked `@Test` (lynx:testing).
+    pub tests: Vec<FnId>,
     /// The type arguments of each call of a generic function or method, and of each `new`
     /// of a generic class or struct: the owner's type parameters first, then the
     /// function's own. Keyed like `resolutions`: by the callee, or by the `new` expression.
@@ -353,6 +361,16 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         current: module.file,
         core: module.core,
         ref_owner: None,
+        annotation_decls: HashMap::new(),
+        deprecated: HashMap::new(),
+        uses: Vec::new(),
+        testing: module
+            .units
+            .iter()
+            .flat_map(|u| &u.imports)
+            .find(|i| i.source.value == "lynx:testing")
+            .and_then(|i| module.links.get(&(i.source.span.file, i.source.span.start)))
+            .copied(),
         refs: HashMap::new(),
         type_names: HashSet::new(),
         recursive: HashSet::new(),
@@ -536,6 +554,14 @@ struct Checker<'a> {
     core: Option<lynx_diagnostics::FileId>,
     /// The code whose uses of variables and functions are being recorded.
     ref_owner: Option<init::RefOwner>,
+    /// The name of each annotation declaration, by its number.
+    annotation_decls: HashMap<u32, Span>,
+    /// Declarations marked `@Deprecated`, by their name.
+    deprecated: HashMap<Span, annotations::Deprecation>,
+    /// Each use of a declaration: where, and the declaration's name.
+    uses: Vec<(Span, Span)>,
+    /// `lynx:testing`, when the program imports it.
+    testing: Option<lynx_diagnostics::FileId>,
     /// What each initializer, function, and set of field initializers uses.
     refs: HashMap<init::RefOwner, init::Refs>,
     /// Classes, interfaces, structs, enums, and annotations declared in any module.
@@ -642,6 +668,15 @@ impl Checker<'_> {
             };
             self.enter_file(name.span.file);
             let previous = self.scope().and_then(|s| s.types.get(&name.name)).copied();
+            let previous_annotation = self
+                .scope()
+                .and_then(|s| s.annotations.get(&name.name))
+                .and_then(|id| self.annotation_decls.get(id))
+                .copied();
+            if let Some(span) = previous_annotation {
+                self.already_declared(name, span);
+                continue;
+            }
             if let Some(previous) = previous {
                 let span = self.type_ref_span(previous);
                 self.already_declared(name, span);
@@ -653,6 +688,7 @@ impl Checker<'_> {
                 Decl::Class(d) => structs.push((d, self.declare_def(d, DefKind::Class))),
                 Decl::Interface(d) => structs.push((d, self.declare_def(d, DefKind::Interface))),
                 Decl::Enum(e) => self.declare_enum(e),
+                Decl::Annotation(a) => self.declare_annotation(a),
                 _ => {}
             }
         }
@@ -686,11 +722,11 @@ impl Checker<'_> {
                                 variables.push(id);
                             }
                         }
-                        Decl::Struct(_) | Decl::Class(_) | Decl::Interface(_) | Decl::Enum(_) => {}
-                        other => {
-                            let name = type_decl_name(other).expect("type declaration");
-                            self.unsupported(name.span, "annotation declarations", "Phase 15");
-                        }
+                        Decl::Struct(_)
+                        | Decl::Class(_)
+                        | Decl::Interface(_)
+                        | Decl::Enum(_)
+                        | Decl::Annotation(_) => {}
                     }
                 }
             }
@@ -742,6 +778,9 @@ impl Checker<'_> {
         for &(_, id) in &structs {
             self.check_field_initializers(id);
         }
+        // Annotations, now that constants have their values (Specification §22).
+        self.check_annotation_decls(module);
+        self.check_all_annotations(module);
         for (function, id) in functions {
             self.check_function(function, id);
         }
@@ -755,6 +794,7 @@ impl Checker<'_> {
         }
         self.check_bounds();
         self.check_exposed_types(module);
+        self.deprecation_warnings();
         self.init_order(module);
         if options.require_main {
             self.enter_file(module.file);
@@ -1118,6 +1158,8 @@ impl Checker<'_> {
                     }
                     return param;
                 } else if let Some(found) = self.find_type(first) {
+                    let declared = self.type_ref_span(found);
+                    self.note_use(name.span, declared);
                     return self.type_ref_ty(found, args, ast[id].span);
                 } else if self.type_names.contains(first) || PRELUDE_TYPES.contains(&first.as_str())
                 {
@@ -1324,7 +1366,15 @@ impl Checker<'_> {
         }
         match &stmt.kind {
             StmtKind::Block(block) => self.block(block),
-            StmtKind::Var(decl) => self.local_var(decl),
+            StmtKind::Var(decl) => {
+                self.apply_annotations(
+                    &decl.modifiers.annotations,
+                    annotations::Kind::Variable,
+                    decl.name.span,
+                    decl.span,
+                );
+                self.local_var(decl)
+            }
             StmtKind::If {
                 cond,
                 then,
@@ -1657,7 +1707,7 @@ impl Checker<'_> {
         match self.top_level(name)? {
             modules::Entity::Var(global) => Some(Resolution::Global(global)),
             modules::Entity::Functions(overloads) => Some(Resolution::Function(overloads[0])),
-            modules::Entity::Type(_) => None,
+            modules::Entity::Type(_) | modules::Entity::Annotation(_) => None,
         }
     }
 
@@ -1879,6 +1929,8 @@ impl Checker<'_> {
             }
             Resolution::Global(global) => {
                 self.note_global(global);
+                let declared = self.out.globals[global.0 as usize].span;
+                self.note_use(name.span, declared);
                 self.out.globals[global.0 as usize].ty
             }
             Resolution::Field(owner, field) => self.this_field(owner, field, name.span),
@@ -2983,6 +3035,8 @@ impl Checker<'_> {
             .resolutions
             .insert(callee, Resolution::Function(chosen));
         self.note_function(chosen);
+        let declared = self.out.functions[chosen.0 as usize].span;
+        self.note_use(name.span, declared);
         let (params, map) = match instances.remove(&chosen).expect("a candidate") {
             Ok(instance) => instance,
             Err(reason) => {

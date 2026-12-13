@@ -400,3 +400,34 @@ fn fifty_modules_compile() {
         );
     }
 }
+
+/// T15.6: `lynxc list-tests --plan` prints the `@Test` functions and methods as JSON.
+#[test]
+fn list_tests_prints_test_functions() {
+    let dir = Scratch::new("list_tests");
+    dir.file(
+        "build-plan.json",
+        r#"{ "version": 1, "entry": "main.lynx", "output": "out", "mode": "debug" }"#,
+    );
+    dir.file(
+        "main.lynx",
+        "import { Test } from \"lynx:testing\";\nimport \"./more.lynx\";\n\n@Test\nvoid addsNumbers()\n{\n}\n\nvoid helper()\n{\n}\n\nvoid main()\n{\n}\n",
+    );
+    dir.file(
+        "more.lynx",
+        "import { Test } from \"lynx:testing\";\n\nclass Suite\n{\n    @Test\n    public void checksSuite()\n    {\n    }\n}\n",
+    );
+    let plan = dir.0.join("build-plan.json");
+    let output = lynxc(&["list-tests", "--plan", plan.to_str().unwrap()]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        concat!(
+            r#"{"tests":[{"file":"main.lynx","line":5,"name":"addsNumbers","owner":null},"#,
+            r#"{"file":"more.lynx","line":6,"name":"checksSuite","owner":"Suite"}],"version":1}"#,
+            "\n"
+        ),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.status.success());
+}

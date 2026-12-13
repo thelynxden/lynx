@@ -1,0 +1,12 @@
+annotation Broken
+{
+    integer size()
+    { //~ ERROR E0010 annotation elements have no bodies
+        return 1;
+    }
+    string label(integer x); //~ ERROR E0010 annotation elements take no parameters
+}
+
+void main()
+{
+}

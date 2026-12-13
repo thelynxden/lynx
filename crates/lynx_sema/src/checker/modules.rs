@@ -13,6 +13,8 @@ pub(super) struct ModuleScope {
     pub names: HashMap<String, TopLevel>,
     /// Its structs, classes, interfaces, and enums.
     pub types: HashMap<String, TypeRef>,
+    /// Its annotation declarations.
+    pub annotations: HashMap<String, u32>,
     /// What other modules can import, by name.
     pub exports: HashMap<String, Export>,
     /// The declaration `import Name from "..."` gets.
@@ -36,6 +38,7 @@ pub(super) enum Entity {
     Type(TypeRef),
     Functions(Vec<FnId>),
     Var(GlobalId),
+    Annotation(u32),
 }
 
 use lynx_diagnostics::FileId;
@@ -59,6 +62,9 @@ impl Checker<'_> {
         let scope = self.modules.get(&module)?;
         if let Some(&found) = scope.types.get(name) {
             return Some(Entity::Type(found));
+        }
+        if let Some(&found) = scope.annotations.get(name) {
+            return Some(Entity::Annotation(found));
         }
         match scope.names.get(name)? {
             TopLevel::Var(global) => Some(Entity::Var(*global)),
@@ -204,6 +210,8 @@ impl Checker<'_> {
             Some(Entity::Var(global)) => {
                 self.out.resolutions.insert(id, Resolution::Global(global));
                 self.note_global(global);
+                let declared = self.out.globals[global.0 as usize].span;
+                self.note_use(name.span, declared);
                 self.out.globals[global.0 as usize].ty
             }
             Some(Entity::Functions(_)) => {
@@ -215,7 +223,7 @@ impl Checker<'_> {
                 );
                 self.error_ty()
             }
-            Some(Entity::Type(_)) => {
+            Some(Entity::Type(_) | Entity::Annotation(_)) => {
                 self.error(
                     codes::E0118,
                     name.span,
@@ -448,7 +456,7 @@ impl Checker<'_> {
                 return;
             }
         }
-        if !last && !matches!(entity, Some(Entity::Type(_)) | None) {
+        if !last && !matches!(entity, Some(Entity::Type(_) | Entity::Annotation(_)) | None) {
             return;
         }
         if let Some(own) = self.own_entity(self.current, &local.name) {
@@ -505,6 +513,7 @@ impl Checker<'_> {
             Entity::Type(found) => self.type_ref_span(*found),
             Entity::Functions(overloads) => self.out.functions[overloads[0].0 as usize].span,
             Entity::Var(global) => self.out.globals[global.0 as usize].span,
+            Entity::Annotation(id) => self.out.annotations[*id as usize].span,
         }
     }
 
@@ -583,7 +592,7 @@ impl Checker<'_> {
                             }
                         }
                     }
-                    Entity::Type(TypeRef::Enum(_)) => {}
+                    Entity::Type(TypeRef::Enum(_)) | Entity::Annotation(_) => {}
                 }
                 for (ty, span) in shown {
                     if let Some(hidden) = self.private_type_in(ty, unit.file) {

@@ -95,6 +95,8 @@ error_codes! {
     E0144: "cannot resolve a module",
     E0145: "invalid import or export",
     E0146: "initialization cycle",
+    E0147: "invalid annotation",
+    E0148: "use of a deprecated declaration",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

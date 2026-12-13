@@ -1,0 +1,22 @@
+@Deprecated(message = "use Modern", since = "1.2")
+export class Legacy
+{
+    @Deprecated
+    public integer count = 0;
+}
+
+@Deprecated(message = "call newHelper")
+export string oldHelper()
+{
+    // Uses inside the deprecated declaration itself are not warned about.
+    return oldHelper2();
+}
+
+@Deprecated
+string oldHelper2()
+{
+    return "old";
+}
+
+@Deprecated
+export final integer OLD_LIMIT = 3;

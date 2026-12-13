@@ -1239,7 +1239,8 @@ An annotation use has one of three forms:
 | Named elements | `@Deprecated(message = "...", since = "1.2.0")` | Sets elements by name |
 
 - Array-valued elements take an array literal: `@Target([ElementType.METHOD, ElementType.FUNCTION])`.
-- Element values must be compile-time constants: literals, constant expressions, enum constants, other annotations, or arrays of these.
+- Element values must be compile-time constants: literals, constants (`final` variables with constant values), constant expressions, enum constants, other annotations, or arrays of these. Each value must have its element's type, as if assigned to it.
+- Giving an element that does not exist, or the same element twice, is a compile error, and so is leaving out an element that has no `default`.
 - An annotation can be named through a namespace import: `@Testing.Ignore`.
 - Annotations may appear on classes, interfaces, structs, enums, annotation declarations, functions, methods, constructors, fields, parameters, and local or top-level variables. They are written before the other modifiers by convention.
 - Applying the same annotation twice to one declaration is a compile error.
@@ -1263,8 +1264,9 @@ void sortLargeList()
 
 - An annotation is declared with the `annotation` keyword. It is a top-level declaration and is exported and imported like any other.
 - Each element is declared like a method with no parameters and no body. `default` gives a value used when the element is omitted. An element without a default must be supplied at every use.
-- Element types are limited to primitives, `string`, enums, annotation types, and one-dimensional arrays of these.
+- Element types are limited to primitives, `string`, enums, annotation types, and one-dimensional arrays of these. (Annotation-typed elements are not implemented yet: there is no syntax yet for a nested annotation value.)
 - Annotations cannot extend anything, cannot be extended, and contain only elements: no fields, constructors, or methods with bodies.
+- Annotations are written before every other modifier, including `export`: `@Target([...]) export annotation Benchmark`.
 
 ### 22.3 Meta-annotations
 
@@ -1288,10 +1290,10 @@ Using an annotation on a declaration kind its `@Target` does not list is a compi
 | Annotation | Declared in | Target | Retention | Meaning |
 |---|---|---|---|---|
 | `@Override` | `lynx:core` | `METHOD` | `SOURCE` | Required on a method that overrides a superclass method or implements an interface method; an error anywhere else (§11.4). |
-| `@Deprecated(message, since)` | `lynx:core` | All | `METADATA` | Every use of the declaration produces a warning, including from other packages. Both elements default to `""`. |
+| `@Deprecated(message, since)` | `lynx:core` | All | `METADATA` | Every use of the declaration produces a warning, including from other modules and packages, except inside declarations that are deprecated themselves. Both elements default to `""`; the warning shows them when given. |
 | `@Target` | `lynx:core` | `ANNOTATION` | `SOURCE` | See §22.3. |
 | `@Retention` | `lynx:core` | `ANNOTATION` | `SOURCE` | See §22.3. |
-| `@Test` | `lynx:testing` | `FUNCTION`, `METHOD` | `METADATA` | Marks a parameterless `void` function as a test for `den test`. |
+| `@Test` | `lynx:testing` | `FUNCTION`, `METHOD` | `METADATA` | Marks a parameterless `void` function or instance method as a test for `den test`. |
 
 `@Override` itself is an ordinary annotation declaration in `lynx:core`; the compiler gives it its meaning:
 

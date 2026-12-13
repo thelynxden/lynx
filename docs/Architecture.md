@@ -78,6 +78,8 @@ Den and `lynxc` are separate programs that talk through files and process exit c
 3. `lynxc` writes diagnostics to standard output as one JSON object per line, and exits with `0` on success, `1` for compile errors, or `2` for internal errors.
 4. Den prints the diagnostics and reports the output artifact.
 
+For `den test`, Den runs `lynxc list-tests --plan <path>`, which prints the program's `@Test` functions and methods as one JSON object: `{"version":1,"tests":[{"name":"addsNumbers","owner":null,"file":"main.lynx","line":5}]}`. `owner` is the class of a test method, and `file` is relative to the entry file's directory. Diagnostics go to standard error, and the exit codes are as above.
+
 The build-plan format and the diagnostic format are versioned, with JSON Schema files kept in the compiler repository. Because the contract is plain JSON, `lynxc` can also be run directly, without Den, for single-file programs: `lynxc run hello.lynx`.
 
 ### 2.3 Standard library

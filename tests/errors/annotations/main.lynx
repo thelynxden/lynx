@@ -1,0 +1,105 @@
+import { Legacy, oldHelper, OLD_LIMIT } from "./lib.lynx";
+import { Test } from "lynx:testing";
+
+@Target([ElementType.FUNCTION])
+annotation Bench
+{
+    integer iterations() default 10;
+    string name();
+    double ratio() default 0.5;
+    ElementType[] kinds() default [];
+}
+
+annotation Shapes
+{
+    Object owner(); //~ ERROR E0147 cannot be the type of an annotation element
+    integer[][] grid(); //~ ERROR E0147 cannot be the type of an annotation element
+    integer count() default "many"; //~ ERROR E0103
+}
+
+@Retention(RetentionPolicy.RUNTIME) //~ ERROR E0147 `RUNTIME` retention is reserved
+annotation Reflected
+{
+}
+
+annotation Single
+{
+    string value();
+}
+
+final integer LIMIT = 4;
+integer counter = 0;
+
+@Bench(name = "ok", iterations = LIMIT * 2, kinds = [ElementType.CLASS])
+void measured()
+{
+}
+
+@Bench //~ ERROR E0147 needs element `name`
+void missingName()
+{
+}
+
+@Bench(nam = "x") //~ ERROR E0147 has no element `nam`
+void unknownElement()
+{
+}
+
+@Bench(name = "x", name = "y") //~ ERROR E0147 element `name` is given twice
+void twice()
+{
+}
+
+@Bench(name = "x", iterations = counter) //~ ERROR E0147 annotation values must be constants
+void notConstant()
+{
+}
+
+@Bench("x") //~ ERROR E0147 has no element `value`
+void noValue()
+{
+}
+
+@Bench(name = "x") //~ ERROR E0147 cannot be used on a class
+class Measured
+{
+    @Single("field")
+    @Single("again") //~ ERROR E0147 is used twice on this declaration
+    public integer value = 0;
+}
+
+@Missing //~ ERROR E0119 cannot find annotation `Missing`
+void unknown()
+{
+}
+
+@Plain //~ ERROR E0147 `Plain` is not an annotation
+void notAnnotation()
+{
+}
+
+class Plain
+{
+}
+
+@Test
+void goodTest()
+{
+}
+
+@Test //~ ERROR E0147 a test must be a `void` function
+integer badTest()
+{
+    return 1;
+}
+
+void main()
+{
+    @Single("local")
+    integer local = 1;
+    Legacy legacy = new Legacy(); //~ WARNING E0148 `Legacy` is deprecated
+    //~^ WARNING E0148 `Legacy` is deprecated
+    println(oldHelper()); //~ WARNING E0148 `oldHelper` is deprecated
+    println(OLD_LIMIT + local); //~ WARNING E0148 `OLD_LIMIT` is deprecated
+    println(legacy.count); //~ WARNING E0148 `count` is deprecated
+}

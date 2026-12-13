@@ -2,7 +2,6 @@
 //! `this`, field and method access, struct literals, and constructors. Inheritance and
 //! virtual methods are in classes.rs.
 
-use super::classes::override_annotation;
 use super::*;
 
 /// A member with a body to check after every signature is known.
@@ -534,7 +533,7 @@ impl Checker<'_> {
             implicit: false,
             type_params: own,
         });
-        if let Some(span) = override_annotation(&method.modifiers) {
+        if let Some(span) = self.override_annotation(&method.modifiers) {
             self.override_marks.insert(fid, span);
         }
         // A struct's declared `string toString()` replaces the generated text (§13.2).
@@ -878,6 +877,8 @@ impl Checker<'_> {
             return self.error_ty();
         }
         let access = self.out.defs[owner.0 as usize].fields[field as usize].access;
+        let declared = self.out.defs[owner.0 as usize].fields[field as usize].span;
+        self.note_use(span, declared);
         self.check_access(owner, access, span, &format!("field `{name}`"));
         self.check_field_read(owner, field, span);
         let ty = self.out.defs[owner.0 as usize].fields[field as usize].ty;
@@ -1079,7 +1080,8 @@ impl Checker<'_> {
         if let Some(def) = self.def_of(ty) {
             if let Some((owner, field)) = self.find_field(def, &name.name) {
                 let f = &self.out.defs[owner.0 as usize].fields[field as usize];
-                let (field_ty, access) = (f.ty, f.access);
+                let (field_ty, access, declared) = (f.ty, f.access, f.span);
+                self.note_use(name.span, declared);
                 let field_ty = self.member_ty(ty, owner, field_ty);
                 self.check_access(owner, access, name.span, &format!("field `{}`", name.name));
                 if self.is_this_or_super(object) {
@@ -1177,6 +1179,8 @@ impl Checker<'_> {
                     self.check_access(owner, access, name.span, &format!("`{}`", name.name));
                     self.out.resolutions.insert(id, Resolution::Global(global));
                     self.note_global(global);
+                    let declared = self.out.globals[global.0 as usize].span;
+                    self.note_use(name.span, declared);
                     return ty;
                 }
                 let info_name = self.out.defs[s.0 as usize].name.clone();
@@ -1683,6 +1687,8 @@ impl Checker<'_> {
             let f = &self.out.defs[owner.0 as usize].fields[field as usize];
             (f.ty, f.access, f.is_final)
         };
+        let declared = self.out.defs[owner.0 as usize].fields[field as usize].span;
+        self.note_use(name.span, declared);
         // Through a generic object, the field's type has the object's type arguments.
         let receiver = match object {
             Some(o) => self.out.expr_types.get(&o).copied(),
@@ -1878,6 +1884,10 @@ impl Checker<'_> {
             self.find_type(&name.parts[0].name)
         };
         let first = name.parts.last().expect("a name");
+        if let Some(found) = found {
+            let declared = self.type_ref_span(found);
+            self.note_use(first.span, declared);
+        }
         let s = match found {
             Some(TypeRef::Def(s)) if self.out.defs[s.0 as usize].kind == DefKind::Struct => s,
             Some(TypeRef::Def(s)) => {

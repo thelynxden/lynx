@@ -163,6 +163,8 @@ struct Parser<'a> {
     depth: u32,
     /// Token position at which a missing `;` was reported and treated as present.
     inserted_semi: Option<usize>,
+    /// The doc comment and annotations before an `export`, for its declaration.
+    leading: Option<(Option<Span>, Vec<Annotation>)>,
 }
 
 /// Saved parser state for speculative parsing (Grammar §4).
@@ -211,6 +213,7 @@ impl<'a> Parser<'a> {
             recovering: false,
             depth: 0,
             inserted_semi: None,
+            leading: None,
         }
     }
 
@@ -688,6 +691,15 @@ impl<'a> Parser<'a> {
     }
 
     fn item(&mut self) -> Option<Item> {
+        // Annotations come first, even before `export` (Specification §22.2).
+        if self.at(T::At) {
+            let doc = self.doc_comment();
+            let mut annotations = Vec::new();
+            while self.at(T::At) {
+                annotations.push(self.annotation());
+            }
+            self.leading = Some((doc, annotations));
+        }
         if !self.at_kw(K::Export) {
             let decl = self.declaration()?;
             return Some(Item::Decl {
@@ -768,9 +780,13 @@ impl<'a> Parser<'a> {
     }
 
     fn modifiers(&mut self) -> Modifiers {
-        let doc = self.doc_comment();
+        let (doc, annotations) = match self.leading.take() {
+            Some((doc, annotations)) => (doc.or_else(|| self.doc_comment()), annotations),
+            None => (self.doc_comment(), Vec::new()),
+        };
         let mut modifiers = Modifiers {
             doc,
+            annotations,
             ..Modifiers::default()
         };
         loop {
@@ -1150,7 +1166,18 @@ impl<'a> Parser<'a> {
                 } else {
                     None
                 };
-                self.expect_semi();
+                if self.at(T::LBrace) {
+                    // Parse the body so the error is reported once, then drop it.
+                    let body = self.block();
+                    self.error_at(
+                        body.span,
+                        codes::E0010,
+                        "annotation elements have no bodies",
+                        "remove this body",
+                    );
+                } else {
+                    self.expect_semi();
+                }
                 elements.push(AnnotationElement {
                     ty,
                     name: element,

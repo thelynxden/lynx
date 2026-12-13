@@ -8,18 +8,32 @@ use super::*;
 pub(super) const OBJECT: DefId = DefId(0);
 
 /// The `@Override` annotation among `modifiers`, if present.
-pub(super) fn override_annotation(modifiers: &Modifiers) -> Option<Span> {
-    modifiers
-        .annotations
-        .iter()
-        .find(|a| a.name.parts.len() == 1 && a.name.parts[0].name == "Override")
-        .map(|a| a.span)
-}
-
 impl Checker<'_> {
+    /// `@Override` among a declaration's annotations: `lynx:core`'s, unless the module
+    /// declares or imports another annotation with that name.
+    pub(super) fn override_annotation(&self, modifiers: &Modifiers) -> Option<Span> {
+        modifiers
+            .annotations
+            .iter()
+            .find(|a| {
+                let [name] = a.name.parts.as_slice() else {
+                    return false;
+                };
+                match self.top_level(&name.name) {
+                    Some(modules::Entity::Annotation(id)) => {
+                        name.name == "Override" && self.is_core_annotation(id)
+                    }
+                    // Before `lynx:core` declares it (in tests of the checker alone).
+                    None => name.name == "Override" && self.core.is_none(),
+                    _ => false,
+                }
+            })
+            .map(|a| a.span)
+    }
+
     /// `@Override` belongs on methods only.
     pub(super) fn misplaced_override(&mut self, modifiers: &Modifiers, what: &str) {
-        if let Some(span) = override_annotation(modifiers) {
+        if let Some(span) = self.override_annotation(modifiers) {
             self.error(
                 codes::E0132,
                 span,

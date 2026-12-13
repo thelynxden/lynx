@@ -19,11 +19,11 @@ lynx_ir.workspace = true
 lynx_diagnostics.workspace = true
 lynx_sema.workspace = true
 lynx_syntax.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 lynx_testkit.workspace = true
 libtest-mimic.workspace = true
-serde_json.workspace = true
 
 [[test]]
 name = "lang"

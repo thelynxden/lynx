@@ -9,6 +9,8 @@ struct Counter { value: i32 }
 struct Celsius { degrees: f64 }
 struct Reading { temperature: Celsius, place: str }
 struct Empty {}
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
 enum Suit { HEARTS, SPADES }
 class Exception extends Object { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
 class ArithmeticException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
@@ -1279,7 +1281,7 @@ bb0:
 bb1:
   unreachable
 
-fn Suit.name(%0: Suit) -> str [lx__name_E0]
+fn Suit.name(%0: Suit) -> str [lx__name_E2]
   %1: Suit
   %2: bool
   %3: str
