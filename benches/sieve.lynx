@@ -1,0 +1,19 @@
+// Array loads and stores in tight loops.
+void main()
+{
+    integer limit = 50000000;
+    boolean[] composite = new boolean[limit + 1];
+    integer count = 0;
+    for (integer i = 2; i <= limit; i++)
+    {
+        if (!composite[i])
+        {
+            count++;
+            for (long j = i as long * i; j <= limit; j += i)
+            {
+                composite[j as integer] = true;
+            }
+        }
+    }
+    println(count);
+}

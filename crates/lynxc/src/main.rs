@@ -1,7 +1,7 @@
 //! `lynxc`, the Lynx compiler command-line tool.
 //!
 //! Exit codes (Architecture §2.2): 0 success, 1 errors in the program, 2 internal error.
-//! `build` and `run` compile through the C backend (or run the IR interpreter).
+//! `build` and `run` compile through the C or LLVM backend (or run the IR interpreter).
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use lynx_diagnostics::{Diagnostic, FileId, SourceMap, render_human, render_json};
-use lynx_driver::{BuildError, Mode, Packages};
+use lynx_driver::{BuildError, BuildOptions, Mode, Packages};
 use lynx_ir::ir::Program;
 
 #[derive(Parser)]
@@ -104,9 +104,22 @@ enum Command {
         /// Optimize, and wrap on integer overflow instead of stopping
         #[arg(long)]
         release: bool,
+        /// The code generator (default: LLVM for release builds when available, else C)
+        #[arg(long, value_enum)]
+        backend: Option<BuildBackend>,
+        /// The target triple to build for, such as aarch64-apple-darwin (LLVM backend)
+        #[arg(long, value_name = "TRIPLE")]
+        target: Option<String>,
         /// Also write the generated C to this file
         #[arg(long, value_name = "PATH")]
         emit_c: Option<PathBuf>,
+        /// Also write the generated LLVM IR to this file
+        #[arg(long, value_name = "PATH")]
+        emit_llvm: Option<PathBuf>,
+        /// Write an object file to this path instead of linking an executable (LLVM
+        /// backend; link it with the runtime built with `LYNX_UNWIND`)
+        #[arg(long, value_name = "PATH")]
+        emit_obj: Option<PathBuf>,
         /// Print the IR (for debugging the compiler)
         #[arg(long)]
         dump_ir: bool,
@@ -128,9 +141,9 @@ enum Command {
         /// Optimize, and wrap on integer overflow instead of stopping
         #[arg(long)]
         release: bool,
-        /// How to run the program
-        #[arg(long, value_enum, default_value_t = Backend::C)]
-        backend: Backend,
+        /// How to run the program (default: LLVM for release builds when available, else C)
+        #[arg(long, value_enum)]
+        backend: Option<Backend>,
         /// How to print diagnostics
         #[arg(long, value_enum, default_value_t = MessageFormat::Human)]
         message_format: MessageFormat,
@@ -181,8 +194,28 @@ enum Command {
 enum Backend {
     /// Compile to C and run the native executable
     C,
+    /// Compile with LLVM and run the native executable
+    Llvm,
     /// Run the IR interpreter (the reference semantics)
     Interp,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum BuildBackend {
+    /// Generate C and compile it with the system's C compiler
+    C,
+    /// Compile with LLVM
+    Llvm,
+}
+
+impl BuildBackend {
+    fn driver(backend: Option<BuildBackend>, mode: Mode) -> lynx_driver::Backend {
+        match backend {
+            Some(BuildBackend::C) => lynx_driver::Backend::C,
+            Some(BuildBackend::Llvm) => lynx_driver::Backend::Llvm,
+            None => lynx_driver::Backend::default_for(mode),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -216,7 +249,11 @@ fn run(command: Command) -> ExitCode {
             plan,
             output,
             release,
+            backend,
+            target,
             emit_c,
+            emit_llvm,
+            emit_obj,
             dump_ir,
             test,
             message_format,
@@ -240,16 +277,30 @@ fn run(command: Command) -> ExitCode {
                     )
                 }
             };
+            let backend = BuildBackend::driver(backend, mode);
+            if (target.is_some() || emit_obj.is_some()) && backend != lynx_driver::Backend::Llvm {
+                error!("--target and --emit-obj need the LLVM backend (--backend llvm)");
+                return ExitCode::from(1);
+            }
+            let target = Target {
+                backend,
+                triple: target,
+            };
             if test {
-                return build_tests(&entry, &packages, &output, mode, message_format);
+                return build_tests(&entry, &packages, &output, mode, &target, message_format);
             }
             build(
                 &entry,
                 &packages,
                 &output,
                 mode,
-                emit_c.as_deref(),
-                dump_ir,
+                &target,
+                Emit {
+                    c: emit_c.as_deref(),
+                    llvm: emit_llvm.as_deref(),
+                    obj: emit_obj.as_deref(),
+                    ir: dump_ir,
+                },
                 message_format,
             )
         }
@@ -359,7 +410,7 @@ fn compile(
     packages: &Packages,
     mode: Mode,
     format: MessageFormat,
-) -> Result<Program, ExitCode> {
+) -> Result<(Program, SourceMap), ExitCode> {
     let compiled = match lynx_driver::front_end_with(path, mode, packages) {
         Ok(compiled) => compiled,
         Err(error) => {
@@ -368,7 +419,24 @@ fn compile(
         }
     };
     report(&compiled.diagnostics, &compiled.sources, format);
-    compiled.program.ok_or(ExitCode::from(1))
+    match compiled.program {
+        Some(program) => Ok((program, compiled.sources)),
+        None => Err(ExitCode::from(1)),
+    }
+}
+
+/// The backend and target to build with.
+struct Target {
+    backend: lynx_driver::Backend,
+    triple: Option<String>,
+}
+
+/// What `build` writes besides the executable.
+struct Emit<'a> {
+    c: Option<&'a Path>,
+    llvm: Option<&'a Path>,
+    obj: Option<&'a Path>,
+    ir: bool,
 }
 
 fn build(
@@ -376,24 +444,81 @@ fn build(
     packages: &Packages,
     output: &Path,
     mode: Mode,
-    emit_c: Option<&Path>,
-    dump_ir: bool,
+    target: &Target,
+    emit: Emit,
     format: MessageFormat,
 ) -> ExitCode {
-    let program = match compile(entry, packages, mode, format) {
-        Ok(program) => program,
+    let (program, sources) = match compile(entry, packages, mode, format) {
+        Ok(compiled) => compiled,
         Err(code) => return code,
     };
-    if dump_ir {
+    if emit.ir {
         print!("{}", lynx_ir::print_program(&program));
     }
-    if let Some(path) = emit_c {
+    if let Some(path) = emit.c {
         if let Err(error) = std::fs::write(path, lynx_codegen_c::emit(&program)) {
             error!("cannot write {}: {error}", path.display());
             return ExitCode::from(1);
         }
     }
-    native_build(&program, mode, output)
+    let options = BuildOptions {
+        mode,
+        backend: target.backend,
+        target: target.triple.clone(),
+        sources: Some(&sources),
+    };
+    if let Some(path) = emit.llvm {
+        if let Err(code) = write_llvm_ir(&program, &options, path) {
+            return code;
+        }
+    }
+    if let Some(path) = emit.obj {
+        return match write_object(&program, &options, path) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(code) => code,
+        };
+    }
+    native_build(&program, &options, output)
+}
+
+#[cfg(feature = "llvm")]
+fn write_object(program: &Program, options: &BuildOptions, path: &Path) -> Result<(), ExitCode> {
+    let object = lynx_driver::llvm_object(program, options).map_err(|error| {
+        error!("{error}");
+        ExitCode::from(if matches!(error, BuildError::LlvmFailed(_)) {
+            2
+        } else {
+            1
+        })
+    })?;
+    std::fs::write(path, object).map_err(|error| {
+        error!("cannot write {}: {error}", path.display());
+        ExitCode::from(1)
+    })
+}
+
+#[cfg(not(feature = "llvm"))]
+fn write_object(_: &Program, _: &BuildOptions, _: &Path) -> Result<(), ExitCode> {
+    error!("this lynxc was built without the LLVM backend");
+    Err(ExitCode::from(1))
+}
+
+#[cfg(feature = "llvm")]
+fn write_llvm_ir(program: &Program, options: &BuildOptions, path: &Path) -> Result<(), ExitCode> {
+    let ir = lynx_driver::llvm_ir(program, options).map_err(|error| {
+        error!("{error}");
+        ExitCode::from(1)
+    })?;
+    std::fs::write(path, ir).map_err(|error| {
+        error!("cannot write {}: {error}", path.display());
+        ExitCode::from(1)
+    })
+}
+
+#[cfg(not(feature = "llvm"))]
+fn write_llvm_ir(_: &Program, _: &BuildOptions, _: &Path) -> Result<(), ExitCode> {
+    error!("this lynxc was built without the LLVM backend");
+    Err(ExitCode::from(1))
 }
 
 /// `lynxc build --test`: an executable that runs the program's tests and exits with 1
@@ -403,6 +528,7 @@ fn build_tests(
     packages: &Packages,
     output: &Path,
     mode: Mode,
+    target: &Target,
     format: MessageFormat,
 ) -> ExitCode {
     let Some(tests) = find_tests(entry, packages) else {
@@ -410,16 +536,22 @@ fn build_tests(
     };
     let compiled = lynx_driver::test_front_end(entry, &tests, mode, packages);
     report(&compiled.diagnostics, &compiled.sources, format);
-    match compiled.program {
-        Some(program) => native_build(&program, mode, output),
+    let options = BuildOptions {
+        mode,
+        backend: target.backend,
+        target: target.triple.clone(),
+        sources: Some(&compiled.sources),
+    };
+    match &compiled.program {
+        Some(program) => native_build(program, &options, output),
         None => ExitCode::from(1),
     }
 }
 
-fn native_build(program: &Program, mode: Mode, output: &Path) -> ExitCode {
-    match lynx_driver::build_executable(program, mode, output) {
+fn native_build(program: &Program, options: &BuildOptions, output: &Path) -> ExitCode {
+    match lynx_driver::build_with(program, options, output) {
         Ok(_) => ExitCode::SUCCESS,
-        Err(error @ BuildError::CCompilerFailed { .. }) => {
+        Err(error @ (BuildError::CCompilerFailed { .. } | BuildError::LlvmFailed(_))) => {
             error!("internal compiler error: {error}");
             ExitCode::from(2)
         }
@@ -434,14 +566,18 @@ fn run_program(
     path: &Path,
     packages: &Packages,
     mode: Mode,
-    backend: Backend,
+    backend: Option<Backend>,
     format: MessageFormat,
     args: &[String],
 ) -> ExitCode {
-    let program = match compile(path, packages, mode, format) {
-        Ok(program) => program,
+    let (program, sources) = match compile(path, packages, mode, format) {
+        Ok(compiled) => compiled,
         Err(code) => return code,
     };
+    let backend = backend.unwrap_or(match lynx_driver::Backend::default_for(mode) {
+        lynx_driver::Backend::C => Backend::C,
+        lynx_driver::Backend::Llvm => Backend::Llvm,
+    });
     match backend {
         Backend::Interp => {
             // The interpreter has the standard library's runtime functions, but not others.
@@ -458,7 +594,17 @@ fn run_program(
                 lynx_ir::interp::run(&program, args, &mut stdout.lock(), &mut std::io::stderr());
             exit_code_of(code)
         }
-        Backend::C => {
+        Backend::C | Backend::Llvm => {
+            let options = BuildOptions {
+                mode,
+                backend: if backend == Backend::C {
+                    lynx_driver::Backend::C
+                } else {
+                    lynx_driver::Backend::Llvm
+                },
+                target: None,
+                sources: Some(&sources),
+            };
             let dir = match lynx_driver::TempDir::new("run") {
                 Ok(dir) => dir,
                 Err(error) => {
@@ -469,7 +615,7 @@ fn run_program(
             let executable = dir
                 .path()
                 .join(format!("program{}", std::env::consts::EXE_SUFFIX));
-            let built = native_build(&program, mode, &executable);
+            let built = native_build(&program, &options, &executable);
             if built != ExitCode::SUCCESS {
                 return built;
             }

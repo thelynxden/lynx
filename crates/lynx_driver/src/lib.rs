@@ -1,5 +1,5 @@
 //! The compilation pipeline: source file to IR, and IR to a native executable through the
-//! C backend (docs/TASKS.md Phase 5).
+//! C backend (docs/TASKS.md Phase 5) or the LLVM backend (Phase 18).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -16,6 +16,39 @@ use serde::Deserialize;
 pub enum Mode {
     Debug,
     Release,
+}
+
+/// Which code generator builds executables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backend {
+    /// Generated C, compiled by the system's C compiler.
+    C,
+    /// LLVM, linked by the system's C compiler.
+    Llvm,
+}
+
+impl Backend {
+    /// Whether this lynxc was built with the LLVM backend.
+    pub const LLVM_AVAILABLE: bool = cfg!(feature = "llvm");
+
+    /// The default for a mode: LLVM for release builds when it is available (T18.9).
+    pub fn default_for(mode: Mode) -> Backend {
+        if mode == Mode::Release && Self::LLVM_AVAILABLE {
+            Backend::Llvm
+        } else {
+            Backend::C
+        }
+    }
+}
+
+/// How to build an executable.
+pub struct BuildOptions<'a> {
+    pub mode: Mode,
+    pub backend: Backend,
+    /// An LLVM target triple, for the LLVM backend; the host's when `None`.
+    pub target: Option<String>,
+    /// The program's sources, for debug information (LLVM backend, debug builds).
+    pub sources: Option<&'a SourceMap>,
 }
 
 /// The result of the front end. `program` is present when there were no errors.
@@ -520,14 +553,60 @@ pub struct CCompiler {
     pub flavor: Flavor,
     pub program: OsString,
     pub envs: Vec<(OsString, OsString)>,
+    /// Arguments before any others: `--target=...` when cross-compiling with Clang.
+    pub args: Vec<OsString>,
 }
 
 impl CCompiler {
     fn command(&self) -> Command {
         let mut command = Command::new(&self.program);
         command.envs(self.envs.iter().map(|(k, v)| (k, v)));
+        command.args(&self.args);
         command
     }
+}
+
+/// A C compiler that compiles and links for `target` (T18.8): the host compiler for the
+/// host, otherwise Clang with `--target` (or `LYNX_CC`, which must accept it), or on
+/// Windows the MSVC compiler for the target's architecture.
+pub fn find_c_compiler_for(target: Option<&str>) -> Result<CCompiler, String> {
+    #[cfg(feature = "llvm")]
+    let host = lynx_codegen_llvm::host_triple();
+    #[cfg(not(feature = "llvm"))]
+    let host = String::new();
+    let Some(target) = target.filter(|t| *t != host) else {
+        return find_c_compiler();
+    };
+    let cross = |program: OsString| CCompiler {
+        flavor: Flavor::Gnu,
+        program,
+        envs: Vec::new(),
+        args: vec![format!("--target={target}").into()],
+    };
+    if let Some(program) = std::env::var_os("LYNX_CC") {
+        return Ok(cross(program));
+    }
+    if runs("clang") {
+        return Ok(cross("clang".into()));
+    }
+    #[cfg(windows)]
+    if target.ends_with("windows-msvc") {
+        let arch = target.split('-').next().unwrap_or_default();
+        if let Some(command) = cc::windows_registry::find(arch, "cl.exe") {
+            return Ok(CCompiler {
+                flavor: Flavor::Msvc,
+                program: command.get_program().to_owned(),
+                envs: command
+                    .get_envs()
+                    .filter_map(|(k, v)| Some((k.to_owned(), v?.to_owned())))
+                    .collect(),
+                args: Vec::new(),
+            });
+        }
+    }
+    Err(format!(
+        "building for {target} needs Clang (or set LYNX_CC to a compiler that accepts --target)"
+    ))
 }
 
 fn runs(program: &str) -> bool {
@@ -553,12 +632,14 @@ pub fn find_c_compiler() -> Result<CCompiler, String> {
             flavor,
             program,
             envs: Vec::new(),
+            args: Vec::new(),
         });
     }
     let gnu = |name: &str| CCompiler {
         flavor: Flavor::Gnu,
         program: name.into(),
         envs: Vec::new(),
+        args: Vec::new(),
     };
     if runs("clang") {
         return Ok(gnu("clang"));
@@ -578,6 +659,7 @@ pub fn find_c_compiler() -> Result<CCompiler, String> {
                     .get_envs()
                     .filter_map(|(k, v)| Some((k.to_owned(), v?.to_owned())))
                     .collect(),
+                args: Vec::new(),
             });
         }
     }
@@ -605,6 +687,10 @@ pub enum BuildError {
         command: String,
         output: String,
     },
+    /// The LLVM backend cannot build this program or target.
+    Llvm(String),
+    /// LLVM rejected the generated code: a compiler bug.
+    LlvmFailed(String),
 }
 
 impl std::fmt::Display for BuildError {
@@ -617,6 +703,10 @@ impl std::fmt::Display for BuildError {
                     f,
                     "the C compiler failed (this is a bug in lynxc)\ncommand: {command}\n{output}"
                 )
+            }
+            BuildError::Llvm(message) => f.write_str(message),
+            BuildError::LlvmFailed(message) => {
+                write!(f, "LLVM failed (this is a bug in lynxc)\n{message}")
             }
         }
     }
@@ -730,6 +820,12 @@ const GC_DEFINES: [&str; 2] = ["NO_MSGBOX_ON_ERROR", "NO_EXECUTE_PERMISSION"];
 /// The runtime and garbage collector compiled by `compiler`: from the cache, or compiled
 /// now (a few seconds, once per compiler and runtime version).
 pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError> {
+    runtime_objects_for(compiler, false)
+}
+
+/// The runtime for the C backend (`unwind == false`: `setjmp` exceptions) or the LLVM
+/// backend (`unwind == true`: zero-cost exceptions, built with `LYNX_UNWIND`).
+pub fn runtime_objects_for(compiler: &CCompiler, unwind: bool) -> Result<Vec<PathBuf>, BuildError> {
     let extension = match compiler.flavor {
         Flavor::Gnu => "o",
         Flavor::Msvc => "obj",
@@ -741,7 +837,15 @@ pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError>
     let key = fnv(&[
         lynx_runtime_build::RUNTIME_HASH.as_bytes(),
         compiler.program.to_string_lossy().as_bytes(),
+        compiler
+            .args
+            .iter()
+            .map(|a| a.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join(" ")
+            .as_bytes(),
         GC_DEFINES.join(" ").as_bytes(),
+        if unwind { b"unwind" } else { b"setjmp" },
     ]);
     let root = cache_dir().join("runtime");
     let dir = root.join(format!("{key:016x}"));
@@ -778,6 +882,10 @@ pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError>
                         command.arg("-std=c11");
                     }
                     command.args(["-c", "-O2", "-w"]);
+                    if unwind {
+                        // Exceptions unwind through the runtime's frames.
+                        command.args(["-DLYNX_UNWIND", "-funwind-tables"]);
+                    }
                     command.args(GC_DEFINES.map(|d| format!("-D{d}")));
                     command.args(["-D_CRT_SECURE_NO_WARNINGS", "-Iinclude", "-Ibdwgc/include"]);
                     command.arg("-o").arg(out.join(object)).arg(source);
@@ -787,6 +895,9 @@ pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError>
                         command.arg("/std:c11");
                     }
                     command.args(["/nologo", "/c", "/O2", "/w"]);
+                    if unwind {
+                        command.arg("/DLYNX_UNWIND");
+                    }
                     command.args(GC_DEFINES.map(|d| format!("/D{d}")));
                     command.args(["/D_CRT_SECURE_NO_WARNINGS", "/Iinclude", "/Ibdwgc/include"]);
                     let mut fo = OsString::from("/Fo:");
@@ -805,6 +916,146 @@ pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError>
     let _ = std::fs::remove_dir_all(&staging);
     result?;
     Ok(objects)
+}
+
+/// Builds an executable with the chosen backend. Returns its path (see
+/// [`executable_path`]).
+pub fn build_with(
+    program: &Program,
+    options: &BuildOptions,
+    output: &Path,
+) -> Result<PathBuf, BuildError> {
+    match options.backend {
+        Backend::C => build_executable(program, options.mode, output),
+        Backend::Llvm => build_llvm(program, options, output),
+    }
+}
+
+#[cfg(not(feature = "llvm"))]
+fn build_llvm(_: &Program, _: &BuildOptions, _: &Path) -> Result<PathBuf, BuildError> {
+    Err(BuildError::Llvm(
+        "this lynxc was built without the LLVM backend; use the C backend".to_string(),
+    ))
+}
+
+/// The program's sources for the LLVM backend's debug information.
+#[cfg(feature = "llvm")]
+fn debug_sources(sources: &SourceMap) -> lynx_codegen_llvm::Sources {
+    lynx_codegen_llvm::Sources {
+        files: sources
+            .files()
+            .map(|(_, file)| {
+                let name = Path::new(file.name());
+                let name = std::path::absolute(name).unwrap_or_else(|_| name.to_path_buf());
+                (name.to_string_lossy().into_owned(), file.text().to_string())
+            })
+            .collect(),
+    }
+}
+
+/// The program as LLVM IR text (`lynxc build --emit-llvm`).
+#[cfg(feature = "llvm")]
+pub fn llvm_ir(program: &Program, options: &BuildOptions) -> Result<String, BuildError> {
+    let sources = options
+        .sources
+        .filter(|_| options.mode == Mode::Debug)
+        .map(debug_sources);
+    lynx_codegen_llvm::emit_ir(
+        program,
+        &lynx_codegen_llvm::Options {
+            triple: options.target.clone(),
+            optimize: options.mode == Mode::Release,
+            debug: sources.as_ref(),
+        },
+    )
+    .map_err(BuildError::Llvm)
+}
+
+/// The program as an object file for the target (LLVM backend), to link with the runtime
+/// built with `LYNX_UNWIND` (for cross-compilation, where lynxc cannot link).
+#[cfg(feature = "llvm")]
+pub fn llvm_object(program: &Program, options: &BuildOptions) -> Result<Vec<u8>, BuildError> {
+    let ir = llvm_ir(program, options)?;
+    lynx_codegen_llvm::object::compile(
+        &ir,
+        options.target.as_deref(),
+        options.mode == Mode::Release,
+    )
+    .map_err(BuildError::LlvmFailed)
+}
+
+/// LLVM compiles the program to an object file, and the C compiler links it with the
+/// runtime built for zero-cost exceptions.
+#[cfg(feature = "llvm")]
+fn build_llvm(
+    program: &Program,
+    options: &BuildOptions,
+    output: &Path,
+) -> Result<PathBuf, BuildError> {
+    let compiler =
+        find_c_compiler_for(options.target.as_deref()).map_err(BuildError::NoCompiler)?;
+    let runtime = runtime_objects_for(&compiler, true)?;
+    let object = llvm_object(program, options)?;
+    let windows = options
+        .target
+        .as_deref()
+        .map_or(cfg!(windows), |t| t.contains("windows"));
+    let dir = TempDir::new("build")?;
+    let extension = match compiler.flavor {
+        Flavor::Gnu => "o",
+        Flavor::Msvc => "obj",
+    };
+    let object_path = dir.path().join(format!("program.{extension}"));
+    std::fs::write(&object_path, object)?;
+    if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    let output = std::path::absolute(if windows && output.extension().is_none() {
+        output.with_extension("exe")
+    } else {
+        output.to_path_buf()
+    })?;
+    let debug = options.mode == Mode::Debug;
+    let mut command = compiler.command();
+    command.current_dir(dir.path());
+    match compiler.flavor {
+        Flavor::Gnu => {
+            if debug {
+                command.arg("-g");
+            }
+            command
+                .arg("-o")
+                .arg(&output)
+                .arg(&object_path)
+                .args(&runtime);
+            if !cfg!(windows) {
+                command.arg("-lm");
+            }
+        }
+        Flavor::Msvc => {
+            let mut fe = OsString::from("/Fe:");
+            fe.push(&output);
+            command
+                .arg("/nologo")
+                .arg(fe)
+                .arg(&object_path)
+                .args(&runtime);
+            if debug {
+                command.args(["/link", "/DEBUG"]);
+            }
+        }
+    }
+    match (run(command), &options.target) {
+        // Linking for another target fails when its C libraries are not installed.
+        (Err(BuildError::CCompilerFailed { output, .. }), Some(target))
+            if !compiler.args.is_empty() =>
+        {
+            Err(BuildError::Llvm(format!(
+                "cannot link for {target}; its C libraries may not be installed (on Windows, the MSVC build tools for the target's architecture)\n{output}"
+            )))
+        }
+        (result, _) => result.map(|()| output),
+    }
 }
 
 /// Generates C for `program`, compiles it, links it with the runtime, and writes the

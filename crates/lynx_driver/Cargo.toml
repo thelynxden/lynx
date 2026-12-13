@@ -11,8 +11,15 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The LLVM backend (Phase 18). Without it, lynxc builds with the C backend only and needs
+# no LLVM installation.
+default = ["llvm"]
+llvm = ["dep:lynx_codegen_llvm"]
+
 [dependencies]
 lynx_codegen_c.workspace = true
+lynx_codegen_llvm = { workspace = true, optional = true }
 lynx_diagnostics.workspace = true
 lynx_ir.workspace = true
 lynx_runtime_build = { path = "../lynx_runtime_build" }

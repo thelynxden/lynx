@@ -4,6 +4,8 @@
 //! lists of basic blocks that end in a terminator. This is easy to emit as C and to give to
 //! LLVM later, whose `mem2reg` pass builds SSA form.
 
+use lynx_diagnostics::Span;
+
 /// Value types. `isize`/`usize` are lowered to 64-bit integers (every target is 64-bit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Type {
@@ -519,6 +521,9 @@ pub enum Terminator {
 pub struct Block {
     pub insts: Vec<Inst>,
     pub terminator: Terminator,
+    /// The source statement of each instruction, for debug information; empty when
+    /// unknown (code the compiler writes).
+    pub spans: Vec<Option<Span>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -542,6 +547,8 @@ pub struct Function {
     pub native: bool,
     /// An abstract method: only a vtable slot, never called directly.
     pub is_abstract: bool,
+    /// The declaration, for debug information.
+    pub span: Option<Span>,
 }
 
 impl Function {

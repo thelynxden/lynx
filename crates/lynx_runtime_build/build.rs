@@ -31,6 +31,9 @@ fn main() {
         build.flag("-std=c11");
     }
     build.compile("lynx_runtime");
+    // The same with the LLVM backend's zero-cost exceptions (T18.4).
+    build.define("LYNX_UNWIND", None);
+    build.compile("lynx_runtime_unwind");
 
     // The collector is built from `extra/gc.c`, which includes the other sources.
     let mut files: Vec<PathBuf> = Vec::new();

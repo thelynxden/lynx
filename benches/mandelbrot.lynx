@@ -1,0 +1,29 @@
+// Floating-point arithmetic.
+void main()
+{
+    integer size = 2500;
+    integer inside = 0;
+    for (integer y = 0; y < size; y++)
+    {
+        for (integer x = 0; x < size; x++)
+        {
+            double cr = 2.0 * x / size - 1.5;
+            double ci = 2.0 * y / size - 1.0;
+            double zr = 0.0;
+            double zi = 0.0;
+            integer i = 0;
+            while (i < 50 && zr * zr + zi * zi <= 4.0)
+            {
+                double t = zr * zr - zi * zi + cr;
+                zi = 2.0 * zr * zi + ci;
+                zr = t;
+                i++;
+            }
+            if (i == 50)
+            {
+                inside++;
+            }
+        }
+    }
+    println(inside);
+}

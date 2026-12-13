@@ -16,12 +16,15 @@ lynx_syntax = { path = "crates/lynx_syntax" }
 lynx_sema = { path = "crates/lynx_sema" }
 lynx_ir = { path = "crates/lynx_ir" }
 lynx_codegen_c = { path = "crates/lynx_codegen_c" }
-lynx_driver = { path = "crates/lynx_driver" }
+lynx_codegen_llvm = { path = "crates/lynx_codegen_llvm" }
+lynx_driver = { path = "crates/lynx_driver", default-features = false }
 lynx_testkit = { path = "crates/lynx_testkit" }
 
 anstream = "1"
 ariadne = "0.6"
 clap = { version = "4", features = ["derive"] }
+# LLVM 23.1 (docs/CODE.md §3.5): only the X86 and AArch64 targets are built.
+inkwell = { version = "0.11", default-features = false, features = ["llvm23-1", "target-x86", "target-aarch64"] }
 insta = { version = "1", features = ["json"] }
 libtest-mimic = "0.8"
 serde = { version = "1", features = ["derive"] }

@@ -111,7 +111,11 @@ pub fn lower(
 struct FnBuilder {
     locals: Vec<LocalDecl>,
     blocks: Vec<(Vec<Inst>, Option<Terminator>)>,
+    /// The source statement of each instruction in `blocks`.
+    spans: Vec<Vec<Option<Span>>>,
     current: usize,
+    /// The statement being lowered.
+    span: Option<Span>,
 }
 
 impl FnBuilder {
@@ -122,6 +126,7 @@ impl FnBuilder {
 
     fn block(&mut self) -> BlockId {
         self.blocks.push((Vec::new(), None));
+        self.spans.push(Vec::new());
         BlockId(self.blocks.len() as u32 - 1)
     }
 
@@ -131,6 +136,7 @@ impl FnBuilder {
 
     fn emit(&mut self, inst: Inst) {
         self.blocks[self.current].0.push(inst);
+        self.spans[self.current].push(self.span);
     }
 
     /// Ends the current block. Code lowered afterwards lands in a fresh block that nothing
@@ -150,14 +156,20 @@ impl FnBuilder {
         let blocks = self
             .blocks
             .into_iter()
+            .zip(self.spans)
             .enumerate()
-            .map(|(i, (insts, terminator))| Block {
+            .map(|(i, ((insts, terminator), spans))| Block {
                 insts,
                 terminator: terminator.unwrap_or(if i == last {
                     fallthrough.clone()
                 } else {
                     Terminator::Unreachable
                 }),
+                spans: if spans.iter().all(Option::is_none) {
+                    Vec::new()
+                } else {
+                    spans
+                },
             })
             .collect();
         (self.locals, blocks)
@@ -914,6 +926,7 @@ impl<'a> Lowerer<'a> {
                     blocks: Vec::new(),
                     native: false,
                     is_abstract: true,
+                    span: None,
                 });
                 continue;
             }
@@ -1037,6 +1050,7 @@ impl<'a> Lowerer<'a> {
                 blocks,
                 native: false,
                 is_abstract: false,
+                span: None,
             });
         }
     }
@@ -1140,6 +1154,7 @@ impl<'a> Lowerer<'a> {
             blocks: Vec::new(),
             native,
             is_abstract: sig.is_abstract,
+            span: Some(sig.span),
         }
     }
 
@@ -1481,6 +1496,12 @@ impl<'a> Lowerer<'a> {
     }
 
     fn stmt(&mut self, id: StmtId) {
+        let saved = self.fb.span.replace(self.ast[id].span);
+        self.stmt_kind(id);
+        self.fb.span = saved;
+    }
+
+    fn stmt_kind(&mut self, id: StmtId) {
         let ast = self.ast;
         match &ast[id].kind {
             StmtKind::Block(block) => self.block(block),
@@ -4198,6 +4219,7 @@ impl<'a> Lowerer<'a> {
             blocks: Vec::new(),
             native: false,
             is_abstract: false,
+            span: None,
         });
         self.generated.insert(which, id);
         self.pending.push((which, id));

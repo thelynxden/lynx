@@ -25,6 +25,8 @@ The complete work plan for the compiler (Rust), runtime (C), standard library (L
 | Example tests | `tests/examples/` | Same harness | Every file in `docs/examples` behaves as documented |
 | Fuzz tests | `fuzz/` | `cargo fuzz` (Linux CI, nightly) | The lexer and parser never panic or hang |
 | Differential tests | Run tests | Harness | The IR interpreter, C backend, and LLVM backend agree, in Debug and Release |
+| Benchmarks | `benches/` | `cargo xtask bench` | The LLVM backend's release builds are as fast as the C backend's |
+| Debugger check | Manual | lldb, gdb, or Visual Studio | Breakpoints on Lynx lines work (CODE.md §6.1) |
 | CLI tests | `den/internal/cli/testdata/script/*.txtar` | `testscript` | Den commands end to end |
 | Installer tests | CI release job | Shell / PowerShell | Install, use, and uninstall on clean machines |
 
@@ -296,15 +298,15 @@ Can start once Phase 5 is complete.
 
 ## Phase 18 — LLVM backend
 
-- [ ] **T18.1** Build or install LLVM with `llvm-config` (CODE.md §3.5) on every CI platform, with caching. *Test:* CI job builds `lynx_codegen_llvm`.
-- [ ] **T18.2** Lower Lynx IR to LLVM IR for everything the C backend supports, sharing the runtime ABI. *Test:* LLVM module verification on every run test.
-- [ ] **T18.3** Emit object files for the host target and link with the system linker. *Test:* all run tests pass with `--backend llvm`.
-- [ ] **T18.4** Zero-cost exceptions: landing pads and a personality function in the runtime, replacing `setjmp` for this backend. *Test:* all exception tests pass.
-- [ ] **T18.5** Optimization pipeline for Release builds. *Test:* benchmark suite shows no regressions against the C backend.
-- [ ] **T18.6** Debug information (DWARF, and CodeView on Windows). *Test:* a debugger can set a breakpoint on a Lynx source line (manual check documented in the test plan).
-- [ ] **T18.7** Differential testing: every run test executes under the IR interpreter, the C backend, and the LLVM backend, in Debug and Release. *Test:* harness mode in CI.
-- [ ] **T18.8** Cross-compilation for the release targets (x64 and ARM64 on each OS). *Test:* CI builds for each target.
-- [ ] **T18.9** Make LLVM the default backend for Release builds. *Test:* full suite.
+- [x] **T18.1** Build or install LLVM with `llvm-config` (CODE.md §3.5) on every CI platform, with caching. *Test:* CI job builds `lynx_codegen_llvm`.
+- [x] **T18.2** Lower Lynx IR to LLVM IR for everything the C backend supports, sharing the runtime ABI. *Test:* LLVM module verification on every run test.
+- [x] **T18.3** Emit object files for the host target and link with the system linker. *Test:* all run tests pass with `--backend llvm`.
+- [x] **T18.4** Zero-cost exceptions: landing pads and a personality function in the runtime, replacing `setjmp` for this backend. *Test:* all exception tests pass.
+- [x] **T18.5** Optimization pipeline for Release builds. *Test:* benchmark suite shows no regressions against the C backend.
+- [x] **T18.6** Debug information (DWARF, and CodeView on Windows). *Test:* a debugger can set a breakpoint on a Lynx source line (manual check documented in the test plan).
+- [x] **T18.7** Differential testing: every run test executes under the IR interpreter, the C backend, and the LLVM backend, in Debug and Release. *Test:* harness mode in CI.
+- [x] **T18.8** Cross-compilation for the release targets (x64 and ARM64 on each OS). *Test:* CI builds for each target.
+- [x] **T18.9** Make LLVM the default backend for Release builds. *Test:* full suite.
 
 ## Phase 19 — Async and concurrency
 

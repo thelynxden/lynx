@@ -1,0 +1,48 @@
+// Virtual calls, interface calls, and allocation.
+interface Shape
+{
+    double area();
+}
+
+class Square implements Shape
+{
+    private double side;
+
+    public Square(double side)
+    {
+        this.side = side;
+    }
+
+    @Override
+    public double area()
+    {
+        return side * side;
+    }
+}
+
+class Circle implements Shape
+{
+    private double radius;
+
+    public Circle(double radius)
+    {
+        this.radius = radius;
+    }
+
+    @Override
+    public double area()
+    {
+        return 3.0 * radius * radius;
+    }
+}
+
+void main()
+{
+    double total = 0.0;
+    for (integer i = 0; i < 10000000; i++)
+    {
+        Shape shape = i % 2 == 0 ? new Square(i % 10) : new Circle(i % 7);
+        total += shape.area();
+    }
+    println(total);
+}

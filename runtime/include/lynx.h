@@ -121,6 +121,8 @@ LYNX_NORETURN void lynx_raise(int32_t kind, lynx_str message);
 /* Stack traces in debug builds: functions record their names as they run. */
 void lynx_trace_push(const char *name);
 void lynx_trace_pop(void);
+int32_t lynx_trace_mark(void);
+void lynx_trace_reset(int32_t depth);
 lynx_str lynx_stack_trace(void);
 lynx_str lynx_type_name(void *object);
 

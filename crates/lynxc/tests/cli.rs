@@ -502,3 +502,47 @@ fn color_is_opt_in_when_redirected() {
     let output = lynxc(&["check", "--color", "always", source.to_str().unwrap()]);
     assert!(String::from_utf8_lossy(&output.stderr).contains("\x1b[31m[E0103] Error:"));
 }
+
+/// T18.8: the LLVM backend compiles programs with strings and exceptions, which use each
+/// platform's C conventions and unwinding, to objects for every release target.
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_objects_for_every_target() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/run");
+    let dir = Scratch::new("targets");
+    for target in [
+        "x86_64-pc-windows-msvc",
+        "aarch64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "aarch64-unknown-linux-gnu",
+        "x86_64-apple-darwin",
+        "aarch64-apple-darwin",
+    ] {
+        for program in ["exceptions.lynx", "strings.lynx"] {
+            let object = dir.0.join(format!("{target}-{program}.o"));
+            let source = root.join(program);
+            for release in [false, true] {
+                let mut args = vec![
+                    "build",
+                    "--backend",
+                    "llvm",
+                    "--target",
+                    target,
+                    "--emit-obj",
+                    object.to_str().unwrap(),
+                    source.to_str().unwrap(),
+                ];
+                if release {
+                    args.push("--release");
+                }
+                let output = lynxc(&args);
+                assert!(
+                    output.status.success(),
+                    "{target} {program}: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                assert!(std::fs::metadata(&object).unwrap().len() > 0);
+            }
+        }
+    }
+}

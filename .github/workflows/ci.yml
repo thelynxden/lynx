@@ -36,6 +36,18 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
           rustup show active-toolchain || rustup toolchain install
+      # LLVM for the LLVM backend (T18.1), built from source on Windows and Linux the first
+      # time: GitHub-hosted runners cache it, the self-hosted runner keeps it in its home.
+      - uses: actions/cache@v4
+        if: runner.environment == 'github-hosted' && runner.os != 'macOS'
+        with:
+          path: ~/.lynx-llvm
+          key: llvm-23.1.7-src-${{ runner.os }}-${{ runner.arch }}
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install LLVM
+        shell: bash
+        run: bash .github/scripts/install-llvm.sh
       # After the toolchain step: the cache key includes the rustc version.
       - uses: Swatinem/rust-cache@v2
         with:
@@ -52,6 +64,31 @@ jobs:
       # lynx-runner, where there is no root to install helper packages.
       - name: Test
         run: cargo test --workspace --no-fail-fast
+      # T18.8: objects for every release target, and executables for both architectures
+      # of this operating system where its C libraries are installed.
+      - name: Cross-compile
+        shell: bash
+        run: |
+          cargo build -p lynxc
+          lynxc=target/debug/lynxc
+          hello=docs/examples/01-hello-world.lynx
+          for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc x86_64-unknown-linux-gnu \
+                        aarch64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin; do
+            $lynxc build --backend llvm --release --target $target --emit-obj "hello-$target.o" $hello
+            file "hello-$target.o"
+          done
+          case "$RUNNER_OS" in
+          Windows) targets="x86_64-pc-windows-msvc aarch64-pc-windows-msvc" ;;
+          macOS) targets="x86_64-apple-darwin aarch64-apple-darwin" ;;
+          Linux) targets="$(uname -m)-unknown-linux-gnu" ;;
+          esac
+          for target in $targets; do
+            $lynxc build --backend llvm --release --target $target -o "hello-$target" $hello
+            file hello-$target*
+          done
+      - name: Benchmarks
+        if: runner.os == 'Linux'
+        run: cargo xtask bench
 
   den:
     name: Den (${{ matrix.os }})
@@ -86,9 +123,10 @@ jobs:
         with:
           cache-bin: "false"
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Den's tests need a working compiler, not the LLVM backend: build without LLVM.
       - name: Build lynxc
         working-directory: .
-        run: cargo build -p lynxc
+        run: cargo build -p lynxc --no-default-features
       - uses: actions/setup-go@v5
         with:
           go-version-file: den/go.mod

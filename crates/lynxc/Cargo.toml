@@ -11,6 +11,11 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The LLVM backend; `--no-default-features` builds lynxc without LLVM.
+default = ["llvm"]
+llvm = ["lynx_driver/llvm"]
+
 [dependencies]
 anstream.workspace = true
 clap.workspace = true

@@ -103,7 +103,7 @@ cmake --version
 makensis -VERSION                                              # Windows only
 ```
 
-### 3.5 LLVM for the LLVM backend (later, Phase 18 in TASKS.md)
+### 3.5 LLVM for the LLVM backend (Phase 18 in TASKS.md)
 
 `inkwell` builds on `llvm-sys`, which needs `llvm-config` to find LLVM's libraries. Official LLVM release packages, including the Windows installer and scoop's `llvm`, generally do not include `llvm-config`. Packages that do include it: apt.llvm.org on Debian/Ubuntu, Fedora's `llvm-devel`, Arch's `llvm`, and Homebrew's `llvm`.
 
@@ -131,7 +131,11 @@ setx LLVM_SYS_231_PREFIX C:\llvm-23
 
 `LLVM_ENABLE_DIA_SDK=OFF` is needed because Build Tools for Visual Studio installs the DIA SDK without ATL; with DIA enabled the build stops with "Cannot open include file: 'atlbase.h'". Lynx does not need DIA, which only serves LLVM's PDB-reading tools.
 
-Then in `crates/lynx_codegen_llvm/Cargo.toml`:
+`lynxc` builds with the LLVM backend by default (the `llvm` feature). Without an LLVM installation, build it with the C backend only: `cargo build -p lynxc --no-default-features`.
+
+**Official packages do not work for this on Windows:** the `clang+llvm-…-windows-msvc` archive has `llvm-config` and static libraries, but they use the static C runtime (`/MT`, Rust uses `/MD`), and `llvm-config --system-libs` names zlib, zstd, and libxml2 libraries the archive does not contain. CI therefore builds LLVM from source on Windows and Linux with `.github/scripts/install-llvm.sh` (the settings above, plus `-DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF`) and caches the result; macOS uses Homebrew's `llvm`.
+
+The workspace's `Cargo.toml`:
 
 ```toml
 inkwell = { version = "0.11", default-features = false, features = ["llvm23-1", "target-x86", "target-aarch64"] }
@@ -233,9 +237,28 @@ lynx/
 | `go test ./...` (in `den/`) | All Den tests |
 | `cargo xtask test-all` | Rust tests, Den tests, then the example programs end to end |
 | `cargo xtask dist` | Release build of `lynxc`, runtime, and Den, staged into `dist/lynx-<version>-<target>/` |
-| `cargo run -p lynxc -- run file.lynx` | Compile and run a program (`--backend interp` for the IR interpreter, `--release` for release mode) |
+| `cargo run -p lynxc -- run file.lynx` | Compile and run a program (`--release` for release mode; `--backend c`, `llvm`, or `interp`) |
+| `cargo xtask bench` | Release builds of `benches/` with the C and LLVM backends: same output, LLVM at most 25% slower |
 
-### 6.1 Which C compiler `lynxc` uses
+### 6.1 Backends
+
+`lynxc build` and `lynxc run` use the C backend for debug builds and the LLVM backend for release builds (`--backend` chooses). The LLVM backend writes LLVM IR as text and has LLVM parse, verify, optimize (`default<O2>` in release builds), and compile it; the C compiler links the object with the runtime, built with `LYNX_UNWIND` for zero-cost exceptions. Useful options of `lynxc build`:
+
+- `--emit-llvm PATH` writes the LLVM IR, `--emit-c PATH` the C, `--dump-ir` prints Lynx IR.
+- `--target TRIPLE` builds for another target (x64 or ARM64 on Windows, Linux, or macOS). Linking for another target needs Clang and the target's C libraries; `--emit-obj PATH` writes the object file without linking.
+
+**Debugging (T18.6):** debug builds with the LLVM backend carry line tables and variable descriptions: DWARF on Linux and macOS, CodeView with a `.pdb` file on Windows. To check by hand:
+
+```sh
+lynxc build --backend llvm program.lynx -o program
+lldb program            # or gdb, or Visual Studio / WinDbg with the .pdb
+(lldb) breakpoint set --file program.lynx --line 3
+(lldb) run              # stops at line 3 with the Lynx source shown
+(lldb) frame variable   # the function's parameters and local variables
+(lldb) bt               # Lynx functions with their files and lines
+```
+
+### 6.2 Which C compiler `lynxc` uses
 
 `lynxc build` and `lynxc run` compile the generated C with, in order: the compiler named by the `LYNX_CC` environment variable, `clang`, MSVC's `cl.exe` (Windows, found through the Visual Studio installation), then `gcc` or `cc`. The runtime (`runtime/`) is embedded in `lynxc` and compiled together with each program, so no library paths need to be configured.
 

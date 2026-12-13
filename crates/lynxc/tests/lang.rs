@@ -1,7 +1,8 @@
 //! Runs the language tests in `tests/` against this `lynxc` (docs/TASKS.md, "Testing strategy").
 //!
-//! Error tests run once. Run and example tests run under every backend, which must all
-//! produce the expected output: `run::name@interp` and `run::name@c`.
+//! Error tests run once. Run and example tests run under every backend, in debug and release
+//! builds, which must all produce the expected output (differential testing, T18.7):
+//! `run::name@interp`, `run::name@c`, and `run::name@llvm`.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -98,7 +99,12 @@ fn main() {
         .partition(|case| case.kind == TestKind::Error);
 
     let mut all = trials(errors, Arc::new(Lynxc { backend: "c" }), "");
-    for backend in ["interp", "c"] {
+    let backends: &[&'static str] = if cfg!(feature = "llvm") {
+        &["interp", "c", "llvm"]
+    } else {
+        &["interp", "c"]
+    };
+    for &backend in backends {
         all.extend(trials(
             programs.clone(),
             Arc::new(Lynxc { backend }),

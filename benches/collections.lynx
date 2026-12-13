@@ -1,0 +1,20 @@
+// The standard library's generic list, with boxing and iteration.
+import { List } from "lynx:collections";
+
+void main()
+{
+    long sum = 0;
+    for (integer round = 0; round < 60; round++)
+    {
+        List<integer> numbers = new List<integer>();
+        for (integer i = 0; i < 200000; i++)
+        {
+            numbers.add(i % 1000);
+        }
+        for (integer n : numbers)
+        {
+            sum += n;
+        }
+    }
+    println(sum);
+}

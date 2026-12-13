@@ -615,6 +615,7 @@ void lynx_push_handler(lynx_handler *handler) {
 
 void lynx_pop_handler(void) { lynx_handlers = lynx_handlers->previous; }
 
+#if !defined(LYNX_UNWIND)
 void lynx_throw(void *exception) {
     lynx_handler *handler = lynx_handlers;
     if (handler == NULL) {
@@ -625,6 +626,122 @@ void lynx_throw(void *exception) {
     lynx_trace_depth = handler->trace_depth;
     longjmp(handler->jump, 1);
 }
+#elif defined(_WIN32)
+/* Zero-cost exceptions for the LLVM backend on Windows (docs/TASKS.md T18.4): a throw is
+ * an SEH exception with Lynx's code, which the generated code catches with `__except`-style
+ * handlers whose filter is `lynx_seh_filter`. */
+#define LYNX_SEH_CODE 0xE04C594Eu /* 'LYN' */
+
+void lynx_throw(void *exception) {
+    lynx_exception = exception;
+    RaiseException(LYNX_SEH_CODE, EXCEPTION_NONCONTINUABLE, 0, NULL);
+    lynx_fatal("Uncaught exception");
+}
+
+LONG lynx_seh_filter(EXCEPTION_POINTERS *pointers, void *frame) {
+    (void)frame;
+    return pointers->ExceptionRecord->ExceptionCode == LYNX_SEH_CODE ? EXCEPTION_EXECUTE_HANDLER
+                                                                      : EXCEPTION_CONTINUE_SEARCH;
+}
+#else
+/* Zero-cost exceptions for the LLVM backend elsewhere (docs/TASKS.md T18.4): the Itanium
+ * C++ ABI's unwinder, with this personality function. Every landing pad the LLVM backend
+ * emits catches every Lynx exception, so the personality only finds the landing pad of the
+ * call site that threw; it never compares types. */
+#include <unwind.h>
+
+#define LYNX_EXCEPTION_CLASS 0x4C594E584C594E58ull /* "LYNXLYNX" */
+#define DW_EH_PE_omit 0xff
+
+static struct _Unwind_Exception lynx_unwind_exception;
+
+void lynx_throw(void *exception) {
+    lynx_exception = exception;
+    memset(&lynx_unwind_exception, 0, sizeof lynx_unwind_exception);
+    lynx_unwind_exception.exception_class = LYNX_EXCEPTION_CLASS;
+    _Unwind_RaiseException(&lynx_unwind_exception);
+    lynx_fatal("Uncaught exception");
+}
+
+static uintptr_t lynx_uleb128(const uint8_t **p) {
+    uintptr_t result = 0;
+    unsigned shift = 0;
+    uint8_t byte;
+    do {
+        byte = *(*p)++;
+        result |= (uintptr_t)(byte & 0x7f) << shift;
+        shift += 7;
+    } while (byte & 0x80);
+    return result;
+}
+
+static intptr_t lynx_sleb128(const uint8_t **p) {
+    uintptr_t result = 0;
+    unsigned shift = 0;
+    uint8_t byte;
+    do {
+        byte = *(*p)++;
+        result |= (uintptr_t)(byte & 0x7f) << shift;
+        shift += 7;
+    } while (byte & 0x80);
+    if ((byte & 0x40) && shift < sizeof(result) * 8) result |= ~(uintptr_t)0 << shift;
+    return (intptr_t)result;
+}
+
+/* A DWARF exception-header pointer (DW_EH_PE_*): its format, then how it is applied. */
+static uintptr_t lynx_encoded(const uint8_t **p, uint8_t encoding) {
+    const uint8_t *start = *p;
+    uintptr_t value;
+    switch (encoding & 0x0f) {
+    case 0x00: memcpy(&value, *p, sizeof value); *p += sizeof value; break;
+    case 0x01: value = lynx_uleb128(p); break;
+    case 0x02: { uint16_t v; memcpy(&v, *p, 2); *p += 2; value = v; break; }
+    case 0x03: { uint32_t v; memcpy(&v, *p, 4); *p += 4; value = v; break; }
+    case 0x04: { uint64_t v; memcpy(&v, *p, 8); *p += 8; value = (uintptr_t)v; break; }
+    case 0x09: value = (uintptr_t)lynx_sleb128(p); break;
+    case 0x0a: { int16_t v; memcpy(&v, *p, 2); *p += 2; value = (uintptr_t)(intptr_t)v; break; }
+    case 0x0b: { int32_t v; memcpy(&v, *p, 4); *p += 4; value = (uintptr_t)(intptr_t)v; break; }
+    case 0x0c: { int64_t v; memcpy(&v, *p, 8); *p += 8; value = (uintptr_t)v; break; }
+    default: lynx_fatal("Internal error: unsupported exception table encoding");
+    }
+    if (value != 0) {
+        if ((encoding & 0x70) == 0x10) value += (uintptr_t)start; /* pc-relative */
+        if (encoding & 0x80) value = *(const uintptr_t *)value;   /* indirect */
+    }
+    return value;
+}
+
+_Unwind_Reason_Code lynx_personality(int version, _Unwind_Action actions, uint64_t exception_class,
+                                     struct _Unwind_Exception *exception,
+                                     struct _Unwind_Context *context) {
+    if (version != 1) return _URC_FATAL_PHASE1_ERROR;
+    const uint8_t *lsda = (const uint8_t *)_Unwind_GetLanguageSpecificData(context);
+    if (lsda == NULL || exception_class != LYNX_EXCEPTION_CLASS) return _URC_CONTINUE_UNWIND;
+    uintptr_t function = _Unwind_GetRegionStart(context);
+    uintptr_t ip = _Unwind_GetIP(context) - 1;
+    uint8_t lp_encoding = *lsda++;
+    uintptr_t lp_start = lp_encoding == DW_EH_PE_omit ? function : lynx_encoded(&lsda, lp_encoding);
+    if (*lsda++ != DW_EH_PE_omit) lynx_uleb128(&lsda); /* type table offset */
+    uint8_t site_encoding = *lsda++;
+    uintptr_t table_length = lynx_uleb128(&lsda);
+    const uint8_t *end = lsda + table_length;
+    while (lsda < end) {
+        uintptr_t start = lynx_encoded(&lsda, site_encoding);
+        uintptr_t length = lynx_encoded(&lsda, site_encoding);
+        uintptr_t landing_pad = lynx_encoded(&lsda, site_encoding);
+        lynx_uleb128(&lsda); /* action */
+        if (ip < function + start) break;
+        if (ip >= function + start + length) continue;
+        if (landing_pad == 0) return _URC_CONTINUE_UNWIND;
+        if (actions & _UA_SEARCH_PHASE) return _URC_HANDLER_FOUND;
+        _Unwind_SetGR(context, __builtin_eh_return_data_regno(0), (uintptr_t)exception);
+        _Unwind_SetGR(context, __builtin_eh_return_data_regno(1), 1);
+        _Unwind_SetIP(context, lp_start + landing_pad);
+        return _URC_INSTALL_CONTEXT;
+    }
+    return _URC_CONTINUE_UNWIND;
+}
+#endif
 
 void *lynx_caught(void) { return lynx_exception; }
 
@@ -636,6 +753,11 @@ void lynx_trace_push(const char *name) {
 }
 
 void lynx_trace_pop(void) { lynx_trace_depth--; }
+
+/* The LLVM backend's handlers (no handler stack): the depth when a `try` starts, and
+ * putting it back when the handler catches. */
+int32_t lynx_trace_mark(void) { return lynx_trace_depth; }
+void lynx_trace_reset(int32_t depth) { lynx_trace_depth = depth; }
 
 static bool lynx_ends_with(const char *text, const char *suffix) {
     size_t text_len = strlen(text), suffix_len = strlen(suffix);

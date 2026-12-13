@@ -633,9 +633,14 @@ mod tests {
                     .iter()
                     .map(|&ty| LocalDecl { ty, name: None })
                     .collect(),
-                blocks: vec![Block { insts, terminator }],
+                blocks: vec![Block {
+                    insts,
+                    terminator,
+                    spans: Vec::new(),
+                }],
                 native: false,
                 is_abstract: false,
+                span: None,
             }],
             ..Program::default()
         }
