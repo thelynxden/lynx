@@ -75,6 +75,27 @@ lynx_fn lynx_interface_method(void *object, int32_t interface, int32_t slot);
 /* `object is T` for a class (or its subclasses) and for an interface. */
 bool lynx_is_class(void *object, const lynx_class *klass);
 bool lynx_is_interface(void *object, int32_t interface);
+/* ----- Arrays (Specification 17.1): a header, then the elements ----- */
+
+typedef struct lynx_array {
+    int32_t length;
+    /* Keeps the elements 16-byte aligned, like any allocation. */
+    int32_t padding[3];
+} lynx_array;
+
+#define LYNX_ARRAY_DATA(array) ((void *)((lynx_array *)(array) + 1))
+
+/* A new array of zeroed elements. */
+lynx_array *lynx_new_array(int32_t length, size_t element_size);
+LYNX_NORETURN void lynx_index_out_of_bounds(int32_t index, int32_t length);
+/* The command-line arguments after the program name, as a `string[]`. */
+lynx_array *lynx_args(int argc, char **argv);
+
+static inline int32_t lynx_index(const lynx_array *array, int32_t index) {
+    if (index < 0 || index >= array->length) lynx_index_out_of_bounds(index, array->length);
+    return index;
+}
+
 /* `object as T`: stops with CastException unless the object is a `T` named `target`. */
 void lynx_cast_class(void *object, const lynx_class *klass);
 void lynx_cast_interface(void *object, int32_t interface, lynx_str target);

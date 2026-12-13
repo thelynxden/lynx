@@ -474,6 +474,39 @@ lynx_str lynx_str_substring(lynx_str s, int32_t start, int32_t end) {
     return lynx_str_lit(s.data + start, (int64_t)end - start);
 }
 
+lynx_array *lynx_new_array(int32_t length, size_t element_size) {
+    if (length < 0) {
+        char message[96];
+        snprintf(message, sizeof message,
+                 "Uncaught IndexOutOfBoundsException: array length %" PRId32 " is negative", length);
+        lynx_fatal(message);
+    }
+    lynx_array *array =
+        (lynx_array *)lynx_alloc_object(sizeof(lynx_array) + (size_t)length * element_size);
+    array->length = length;
+    return array;
+}
+
+void lynx_index_out_of_bounds(int32_t index, int32_t length) {
+    char message[128];
+    snprintf(message, sizeof message,
+             "Uncaught IndexOutOfBoundsException: index %" PRId32
+             " is out of range for an array of length %" PRId32,
+             index, length);
+    lynx_fatal(message);
+}
+
+lynx_array *lynx_args(int argc, char **argv) {
+    int32_t count = argc > 1 ? (int32_t)(argc - 1) : 0;
+    lynx_array *args = lynx_new_array(count, sizeof(lynx_str));
+    lynx_str *data = (lynx_str *)LYNX_ARRAY_DATA(args);
+    for (int32_t i = 0; i < count; i++) {
+        const char *arg = argv[i + 1];
+        data[i] = lynx_str_lit(arg, (int64_t)strlen(arg));
+    }
+    return args;
+}
+
 bool lynx_is_class(void *object, const lynx_class *klass) {
     for (const lynx_class *c = ((const lynx_object *)object)->klass; c != NULL; c = c->parent) {
         if (c == klass) return true;

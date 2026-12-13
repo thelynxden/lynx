@@ -299,7 +299,8 @@ fn run_program(
                 return ExitCode::from(1);
             }
             let stdout = std::io::stdout();
-            let code = lynx_ir::interp::run(&program, &mut stdout.lock(), &mut std::io::stderr());
+            let code =
+                lynx_ir::interp::run(&program, args, &mut stdout.lock(), &mut std::io::stderr());
             exit_code_of(code)
         }
         Backend::C => {

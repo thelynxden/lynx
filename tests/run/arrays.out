@@ -1,0 +1,34 @@
+0
+[1, 2, 3]
+[1, -2, 127]
+[1.0, 2.5]
+[1.0, 2.5]
+[a, bb]
+3 2
+[0, 0, 0]
+[0.0, 0.0]
+[false, false]
+[]2
+[Point { x: 0, y: 7 }, Point { x: 0, y: 7 }]
+0
+[10, 7, 5]
+[Point { x: 0, y: 107 }, Point { x: 4, y: 7 }]
+[10, 1, 0]
+3 1
+99
+12
+[2]
+true
+false
+[[a, b], [C, d]]
+Cb
+1: [1]
+2: [1, 1]
+3: [1, 2, 1]
+1 3 4 
+12
+Tom Kit 
+2
+0:HEARTS 1:SPADES 2:CLUBS 
+[HEARTS, SPADES, CLUBS]
+CLUBS

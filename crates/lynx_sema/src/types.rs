@@ -82,6 +82,14 @@ impl Types {
         &self.kinds[ty.0 as usize]
     }
 
+    /// Every type, in the order they were made: a type's parts come before it.
+    pub fn all(&self) -> impl Iterator<Item = (Ty, &TyKind)> {
+        self.kinds
+            .iter()
+            .enumerate()
+            .map(|(i, kind)| (Ty(i as u32), kind))
+    }
+
     pub fn prim(&mut self, primitive: P) -> Ty {
         self.intern(TyKind::Primitive(primitive))
     }

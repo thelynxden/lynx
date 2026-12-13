@@ -112,95 +112,94 @@ fn main() -> void [lx_main__]
   %35: str
   %36: object (fixed)
   %37: object
-  %38: str
-  %39: object
-  %40: i32
-  %41: object
+  %38: object
+  %39: str
+  %40: object
+  %41: i32
   %42: Point
   %43: object
-  %44: object
+  %44: str
   %45: str
   %46: str
-  %47: str
-  %48: object
-  %49: Point
-  %50: i32
+  %47: object
+  %48: Point
+  %49: i32
+  %50: str
   %51: str
-  %52: str
+  %52: object
   %53: object
-  %54: object
-  %55: bool
-  %56: str
+  %54: bool
+  %55: str
+  %56: object
   %57: object
-  %58: object
-  %59: bool
-  %60: str
-  %61: object (settings)
+  %58: bool
+  %59: str
+  %60: object (settings)
+  %61: object
   %62: object
-  %63: object
-  %64: bool
+  %63: bool
+  %64: str
   %65: str
   %66: str
-  %67: str
-  %68: object
-  %69: i32
+  %67: object
+  %68: i32
+  %69: str
   %70: str
-  %71: str
-  %72: object (dog)
-  %73: str
-  %74: object
-  %75: object (puppy)
-  %76: object
-  %77: object (bird)
+  %71: object (dog)
+  %72: str
+  %73: object
+  %74: object (puppy)
+  %75: object
+  %76: object (bird)
+  %77: object
   %78: object
   %79: object
   %80: object
   %81: object
   %82: object
-  %83: object
+  %83: str
   %84: str
   %85: str
-  %86: str
-  %87: object
-  %88: i32
+  %86: object
+  %87: i32
+  %88: str
   %89: str
-  %90: str
-  %91: object
-  %92: i32
-  %93: object
+  %90: object
+  %91: i32
+  %92: object
+  %93: i32
   %94: i32
-  %95: i32
-  %96: str
+  %95: str
+  %96: object
   %97: object
   %98: object
   %99: object
   %100: object
-  %101: object
+  %101: str
   %102: str
-  %103: str
-  %104: object
+  %103: object
+  %104: str
   %105: str
-  %106: str
-  %107: object (anything)
+  %106: object (anything)
+  %107: object
   %108: object
-  %109: object
-  %110: str
-  %111: object
-  %112: i32
-  %113: object
-  %114: i32
-  %115: bool
-  %116: str
-  %117: object
-  %118: str
-  %119: object (other)
+  %109: str
+  %110: object
+  %111: i32
+  %112: object
+  %113: i32
+  %114: bool
+  %115: str
+  %116: object
+  %117: str
+  %118: object (other)
+  %119: object
   %120: object
   %121: object
-  %122: object
-  %123: bool
-  %124: str
-  %125: object
-  %126: str
+  %122: bool
+  %123: str
+  %124: object
+  %125: str
 bb0:
   %1 = new Counter
   call Counter.new(%1)
@@ -248,125 +247,124 @@ bb0:
   println %35
   %37 = %2
   %36 = %37
-  %38 = const "fixed"
-  %39 = %36
-  %39->label = %38
-  %40 = const 50
-  %41 = %36
-  %42 = %41->where
-  %42.x = %40
-  %43 = %36
-  %43->where = %42
-  %44 = %2
-  %45 = %44->label
-  %46 = const " "
-  %47 = concat %45, %46
-  %48 = %2
-  %49 = %48->where
-  %50 = %49.x
-  %51 = to_string %50
-  %52 = concat %47, %51
-  println %52
-  %53 = %0
-  %54 = %30
-  %55 = eq %53, %54
-  %56 = to_string %55
-  println %56
-  %57 = %0
-  %58 = %2
-  %59 = ne %57, %58
-  %60 = to_string %59
-  println %60
-  %62 = new Settings
-  call Settings.new(%62)
-  %61 = %62
-  %63 = %61
-  %64 = %63->verbose
-  %65 = const " "
-  %66 = to_string %64
-  %67 = concat %66, %65
-  %68 = %61
-  %69 = %68->level
-  %70 = to_string %69
-  %71 = concat %67, %70
-  println %71
-  %73 = const "Fido"
-  %74 = new Dog
-  call Dog.new(%74, %73)
-  %72 = %74
-  %76 = new Puppy
-  call Puppy.new(%76)
-  %75 = %76
-  %78 = new Bird
-  call Bird.new(%78)
-  %77 = %78
-  %79 = %72
+  %38 = %36
+  %39 = const "fixed"
+  %38->label = %39
+  %40 = %36
+  %41 = const 50
+  %42 = %40->where
+  %42.x = %41
+  %40->where = %42
+  %43 = %2
+  %44 = %43->label
+  %45 = const " "
+  %46 = concat %44, %45
+  %47 = %2
+  %48 = %47->where
+  %49 = %48.x
+  %50 = to_string %49
+  %51 = concat %46, %50
+  println %51
+  %52 = %0
+  %53 = %30
+  %54 = eq %52, %53
+  %55 = to_string %54
+  println %55
+  %56 = %0
+  %57 = %2
+  %58 = ne %56, %57
+  %59 = to_string %58
+  println %59
+  %61 = new Settings
+  call Settings.new(%61)
+  %60 = %61
+  %62 = %60
+  %63 = %62->verbose
+  %64 = const " "
+  %65 = to_string %63
+  %66 = concat %65, %64
+  %67 = %60
+  %68 = %67->level
+  %69 = to_string %68
+  %70 = concat %66, %69
+  println %70
+  %72 = const "Fido"
+  %73 = new Dog
+  call Dog.new(%73, %72)
+  %71 = %73
+  %75 = new Puppy
+  call Puppy.new(%75)
+  %74 = %75
+  %77 = new Bird
+  call Bird.new(%77)
+  %76 = %77
+  %78 = %71
+  call feed(%78)
+  %79 = %74
   call feed(%79)
-  %80 = %75
+  %80 = %76
   call feed(%80)
-  %81 = %77
-  call feed(%81)
-  %82 = %72
-  call rename(%82)
-  %83 = %72
-  %84 = call virtual #3(%83)
-  %85 = const ", tricks: "
-  %86 = concat %84, %85
-  %87 = %72
-  %88 = call virtual #6(%87)
-  %89 = to_string %88
-  %90 = concat %86, %89
-  println %90
-  %91 = %75
-  %92 = call Animal.getLegs(%91)
-  %93 = %77
-  %94 = call Animal.getLegs(%93)
-  %95 = add.trap %92, %94
-  %96 = to_string %95
-  println %96
-  %97 = %72
+  %81 = %71
+  call rename(%81)
+  %82 = %71
+  %83 = call virtual #3(%82)
+  %84 = const ", tricks: "
+  %85 = concat %83, %84
+  %86 = %71
+  %87 = call virtual #6(%86)
+  %88 = to_string %87
+  %89 = concat %85, %88
+  println %89
+  %90 = %74
+  %91 = call Animal.getLegs(%90)
+  %92 = %76
+  %93 = call Animal.getLegs(%92)
+  %94 = add.trap %91, %93
+  %95 = to_string %94
+  println %95
+  %96 = %71
+  call kind(%96)
+  %97 = %74
   call kind(%97)
-  %98 = %75
+  %98 = %60
   call kind(%98)
-  %99 = %61
+  %99 = new Puppy
+  call Puppy.new(%99)
   call kind(%99)
-  %100 = new Puppy
-  call Puppy.new(%100)
-  call kind(%100)
-  %101 = %72
-  %102 = call virtual #0(%101)
-  println %102
-  %103 = const "I am "
-  %104 = %75
-  %105 = call virtual #0(%104)
-  %106 = concat %103, %105
-  println %106
-  %108 = %61
-  %107 = %108
-  %109 = %107
-  %110 = call virtual #0(%109)
-  println %110
-  %111 = %107
-  %112 = call virtual #1(%111)
-  %113 = %61
-  %114 = call virtual #1(%113)
-  %115 = eq %112, %114
-  %116 = to_string %115
-  println %116
-  %117 = new Settings
-  call Settings.new(%117)
-  %118 = call virtual #0(%117)
-  println %118
-  %120 = %72
-  %119 = %120
-  %121 = %119
-  %122 = %72
-  %123 = eq %121, %122
-  %124 = to_string %123
-  println %124
-  %125 = %119
-  %126 = call virtual #0(%125)
-  println %126
+  %100 = %71
+  %101 = call virtual #0(%100)
+  println %101
+  %102 = const "I am "
+  %103 = %74
+  %104 = call virtual #0(%103)
+  %105 = concat %102, %104
+  println %105
+  %107 = %60
+  %106 = %107
+  %108 = %106
+  %109 = call virtual #0(%108)
+  println %109
+  %110 = %106
+  %111 = call virtual #1(%110)
+  %112 = %60
+  %113 = call virtual #1(%112)
+  %114 = eq %111, %113
+  %115 = to_string %114
+  println %115
+  %116 = new Settings
+  call Settings.new(%116)
+  %117 = call virtual #0(%116)
+  println %117
+  %119 = %71
+  %118 = %119
+  %120 = %118
+  %121 = %71
+  %122 = eq %120, %121
+  %123 = to_string %122
+  println %123
+  %124 = %118
+  %125 = call virtual #0(%124)
+  println %125
   return
 
 fn Counter.new(%0: object) -> void [lx_7Counter_new__]
@@ -448,10 +446,10 @@ bb0:
 fn Animal.new(%0: object, %1: str, %2: i32) -> void [lx_6Animal_new__str_i32]
   %3: str
   %4: i32
-  %5: str
-  %6: object
-  %7: i32
-  %8: object
+  %5: object
+  %6: str
+  %7: object
+  %8: i32
   %9: str
   %10: str
   %11: str
@@ -466,12 +464,12 @@ bb0:
   %0->name = %3
   %4 = const 0
   %0->legs = %4
-  %5 = %1
-  %6 = %0
-  %6->name = %5
-  %7 = %2
-  %8 = %0
-  %8->legs = %7
+  %5 = %0
+  %6 = %1
+  %5->name = %6
+  %7 = %0
+  %8 = %2
+  %7->legs = %8
   %9 = const "Animal("
   %10 = %1
   %11 = concat %9, %10

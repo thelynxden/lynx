@@ -1,0 +1,171 @@
+// T9.1 to T9.4: array literals, `new T[n]`, indexing, element assignment, for-each, and
+// enum `values()`.
+enum Suit
+{
+    HEARTS,
+    SPADES,
+    CLUBS
+}
+
+struct Point
+{
+    integer x;
+    integer y = 7;
+}
+
+class Animal
+{
+    public string name;
+
+    public Animal(string name)
+    {
+        this.name = name;
+    }
+}
+
+class Cat extends Animal
+{
+    public Cat(string name)
+    {
+        super(name);
+    }
+}
+
+integer counter = 0;
+
+integer next()
+{
+    counter++;
+    return counter - 1;
+}
+
+void fill(integer[] target, integer value)
+{
+    for (integer i = 0; i < target.length(); i++)
+    {
+        target[i] = value;
+    }
+}
+
+integer sum(integer[] values)
+{
+    integer total = 0;
+    for (integer value : values)
+    {
+        total += value;
+    }
+    return total;
+}
+
+void main(string[] args)
+{
+    println(args.length());
+
+    // Literals take their target's element type; without a target, the elements decide.
+    integer[] numbers = [1, 2, 3];
+    byte[] small = [1, -2, 127];
+    double[] mixed = [1, 2.5];
+    var inferred = [1, 2.5];
+    var words = ["a", "bb"];
+    println(numbers);
+    println(small);
+    println(mixed);
+    println(inferred);
+    println(words);
+    println(numbers.length() + " " + words[1].length());
+
+    // `new T[n]` fills the array with default values.
+    integer[] zeros = new integer[3];
+    double[] reals = new double[2];
+    boolean[] flags = new boolean[2];
+    string[] texts = new string[2];
+    Point[] points = new Point[2];
+    println(zeros);
+    println(reals);
+    println(flags);
+    println("[" + texts[0] + "]" + texts.length());
+    println(points);
+    integer[] empty = new integer[0];
+    integer[] none = [];
+    println(empty.length() + none.length());
+
+    // Elements can be assigned, also through operators and in arrays of structs.
+    numbers[0] = 10;
+    numbers[1] += 5;
+    numbers[2]++;
+    ++numbers[2];
+    println(numbers);
+    points[1].x = 4;
+    points[0].y += 100;
+    println(points);
+
+    // The array and the index are computed once.
+    integer[] counts = [0, 0, 0];
+    counts[next()] += 10;
+    counts[next()]++;
+    points[next() - 2].x++;
+    println(counts);
+    println(counter + " " + points[0].x);
+
+    // Arrays are references: copies share the elements.
+    integer[] alias = numbers;
+    alias[0] = 99;
+    println(numbers[0]);
+    fill(numbers, 4);
+    println(sum(numbers));
+    final integer[] fixed = [1];
+    fixed[0] = 2;
+    println(fixed);
+    println(alias == numbers);
+    integer[] same = [4, 4, 4];
+    println(same == numbers);
+
+    // Arrays of arrays.
+    string[][] grid = [["a", "b"], ["c", "d"]];
+    grid[1][0] = "C";
+    println(grid);
+    println(grid[1][0] + grid[0][1]);
+    integer[][] triangle = [[1], [1, 1], [1, 2, 1]];
+    for (integer[] row : triangle)
+    {
+        println(row.length() + ": " + row);
+    }
+
+    // For-each: break, continue, and a declared type that elements convert to.
+    for (integer n : [1, 2, 3, 4, 5, 6])
+    {
+        if (n == 2)
+        {
+            continue;
+        }
+        if (n == 5)
+        {
+            break;
+        }
+        print(n + " ");
+    }
+    println();
+    long total = 0;
+    for (long n : numbers)
+    {
+        total += n;
+    }
+    println(total);
+    Cat[] cats = [new Cat("Tom"), new Cat("Kit")];
+    for (Animal animal : cats)
+    {
+        print(animal.name + " ");
+    }
+    println();
+    Animal[] animals = [new Cat("Felix"), new Animal("Generic")];
+    println(animals.length());
+
+    // Enum values.
+    for (Suit suit : Suit.values())
+    {
+        print(suit.ordinal() + ":" + suit + " ");
+    }
+    println();
+    println(Suit.values());
+    println(Suit.values()[2]);
+}

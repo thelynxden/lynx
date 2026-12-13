@@ -1,0 +1,9 @@
+// exit-code: 1
+// stderr-contains: IndexOutOfBoundsException: array length -1 is negative
+void main()
+{
+    integer size = -1;
+    println("before");
+    double[] values = new double[size];
+    println(values.length());
+}

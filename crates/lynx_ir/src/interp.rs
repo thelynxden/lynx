@@ -18,6 +18,8 @@ enum Value {
     Struct(Rc<Vec<Value>>),
     /// A reference: copies share the object.
     Object(Rc<Object>),
+    /// A reference to an array's elements.
+    Array(Rc<RefCell<Vec<Value>>>),
     /// The value of an object slot before it is assigned; never read.
     Unset,
     Void,
@@ -74,9 +76,14 @@ impl Trap {
 /// Deepest call nesting before the interpreter reports a stack overflow.
 const MAX_CALL_DEPTH: u32 = 20_000;
 
-/// Runs a program and returns its exit code. Output goes to `stdout`; uncaught errors are
-/// reported on `stderr` with exit code 1.
-pub fn run(program: &Program, stdout: &mut dyn Write, stderr: &mut dyn Write) -> i32 {
+/// Runs a program with command-line arguments `args` and returns its exit code. Output
+/// goes to `stdout`; uncaught errors are reported on `stderr` with exit code 1.
+pub fn run(
+    program: &Program,
+    args: &[String],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> i32 {
     let mut machine = Machine {
         program,
         globals: program
@@ -99,7 +106,16 @@ pub fn run(program: &Program, stdout: &mut dyn Write, stderr: &mut dyn Write) ->
         let Some(entry) = &program.entry else {
             return Ok(0);
         };
-        let value = machine.call(entry.func, Vec::new())?;
+        let arguments = if entry.takes_args {
+            let values = args
+                .iter()
+                .map(|a| Value::Str(Rc::from(a.as_str())))
+                .collect();
+            vec![Value::Array(Rc::new(RefCell::new(values)))]
+        } else {
+            Vec::new()
+        };
+        let value = machine.call(entry.func, arguments)?;
         Ok(match value {
             Value::Int(code) if entry.returns_exit_code => code as i32,
             _ => 0,
@@ -134,7 +150,7 @@ fn default_value(program: &Program, ty: Type) -> Value {
                 .collect(),
         )),
         Type::Void => Value::Void,
-        Type::Object => Value::Unset,
+        Type::Object | Type::Array(_) => Value::Unset,
         Type::Bool => Value::Bool(false),
         Type::F32 | Type::F64 => Value::Float(0.0),
         Type::Char => Value::Char('\0'),
@@ -408,6 +424,37 @@ impl Machine<'_> {
                 let hash = expect_object(&locals[object.0 as usize]).hash;
                 locals[dst.0 as usize] = Value::Int(i128::from(hash));
             }
+            Inst::NewArray { dst, len } => {
+                let Value::Int(len) = get(locals, *len) else {
+                    unreachable!("validated: integer length")
+                };
+                if len < 0 {
+                    return Err(Trap::IndexOutOfBounds(format!(
+                        "array length {len} is negative"
+                    )));
+                }
+                let Type::Array(id) = f.local_type(*dst) else {
+                    unreachable!("validated: array")
+                };
+                let element = default_value(self.program, self.program.element(id));
+                locals[dst.0 as usize] =
+                    Value::Array(Rc::new(RefCell::new(vec![element; len as usize])));
+            }
+            Inst::ArrayGet { dst, array, index } => {
+                let elements = expect_array(&locals[array.0 as usize]).clone();
+                let i = checked_index(&elements.borrow(), get(locals, *index))?;
+                locals[dst.0 as usize] = elements.borrow()[i].clone();
+            }
+            Inst::ArraySet { array, index, src } => {
+                let value = get(locals, *src);
+                let elements = expect_array(&locals[array.0 as usize]).clone();
+                let i = checked_index(&elements.borrow(), get(locals, *index))?;
+                elements.borrow_mut()[i] = value;
+            }
+            Inst::ArrayLength { dst, array } => {
+                let len = expect_array(&locals[array.0 as usize]).borrow().len();
+                locals[dst.0 as usize] = Value::Int(len as i128);
+            }
             Inst::InstanceOf { dst, object, test } => {
                 let class = expect_object(&locals[object.0 as usize]).class;
                 locals[dst.0 as usize] = Value::Bool(self.instance_of(class, *test));
@@ -426,6 +473,27 @@ impl Machine<'_> {
         }
         Ok(())
     }
+}
+
+fn expect_array(value: &Value) -> &Rc<RefCell<Vec<Value>>> {
+    match value {
+        Value::Array(elements) => elements,
+        other => unreachable!("validated: an array, found {other:?}"),
+    }
+}
+
+/// The same message as the C runtime's `lynx_index_out_of_bounds`.
+fn checked_index(elements: &[Value], index: Value) -> Result<usize, Trap> {
+    let Value::Int(index) = index else {
+        unreachable!("validated: integer index")
+    };
+    if index < 0 || index >= elements.len() as i128 {
+        return Err(Trap::IndexOutOfBounds(format!(
+            "index {index} is out of range for an array of length {}",
+            elements.len()
+        )));
+    }
+    Ok(index as usize)
 }
 
 fn expect_object(value: &Value) -> &Rc<Object> {
@@ -591,6 +659,11 @@ fn binary(
             B::Ge => a >= b,
             _ => unreachable!("validated: {op:?} on characters"),
         }),
+        (Value::Array(a), Value::Array(b)) => Value::Bool(match op {
+            B::Eq => Rc::ptr_eq(&a, &b),
+            B::Ne => !Rc::ptr_eq(&a, &b),
+            _ => unreachable!("validated: {op:?} on arrays"),
+        }),
         (Value::Object(a), Value::Object(b)) => Value::Bool(match op {
             B::Eq => Rc::ptr_eq(&a, &b),
             B::Ne => !Rc::ptr_eq(&a, &b),
@@ -661,7 +734,7 @@ fn to_string(value: &Value, ty: Type) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Char(c) => c.to_string(),
         Value::Str(s) => s.to_string(),
-        Value::Struct(_) | Value::Object(_) | Value::Unset => {
+        Value::Struct(_) | Value::Object(_) | Value::Array(_) | Value::Unset => {
             unreachable!("validated: structs and objects use toString functions")
         }
         Value::Void => "void".to_string(),

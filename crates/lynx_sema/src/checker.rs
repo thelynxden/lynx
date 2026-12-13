@@ -2,6 +2,7 @@
 //! enums, and statements (docs/TASKS.md Phases 3 to 7). Constructs from later phases are
 //! reported as not supported yet (E0014) instead of being half-checked.
 
+mod arrays;
 mod classes;
 mod interfaces;
 mod patterns;
@@ -78,6 +79,8 @@ pub enum BuiltinMethod {
     Name,
     /// `ordinal()` of an enum value.
     Ordinal,
+    /// `Enum.values()`: every constant, in order.
+    Values,
 }
 
 impl BuiltinMethod {
@@ -1248,7 +1251,13 @@ impl Checker<'_> {
                 self.flow = self.loop_exit(infinite, &exit, context.breaks);
                 self.scopes.pop();
             }
-            StmtKind::ForEach { .. } => self.unsupported(stmt.span, "for-each loops", "Phase 9"),
+            StmtKind::ForEach {
+                is_final,
+                ty,
+                name,
+                iterable,
+                body,
+            } => self.for_each(*is_final, *ty, name, *iterable, *body),
             StmtKind::Switch(switch) => self.switch_statement(switch),
             StmtKind::Try(_) => self.unsupported(stmt.span, "`try` statements", "Phase 11"),
             StmtKind::Throw(_) => self.unsupported(stmt.span, "`throw` statements", "Phase 11"),
@@ -1570,10 +1579,13 @@ impl Checker<'_> {
                 null_safe,
                 ..
             } => self.member_value(id, *object, name, *null_safe, span),
-            ExprKind::Index { .. } | ExprKind::NewArray { .. } | ExprKind::Array(_) => {
-                self.unsupported(span, "arrays", "Phase 9");
-                self.error_ty()
-            }
+            ExprKind::Index { object, index } => self.index(*object, *index, span),
+            ExprKind::NewArray {
+                element,
+                len,
+                extra_dims,
+            } => self.new_array(*element, *len, *extra_dims),
+            ExprKind::Array(elements) => self.array_literal(elements, span, expected),
             ExprKind::New { ty, args, body } => self.new_value(id, *ty, args, body.is_some(), span),
             ExprKind::Struct {
                 name,
@@ -1994,8 +2006,8 @@ impl Checker<'_> {
                             TyKind::Struct { .. } | TyKind::Enum { .. }
                         ));
                 // References compare by identity when one type converts to the other.
-                let related = self.is_reference(left)
-                    && self.is_reference(right)
+                let related = self.is_heap(left)
+                    && self.is_heap(right)
                     && (left == right
                         || self.upcast_distance(left, right).is_some()
                         || self.upcast_distance(right, left).is_some());
@@ -2042,9 +2054,11 @@ impl Checker<'_> {
                 );
                 return None;
             }
-            ExprKind::Index { .. } => {
-                self.unsupported(span, "arrays", "Phase 9");
-                return None;
+            ExprKind::Index { object, index } => {
+                // Elements of an array, even a `final` one, can always be assigned.
+                let ty = self.index(*object, *index, span);
+                self.out.expr_types.insert(target, ty);
+                return (!self.is_error(ty)).then_some(ty);
             }
             ExprKind::Error => return None,
             _ => {

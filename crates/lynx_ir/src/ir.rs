@@ -31,6 +31,8 @@ pub enum Type {
     /// boxed struct. Like LLVM's `ptr`, the type does not say which; instructions that need
     /// the layout name the class.
     Object,
+    /// A reference to an array; `Program::arrays` gives its element type.
+    Array(ArrayId),
 }
 
 impl Type {
@@ -80,6 +82,7 @@ impl Type {
             Type::Struct(_) => "struct",
             Type::Enum(_) => "enum",
             Type::Object => "object",
+            Type::Array(_) => "array",
         }
     }
 }
@@ -107,6 +110,9 @@ pub struct ClassId(pub u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct InterfaceId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ArrayId(pub u32);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Const {
@@ -383,6 +389,27 @@ pub enum Inst {
         object: LocalId,
         test: TypeTest,
     },
+    /// A new array of `len` elements, each zero (the caller stores other defaults). A
+    /// negative length stops with `IndexOutOfBoundsException`.
+    NewArray {
+        dst: LocalId,
+        len: LocalId,
+    },
+    /// `array[index]`, stopping with `IndexOutOfBoundsException` when out of range.
+    ArrayGet {
+        dst: LocalId,
+        array: LocalId,
+        index: LocalId,
+    },
+    ArraySet {
+        array: LocalId,
+        index: LocalId,
+        src: LocalId,
+    },
+    ArrayLength {
+        dst: LocalId,
+        array: LocalId,
+    },
     StoreGlobal {
         global: GlobalId,
         src: LocalId,
@@ -492,6 +519,8 @@ pub struct Entry {
     pub func: FuncId,
     /// `integer main()`: its result is the process exit code.
     pub returns_exit_code: bool,
+    /// `main(string[] args)`: it receives the command-line arguments.
+    pub takes_args: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -500,6 +529,8 @@ pub struct Program {
     pub enums: Vec<EnumDef>,
     /// Class 0 is `Object`.
     pub classes: Vec<ClassDef>,
+    /// The element type of each array type.
+    pub arrays: Vec<Type>,
     pub interfaces: Vec<InterfaceDef>,
     pub functions: Vec<Function>,
     pub globals: Vec<Global>,
@@ -509,11 +540,17 @@ pub struct Program {
 }
 
 impl Program {
+    /// The element type of an array type.
+    pub fn element(&self, array: ArrayId) -> Type {
+        self.arrays[array.0 as usize]
+    }
+
     /// The name of a type, with struct and enum names spelled out.
     pub fn type_name(&self, ty: Type) -> String {
         match ty {
             Type::Struct(id) => self.structs[id.0 as usize].name.clone(),
             Type::Enum(id) => self.enums[id.0 as usize].name.clone(),
+            Type::Array(id) => format!("{}[]", self.type_name(self.arrays[id.0 as usize])),
             other => other.name().to_string(),
         }
     }

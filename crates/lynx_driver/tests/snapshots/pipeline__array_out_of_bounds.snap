@@ -1,0 +1,50 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn main() -> void [lx_main__]
+  %0: i32[] (numbers)
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: i32[]
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: i32[]
+  %10: i32
+  %11: i32
+  %12: str
+  %13: i32 (i)
+  %14: i32
+  %15: i32[]
+  %16: i32
+  %17: i32
+  %18: str
+bb0:
+  %1 = const 1
+  %2 = const 2
+  %3 = const 3
+  %4 = const 3
+  %5 = new i32[%4]
+  %6 = const 0
+  %5[%6] = %1
+  %7 = const 1
+  %5[%7] = %2
+  %8 = const 2
+  %5[%8] = %3
+  %0 = %5
+  %9 = %0
+  %10 = const 2
+  %11 = %9[%10]
+  %12 = to_string %11
+  println %12
+  %14 = const 3
+  %13 = %14
+  %15 = %0
+  %16 = %13
+  %17 = %15[%16]
+  %18 = to_string %17
+  println %18
+  return

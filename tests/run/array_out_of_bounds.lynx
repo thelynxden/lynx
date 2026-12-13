@@ -1,0 +1,9 @@
+// exit-code: 1
+// stderr-contains: IndexOutOfBoundsException: index 3 is out of range for an array of length 3
+void main()
+{
+    integer[] numbers = [1, 2, 3];
+    println(numbers[2]);
+    integer i = 3;
+    println(numbers[i]);
+}

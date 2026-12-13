@@ -1045,11 +1045,15 @@ impl Checker<'_> {
                     self.unknown_method(p, name);
                 }
             }
-            _ => self.unsupported(
-                span,
-                "members of arrays and nullable values",
-                "Phases 9 and 10",
+            TyKind::Array(_) if matches!(name.name.as_str(), "length" | "toString") => {
+                self.method_not_field(name);
+            }
+            TyKind::Array(_) => self.unknown_member(
+                format!("arrays have no field `{}`", name.name),
+                name.span,
+                None,
             ),
+            _ => self.unsupported(span, "members of nullable values", "Phase 10"),
         }
         self.error_ty()
     }
@@ -1242,12 +1246,23 @@ impl Checker<'_> {
                     }
                 }
             }
+            TyKind::Array(_) => {
+                let method = match name.name.as_str() {
+                    "length" => BuiltinMethod::Length,
+                    "toString" => BuiltinMethod::ToString,
+                    _ => {
+                        let message = format!("arrays have no method `{}`", name.name);
+                        let suggestion = suggest(&name.name, ["length", "toString"].into_iter())
+                            .map(str::to_string);
+                        self.unknown_method_message(message, name.span, suggestion);
+                        self.check_args(args);
+                        return self.error_ty();
+                    }
+                };
+                self.builtin_call(callee, method, name, args, span)
+            }
             _ => {
-                self.unsupported(
-                    span,
-                    "methods on arrays and nullable values",
-                    "Phases 9 and 10",
-                );
+                self.unsupported(span, "methods on nullable values", "Phase 10");
                 self.check_args(args);
                 self.error_ty()
             }
@@ -1323,7 +1338,21 @@ impl Checker<'_> {
             }
             TypeRef::Enum(e) => {
                 if name.name == "values" {
-                    self.unsupported(span, "`values()`, which returns an array,", "Phase 9");
+                    if !args.is_empty() {
+                        self.error(
+                            codes::E0106,
+                            span,
+                            "`values` takes no arguments",
+                            "wrong number of arguments",
+                        );
+                        self.check_args(args);
+                        return self.error_ty();
+                    }
+                    self.out
+                        .resolutions
+                        .insert(callee, Resolution::Method(BuiltinMethod::Values));
+                    let ty = self.out.enums[e.0 as usize].ty;
+                    return self.out.types.array(ty);
                 } else {
                     let message = format!(
                         "enum `{}` has no static method `{}`",
@@ -1364,6 +1393,7 @@ impl Checker<'_> {
             }
             BuiltinMethod::IndexOf => (vec![string], integer),
             BuiltinMethod::Substring => (vec![integer, integer], string),
+            BuiltinMethod::Values => unreachable!("checked by static_call"),
         };
         if args.len() != params.len() {
             self.error(
@@ -1608,7 +1638,8 @@ impl Checker<'_> {
                     .then(|| final_variable(&name.name)),
                 _ => None,
             },
-            ExprKind::Error => None,
+            // An array element is a place of its own: the array is a reference.
+            ExprKind::Error | ExprKind::Index { .. } => None,
             _ => Some(PlaceProblem {
                 code: codes::E0117,
                 reason: "the struct here is a temporary copy, so the change would be lost"

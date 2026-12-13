@@ -193,11 +193,11 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 9 — Arrays
 
-- [ ] **T9.1** Array types, array literals with target typing, `new T[n]` with the default-value rule (§17.1). *Test:* run tests; error test for `new Player[10]`.
-- [ ] **T9.2** Indexing with bounds checks, `length()`, multi-dimensional arrays, array invariance. *Test:* run tests; out-of-bounds test with expected exit code.
-- [ ] **T9.3** For-each over arrays, with a fresh variable per iteration. *Test:* example 15 passes.
-- [ ] **T9.4** `values()` on enums (§14). *Test:* run test iterating every constant.
-- [ ] **T9.5** Example 17 passes (an array of shapes). *Test:* example test.
+- [x] **T9.1** Array types, array literals with target typing, `new T[n]` with the default-value rule (§17.1). *Test:* run tests; error test for `new Player[10]`.
+- [x] **T9.2** Indexing with bounds checks, `length()`, multi-dimensional arrays, array invariance. *Test:* run tests; out-of-bounds test with expected exit code.
+- [x] **T9.3** For-each over arrays, with a fresh variable per iteration. *Test:* example 15 passes.
+- [x] **T9.4** `values()` on enums (§14). *Test:* run test iterating every constant.
+- [x] **T9.5** Example 17 passes (an array of shapes). *Test:* example test.
 
 ## Phase 10 — Null safety and nullable values
 

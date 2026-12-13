@@ -726,7 +726,7 @@ println(heading.ordinal());   // 0
 ```
 
 - Enums are value types. They have no default value (§4.6).
-- Each enum has `name()`, `ordinal()`, and a static `values()` method. `toString()` returns the name. `values()` returns an array, so it arrives with arrays (Phase 9).
+- Each enum has `name()`, `ordinal()`, and a static `values()` method, which returns a new array of every constant in declaration order. `toString()` returns the name.
 - Enums compare with `==` and `!=`, but not with `<` or `>`, and work with `switch` (§16.5).
 
 **Open:** enums with fields and methods, tagged unions (data-carrying variants), sealed class hierarchies, and full pattern matching.
@@ -824,7 +824,7 @@ for (string name : names)
 }
 ```
 
-The for-each loop accepts arrays and any `Iterable<T>`. Its loop variable is a fresh variable on each iteration, so a lambda that captures it sees that iteration's value.
+The for-each loop accepts arrays and any `Iterable<T>`. Its loop variable is a fresh variable on each iteration, so a lambda that captures it sees that iteration's value. The variable's declared type must be one the elements convert to (`for (long n : integers)`, `for (Animal a : cats)`), or `var`. The array is computed once, before the first iteration.
 
 ### 16.3 Jumps
 
@@ -890,10 +890,14 @@ numbers[0] = 10;
 println(numbers.length());
 ```
 
-- `T[]` is a fixed-length, garbage-collected reference type.
-- Every access is bounds-checked and throws `IndexOutOfBoundsException` when out of range. The optimizer may remove checks it can prove unnecessary.
-- `new T[n]` fills the array with default values (§4.6), so it only works for element types that have one. `new Player[10]` is a compile error; use `Player?[]`, an array literal, or a `List<Player>`.
+- `T[]` is a fixed-length, garbage-collected reference type. Assigning or passing an array shares it, and `==` compares identity. Elements of a `final` array variable can still be assigned.
+- An array literal takes its element type from its target (`byte[] b = [1, 2]`, a parameter, a return type, or a field). Without a target (`var`), its elements decide: they must share one type, or be numbers with a common type (§8.2), so `var x = [1, 2.5]` is a `double[]`. An empty literal needs a target.
+- Lengths and indexes are `integer`s; `length()` returns the length.
+- Every access is bounds-checked and throws `IndexOutOfBoundsException` when out of range, such as `index 3 is out of range for an array of length 3`. The optimizer may remove checks it can prove unnecessary. `new T[n]` with a negative `n` throws `IndexOutOfBoundsException` too.
+- `new T[n]` fills the array with default values (§4.6), so it only works for element types that have one; a struct element gets its fields' initializers. `new Player[10]` is a compile error; use `Player?[]`, an array literal, or a `List<Player>`. `new T[n][]` makes an array of arrays, whose `T[]` elements have no default, so it needs nullable elements (Phase 10).
 - Array types are invariant: a `Circle[]` is not a `Shape[]`.
+- `toString()` lists the elements with their own `toString()`: `[1, 2, 3]`, `[[a, b], [c, d]]`.
+- In an assignment such as `a[i()] += f()`, the array and index are computed once, before the value, from left to right.
 
 ### 17.2 Collections
 

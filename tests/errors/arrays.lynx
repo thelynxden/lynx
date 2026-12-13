@@ -1,0 +1,46 @@
+class Player
+{
+}
+
+class Shape
+{
+}
+
+class Circle extends Shape
+{
+}
+
+enum Suit
+{
+    HEARTS
+}
+
+void main()
+{
+    Player[] players = new Player[10]; //~ ERROR E0111 has none
+    Suit[] suits = new Suit[3]; //~ ERROR E0111 has none
+    integer[][] grid = new integer[3][]; //~ ERROR E0111 has none
+    Circle[] circles = [new Circle()];
+    Shape[] shapes = circles; //~ ERROR E0103 expected `Shape[]`, found `Circle[]`
+    string text = "hello";
+    println(text[0]); //~ ERROR E0104 cannot index `string`
+    integer[] numbers = [1, 2, 3];
+    println(numbers["one"]); //~ ERROR E0103
+    println(numbers[1.5]); //~ ERROR E0103
+    long big = 1L;
+    println(numbers[big]); //~ ERROR E0103
+    var empty = []; //~ ERROR E0113 empty array literal
+    var mixed = [1, "a"]; //~ ERROR E0103 different types
+    byte[] bytes = [1, 300]; //~ ERROR E0114
+    string[] words = ["a"];
+    println(numbers == words); //~ ERROR E0104
+    for (integer n : 5) //~ ERROR E0103 cannot loop over `integer`
+    {
+    }
+    for (string s : numbers) //~ ERROR E0103 do not convert to `string`
+    {
+    }
+    println(numbers.size()); //~ ERROR E0124 arrays have no method `size`
+    println(numbers.length); //~ ERROR E0118 is a method, not a field
+    integer[] sized = new integer["three"]; //~ ERROR E0103
+}

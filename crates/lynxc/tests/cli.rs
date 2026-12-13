@@ -301,6 +301,33 @@ fn garbage_is_collected() {
     );
 }
 
+/// T9: `main(string[] args)` receives the arguments after `--`, in both backends.
+#[test]
+fn main_receives_arguments() {
+    let dir = Scratch::new("args");
+    let source = dir.file(
+        "args.lynx",
+        "void main(string[] args)\n{\n    println(args.length());\n    for (string arg : args)\n    {\n        println(arg);\n    }\n}\n",
+    );
+    for backend in ["interp", "c"] {
+        let output = lynxc(&[
+            "run",
+            "--backend",
+            backend,
+            source.to_str().unwrap(),
+            "--",
+            "first",
+            "two words",
+        ]);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "2\nfirst\ntwo words\n",
+            "{backend}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
 #[test]
 fn build_can_emit_c_and_dump_ir() {
     let dir = Scratch::new("emit");

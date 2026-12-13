@@ -104,7 +104,7 @@ void main()
     Switch literal = Switch { mode: Mode.ON }; //~ ERROR E0130 has private fields
     Point made = new Point(); //~ ERROR E0131 has no constructors
     println(Mode.ONN); //~ ERROR E0126 has no constant `ONN`
-    println(Mode.values()); //~ ERROR E0014
+    println(Mode.values(1)); //~ ERROR E0106 takes no arguments
     println(Mode.ON < Mode.OFF); //~ ERROR E0104
     println(p + 1); //~ ERROR E0104
     Mode m;

@@ -27,8 +27,8 @@ pub fn validate(program: &Program) -> Vec<String> {
     }
     if let Some(entry) = &program.entry {
         match program.functions.get(entry.func.0 as usize) {
-            Some(main) if !main.params.is_empty() => {
-                errors.push("entry function takes parameters".to_string())
+            Some(main) if main.params.len() != usize::from(entry.takes_args) => {
+                errors.push("entry function's parameters do not match takes_args".to_string())
             }
             Some(main) if entry.returns_exit_code != (main.ret == Type::I32) => errors
                 .push("entry function's return type does not match returns_exit_code".to_string()),
@@ -104,6 +104,27 @@ impl<'a> FnValidator<'a> {
             other => {
                 self.error(format!(
                     "{what}: %{} is {}, not a struct",
+                    local.0,
+                    other.name()
+                ));
+                None
+            }
+        }
+    }
+
+    /// The element type of the array in `local`, or `None` (reported).
+    fn array_element(&mut self, local: LocalId, block: usize) -> Option<Type> {
+        match self.ty(local)? {
+            Type::Array(id) => match self.program.arrays.get(id.0 as usize) {
+                Some(&element) => Some(element),
+                None => {
+                    self.error(format!("bb{block}: missing array type {}", id.0));
+                    None
+                }
+            },
+            other => {
+                self.error(format!(
+                    "bb{block}: %{} is {}, not an array",
                     local.0,
                     other.name()
                 ));
@@ -265,7 +286,11 @@ impl<'a> FnValidator<'a> {
                             || (ordered
                                 && matches!(
                                     left,
-                                    Type::Bool | Type::Str | Type::Enum(_) | Type::Object
+                                    Type::Bool
+                                        | Type::Str
+                                        | Type::Enum(_)
+                                        | Type::Object
+                                        | Type::Array(_)
                                 ))
                         {
                             self.error(format!(
@@ -312,8 +337,13 @@ impl<'a> FnValidator<'a> {
                 }
             }
             Inst::ToString { dst, src } => {
-                if let Some(ty @ (Type::Void | Type::Struct(_) | Type::Enum(_) | Type::Object)) =
-                    self.ty(*src)
+                if let Some(
+                    ty @ (Type::Void
+                    | Type::Struct(_)
+                    | Type::Enum(_)
+                    | Type::Object
+                    | Type::Array(_)),
+                ) = self.ty(*src)
                 {
                     self.error(format!("bb{block}: to_string of {}", ty.name()));
                 }
@@ -480,6 +510,26 @@ impl<'a> FnValidator<'a> {
             Inst::CheckCast { object, test } => {
                 self.expect(*object, Type::Object, "cast");
                 self.type_test(*test, block);
+            }
+            Inst::NewArray { dst, len } => {
+                self.array_element(*dst, block);
+                self.expect(*len, Type::I32, "array length");
+            }
+            Inst::ArrayGet { dst, array, index } => {
+                if let Some(element) = self.array_element(*array, block) {
+                    self.expect(*dst, element, "array element read");
+                }
+                self.expect(*index, Type::I32, "array index");
+            }
+            Inst::ArraySet { array, index, src } => {
+                if let Some(element) = self.array_element(*array, block) {
+                    self.expect(*src, element, "array element write");
+                }
+                self.expect(*index, Type::I32, "array index");
+            }
+            Inst::ArrayLength { dst, array } => {
+                self.array_element(*array, block);
+                self.expect(*dst, Type::I32, "array length");
             }
         }
     }

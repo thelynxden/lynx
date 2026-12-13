@@ -191,6 +191,7 @@ fn c_type(ty: Type) -> String {
     match ty {
         Type::Struct(id) => format!("lx_struct{}", id.0),
         Type::Object => "void *".to_string(),
+        Type::Array(_) => "lynx_array *".to_string(),
         other => c_scalar_type(other).to_string(),
     }
 }
@@ -212,7 +213,7 @@ fn c_scalar_type(ty: Type) -> &'static str {
         Type::Char => "uint32_t",
         Type::Str => "lynx_str",
         Type::Enum(_) => "int32_t",
-        Type::Struct(_) | Type::Object => unreachable!("handled by c_type"),
+        Type::Struct(_) | Type::Object | Type::Array(_) => unreachable!("handled by c_type"),
     }
 }
 
@@ -244,7 +245,7 @@ fn signature(f: &Function) -> String {
 
 fn default_value(program: &Program, ty: Type) -> String {
     match ty {
-        Type::Object => "NULL".to_string(),
+        Type::Object | Type::Array(_) => "NULL".to_string(),
         Type::Struct(id) => {
             let fields = &program.structs[id.0 as usize].fields;
             if fields.is_empty() {
@@ -563,6 +564,34 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
         Inst::IdentityHash { dst, object } => {
             format!("l{} = lynx_identity_hash(l{});", dst.0, object.0)
         }
+        Inst::NewArray { dst, len } => {
+            let Type::Array(id) = ty(*dst) else {
+                unreachable!("validated: array")
+            };
+            format!(
+                "l{} = lynx_new_array(l{}, sizeof({}));",
+                dst.0,
+                len.0,
+                c_type(program.element(id))
+            )
+        }
+        Inst::ArrayGet { dst, array, index } => format!(
+            "l{} = (({} *)LYNX_ARRAY_DATA(l{}))[lynx_index(l{}, l{})];",
+            dst.0,
+            c_type(ty(*dst)),
+            array.0,
+            array.0,
+            index.0
+        ),
+        Inst::ArraySet { array, index, src } => format!(
+            "(({} *)LYNX_ARRAY_DATA(l{}))[lynx_index(l{}, l{})] = l{};",
+            c_type(ty(*src)),
+            array.0,
+            array.0,
+            index.0,
+            src.0
+        ),
+        Inst::ArrayLength { dst, array } => format!("l{} = l{}->length;", dst.0, array.0),
         Inst::InstanceOf { dst, object, test } => match test {
             TypeTest::Class(c) => format!(
                 "l{} = lynx_is_class(l{}, &lx_class{}_info);",
@@ -689,10 +718,15 @@ fn emit_entry(out: &mut String, program: &Program) {
     match &program.entry {
         Some(entry) => {
             let main = &program.functions[entry.func.0 as usize].symbol;
-            if entry.returns_exit_code {
-                writeln!(out, "    return (int){main}();").unwrap();
+            let args = if entry.takes_args {
+                "lynx_args(argc, argv)"
             } else {
-                writeln!(out, "    {main}();\n    return 0;").unwrap();
+                ""
+            };
+            if entry.returns_exit_code {
+                writeln!(out, "    return (int){main}({args});").unwrap();
+            } else {
+                writeln!(out, "    {main}({args});\n    return 0;").unwrap();
             }
         }
         None => out.push_str("    return 0;\n"),

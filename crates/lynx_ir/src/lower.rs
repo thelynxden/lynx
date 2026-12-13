@@ -54,6 +54,7 @@ pub fn lower(
         generated: HashMap::new(),
         pending: Vec::new(),
         boxes: HashMap::new(),
+        array_ids: HashMap::new(),
     };
     let program = lowerer.program(module);
     if lowerer.diagnostics.is_empty() {
@@ -149,6 +150,29 @@ struct Lowerer<'a> {
     /// The class of each boxed struct type, made when a struct first converts to an
     /// interface.
     boxes: HashMap<StructId, ClassId>,
+    /// The IR number of each array type.
+    array_ids: HashMap<Ty, ArrayId>,
+}
+
+/// Where an assignment stores, with any array, index, or object already evaluated once.
+enum Place {
+    /// A variable, a global or static field, or a field of `this` written by its name.
+    Named(ExprId),
+    Element {
+        array: LocalId,
+        index: LocalId,
+    },
+    ObjectField {
+        object: LocalId,
+        class: ClassId,
+        field: u32,
+    },
+    /// A field of a struct, which changes in the place that holds the struct.
+    StructField {
+        base: Box<Place>,
+        field: u32,
+        ty: Type,
+    },
 }
 
 /// The IR form of a struct, class, or interface.
@@ -168,6 +192,8 @@ enum Generated {
     StructEq(StructId),
     /// `name()` of an enum value.
     EnumName(EnumId),
+    /// `toString()` of an array: `[a, b, c]`.
+    ArrayToString(ArrayId),
     /// `toString()` of a boxed struct: the struct's own text.
     BoxToString(StructId),
     /// An interface method of a boxed struct: unboxes the value and calls the struct's
@@ -214,6 +240,7 @@ impl Lowerer<'_> {
             TyKind::Struct { id, .. } => return Some(Type::Struct(self.ir_struct(DefId(*id)))),
             TyKind::Class { .. } | TyKind::Interface { .. } => return Some(Type::Object),
             TyKind::Enum { id, .. } => return Some(Type::Enum(EnumId(*id))),
+            TyKind::Array(_) => return self.array_ids.get(&ty).map(|&id| Type::Array(id)),
             _ => {}
         }
         Some(match self.checked.types.primitive(ty)? {
@@ -317,6 +344,7 @@ impl Lowerer<'_> {
             TyKind::Struct { name, .. } => named('S', name),
             TyKind::Class { name, .. } | TyKind::Interface { name, .. } => named('C', name),
             TyKind::Enum { name, .. } => named('E', name),
+            TyKind::Array(element) => format!("A{}", self.type_code(*element)),
             _ => self.ir_type(ty).map_or("void", |t| t.name()).to_string(),
         }
     }
@@ -348,6 +376,17 @@ impl Lowerer<'_> {
                     DefIr::Interface(InterfaceId(self.program.interfaces.len() as u32 - 1))
                 }
             });
+        }
+        // Array types next (they may hold structs and objects): an element type always comes
+        // before its array type.
+        for (ty, kind) in checked.types.all() {
+            if let TyKind::Array(element) = kind {
+                if let Some(element) = self.ir_type(*element) {
+                    self.array_ids
+                        .insert(ty, ArrayId(self.program.arrays.len() as u32));
+                    self.program.arrays.push(element);
+                }
+            }
         }
         let field_defs = |lowerer: &Self, def: DefId| -> Vec<FieldDef> {
             lowerer.checked.defs[def.0 as usize]
@@ -439,13 +478,8 @@ impl Lowerer<'_> {
                 match self.ir_type(ty) {
                     Some(t) => param_types.push(t),
                     None => {
-                        let what = if sig.name == "main" {
-                            "`main(string[] args)`"
-                        } else {
-                            "array parameters"
-                        };
                         let span = decl.map_or(sig.span, |d| d.params()[i].span);
-                        self.unsupported(span, what, "Phase 9");
+                        self.unsupported(span, "parameters of this type", "a later phase");
                         param_types.push(Type::Void);
                     }
                 }
@@ -541,6 +575,7 @@ impl Lowerer<'_> {
             .map(|index| Entry {
                 func: FuncId(index as u32),
                 returns_exit_code: self.program.functions[index].ret == Type::I32,
+                takes_args: !self.program.functions[index].params.is_empty(),
             });
         std::mem::take(&mut self.program)
     }
@@ -966,11 +1001,79 @@ impl Lowerer<'_> {
             StmtKind::Switch(switch) => {
                 self.switch(switch, None);
             }
+            StmtKind::ForEach {
+                name,
+                iterable,
+                body,
+                ..
+            } => {
+                let array = self.value(*iterable);
+                let sema_local = self.local_by_span[&name.span.start];
+                let ty = self
+                    .ir_type(self.checked.locals[sema_local.0 as usize].ty)
+                    .expect("checked loop variable");
+                let slot = self.fb.local(ty, Some(name.name.clone()));
+                self.locals.insert(sema_local, slot);
+                let len = self.temp(Type::I32);
+                self.fb.emit(Inst::ArrayLength { dst: len, array });
+                let index = self.constant(Type::I32, Const::Int(0));
+                let (head, block, step, exit) = (
+                    self.fb.block(),
+                    self.fb.block(),
+                    self.fb.block(),
+                    self.fb.block(),
+                );
+                self.goto(head);
+                self.fb.switch_to(head);
+                let more = self.temp(Type::Bool);
+                self.fb.emit(Inst::Binary {
+                    dst: more,
+                    op: BinOp::Lt,
+                    lhs: index,
+                    rhs: len,
+                    overflow: Overflow::Wrap,
+                });
+                self.fb.terminate(Terminator::Branch {
+                    cond: more,
+                    then: block,
+                    otherwise: exit,
+                });
+                self.fb.switch_to(block);
+                let Type::Array(id) = self.fb.locals[array.0 as usize].ty else {
+                    unreachable!("checked: an array")
+                };
+                let element = self.temp(self.program.element(id));
+                self.fb.emit(Inst::ArrayGet {
+                    dst: element,
+                    array,
+                    index,
+                });
+                let element = self.convert(element, ty);
+                self.fb.emit(Inst::Copy {
+                    dst: slot,
+                    src: element,
+                });
+                self.loops.push((exit, Some(step)));
+                self.stmt(*body);
+                self.loops.pop();
+                self.goto(step);
+                self.fb.switch_to(step);
+                let one = self.constant(Type::I32, Const::Int(1));
+                self.fb.emit(Inst::Binary {
+                    dst: index,
+                    op: BinOp::Add,
+                    lhs: index,
+                    rhs: one,
+                    overflow: Overflow::Wrap,
+                });
+                self.goto(head);
+                self.fb.switch_to(exit);
+            }
             StmtKind::Expr(expr) => {
                 self.expr(*expr);
             }
             StmtKind::Empty => {}
-            StmtKind::ForEach { .. } | StmtKind::Try(_) | StmtKind::Throw(_) | StmtKind::Error => {
+            StmtKind::Try(_) | StmtKind::Throw(_) | StmtKind::Error => {
                 unreachable!("rejected by the type checker")
             }
         }
@@ -1075,6 +1178,7 @@ impl Lowerer<'_> {
                 }
             }
             Type::Enum(id) => self.generated(Generated::EnumName(id)),
+            Type::Array(id) => self.generated(Generated::ArrayToString(id)),
             _ => {
                 let dst = self.temp(Type::Str);
                 self.fb.emit(Inst::ToString { dst, src: value });
@@ -1114,7 +1218,8 @@ impl Lowerer<'_> {
             ExprKind::Name { .. } => self.read(id),
             ExprKind::Unary { op, operand } => self.unary(*op, *operand, id)?,
             ExprKind::Postfix { op, operand } => {
-                let old = self.read(*operand);
+                let place = self.place(*operand);
+                let old = self.read_place(&place);
                 let ty = self.fb.locals[old.0 as usize].ty;
                 let one = self.constant(ty, Const::Int(1));
                 let new = self.temp(ty);
@@ -1130,7 +1235,7 @@ impl Lowerer<'_> {
                     rhs: one,
                     overflow: self.overflow(),
                 });
-                self.write(*operand, new);
+                self.write_place(&place, new);
                 old
             }
             ExprKind::Binary { op, lhs, rhs } => self.binary(id, *op, *lhs, *rhs),
@@ -1180,9 +1285,47 @@ impl Lowerer<'_> {
                     self.convert(value, to)
                 }
             }
-            ExprKind::Call { callee, args } => return self.call(*callee, args),
+            ExprKind::Call { callee, args } => return self.call(id, *callee, args),
             // `super` as a receiver is `this`, seen as its superclass.
             ExprKind::This | ExprKind::Super => self.read(id),
+            ExprKind::Index { object, index } => {
+                let array = self.value(*object);
+                let index = self.value(*index);
+                let dst = self.temp(self.expr_type(id));
+                self.fb.emit(Inst::ArrayGet { dst, array, index });
+                dst
+            }
+            ExprKind::Array(elements) => {
+                let values: Vec<LocalId> = elements.iter().map(|&e| self.value(e)).collect();
+                self.array_of(self.expr_type(id), values)
+            }
+            ExprKind::NewArray { len, .. } => {
+                let len = self.value(*len);
+                let ty = self.expr_type(id);
+                let dst = self.temp(ty);
+                self.fb.emit(Inst::NewArray { dst, len });
+                // Zero is the default of numbers, booleans, and characters; strings and
+                // structs get theirs stored.
+                let element = self.checked.expr_types[&id];
+                let element = match self.checked.types.kind(element) {
+                    TyKind::Array(e) => *e,
+                    _ => unreachable!("checked: an array"),
+                };
+                let Type::Array(array_id) = ty else {
+                    unreachable!("an array type")
+                };
+                if matches!(self.program.element(array_id), Type::Str | Type::Struct(_)) {
+                    let fill = self.default_of(element);
+                    self.for_each_index(dst, |lowerer, index| {
+                        lowerer.fb.emit(Inst::ArraySet {
+                            array: dst,
+                            index,
+                            src: fill,
+                        });
+                    });
+                }
+                dst
+            }
             ExprKind::Is { expr, ty, binding } => {
                 let object = self.value(*expr);
                 let target = self.checked.resolved_types[ty];
@@ -1472,14 +1615,12 @@ impl Lowerer<'_> {
                     src: value,
                 });
             }
-            Resolution::Field(_, field) => match &self.ast[place].kind {
-                ExprKind::Member { object, .. } => self.write_field(*object, field, value),
-                _ => self.fb.emit(Inst::SetField {
-                    dst: self.this.expect("checked: fields by name need `this`"),
-                    field,
-                    src: value,
-                }),
-            },
+            // A field of `this` written by its plain name; `value.field` goes through places.
+            Resolution::Field(_, field) => self.fb.emit(Inst::SetField {
+                dst: self.this.expect("checked: fields by name need `this`"),
+                field,
+                src: value,
+            }),
             Resolution::EnumConstant(..)
             | Resolution::Function(_)
             | Resolution::Intrinsic(_)
@@ -1487,35 +1628,6 @@ impl Lowerer<'_> {
                 unreachable!("checked assignment target")
             }
         }
-    }
-
-    /// `object.field = value`. A struct is a value, so the change goes into the variable that
-    /// holds it: directly for a variable or `this`, and otherwise by reading the containing
-    /// struct, changing the copy, and writing it back (`a.b.c = 1`).
-    fn write_field(&mut self, object: ExprId, field: u32, value: LocalId) {
-        let slot = match &self.ast[object].kind {
-            ExprKind::This => self.this,
-            ExprKind::Name { .. } => match self.checked.resolutions[&object] {
-                Resolution::Local(local) => Some(self.locals[&local]),
-                _ => None,
-            },
-            _ => None,
-        };
-        if let Some(slot) = slot {
-            self.fb.emit(Inst::SetField {
-                dst: slot,
-                field,
-                src: value,
-            });
-            return;
-        }
-        let copy = self.read(object);
-        self.fb.emit(Inst::SetField {
-            dst: copy,
-            field,
-            src: value,
-        });
-        self.write(object, copy);
     }
 
     fn unary(&mut self, op: ast::UnaryOp, operand: ExprId, id: ExprId) -> Option<LocalId> {
@@ -1538,7 +1650,8 @@ impl Lowerer<'_> {
             ast::UnaryOp::Not => (UnOp::Not, Overflow::Wrap),
             ast::UnaryOp::BitNot => (UnOp::BitNot, Overflow::Wrap),
             ast::UnaryOp::PreIncrement | ast::UnaryOp::PreDecrement => {
-                let old = self.read(operand);
+                let place = self.place(operand);
+                let old = self.read_place(&place);
                 let ty = self.fb.locals[old.0 as usize].ty;
                 let one = self.constant(ty, Const::Int(1));
                 let new = self.temp(ty);
@@ -1554,7 +1667,7 @@ impl Lowerer<'_> {
                     rhs: one,
                     overflow: self.overflow(),
                 });
-                self.write(operand, new);
+                self.write_place(&place, new);
                 return Some(new);
             }
             ast::UnaryOp::Await => unreachable!("rejected by the type checker"),
@@ -1693,10 +1806,12 @@ impl Lowerer<'_> {
 
     fn assign(&mut self, op: ast::AssignOp, target: ExprId, value: ExprId) -> LocalId {
         use ast::AssignOp as A;
+        // Left to right: the target's array, index, or object, then the value.
+        let place = self.place(target);
         let result = if op == A::Assign {
             self.value(value)
         } else {
-            let old = self.read(target);
+            let old = self.read_place(&place);
             let right = self.value(value);
             let ty = self.fb.locals[old.0 as usize].ty;
             let bin = match op {
@@ -1714,11 +1829,187 @@ impl Lowerer<'_> {
             };
             self.operate(bin, old, right, ty)
         };
-        self.write(target, result);
+        self.write_place(&place, result);
         result
     }
 
-    fn call(&mut self, callee: ExprId, args: &[ExprId]) -> Option<LocalId> {
+    /// Evaluates the parts of an assignment target once.
+    fn place(&mut self, target: ExprId) -> Place {
+        match &self.ast[target].kind {
+            ExprKind::Index { object, index } => Place::Element {
+                array: self.value(*object),
+                index: self.value(*index),
+            },
+            ExprKind::Member { object, .. } => match self.checked.resolutions[&target] {
+                Resolution::Field(owner, field) if self.is_class(owner) => Place::ObjectField {
+                    object: self.value(*object),
+                    class: self.ir_class(owner),
+                    field: self.inherited_fields(owner) + field,
+                },
+                Resolution::Field(owner, field) => {
+                    let ty = self.program.structs[self.ir_struct(owner).0 as usize].fields
+                        [field as usize]
+                        .ty;
+                    Place::StructField {
+                        base: Box::new(self.place(*object)),
+                        field,
+                        ty,
+                    }
+                }
+                _ => Place::Named(target),
+            },
+            _ => Place::Named(target),
+        }
+    }
+
+    fn read_place(&mut self, place: &Place) -> LocalId {
+        match place {
+            Place::Named(expr) => self.read(*expr),
+            Place::Element { array, index } => {
+                let Type::Array(id) = self.fb.locals[array.0 as usize].ty else {
+                    unreachable!("checked: an array")
+                };
+                let dst = self.temp(self.program.element(id));
+                self.fb.emit(Inst::ArrayGet {
+                    dst,
+                    array: *array,
+                    index: *index,
+                });
+                dst
+            }
+            Place::ObjectField {
+                object,
+                class,
+                field,
+            } => {
+                let ty = self.program.classes[class.0 as usize].fields[*field as usize].ty;
+                let dst = self.temp(ty);
+                self.fb.emit(Inst::GetField {
+                    dst,
+                    object: *object,
+                    class: *class,
+                    field: *field,
+                });
+                dst
+            }
+            Place::StructField { base, field, ty } => {
+                let src = self.read_place(base);
+                let dst = self.temp(*ty);
+                self.fb.emit(Inst::Field {
+                    dst,
+                    src,
+                    field: *field,
+                });
+                dst
+            }
+        }
+    }
+
+    fn write_place(&mut self, place: &Place, value: LocalId) {
+        match place {
+            Place::Named(expr) => self.write(*expr, value),
+            Place::Element { array, index } => self.fb.emit(Inst::ArraySet {
+                array: *array,
+                index: *index,
+                src: value,
+            }),
+            Place::ObjectField {
+                object,
+                class,
+                field,
+            } => self.fb.emit(Inst::PutField {
+                object: *object,
+                class: *class,
+                field: *field,
+                src: value,
+            }),
+            Place::StructField { base, field, .. } => {
+                // A struct is a value: change it where it lives. A variable or `this` changes
+                // in place; anything else is read, changed, and written back (`a.b.c = 1`).
+                if let Some(slot) = self.slot_of(base) {
+                    self.fb.emit(Inst::SetField {
+                        dst: slot,
+                        field: *field,
+                        src: value,
+                    });
+                    return;
+                }
+                let copy = self.read_place(base);
+                self.fb.emit(Inst::SetField {
+                    dst: copy,
+                    field: *field,
+                    src: value,
+                });
+                self.write_place(base, copy);
+            }
+        }
+    }
+
+    /// The slot of a place that is a local variable or `this`.
+    fn slot_of(&self, place: &Place) -> Option<LocalId> {
+        let Place::Named(expr) = place else {
+            return None;
+        };
+        match (&self.ast[*expr].kind, self.checked.resolutions.get(expr)) {
+            (ExprKind::This, _) => self.this,
+            (ExprKind::Name { .. }, Some(Resolution::Local(local))) => Some(self.locals[local]),
+            _ => None,
+        }
+    }
+
+    /// A new array holding `values`.
+    fn array_of(&mut self, ty: Type, values: Vec<LocalId>) -> LocalId {
+        let len = self.constant(Type::I32, Const::Int(values.len() as i128));
+        let dst = self.temp(ty);
+        self.fb.emit(Inst::NewArray { dst, len });
+        for (i, value) in values.into_iter().enumerate() {
+            let index = self.constant(Type::I32, Const::Int(i as i128));
+            self.fb.emit(Inst::ArraySet {
+                array: dst,
+                index,
+                src: value,
+            });
+        }
+        dst
+    }
+
+    /// Runs `body` for each index of `array`, in order.
+    fn for_each_index(&mut self, array: LocalId, mut body: impl FnMut(&mut Self, LocalId)) {
+        let len = self.temp(Type::I32);
+        self.fb.emit(Inst::ArrayLength { dst: len, array });
+        let index = self.constant(Type::I32, Const::Int(0));
+        let (head, block, exit) = (self.fb.block(), self.fb.block(), self.fb.block());
+        self.goto(head);
+        self.fb.switch_to(head);
+        let more = self.temp(Type::Bool);
+        self.fb.emit(Inst::Binary {
+            dst: more,
+            op: BinOp::Lt,
+            lhs: index,
+            rhs: len,
+            overflow: Overflow::Wrap,
+        });
+        self.fb.terminate(Terminator::Branch {
+            cond: more,
+            then: block,
+            otherwise: exit,
+        });
+        self.fb.switch_to(block);
+        body(self, index);
+        let one = self.constant(Type::I32, Const::Int(1));
+        // Below the length, so it cannot overflow.
+        self.fb.emit(Inst::Binary {
+            dst: index,
+            op: BinOp::Add,
+            lhs: index,
+            rhs: one,
+            overflow: Overflow::Wrap,
+        });
+        self.goto(head);
+        self.fb.switch_to(exit);
+    }
+
+    fn call(&mut self, id: ExprId, callee: ExprId, args: &[ExprId]) -> Option<LocalId> {
         match self.checked.resolutions[&callee] {
             Resolution::Intrinsic(intrinsic) => {
                 let src = args.first().map(|&arg| {
@@ -1789,16 +2080,42 @@ impl Lowerer<'_> {
                 }
                 dst
             }
+            Resolution::Method(BuiltinMethod::Values) => {
+                // Every constant of the enum, in order.
+                let ty = self.expr_type(id);
+                let Type::Array(array) = ty else {
+                    unreachable!("checked: `values()` returns an array")
+                };
+                let Type::Enum(e) = self.program.element(array) else {
+                    unreachable!("checked: of an enum")
+                };
+                let count = self.program.enums[e.0 as usize].constants.len();
+                let values = (0..count)
+                    .map(|i| self.constant(Type::Enum(e), Const::Int(i as i128)))
+                    .collect();
+                Some(self.array_of(ty, values))
+            }
             Resolution::Method(method) => {
                 let ExprKind::Member { object, .. } = &self.ast[callee].kind else {
                     unreachable!("methods are called through member expressions")
                 };
                 let receiver = self.value(*object);
+                if let Type::Array(_) = self.fb.locals[receiver.0 as usize].ty {
+                    if method == BuiltinMethod::Length {
+                        let dst = self.temp(Type::I32);
+                        self.fb.emit(Inst::ArrayLength {
+                            dst,
+                            array: receiver,
+                        });
+                        return Some(dst);
+                    }
+                }
                 let op = match method {
                     BuiltinMethod::ToString | BuiltinMethod::Name => {
                         return Some(self.stringify(receiver));
                     }
                     BuiltinMethod::Ordinal => return Some(self.convert(receiver, Type::I32)),
+                    BuiltinMethod::Values => unreachable!("handled above"),
                     BuiltinMethod::Length => StrOp::Length,
                     BuiltinMethod::IsEmpty => StrOp::IsEmpty,
                     BuiltinMethod::Trim => StrOp::Trim,
@@ -1853,6 +2170,12 @@ impl Lowerer<'_> {
                 format!("{}.name", self.program.enums[e.0 as usize].name),
                 format!("lx__name_E{}", e.0),
                 vec![Type::Enum(e)],
+                Type::Str,
+            ),
+            Generated::ArrayToString(a) => (
+                format!("{}.toString", self.program.type_name(Type::Array(a))),
+                format!("lx__arrstr_A{}", a.0),
+                vec![Type::Array(a)],
                 Type::Str,
             ),
             Generated::BoxToString(s) => (
@@ -2067,6 +2390,58 @@ impl Lowerer<'_> {
                 self.fb.switch_to(different);
                 let no = self.constant(Type::Bool, Const::Bool(false));
                 self.fb.terminate(Terminator::Return(Some(no)));
+            }
+            Generated::ArrayToString(a) => {
+                // `[a, b, c]`, each element with its own `toString()`.
+                let text = self.fb.local(Type::Str, None);
+                let open = self.string("[");
+                self.fb.emit(Inst::Copy {
+                    dst: text,
+                    src: open,
+                });
+                let array = params[0];
+                let element_ty = self.program.element(a);
+                self.for_each_index(array, |lowerer, index| {
+                    let zero = lowerer.constant(Type::I32, Const::Int(0));
+                    let first = lowerer.temp(Type::Bool);
+                    lowerer.fb.emit(Inst::Binary {
+                        dst: first,
+                        op: BinOp::Eq,
+                        lhs: index,
+                        rhs: zero,
+                        overflow: Overflow::Wrap,
+                    });
+                    let (separate, join) = (lowerer.fb.block(), lowerer.fb.block());
+                    lowerer.fb.terminate(Terminator::Branch {
+                        cond: first,
+                        then: join,
+                        otherwise: separate,
+                    });
+                    lowerer.fb.switch_to(separate);
+                    let comma = lowerer.string(", ");
+                    let joined = lowerer.concat(text, comma);
+                    lowerer.fb.emit(Inst::Copy {
+                        dst: text,
+                        src: joined,
+                    });
+                    lowerer.goto(join);
+                    lowerer.fb.switch_to(join);
+                    let element = lowerer.temp(element_ty);
+                    lowerer.fb.emit(Inst::ArrayGet {
+                        dst: element,
+                        array,
+                        index,
+                    });
+                    let element = lowerer.stringify(element);
+                    let joined = lowerer.concat(text, element);
+                    lowerer.fb.emit(Inst::Copy {
+                        dst: text,
+                        src: joined,
+                    });
+                });
+                let close = self.string("]");
+                let result = self.concat(text, close);
+                self.fb.terminate(Terminator::Return(Some(result)));
             }
             Generated::BoxToString(s) => {
                 let class = self.box_class(s);

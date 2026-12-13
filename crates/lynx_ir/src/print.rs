@@ -300,6 +300,26 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
         Inst::CheckCast { object, test } => {
             format!("check %{} is {}", object.0, test_name(program, *test))
         }
+        Inst::NewArray { dst, len } => format!(
+            "%{} = new {}[%{}]",
+            dst.0,
+            program.type_name(array_element(program, f, *dst)),
+            len.0
+        ),
+        Inst::ArrayGet { dst, array, index } => {
+            format!("%{} = %{}[%{}]", dst.0, array.0, index.0)
+        }
+        Inst::ArraySet { array, index, src } => {
+            format!("%{}[%{}] = %{}", array.0, index.0, src.0)
+        }
+        Inst::ArrayLength { dst, array } => format!("%{} = length %{}", dst.0, array.0),
+    }
+}
+
+fn array_element(program: &Program, f: &Function, array: LocalId) -> Type {
+    match f.local_type(array) {
+        Type::Array(id) => program.element(id),
+        other => other,
     }
 }
 
