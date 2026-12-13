@@ -1,0 +1,30 @@
+2 11 2
+counter Point { x: 1, y: 2 }
+3
+fixed 50
+true
+true
+false 3
+Animal(Fido) sees Fido (4 legs) says woof
+Dog has 2 tricks
+Animal(Rex) sees puppy: Rex (4 legs) says yip
+Dog has 2 tricks
+Animal(Tweety) sees Tweety (2 legs) says tweet
+feeding Fido (4 legs) says woof
+feeding puppy: Rex (4 legs) says yip
+feeding Tweety (2 legs) says tweet
+Fido! (4 legs) says woof, tricks: 3
+6
+a dog
+an animal
+an object
+Animal(Rex) sees puppy: Rex (4 legs) says yip
+Dog has 2 tricks
+a dog
+Animal Fido!
+I am Animal Rex
+Settings@3
+true
+Settings@8
+true
+Animal Fido!

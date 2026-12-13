@@ -21,7 +21,37 @@ pub fn print_program(program: &Program) -> String {
     for def in &program.enums {
         writeln!(out, "enum {} {{ {} }}", def.name, def.constants.join(", ")).unwrap();
     }
-    if !program.structs.is_empty() || !program.enums.is_empty() {
+    // `Object` (class 0) is in every program; only classes the program declares are shown.
+    for def in program.classes.iter().skip(1) {
+        let parent = def
+            .parent
+            .map_or_else(String::new, |p| program.classes[p.0 as usize].name.clone());
+        let fields: Vec<String> = def
+            .fields
+            .iter()
+            .map(|f| format!("{}: {}", f.name, program.type_name(f.ty)))
+            .collect();
+        let vtable: Vec<String> = def
+            .vtable
+            .iter()
+            .map(|f| {
+                f.map_or_else(
+                    || "abstract".to_string(),
+                    |f| program.functions[f.0 as usize].name.clone(),
+                )
+            })
+            .collect();
+        writeln!(
+            out,
+            "{}class {} extends {parent} {{ {} }} vtable [{}]",
+            if def.is_abstract { "abstract " } else { "" },
+            def.name,
+            fields.join(", "),
+            vtable.join(", ")
+        )
+        .unwrap();
+    }
+    if !program.structs.is_empty() || !program.enums.is_empty() || program.classes.len() > 1 {
         out.push('\n');
     }
     for global in &program.globals {
@@ -50,7 +80,13 @@ fn print_function(out: &mut String, program: &Program, f: &Function) -> fmt::Res
         .iter()
         .map(|&p| format!("%{}: {}", p.0, program.type_name(f.local_type(p))))
         .collect();
-    let kind = if f.native { "native fn" } else { "fn" };
+    let kind = if f.native {
+        "native fn"
+    } else if f.is_abstract {
+        "abstract fn"
+    } else {
+        "fn"
+    };
     writeln!(
         out,
         "{kind} {}({}) -> {} [{}]",
@@ -189,6 +225,41 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             field_name(program, f, *dst, *field),
             src.0
         ),
+        Inst::New { dst, class } => {
+            format!(
+                "%{} = new {}",
+                dst.0, program.classes[class.0 as usize].name
+            )
+        }
+        Inst::GetField {
+            dst,
+            object,
+            class,
+            field,
+        } => format!(
+            "%{} = %{}->{}",
+            dst.0, object.0, program.classes[class.0 as usize].fields[*field as usize].name
+        ),
+        Inst::PutField {
+            object,
+            class,
+            field,
+            src,
+        } => format!(
+            "%{}->{} = %{}",
+            object.0, program.classes[class.0 as usize].fields[*field as usize].name, src.0
+        ),
+        Inst::CallVirtual { dst, slot, args } => {
+            let args: Vec<String> = args.iter().map(|a| format!("%{}", a.0)).collect();
+            match dst {
+                Some(dst) => format!("%{} = call virtual #{slot}({})", dst.0, args.join(", ")),
+                None => format!("call virtual #{slot}({})", args.join(", ")),
+            }
+        }
+        Inst::ObjectToString { dst, object } => {
+            format!("%{} = object.to_string %{}", dst.0, object.0)
+        }
+        Inst::IdentityHash { dst, object } => format!("%{} = object.hash %{}", dst.0, object.0),
     }
 }
 

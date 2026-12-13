@@ -1,0 +1,580 @@
+//! Classes and inheritance (Specification §11): the `Object` root, superclasses, virtual
+//! methods and their vtable slots, overriding rules and `@Override`, abstract classes, and
+//! constructor chaining with `this(...)` and `super(...)`.
+
+use super::*;
+
+/// `Object` is always the first definition.
+pub(super) const OBJECT: DefId = DefId(0);
+
+/// The `@Override` annotation among `modifiers`, if present.
+pub(super) fn override_annotation(modifiers: &Modifiers) -> Option<Span> {
+    modifiers
+        .annotations
+        .iter()
+        .find(|a| a.name.parts.len() == 1 && a.name.parts[0].name == "Override")
+        .map(|a| a.span)
+}
+
+impl Checker<'_> {
+    /// `@Override` belongs on methods only.
+    pub(super) fn misplaced_override(&mut self, modifiers: &Modifiers, what: &str) {
+        if let Some(span) = override_annotation(modifiers) {
+            self.error(
+                codes::E0132,
+                span,
+                format!("`@Override` is not allowed on {what}"),
+                "it marks methods that override another method",
+            );
+        }
+    }
+
+    /// Declares `Object`, the root of every class, with `toString()` and `hashCode()`.
+    /// shortcut: `equals(Object? other)` needs nullable types, so it arrives in Phase 10.
+    pub(super) fn declare_object(&mut self, file: lynx_diagnostics::FileId) {
+        let span = Span::new(file, 0, 0);
+        let ty = self.out.types.intern(TyKind::Class {
+            id: OBJECT.0,
+            name: "Object".to_string(),
+        });
+        self.out.defs.push(TypeDef {
+            kind: DefKind::Class,
+            name: "Object".to_string(),
+            span,
+            ty,
+            parent: None,
+            is_abstract: false,
+            is_final: false,
+            fields: Vec::new(),
+            methods: HashMap::new(),
+            constructors: Vec::new(),
+            statics: HashMap::new(),
+            to_string: None,
+            vtable: Vec::new(),
+        });
+        let string = self.prim(P::String);
+        let integer = self.prim(P::Integer);
+        for (slot, (name, ret)) in [("toString", string), ("hashCode", integer)]
+            .into_iter()
+            .enumerate()
+        {
+            let fid = FnId(self.out.functions.len() as u32);
+            self.out.functions.push(FnSig {
+                name: name.to_string(),
+                params: Vec::new(),
+                ret,
+                span,
+                kind: FnKind::Method,
+                owner: Some(OBJECT),
+                access: Access::Public,
+                this: None,
+                is_abstract: false,
+                is_final: false,
+                slot: Some(slot as u32),
+                implicit: true,
+            });
+            let object = &mut self.out.defs[OBJECT.0 as usize];
+            object.methods.insert(name.to_string(), vec![fid]);
+            object.vtable.push(fid);
+        }
+        let constructor = self.push_constructor(OBJECT, Vec::new(), span, Access::Public);
+        self.out.functions[constructor.0 as usize].implicit = true;
+        self.type_decls
+            .insert("Object".to_string(), TypeRef::Def(OBJECT));
+        self.type_names.insert("Object".to_string());
+    }
+
+    // ===== the class hierarchy ===================================================
+
+    /// The struct, class, or interface a type names.
+    pub(super) fn def_of(&self, ty: Ty) -> Option<DefId> {
+        match self.out.types.kind(ty) {
+            TyKind::Struct { id, .. } | TyKind::Class { id, .. } | TyKind::Interface { id, .. } => {
+                Some(DefId(*id))
+            }
+            _ => None,
+        }
+    }
+
+    /// Classes and interfaces: values that are references to objects.
+    pub(super) fn is_reference(&self, ty: Ty) -> bool {
+        matches!(
+            self.out.types.kind(ty),
+            TyKind::Class { .. } | TyKind::Interface { .. }
+        )
+    }
+
+    pub(super) fn is_class_def(&self, def: DefId) -> bool {
+        self.out.defs[def.0 as usize].kind == DefKind::Class
+    }
+
+    /// `sub` is `sup` or one of its subclasses.
+    pub(super) fn is_subclass(&self, sub: DefId, sup: DefId) -> bool {
+        let mut current = Some(sub);
+        while let Some(def) = current {
+            if def == sup {
+                return true;
+            }
+            current = self.out.defs[def.0 as usize].parent;
+        }
+        false
+    }
+
+    /// How many steps up the class hierarchy `from` converts to `to`, if it does.
+    pub(super) fn upcast_distance(&self, from: Ty, to: Ty) -> Option<u8> {
+        let (TyKind::Class { id: from, .. }, TyKind::Class { id: to, .. }) =
+            (self.out.types.kind(from), self.out.types.kind(to))
+        else {
+            return None;
+        };
+        let mut current = Some(DefId(*from));
+        let mut distance = 0u8;
+        while let Some(def) = current {
+            if def == DefId(*to) {
+                return Some(distance);
+            }
+            distance = distance.saturating_add(1);
+            current = self.out.defs[def.0 as usize].parent;
+        }
+        None
+    }
+
+    /// A field by name, searching superclasses: (declaring definition, index).
+    pub(super) fn find_field(&self, def: DefId, name: &str) -> Option<(DefId, u32)> {
+        let mut current = Some(def);
+        while let Some(d) = current {
+            if let Some(field) = self.out.defs[d.0 as usize].field(name) {
+                return Some((d, field));
+            }
+            current = self.out.defs[d.0 as usize].parent;
+        }
+        None
+    }
+
+    /// A static field by name, searching superclasses.
+    pub(super) fn find_static(&self, def: DefId, name: &str) -> Option<GlobalId> {
+        let mut current = Some(def);
+        while let Some(d) = current {
+            if let Some(&global) = self.out.defs[d.0 as usize].statics.get(name) {
+                return Some(global);
+            }
+            current = self.out.defs[d.0 as usize].parent;
+        }
+        None
+    }
+
+    /// Methods named `name`, searching superclasses. A method hides a superclass method
+    /// with the same parameters, which it overrides.
+    pub(super) fn find_methods(&self, def: DefId, name: &str) -> Vec<FnId> {
+        let mut found: Vec<FnId> = Vec::new();
+        let mut current = Some(def);
+        while let Some(d) = current {
+            if let Some(overloads) = self.out.defs[d.0 as usize].methods.get(name) {
+                for &f in overloads {
+                    let params = &self.out.functions[f.0 as usize].params;
+                    if !found
+                        .iter()
+                        .any(|&g| self.out.functions[g.0 as usize].params == *params)
+                    {
+                        found.push(f);
+                    }
+                }
+            }
+            current = self.out.defs[d.0 as usize].parent;
+        }
+        found
+    }
+
+    /// Resolves `extends` for every class and returns the classes ordered superclasses
+    /// first. Classes without `extends` extend `Object`.
+    pub(super) fn resolve_parents(&mut self, classes: &[(&TypeDecl, DefId)]) -> Vec<DefId> {
+        for &(decl, id) in classes {
+            let parent = match decl.extends.first() {
+                None => OBJECT,
+                Some(&extends) => {
+                    let ty = self.resolve_type(extends);
+                    let span = self.ast[extends].span;
+                    match self.out.types.kind(ty).clone() {
+                        TyKind::Class { id: parent, name } => {
+                            if self.out.defs[parent as usize].is_final {
+                                self.push(
+                                    Diagnostic::error(format!(
+                                        "cannot extend `{name}`: it is a `final` class"
+                                    ))
+                                    .with_code(codes::E0135)
+                                    .with_primary(span, "final classes cannot be extended")
+                                    .with_secondary(
+                                        self.out.defs[parent as usize].span,
+                                        "declared `final` here",
+                                    ),
+                                );
+                            }
+                            DefId(parent)
+                        }
+                        TyKind::Error => OBJECT,
+                        other => {
+                            let help = if matches!(other, TyKind::Interface { .. }) {
+                                "a class implements interfaces with `implements`"
+                            } else {
+                                "a class can only extend another class"
+                            };
+                            self.push(
+                                Diagnostic::error(format!(
+                                    "cannot extend {}: it is not a class",
+                                    self.show(ty)
+                                ))
+                                .with_code(codes::E0135)
+                                .with_primary(span, "not a class")
+                                .with_help(help),
+                            );
+                            OBJECT
+                        }
+                    }
+                }
+            };
+            self.out.defs[id.0 as usize].parent = Some(parent);
+        }
+        // A class that extends itself, directly or not, is reported and cut loose.
+        for &(_, id) in classes {
+            let mut current = self.out.defs[id.0 as usize].parent;
+            for _ in 0..=classes.len() {
+                match current {
+                    Some(d) if d == id => {
+                        let info = &self.out.defs[id.0 as usize];
+                        let (name, span) = (info.name.clone(), info.span);
+                        self.error(
+                            codes::E0135,
+                            span,
+                            format!("class `{name}` extends itself"),
+                            "the class hierarchy has a cycle here",
+                        );
+                        self.out.defs[id.0 as usize].parent = Some(OBJECT);
+                        break;
+                    }
+                    Some(d) => current = self.out.defs[d.0 as usize].parent,
+                    None => break,
+                }
+            }
+        }
+        let mut order = Vec::new();
+        let mut done = HashSet::from([OBJECT]);
+        for &(_, id) in classes {
+            let mut chain = Vec::new();
+            let mut current = Some(id);
+            while let Some(d) = current.filter(|d| !done.contains(d)) {
+                chain.push(d);
+                current = self.out.defs[d.0 as usize].parent;
+            }
+            for d in chain.into_iter().rev() {
+                done.insert(d);
+                order.push(d);
+            }
+        }
+        order
+    }
+
+    /// Abstract methods (Specification §11.4) have no body and live in abstract classes.
+    pub(super) fn check_abstract_method(
+        &mut self,
+        method: &Function,
+        owner: DefId,
+        mods_static: bool,
+        mods_private: bool,
+        mods_final: bool,
+    ) {
+        let info = &self.out.defs[owner.0 as usize];
+        let (class_name, class_abstract) = (info.name.clone(), info.is_abstract);
+        let name = &method.name.name;
+        if let Some(body) = &method.body {
+            self.error(
+                codes::E0134,
+                body.span,
+                format!("abstract method `{name}` cannot have a body"),
+                "remove the body, or remove `abstract`",
+            );
+        }
+        if !class_abstract {
+            self.push(
+                Diagnostic::error(format!(
+                    "`{name}` is abstract, so class `{class_name}` must be declared `abstract`"
+                ))
+                .with_code(codes::E0134)
+                .with_primary(method.name.span, "abstract method")
+                .with_help(format!("write `abstract class {class_name}`")),
+            );
+        }
+        for (bad, word) in [
+            (mods_static, "static"),
+            (mods_private, "private"),
+            (mods_final, "final"),
+        ] {
+            if bad {
+                self.error(
+                    codes::E0134,
+                    method.name.span,
+                    format!("an abstract method cannot be `{word}`"),
+                    "it must be overridden by subclasses",
+                );
+            }
+        }
+    }
+
+    /// Builds the vtable of a class from its superclass's, checking each override.
+    pub(super) fn build_vtable(&mut self, id: DefId) {
+        let parent = self.out.defs[id.0 as usize].parent;
+        let mut vtable =
+            parent.map_or_else(Vec::new, |p| self.out.defs[p.0 as usize].vtable.clone());
+        let mut own: Vec<FnId> = self.out.defs[id.0 as usize]
+            .methods
+            .values()
+            .flatten()
+            .copied()
+            .collect();
+        own.sort(); // declaration order
+        for f in own {
+            let sig = &self.out.functions[f.0 as usize];
+            let (name, span, kind, access) = (sig.name.clone(), sig.span, sig.kind, sig.access);
+            let mark = self.override_marks.get(&f).copied();
+            let overridden = vtable.iter().position(|&g| {
+                let other = &self.out.functions[g.0 as usize];
+                other.name == name && other.params == self.out.functions[f.0 as usize].params
+            });
+            if kind == FnKind::Static {
+                if let Some(mark) = mark {
+                    self.error(
+                        codes::E0132,
+                        mark,
+                        "`@Override` is not allowed on a static method",
+                        "static methods are not inherited by objects",
+                    );
+                }
+                continue;
+            }
+            let Some(slot) = overridden else {
+                if let Some(mark) = mark {
+                    self.error(
+                        codes::E0132,
+                        mark,
+                        format!("`{name}` has `@Override` but does not override anything"),
+                        "no superclass method has this name and these parameter types",
+                    );
+                }
+                if access != Access::Private {
+                    self.out.functions[f.0 as usize].slot = Some(vtable.len() as u32);
+                    vtable.push(f);
+                }
+                continue;
+            };
+            let base = vtable[slot];
+            let base_sig = &self.out.functions[base.0 as usize];
+            let owner_name = base_sig
+                .owner
+                .map_or_else(String::new, |o| self.out.defs[o.0 as usize].name.clone());
+            let (base_final, base_ret, base_access, base_span) = (
+                base_sig.is_final,
+                base_sig.ret,
+                base_sig.access,
+                base_sig.span,
+            );
+            let ret = self.out.functions[f.0 as usize].ret;
+            let problem = |checker: &mut Self, message: String, label: &str| {
+                checker.push(
+                    Diagnostic::error(message)
+                        .with_code(codes::E0133)
+                        .with_primary(span, label.to_string())
+                        .with_secondary(base_span, "the overridden method"),
+                );
+            };
+            if base_final {
+                problem(
+                    self,
+                    format!("cannot override `{owner_name}.{name}`: it is `final`"),
+                    "overrides a final method",
+                );
+            }
+            if ret != base_ret && !self.is_error(ret) && !self.is_error(base_ret) {
+                let message = format!(
+                    "`{name}` must return {} like the method it overrides",
+                    self.show(base_ret)
+                );
+                problem(self, message, "different return type");
+            }
+            if access < base_access {
+                problem(
+                    self,
+                    format!("`{name}` cannot be less visible than `{owner_name}.{name}`"),
+                    "weaker access",
+                );
+            }
+            if mark.is_none() {
+                self.push(
+                    Diagnostic::error(format!(
+                        "`{name}` overrides `{owner_name}.{name}` without `@Override`"
+                    ))
+                    .with_code(codes::E0132)
+                    .with_primary(span, "add `@Override` before this method")
+                    .with_note(
+                        "`@Override` is required on every overriding method (Specification §11.4)",
+                    ),
+                );
+            }
+            self.out.functions[f.0 as usize].slot = Some(slot as u32);
+            vtable[slot] = f;
+        }
+        let info = &self.out.defs[id.0 as usize];
+        if !info.is_abstract {
+            let missing: Vec<String> = vtable
+                .iter()
+                .map(|&f| &self.out.functions[f.0 as usize])
+                // Abstract methods of this class itself were reported where they are declared.
+                .filter(|sig| sig.is_abstract && sig.owner != Some(id))
+                .map(|sig| {
+                    let owner = sig
+                        .owner
+                        .map_or("", |o| self.out.defs[o.0 as usize].name.as_str());
+                    format!("`{owner}.{}`", sig.name)
+                })
+                .collect();
+            if !missing.is_empty() {
+                let (name, span) = (info.name.clone(), info.span);
+                self.push(
+                    Diagnostic::error(format!(
+                        "class `{name}` does not implement {}",
+                        missing.join(", ")
+                    ))
+                    .with_code(codes::E0134)
+                    .with_primary(span, "missing implementations")
+                    .with_help(format!(
+                        "implement them, or declare `abstract class {name}`"
+                    )),
+                );
+            }
+        }
+        self.out.defs[id.0 as usize].vtable = vtable;
+    }
+
+    /// The superclass constructor a constructor calls implicitly: one without parameters.
+    pub(super) fn implicit_super(&mut self, class: DefId, span: Span) {
+        let Some(parent) = self.out.defs[class.0 as usize].parent else {
+            return;
+        };
+        let constructors = self.out.defs[parent.0 as usize].constructors.clone();
+        let parent_name = self.out.defs[parent.0 as usize].name.clone();
+        match constructors
+            .iter()
+            .find(|&&c| self.out.functions[c.0 as usize].params.is_empty())
+        {
+            Some(&constructor) => {
+                let access = self.out.functions[constructor.0 as usize].access;
+                if access == Access::Private {
+                    self.error(
+                        codes::E0130,
+                        span,
+                        format!("the constructor `{parent_name}()` is private"),
+                        "called implicitly here",
+                    );
+                }
+            }
+            None => self.push(
+                Diagnostic::error(format!(
+                    "`{parent_name}` has no constructor without parameters"
+                ))
+                .with_code(codes::E0131)
+                .with_primary(span, "a constructor here calls `super()` implicitly")
+                .with_help("call one of its constructors with `super(...)` as the first statement"),
+            ),
+        }
+    }
+
+    /// A class without constructors gets one that takes nothing; that needs every field to
+    /// have a value (Specification §11.3).
+    pub(super) fn check_implicit_constructor(&mut self, id: DefId) {
+        let info = &self.out.defs[id.0 as usize];
+        let Some(&constructor) = info.constructors.first() else {
+            return;
+        };
+        if !self.out.functions[constructor.0 as usize].implicit || id == OBJECT {
+            return;
+        }
+        let (name, span) = (info.name.clone(), info.span);
+        let missing: Vec<String> = info
+            .fields
+            .iter()
+            .filter(|f| f.init.is_none() && !self.has_default(f.ty))
+            .map(|f| format!("`{}`", f.name))
+            .collect();
+        if !missing.is_empty() {
+            self.push(
+                Diagnostic::error(format!("class `{name}` needs a constructor"))
+                    .with_code(codes::E0131)
+                    .with_primary(
+                        span,
+                        format!(
+                            "{} {} no default value",
+                            missing.join(", "),
+                            if missing.len() == 1 { "has" } else { "have" }
+                        ),
+                    )
+                    .with_help(
+                        "give the fields initializers, or declare a constructor that assigns them",
+                    ),
+            );
+        }
+        self.implicit_super(id, span);
+    }
+
+    /// `this(...)` or `super(...)`, allowed only as the first statement of a constructor.
+    pub(super) fn constructor_call(
+        &mut self,
+        callee: ExprId,
+        is_super: bool,
+        args: &[ExprId],
+        span: Span,
+    ) -> Ty {
+        let void = self.prim(P::Void);
+        let word = if is_super { "super" } else { "this" };
+        let context = self.context.clone();
+        let allowed = context.as_ref().is_some_and(|c| {
+            c.is_constructor && c.constructor_call == Some(callee) && self.is_class_def(c.id)
+        });
+        if !allowed {
+            self.push(
+                Diagnostic::error(format!(
+                    "`{word}(...)` must be the first statement of a class constructor"
+                ))
+                .with_code(codes::E0131)
+                .with_primary(span, "not allowed here"),
+            );
+            self.check_args(args);
+            return void;
+        }
+        let class = context.expect("checked above").id;
+        let target = if is_super {
+            self.out.defs[class.0 as usize]
+                .parent
+                .expect("classes have a parent")
+        } else {
+            class
+        };
+        let constructors = self.out.defs[target.0 as usize].constructors.clone();
+        let ident = Ident {
+            name: word.to_string(),
+            span: self.ast[callee].span,
+        };
+        self.overloaded_call(callee, &ident, &constructors, args, span);
+        self.check_chosen_access(callee, &ident);
+        if !is_super {
+            // The other constructor assigns every field.
+            let pending: Vec<LocalId> = self
+                .context
+                .iter()
+                .flat_map(|c| c.pending_fields.iter().flatten().copied())
+                .collect();
+            for local in pending {
+                Flow::set(&mut self.flow.assigned, local);
+                Flow::set(&mut self.flow.maybe, local);
+            }
+        }
+        void
+    }
+}

@@ -277,19 +277,20 @@ fn the_interpreter_refuses_native_functions() {
     );
 }
 
-/// T8.1: the garbage collector reclaims short-lived allocations, so memory stays bounded
-/// while a program allocates far more than that in total.
+/// T8.1: the garbage collector reclaims short-lived objects and strings, so memory stays
+/// bounded while a program allocates far more than that in total.
 #[test]
 fn garbage_is_collected() {
     let dir = Scratch::new("gc");
     let source = dir.file(
         "gc.lynx",
         "native long lynx_heap_size();\n\n\
-         void main()\n{\n    string kept = \"\";\n\
+         class Item\n{\n    public string text;\n    public Item(string text)\n    {\n        this.text = text;\n    }\n}\n\n\
+         void main()\n{\n    Item kept = new Item(\"\");\n\
              for (integer i = 0; i < 10000000; i++)\n    {\n\
-                 string text = \"item number \" + i;\n\
-                 if (i % 1000000 == 0)\n        {\n            kept = text;\n        }\n    }\n\
-             println(kept);\n    println(lynx_heap_size() < 64000000L);\n}\n",
+                 Item item = new Item(\"item number \" + i);\n\
+                 if (i % 1000000 == 0)\n        {\n            kept = item;\n        }\n    }\n\
+             println(kept.text);\n    println(lynx_heap_size() < 64000000L);\n}\n",
     );
     let output = lynxc(&["run", "--release", source.to_str().unwrap()]);
     assert_eq!(

@@ -1,0 +1,217 @@
+// T8.2 to T8.6: classes, constructors, visibility, inheritance, and virtual methods.
+struct Point
+{
+    integer x;
+    integer y;
+}
+
+class Counter
+{
+    public static integer created = 0;
+    private integer count;
+    public string label = "counter";
+    public Point where = Point { x: 1, y: 2 };
+
+    public Counter()
+    {
+        this(0);
+    }
+
+    public Counter(integer start)
+    {
+        count = start;
+        created++;
+    }
+
+    public void increment()
+    {
+        count++;
+    }
+
+    public integer get()
+    {
+        return count;
+    }
+
+    public static Counter startingAt(integer start)
+    {
+        return new Counter(start);
+    }
+}
+
+// No constructor: the implicit one runs the field initializers.
+class Settings
+{
+    public boolean verbose;
+    public integer level = 3;
+}
+
+abstract class Animal
+{
+    protected string name;
+    private integer legs;
+
+    protected Animal(string name, integer legs)
+    {
+        this.name = name;
+        this.legs = legs;
+        println("Animal(" + name + ") sees " + describe());
+    }
+
+    public abstract string sound();
+
+    public string describe()
+    {
+        return name + " (" + legs + " legs) says " + sound();
+    }
+
+    public final integer getLegs()
+    {
+        return legs;
+    }
+
+    @Override
+    public string toString()
+    {
+        return "Animal " + name;
+    }
+}
+
+class Dog extends Animal
+{
+    private integer tricks = 2;
+
+    public Dog(string name)
+    {
+        super(name, 4);
+        println("Dog has " + tricks + " tricks");
+    }
+
+    @Override
+    public string sound()
+    {
+        return "woof";
+    }
+
+    public void learn()
+    {
+        tricks++;
+        name = name + "!";
+    }
+
+    public integer getTricks()
+    {
+        return tricks;
+    }
+}
+
+class Puppy extends Dog
+{
+    public Puppy()
+    {
+        super("Rex");
+    }
+
+    @Override
+    public string sound()
+    {
+        return "yip";
+    }
+
+    @Override
+    public string describe()
+    {
+        return "puppy: " + super.describe();
+    }
+}
+
+class Bird extends Animal
+{
+    public Bird()
+    {
+        super("Tweety", 2);
+    }
+
+    @Override
+    public string sound()
+    {
+        return "tweet";
+    }
+}
+
+void feed(Animal animal)
+{
+    println("feeding " + animal.describe());
+}
+
+// The closest superclass wins.
+void kind(Animal animal)
+{
+    println("an animal");
+}
+
+void kind(Dog dog)
+{
+    println("a dog");
+}
+
+void kind(Object object)
+{
+    println("an object");
+}
+
+void rename(Dog dog)
+{
+    dog.learn();
+}
+
+void main()
+{
+    Counter a = new Counter();
+    Counter b = Counter.startingAt(10);
+    a.increment();
+    a.increment();
+    b.increment();
+    println(a.get() + " " + b.get() + " " + Counter.created);
+    println(a.label + " " + a.where);
+
+    // Objects are references: copies share the object.
+    Counter alias = a;
+    alias.increment();
+    println(a.get());
+    final Counter fixed = b;
+    fixed.label = "fixed";
+    fixed.where.x = 50;
+    println(b.label + " " + b.where.x);
+    println(a == alias);
+    println(a != b);
+
+    Settings settings = new Settings();
+    println(settings.verbose + " " + settings.level);
+
+    Dog dog = new Dog("Fido");
+    Animal puppy = new Puppy();
+    Animal bird = new Bird();
+    feed(dog);
+    feed(puppy);
+    feed(bird);
+    rename(dog);
+    println(dog.describe() + ", tricks: " + dog.getTricks());
+    println(puppy.getLegs() + bird.getLegs());
+
+    kind(dog);
+    kind(puppy);
+    kind(settings);
+    kind(new Puppy());
+
+    // toString(): overridden, or Object's: the class name and the hash code in hex.
+    println(dog);
+    println("I am " + puppy);
+    Object anything = settings;
+    println(anything);
+    println(anything.hashCode() == settings.hashCode());
+    println(new Settings().toString());
+    Object other = dog;
+    println(other == dog);
+    println(other.toString());
+}

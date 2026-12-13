@@ -57,6 +57,18 @@ void *lynx_alloc_object(size_t size) {
 
 int64_t lynx_heap_size(void) { return (int64_t)GC_get_heap_size(); }
 
+static int32_t lynx_next_hash = 1;
+
+void *lynx_new(const lynx_class *klass) {
+    lynx_object *object = (lynx_object *)lynx_alloc_object(klass->size);
+    object->klass = klass;
+    object->hash = lynx_next_hash;
+    lynx_next_hash = (int32_t)((uint32_t)lynx_next_hash + 1u);
+    return object;
+}
+
+int32_t lynx_identity_hash(void *object) { return ((const lynx_object *)object)->hash; }
+
 lynx_str lynx_str_lit(const char *data, int64_t len) {
     lynx_str s;
     s.data = data;
@@ -449,6 +461,13 @@ lynx_str lynx_str_substring(lynx_str s, int32_t start, int32_t end) {
         lynx_fatal(message);
     }
     return lynx_str_lit(s.data + start, (int64_t)end - start);
+}
+
+lynx_str lynx_object_to_string(void *object) {
+    const lynx_object *header = (const lynx_object *)object;
+    char hash[16];
+    int len = snprintf(hash, sizeof hash, "@%" PRIx32, (uint32_t)header->hash);
+    return lynx_str_concat(header->klass->name, lynx_str_lit(hash, len));
 }
 
 void lynx_print(lynx_str text) {

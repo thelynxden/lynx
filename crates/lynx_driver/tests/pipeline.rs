@@ -41,6 +41,24 @@ fn ir_snapshots() {
     }
 }
 
+/// T8.5: object layout and runtime type information in the generated C: each class's
+/// header and fields, vtable, and type record.
+#[test]
+fn c_snapshot_of_classes() {
+    let c = lynx_codegen_c::emit(&program(
+        &repo().join("tests/run/classes.lynx"),
+        Mode::Debug,
+    ));
+    // Only the declarations: function bodies are covered by the IR snapshots.
+    let declarations: String = c
+        .lines()
+        .take_while(|line| !(line.starts_with("static ") && line.ends_with(") {")))
+        .filter(|line| !line.is_empty())
+        .map(|line| format!("{line}\n"))
+        .collect();
+    insta::assert_snapshot!(declarations);
+}
+
 /// A C compiler to check generated code with, and its strictest warning flags.
 struct Checker {
     name: String,

@@ -397,7 +397,7 @@ From highest to lowest:
 - Unsigned values cannot be negated with `-`.
 - `&`, `|`, and `^` also apply to two `boolean` operands, without short-circuiting.
 - `<`, `<=`, `>`, and `>=` compare numbers or `character`s. Strings are ordered with `compareTo`, not with operators.
-- `==` and `!=` compare two values of the same type, or two numbers after widening them to a common type.
+- `==` and `!=` compare two values of the same type, or two numbers after widening them to a common type, or two references when one type converts to the other (a class and its superclass).
 - `a op= b` computes `a op b` and requires the result to convert implicitly back to `a`'s type: `i += 1` is valid for an `integer i`, `i += 0.5` is an error.
 - `? :` has the type of its branches; numeric branches are widened to their common type.
 - `&&`, `||`, `??`, and `?.` short-circuit.
@@ -526,8 +526,9 @@ class Player
 }
 ```
 
+- Objects are created with `new`: `new Player("Steve")`. Class values are references (§9.1): assigning one, or passing it, shares the object, and a `final` variable holding an object can still change the object's fields.
 - Fields may have initializers, which run before the constructor body.
-- Inside a class, members can be used without `this.` unless a local shadows them.
+- Inside a class, members can be used without `this.` unless a local shadows them. Inherited members can be used the same way.
 - `static` members belong to the class and have no `this`.
 
 ### 11.2 Visibility
@@ -547,6 +548,9 @@ Whether a top-level declaration is visible to other modules is controlled by `ex
 - The first statement may call another constructor (`this(...)`) or the superclass constructor (`super(...)`). Otherwise `super()` is called implicitly.
 - Every non-null field without a default value (§4.6) must be definitely assigned on every path through every constructor. This is what keeps non-null fields safe.
 - A class that declares no constructor gets a public no-argument constructor. That is only valid when every field has an initializer or a default value.
+- An object is built in this order: the superclass constructor (the `super(...)` call, or the implicit `super()`), then this class's field initializers in declaration order, then the rest of the constructor body. A constructor that starts with `this(...)` leaves all of that to the constructor it calls.
+- `this(...)` and `super(...)` are only allowed as the first statement of a class constructor. An implicit `super()` needs a superclass constructor without parameters that the class can see.
+- Methods called during construction are dispatched virtually, as in Java and C#, so a superclass constructor can run a subclass's override before the subclass's fields are initialized. Primitive fields read there have their default values. See §26.
 
 ### 11.4 Inheritance
 
@@ -578,13 +582,17 @@ class Circle extends Shape
 }
 ```
 
-- A class extends at most one class and implements any number of interfaces.
-- Every class implicitly extends `Object`, which provides `toString()`, `equals(Object? other)`, and `hashCode()`.
+- A class extends at most one class and implements any number of interfaces. A class cannot extend itself, directly or indirectly, or extend a struct, an enum, or an interface.
+- Every class implicitly extends `Object`, which provides:
+  - `toString()`, which returns the class name, `@`, and `hashCode()` in hexadecimal: `Player@1f`;
+  - `hashCode()`, a number fixed when the object is created; the reference implementation numbers objects in creation order, starting at 1;
+  - `equals(Object? other)`, which arrives with nullable types (Phase 10).
 - Instance methods are virtual unless they are `final`, `private`, or `static`.
+- A method overrides a superclass method with the same name and parameter types. It must have the same return type, must not be less visible, and the overridden method must not be `final`.
 - A `final` class cannot be extended. A `final` method cannot be overridden.
-- An `abstract` class cannot be instantiated. An `abstract` method has no body and must be implemented by concrete subclasses.
-- `super.method(...)` calls the superclass implementation.
-- `@Override` is required on a method that overrides a superclass method or implements an interface method, and is an error anywhere else.
+- An `abstract` class cannot be instantiated. An `abstract` method has no body, belongs to an abstract class, cannot be `static`, `private`, or `final`, and must be implemented by concrete subclasses.
+- `super.method(...)` calls the superclass implementation directly, without virtual dispatch; `super.field` reads an inherited field. `super` is not a value by itself.
+- `@Override` is required on a method that overrides a superclass method or implements an interface method, and is an error anywhere else, including on fields, constructors, static methods, and top-level functions.
 
 **Open:** nested and inner classes, properties (get/set accessors), and object layout guarantees.
 
@@ -1311,6 +1319,7 @@ These must be designed before the specification is stable:
 - Extension methods.
 - Labeled `break` and `continue`.
 - How a block arm of a switch expression produces its value (Java's `yield`, or the block's last expression).
+- Whether constructors may call overridable methods, which can observe a subclass's fields before they are initialized (§11.3). A class-typed field read that way has no value yet.
 - Threads, the data-race memory model, task cancellation, and structured concurrency.
 - Weak references and finalization.
 - Reflection, `RUNTIME` annotation retention, and annotation processors.

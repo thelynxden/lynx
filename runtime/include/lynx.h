@@ -34,6 +34,33 @@ LYNX_NORETURN void lynx_unreachable(void);
 
 /* Zeroed, garbage-collected memory for objects and boxed values. */
 void *lynx_alloc_object(size_t size);
+
+/* ----- Objects (Specification 11): a header, then the fields, the superclass's first ----- */
+
+/* Any function, as stored in a vtable; calls cast it back to the method's real type. */
+typedef void (*lynx_fn)(void);
+
+/* Runtime type information, one per class. */
+typedef struct lynx_class {
+    lynx_str name;
+    const struct lynx_class *parent;
+    const lynx_fn *vtable;
+    size_t size;
+} lynx_class;
+
+typedef struct lynx_object {
+    const lynx_class *klass;
+    /* Object.hashCode(): numbered in creation order, like the IR interpreter. */
+    int32_t hash;
+} lynx_object;
+
+#define LYNX_VTABLE(object) (((const lynx_object *)(object))->klass->vtable)
+
+/* A new object of a class, every field zeroed. */
+void *lynx_new(const lynx_class *klass);
+/* Object.toString(): the class name, "@", and the hash in hexadecimal. */
+lynx_str lynx_object_to_string(void *object);
+int32_t lynx_identity_hash(void *object);
 /* The collector's heap size in bytes, for tests that check memory stays bounded. */
 int64_t lynx_heap_size(void);
 

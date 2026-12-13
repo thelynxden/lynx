@@ -13,8 +13,18 @@ pub enum TyKind {
     Primitive(P),
     Nullable(Ty),
     Array(Ty),
-    /// A struct, by its index in `Checked::structs`.
+    /// A struct, by its index in `Checked::defs`.
     Struct {
+        id: u32,
+        name: String,
+    },
+    /// A class (a reference to one of its objects), by its index in `Checked::defs`.
+    Class {
+        id: u32,
+        name: String,
+    },
+    /// An interface, by its index in `Checked::defs`.
+    Interface {
         id: u32,
         name: String,
     },
@@ -108,7 +118,10 @@ impl Types {
             TyKind::Primitive(p) => p.as_str().to_string(),
             TyKind::Nullable(inner) => format!("{}?", self.display(*inner)),
             TyKind::Array(element) => format!("{}[]", self.display(*element)),
-            TyKind::Struct { name, .. } | TyKind::Enum { name, .. } => name.clone(),
+            TyKind::Struct { name, .. }
+            | TyKind::Class { name, .. }
+            | TyKind::Interface { name, .. }
+            | TyKind::Enum { name, .. } => name.clone(),
             TyKind::Null => "null".to_string(),
             TyKind::Error => "{error}".to_string(),
         }

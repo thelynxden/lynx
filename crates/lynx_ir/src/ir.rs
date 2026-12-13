@@ -27,6 +27,10 @@ pub enum Type {
     Struct(StructId),
     /// An enum value: its constant's ordinal.
     Enum(EnumId),
+    /// A reference to an object: of a class, of a class implementing an interface, or a
+    /// boxed struct. Like LLVM's `ptr`, the type does not say which; instructions that need
+    /// the layout name the class.
+    Object,
 }
 
 impl Type {
@@ -75,6 +79,7 @@ impl Type {
             Type::Str => "str",
             Type::Struct(_) => "struct",
             Type::Enum(_) => "enum",
+            Type::Object => "object",
         }
     }
 }
@@ -96,6 +101,9 @@ pub struct StructId(pub u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EnumId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ClassId(pub u32);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Const {
@@ -310,6 +318,41 @@ pub enum Inst {
         field: u32,
         src: LocalId,
     },
+    /// A new object of `class`, with every field zeroed; its constructor sets them.
+    New {
+        dst: LocalId,
+        class: ClassId,
+    },
+    /// Reads field `field` (counting inherited fields first) of an object of `class` or a
+    /// subclass.
+    GetField {
+        dst: LocalId,
+        object: LocalId,
+        class: ClassId,
+        field: u32,
+    },
+    PutField {
+        object: LocalId,
+        class: ClassId,
+        field: u32,
+        src: LocalId,
+    },
+    /// Calls the method in vtable slot `slot` of the object `args[0]`'s class.
+    CallVirtual {
+        dst: Option<LocalId>,
+        slot: u32,
+        args: Vec<LocalId>,
+    },
+    /// `Object.toString()`: the class name, `@`, and the identity hash in hexadecimal.
+    ObjectToString {
+        dst: LocalId,
+        object: LocalId,
+    },
+    /// `Object.hashCode()`: a number fixed when the object is created.
+    IdentityHash {
+        dst: LocalId,
+        object: LocalId,
+    },
     StoreGlobal {
         global: GlobalId,
         src: LocalId,
@@ -351,9 +394,11 @@ pub struct Function {
     pub params: Vec<LocalId>,
     pub ret: Type,
     pub locals: Vec<LocalDecl>,
-    /// Empty for `native` functions. Block 0 is the entry.
+    /// Empty for `native` and abstract functions. Block 0 is the entry.
     pub blocks: Vec<Block>,
     pub native: bool,
+    /// An abstract method: only a vtable slot, never called directly.
+    pub is_abstract: bool,
 }
 
 impl Function {
@@ -384,6 +429,20 @@ pub struct StructDef {
     pub fields: Vec<FieldDef>,
 }
 
+/// A class: its object layout and runtime type information.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClassDef {
+    pub name: String,
+    pub parent: Option<ClassId>,
+    /// Every field of an object, the superclass's first, so a subclass object starts with the
+    /// layout of its superclass.
+    pub fields: Vec<FieldDef>,
+    /// The method each virtual slot runs for objects of this class; `None` for abstract
+    /// methods.
+    pub vtable: Vec<Option<FuncId>>,
+    pub is_abstract: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct EnumDef {
     pub name: String,
@@ -401,6 +460,8 @@ pub struct Entry {
 pub struct Program {
     pub structs: Vec<StructDef>,
     pub enums: Vec<EnumDef>,
+    /// Class 0 is `Object`.
+    pub classes: Vec<ClassDef>,
     pub functions: Vec<Function>,
     pub globals: Vec<Global>,
     /// Runs the top-level variable initializers that are not constants, before `main`.

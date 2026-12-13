@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use lynx_diagnostics::{Diagnostic, Span, codes};
 use lynx_sema::{
-    BuiltinMethod, Checked, FnId, FnKind, Intrinsic, Resolution,
+    BuiltinMethod, Checked, DefId, DefKind, FnId, FnKind, Intrinsic, Resolution,
     consts::Const as SemaConst,
     types::{Ty, TyKind},
 };
@@ -47,6 +47,8 @@ pub fn lower(
         locals: HashMap::new(),
         loops: Vec::new(),
         program: Program::default(),
+        def_ir: Vec::new(),
+        struct_defs: Vec::new(),
         this: None,
         constructor: false,
         generated: HashMap::new(),
@@ -54,7 +56,7 @@ pub fn lower(
     };
     let program = lowerer.program(module);
     if lowerer.diagnostics.is_empty() {
-        Ok(program)
+        Ok(crate::prune::prune(program))
     } else {
         Err(lowerer.diagnostics)
     }
@@ -132,6 +134,10 @@ struct Lowerer<'a> {
     /// switches have no continue target of their own.
     loops: Vec<(BlockId, Option<BlockId>)>,
     program: Program,
+    /// What each type-checker definition became.
+    def_ir: Vec<DefIr>,
+    /// The type-checker definition of each IR struct.
+    struct_defs: Vec<DefId>,
     /// The slot holding `this` in methods and constructors.
     this: Option<LocalId>,
     /// Lowering a constructor, whose `return` returns `this`.
@@ -139,6 +145,14 @@ struct Lowerer<'a> {
     generated: HashMap<Generated, FuncId>,
     /// Generated functions whose bodies are not built yet.
     pending: Vec<(Generated, FuncId)>,
+}
+
+/// The IR form of a struct, class, or interface.
+#[derive(Clone, Copy, Debug)]
+enum DefIr {
+    Struct(StructId),
+    Class(ClassId),
+    Interface,
 }
 
 /// A function the compiler writes.
@@ -188,7 +202,8 @@ impl Lowerer<'_> {
     /// The IR type of a type-checker type; `None` for types code generation cannot handle yet.
     fn ir_type(&self, ty: Ty) -> Option<Type> {
         match self.checked.types.kind(ty) {
-            TyKind::Struct { id, .. } => return Some(Type::Struct(StructId(*id))),
+            TyKind::Struct { id, .. } => return Some(Type::Struct(self.ir_struct(DefId(*id)))),
+            TyKind::Class { .. } | TyKind::Interface { .. } => return Some(Type::Object),
             TyKind::Enum { id, .. } => return Some(Type::Enum(EnumId(*id))),
             _ => {}
         }
@@ -210,6 +225,35 @@ impl Lowerer<'_> {
         })
     }
 
+    fn ir_struct(&self, def: DefId) -> StructId {
+        match self.def_ir[def.0 as usize] {
+            DefIr::Struct(id) => id,
+            other => unreachable!("definition {} is not a struct: {other:?}", def.0),
+        }
+    }
+
+    fn ir_class(&self, def: DefId) -> ClassId {
+        match self.def_ir[def.0 as usize] {
+            DefIr::Class(id) => id,
+            other => unreachable!("definition {} is not a class: {other:?}", def.0),
+        }
+    }
+
+    fn is_class(&self, def: DefId) -> bool {
+        self.checked.defs[def.0 as usize].kind == DefKind::Class
+    }
+
+    /// Fields of a class's superclasses, which come first in its objects.
+    fn inherited_fields(&self, def: DefId) -> u32 {
+        let mut count = 0;
+        let mut current = self.checked.defs[def.0 as usize].parent;
+        while let Some(d) = current {
+            count += self.checked.defs[d.0 as usize].fields.len() as u32;
+            current = self.checked.defs[d.0 as usize].parent;
+        }
+        count
+    }
+
     fn expr_type(&self, id: ExprId) -> Type {
         let ty = self.checked.expr_types[&id];
         self.ir_type(ty)
@@ -226,39 +270,78 @@ impl Lowerer<'_> {
 
     // ===== program ===============================================================
 
-    /// A type's part of a mangled symbol. Struct and enum names get a prefix and length, so
-    /// they never look like a primitive's code or run into the next part.
-    fn type_code(&self, ty: Type) -> String {
-        match ty {
-            Type::Struct(id) => {
-                let name = &self.program.structs[id.0 as usize].name;
-                format!("S{}{name}", name.len())
-            }
-            Type::Enum(id) => {
-                let name = &self.program.enums[id.0 as usize].name;
-                format!("E{}{name}", name.len())
-            }
-            other => other.name().to_string(),
+    /// A type's part of a mangled symbol. Struct, class, and enum names get a prefix and
+    /// length, so they never look like a primitive's code or run into the next part.
+    fn type_code(&self, ty: Ty) -> String {
+        let named = |prefix: char, name: &str| format!("{prefix}{}{name}", name.len());
+        match self.checked.types.kind(ty) {
+            TyKind::Struct { name, .. } => named('S', name),
+            TyKind::Class { name, .. } | TyKind::Interface { name, .. } => named('C', name),
+            TyKind::Enum { name, .. } => named('E', name),
+            _ => self.ir_type(ty).map_or("void", |t| t.name()).to_string(),
         }
     }
 
     fn program(&mut self, module: &ast::Module) -> Program {
         let checked = self.checked;
-        self.program.structs = checked
-            .structs
+        // Structs and classes get IR numbers of their own.
+        for (index, def) in checked.defs.iter().enumerate() {
+            self.def_ir.push(match def.kind {
+                DefKind::Struct => {
+                    self.struct_defs.push(DefId(index as u32));
+                    DefIr::Struct(StructId(self.struct_defs.len() as u32 - 1))
+                }
+                DefKind::Class => {
+                    self.program.classes.push(ClassDef {
+                        name: def.name.clone(),
+                        parent: None,
+                        fields: Vec::new(),
+                        vtable: Vec::new(),
+                        is_abstract: def.is_abstract,
+                    });
+                    DefIr::Class(ClassId(self.program.classes.len() as u32 - 1))
+                }
+                DefKind::Interface => DefIr::Interface,
+            });
+        }
+        let field_defs = |lowerer: &Self, def: DefId| -> Vec<FieldDef> {
+            lowerer.checked.defs[def.0 as usize]
+                .fields
+                .iter()
+                .map(|f| FieldDef {
+                    name: f.name.clone(),
+                    ty: lowerer.ir_type(f.ty).unwrap_or(Type::Void),
+                })
+                .collect()
+        };
+        self.program.structs = self
+            .struct_defs
             .iter()
-            .map(|s| StructDef {
-                name: s.name.clone(),
-                fields: s
-                    .fields
-                    .iter()
-                    .map(|f| FieldDef {
-                        name: f.name.clone(),
-                        ty: self.ir_type(f.ty).unwrap_or(Type::Void),
-                    })
-                    .collect(),
+            .map(|&def| StructDef {
+                name: checked.defs[def.0 as usize].name.clone(),
+                fields: field_defs(self, def),
             })
             .collect();
+        for (index, def) in checked.defs.iter().enumerate() {
+            let DefIr::Class(class) = self.def_ir[index] else {
+                continue;
+            };
+            let mut chain = Vec::new();
+            let mut current = Some(DefId(index as u32));
+            while let Some(d) = current {
+                chain.push(d);
+                current = checked.defs[d.0 as usize].parent;
+            }
+            let fields = chain
+                .iter()
+                .rev()
+                .flat_map(|&d| field_defs(self, d))
+                .collect();
+            let parent = def.parent.map(|p| self.ir_class(p));
+            let out = &mut self.program.classes[class.0 as usize];
+            out.fields = fields;
+            out.parent = parent;
+        }
         self.program.enums = checked
             .enums
             .iter()
@@ -279,7 +362,7 @@ impl Lowerer<'_> {
                     decls.insert(f.name.span.start, FnDecl::Function(f));
                 }
                 ast::Item::Decl {
-                    decl: ast::Decl::Struct(d),
+                    decl: ast::Decl::Struct(d) | ast::Decl::Class(d),
                     ..
                 } => {
                     for member in &d.members {
@@ -301,9 +384,13 @@ impl Lowerer<'_> {
         // Signatures first, so calls can refer to any function.
         let mut bodies = Vec::new();
         for (index, sig) in checked.functions.iter().enumerate() {
-            let decl = decls[&sig.span.start];
+            let decl = (!sig.implicit).then(|| decls[&sig.span.start]);
+            let param_names: Vec<String> = match decl {
+                Some(decl) => decl.params().iter().map(|p| p.name.name.clone()).collect(),
+                None => Vec::new(),
+            };
             let mut param_types = Vec::new();
-            for (param, &ty) in decl.params().iter().zip(&sig.params) {
+            for (i, &ty) in sig.params.iter().enumerate() {
                 match self.ir_type(ty) {
                     Some(t) => param_types.push(t),
                     None => {
@@ -312,20 +399,26 @@ impl Lowerer<'_> {
                         } else {
                             "array parameters"
                         };
-                        self.unsupported(param.span, what, "Phase 9");
+                        let span = decl.map_or(sig.span, |d| d.params()[i].span);
+                        self.unsupported(span, what, "Phase 9");
                         param_types.push(Type::Void);
                     }
                 }
             }
-            let ret = self.ir_type(sig.ret).unwrap_or(Type::Void);
+            let owner = sig.owner;
+            let class_owner = owner.filter(|&o| self.is_class(o));
+            // Class constructors initialize an object that `new` allocated.
+            let ret = if sig.kind == FnKind::Constructor && class_owner.is_some() {
+                Type::Void
+            } else {
+                self.ir_type(sig.ret).unwrap_or(Type::Void)
+            };
             let native =
-                matches!(decl, FnDecl::Function(f) if f.modifiers.has(ast::Modifier::Native));
-            let codes: Vec<String> = param_types.iter().map(|&t| self.type_code(t)).collect();
+                matches!(decl, Some(FnDecl::Function(f)) if f.modifiers.has(ast::Modifier::Native));
+            let codes: Vec<String> = sig.params.iter().map(|&t| self.type_code(t)).collect();
             let codes = codes.join("_");
-            let owner = sig
-                .owner
-                .map(|o| self.program.structs[o.0 as usize].name.clone());
-            let symbol = match (sig.kind, &owner) {
+            let owner_name = owner.map(|o| checked.defs[o.0 as usize].name.clone());
+            let symbol = match (sig.kind, &owner_name) {
                 (FnKind::Function, _) if native => sig.name.clone(),
                 (FnKind::Function, _) => format!("lx_{}__{codes}", sig.name),
                 // The owner's length keeps these apart from top-level names.
@@ -333,30 +426,32 @@ impl Lowerer<'_> {
                 (_, Some(o)) => format!("lx_{}{o}_{}__{codes}", o.len(), sig.name),
                 (_, None) => unreachable!("methods have an owner"),
             };
-            let name = match (sig.kind, &owner) {
+            let name = match (sig.kind, &owner_name) {
                 (FnKind::Method | FnKind::Static, Some(o)) => format!("{o}.{}", sig.name),
                 (FnKind::Constructor, Some(o)) => format!("{o}.new"),
                 _ => sig.name.clone(),
             };
-            // Every function gets its parameter slots here, including `native` functions,
-            // which have no body to lower. Bodies recreate the same slots first.
+            // Every function gets its parameter slots here, including `native` and abstract
+            // ones, which have no body to lower. Bodies recreate the same slots first.
             let mut locals = Vec::new();
-            if sig.kind == FnKind::Method {
-                let owner = sig.owner.expect("methods have an owner");
+            let takes_this = sig.kind == FnKind::Method
+                || (sig.kind == FnKind::Constructor && class_owner.is_some());
+            if takes_this {
+                let owner = owner.expect("methods have an owner");
+                let ty = if self.is_class(owner) {
+                    Type::Object
+                } else {
+                    Type::Struct(self.ir_struct(owner))
+                };
                 locals.push(LocalDecl {
-                    ty: Type::Struct(StructId(owner.0)),
+                    ty,
                     name: Some("this".to_string()),
                 });
             }
-            locals.extend(
-                decl.params()
-                    .iter()
-                    .zip(&param_types)
-                    .map(|(param, &ty)| LocalDecl {
-                        ty,
-                        name: Some(param.name.name.clone()),
-                    }),
-            );
+            locals.extend(param_types.iter().enumerate().map(|(i, &ty)| LocalDecl {
+                ty,
+                name: param_names.get(i).cloned(),
+            }));
             self.program.functions.push(Function {
                 name,
                 symbol,
@@ -365,9 +460,19 @@ impl Lowerer<'_> {
                 locals,
                 blocks: Vec::new(),
                 native,
+                is_abstract: sig.is_abstract,
             });
-            if decl.body().is_some() {
+            if sig.implicit || decl.is_some_and(|d| d.body().is_some()) {
                 bodies.push((decl, FnId(index as u32)));
+            }
+        }
+        for (index, def) in checked.defs.iter().enumerate() {
+            if let DefIr::Class(class) = self.def_ir[index] {
+                self.program.classes[class.0 as usize].vtable = def
+                    .vtable
+                    .iter()
+                    .map(|&f| (!checked.functions[f.0 as usize].is_abstract).then_some(FuncId(f.0)))
+                    .collect();
             }
         }
 
@@ -409,7 +514,7 @@ impl Lowerer<'_> {
             }
             let symbol = match global.owner {
                 Some(owner) => {
-                    let owner = &self.checked.structs[owner.0 as usize].name;
+                    let owner = &self.checked.defs[owner.0 as usize].name;
                     let field = global.name.rsplit('.').next().expect("static field name");
                     format!("lx_g_{}{owner}_{field}", owner.len())
                 }
@@ -441,6 +546,7 @@ impl Lowerer<'_> {
                 locals,
                 blocks,
                 native: false,
+                is_abstract: false,
             });
         }
     }
@@ -455,43 +561,92 @@ impl Lowerer<'_> {
         self.fb.block();
     }
 
-    fn function(&mut self, decl: FnDecl, id: FnId) {
+    /// Lowers a function's body. `decl` is `None` for the ones the compiler writes:
+    /// `Object`'s methods and implicit constructors.
+    fn function(&mut self, decl: Option<FnDecl>, id: FnId) {
         self.begin_function();
         let sig = &self.checked.functions[id.0 as usize];
-        let owner = sig.owner.map(|o| StructId(o.0));
+        let owner = sig.owner;
+        let class_owner = owner.filter(|&o| self.is_class(o));
         // The body's builder recreates the parameter slots as its first locals.
-        let mut params = Vec::new();
-        if sig.kind == FnKind::Method {
-            let slot = self.fb.local(
-                Type::Struct(owner.expect("methods have an owner")),
-                Some("this".to_string()),
-            );
-            params.push(slot);
-            self.bind_this(sig.this, slot);
+        let declared: Vec<LocalDecl> = self.program.functions[id.0 as usize].locals.clone();
+        let params: Vec<LocalId> = declared
+            .iter()
+            .map(|l| self.fb.local(l.ty, l.name.clone()))
+            .collect();
+        let takes_this = params.len() > sig.params.len();
+        if takes_this {
+            self.bind_this(sig.this, params[0]);
         }
-        for (param, &ty) in decl.params().iter().zip(&sig.params) {
-            let ty = self
-                .ir_type(ty)
-                .expect("parameter types were checked above");
-            let slot = self.fb.local(ty, Some(param.name.name.clone()));
-            params.push(slot);
-            let sema_local = self.local_by_span[&param.name.span.start];
-            self.locals.insert(sema_local, slot);
+        if let Some(decl) = decl {
+            let offset = usize::from(takes_this);
+            for (i, param) in decl.params().iter().enumerate() {
+                let sema_local = self.local_by_span[&param.name.span.start];
+                self.locals.insert(sema_local, params[i + offset]);
+            }
         }
-        if sig.kind == FnKind::Constructor {
-            // `this` starts with every field's initializer or default value.
-            let owner = owner.expect("constructors have an owner");
-            let slot = self.fb.local(Type::Struct(owner), Some("this".to_string()));
-            let initial = self.default_of(sig.ret);
-            self.fb.emit(Inst::Copy {
-                dst: slot,
-                src: initial,
-            });
-            self.bind_this(sig.this, slot);
-            self.constructor = true;
+        let is_constructor = sig.kind == FnKind::Constructor;
+        let mut skip_first = false;
+        match (is_constructor, class_owner) {
+            (true, Some(class)) => {
+                // A class constructor runs `this(...)`, or `super(...)` (written or implicit)
+                // and then the field initializers, before the rest of its body.
+                let first = decl
+                    .and_then(|d| d.body())
+                    .and_then(|body| body.stmts.first().copied())
+                    .filter(|&stmt| self.constructor_call(stmt).is_some());
+                let calls_this =
+                    first.is_some_and(|stmt| self.constructor_call(stmt) == Some(false));
+                match first {
+                    Some(stmt) => {
+                        self.stmt(stmt);
+                        skip_first = true;
+                    }
+                    None => self.implicit_super(class),
+                }
+                if !calls_this {
+                    self.field_initializers(class);
+                }
+            }
+            (true, None) => {
+                // `this` starts with every field's initializer or default value.
+                let owner = owner.expect("constructors have an owner");
+                let slot = self.fb.local(
+                    Type::Struct(self.ir_struct(owner)),
+                    Some("this".to_string()),
+                );
+                let initial = self.default_of(sig.ret);
+                self.fb.emit(Inst::Copy {
+                    dst: slot,
+                    src: initial,
+                });
+                self.bind_this(sig.this, slot);
+                self.constructor = true;
+            }
+            _ => {}
         }
-        let body = decl.body().expect("functions with bodies");
-        self.block(body);
+        match decl.and_then(|d| d.body()) {
+            Some(body) => {
+                let stmts = &body.stmts[usize::from(skip_first)..];
+                for &stmt in stmts {
+                    self.stmt(stmt);
+                }
+            }
+            None if sig.kind == FnKind::Method => {
+                // `Object.toString()` and `Object.hashCode()`.
+                let this = params[0];
+                let (ty, inst) = if sig.name == "toString" {
+                    let dst = self.temp(Type::Str);
+                    (dst, Inst::ObjectToString { dst, object: this })
+                } else {
+                    let dst = self.temp(Type::I32);
+                    (dst, Inst::IdentityHash { dst, object: this })
+                };
+                self.fb.emit(inst);
+                self.fb.terminate(Terminator::Return(Some(ty)));
+            }
+            None => {} // an implicit constructor: the initialization above is all of it
+        }
         let ret = self.program.functions[id.0 as usize].ret;
         let fallthrough = if self.constructor {
             Terminator::Return(self.this)
@@ -508,6 +663,78 @@ impl Lowerer<'_> {
         out.blocks = blocks;
     }
 
+    /// `Some(true)` for a `super(...)` statement, `Some(false)` for `this(...)`.
+    fn constructor_call(&self, stmt: StmtId) -> Option<bool> {
+        let StmtKind::Expr(expr) = &self.ast[stmt].kind else {
+            return None;
+        };
+        let ExprKind::Call { callee, .. } = &self.ast[*expr].kind else {
+            return None;
+        };
+        match self.ast[*callee].kind {
+            ExprKind::Super => Some(true),
+            ExprKind::This => Some(false),
+            _ => None,
+        }
+    }
+
+    /// The superclass constructor without parameters, called on `this`.
+    fn implicit_super(&mut self, class: DefId) {
+        let Some(parent) = self.checked.defs[class.0 as usize].parent else {
+            return;
+        };
+        let constructor = self.checked.defs[parent.0 as usize]
+            .constructors
+            .iter()
+            .copied()
+            .find(|&c| self.checked.functions[c.0 as usize].params.is_empty())
+            .expect("checked: the superclass has a constructor without parameters");
+        let this = self.this.expect("constructors have `this`");
+        self.fb.emit(Inst::Call {
+            dst: None,
+            func: FuncId(constructor.0),
+            args: vec![this],
+        });
+    }
+
+    /// Stores each field's initializer, or its type's default, into a new object. Fields of
+    /// types without a default are left for the constructor to assign.
+    fn field_initializers(&mut self, class: DefId) {
+        let base = self.inherited_fields(class);
+        let ir_class = self.ir_class(class);
+        let this = self.this.expect("constructors have `this`");
+        let fields: Vec<(Option<ExprId>, Ty)> = self.checked.defs[class.0 as usize]
+            .fields
+            .iter()
+            .map(|f| (f.init, f.ty))
+            .collect();
+        for (index, (init, ty)) in fields.into_iter().enumerate() {
+            let value = match init {
+                Some(init) => self.value(init),
+                None if self.has_default(ty) => self.default_of(ty),
+                None => continue,
+            };
+            self.fb.emit(Inst::PutField {
+                object: this,
+                class: ir_class,
+                field: base + index as u32,
+                src: value,
+            });
+        }
+    }
+
+    /// Specification §4.6: primitives and structs of them have default values.
+    fn has_default(&self, ty: Ty) -> bool {
+        match self.checked.types.kind(ty) {
+            TyKind::Primitive(_) => true,
+            TyKind::Struct { id, .. } => self.checked.defs[*id as usize]
+                .fields
+                .iter()
+                .all(|f| f.init.is_some() || self.has_default(f.ty)),
+            _ => false,
+        }
+    }
+
     fn bind_this(&mut self, sema: Option<lynx_sema::LocalId>, slot: LocalId) {
         self.this = Some(slot);
         if let Some(sema) = sema {
@@ -522,7 +749,8 @@ impl Lowerer<'_> {
         let ir = self.ir_type(ty).expect("supported type");
         match ir {
             Type::Struct(id) => {
-                let fields: Vec<(Option<ExprId>, Ty)> = self.checked.structs[id.0 as usize]
+                let def = self.struct_defs[id.0 as usize];
+                let fields: Vec<(Option<ExprId>, Ty)> = self.checked.defs[def.0 as usize]
                     .fields
                     .iter()
                     .map(|f| (f.init, f.ty))
@@ -545,7 +773,7 @@ impl Lowerer<'_> {
             Type::F32 | Type::F64 => self.constant(ir, Const::Float(0.0)),
             Type::Char => self.constant(ir, Const::Char('\0')),
             Type::Str => self.constant(ir, Const::Str(String::new())),
-            Type::Void => unreachable!("no void values"),
+            Type::Void | Type::Object => unreachable!("no default value"),
             _ => self.constant(ir, Const::Int(0)),
         }
     }
@@ -769,10 +997,22 @@ impl Lowerer<'_> {
     fn stringify(&mut self, value: LocalId) -> LocalId {
         let func = match self.fb.locals[value.0 as usize].ty {
             Type::Str => return value,
-            Type::Struct(id) => match self.checked.structs[id.0 as usize].to_string {
-                Some(declared) => FuncId(declared.0),
-                None => self.generated(Generated::StructToString(id)),
-            },
+            Type::Object => {
+                // Slot 0 is `Object.toString()`, which every class inherits or overrides.
+                let dst = self.temp(Type::Str);
+                self.fb.emit(Inst::CallVirtual {
+                    dst: Some(dst),
+                    slot: 0,
+                    args: vec![value],
+                });
+                return dst;
+            }
+            Type::Struct(id) => {
+                match self.checked.defs[self.struct_defs[id.0 as usize].0 as usize].to_string {
+                    Some(declared) => FuncId(declared.0),
+                    None => self.generated(Generated::StructToString(id)),
+                }
+            }
             Type::Enum(id) => self.generated(Generated::EnumName(id)),
             _ => {
                 let dst = self.temp(Type::Str);
@@ -867,20 +1107,35 @@ impl Lowerer<'_> {
                 self.convert(value, to)
             }
             ExprKind::Call { callee, args } => return self.call(*callee, args),
-            ExprKind::This => self.read(id),
+            // `super` as a receiver is `this`, seen as its superclass.
+            ExprKind::This | ExprKind::Super => self.read(id),
             ExprKind::Member { .. } => self.read(id),
             ExprKind::Struct { fields, .. } => self.struct_literal(id, fields),
             ExprKind::New { args, .. } => {
                 let Resolution::Function(constructor) = self.checked.resolutions[&id] else {
                     unreachable!("checked: `new` calls a constructor")
                 };
-                let args: Vec<LocalId> = args.iter().map(|&arg| self.value(arg)).collect();
+                let mut operands: Vec<LocalId> = args.iter().map(|&arg| self.value(arg)).collect();
+                let owner = self.checked.functions[constructor.0 as usize]
+                    .owner
+                    .expect("constructors have an owner");
                 let dst = self.temp(self.expr_type(id));
-                self.fb.emit(Inst::Call {
-                    dst: Some(dst),
-                    func: FuncId(constructor.0),
-                    args,
-                });
+                if self.is_class(owner) {
+                    let class = self.ir_class(owner);
+                    self.fb.emit(Inst::New { dst, class });
+                    operands.insert(0, dst);
+                    self.fb.emit(Inst::Call {
+                        dst: None,
+                        func: FuncId(constructor.0),
+                        args: operands,
+                    });
+                } else {
+                    self.fb.emit(Inst::Call {
+                        dst: Some(dst),
+                        func: FuncId(constructor.0),
+                        args: operands,
+                    });
+                }
                 dst
             }
             ExprKind::Switch(switch) => {
@@ -897,7 +1152,7 @@ impl Lowerer<'_> {
         let Type::Struct(s) = ty else {
             unreachable!("checked: struct literal")
         };
-        let info = &self.checked.structs[s.0 as usize];
+        let info = &self.checked.defs[self.struct_defs[s.0 as usize].0 as usize];
         let mut values: Vec<Option<LocalId>> = vec![None; info.fields.len()];
         // Given fields run in source order; the rest take their defaults.
         for (name, value) in fields {
@@ -1037,7 +1292,22 @@ impl Lowerer<'_> {
                     ExprKind::Member { object, .. } => self.value(*object),
                     _ => self.this.expect("checked: fields by name need `this`"),
                 };
-                let ty = self.program.structs[owner.0 as usize].fields[field as usize].ty;
+                if self.is_class(owner) {
+                    let class = self.ir_class(owner);
+                    let field = self.inherited_fields(owner) + field;
+                    let ty = self.program.classes[class.0 as usize].fields[field as usize].ty;
+                    let dst = self.temp(ty);
+                    self.fb.emit(Inst::GetField {
+                        dst,
+                        object: src,
+                        class,
+                        field,
+                    });
+                    return dst;
+                }
+                let ty = self.program.structs[self.ir_struct(owner).0 as usize].fields
+                    [field as usize]
+                    .ty;
                 let dst = self.temp(ty);
                 self.fb.emit(Inst::Field { dst, src, field });
                 dst
@@ -1065,6 +1335,21 @@ impl Lowerer<'_> {
                 global: GlobalId(global.0),
                 src: value,
             }),
+            // An object's field: the object is a reference, so it changes in place.
+            Resolution::Field(owner, field) if self.is_class(owner) => {
+                let object = match &self.ast[place].kind {
+                    ExprKind::Member { object, .. } => self.value(*object),
+                    _ => self.this.expect("checked: fields by name need `this`"),
+                };
+                let class = self.ir_class(owner);
+                let field = self.inherited_fields(owner) + field;
+                self.fb.emit(Inst::PutField {
+                    object,
+                    class,
+                    field,
+                    src: value,
+                });
+            }
             Resolution::Field(_, field) => match &self.ast[place].kind {
                 ExprKind::Member { object, .. } => self.write_field(*object, field, value),
                 _ => self.fb.emit(Inst::SetField {
@@ -1325,8 +1610,23 @@ impl Lowerer<'_> {
                 None
             }
             Resolution::Function(function) => {
+                let sig = &self.checked.functions[function.0 as usize];
                 let mut operands = Vec::new();
-                if self.checked.functions[function.0 as usize].kind == FnKind::Method {
+                let mut virtual_slot = None;
+                if sig.kind == FnKind::Constructor {
+                    // `this(...)` or `super(...)`: the same object, another constructor.
+                    operands.push(self.this.expect("constructor calls are in constructors"));
+                }
+                if sig.kind == FnKind::Method {
+                    let via_super = matches!(
+                        &self.ast[callee].kind,
+                        ExprKind::Member { object, .. } if matches!(self.ast[*object].kind, ExprKind::Super)
+                    );
+                    // Final methods have one implementation, and `super.m()` means a
+                    // specific one: both are direct calls.
+                    if !via_super && !sig.is_final {
+                        virtual_slot = sig.slot;
+                    }
                     let receiver = match &self.ast[callee].kind {
                         ExprKind::Member { object, .. } => self.value(*object),
                         _ => {
@@ -1343,15 +1643,17 @@ impl Lowerer<'_> {
                 }
                 operands.extend(args.iter().map(|&arg| self.value(arg)));
                 let args = operands;
-                let ret = self
-                    .ir_type(self.checked.functions[function.0 as usize].ret)
-                    .unwrap_or(Type::Void);
+                // Class constructors return nothing: they initialize an object.
+                let ret = self.program.functions[function.0 as usize].ret;
                 let dst = (ret != Type::Void).then(|| self.temp(ret));
-                self.fb.emit(Inst::Call {
-                    dst,
-                    func: FuncId(function.0),
-                    args,
-                });
+                match virtual_slot {
+                    Some(slot) => self.fb.emit(Inst::CallVirtual { dst, slot, args }),
+                    None => self.fb.emit(Inst::Call {
+                        dst,
+                        func: FuncId(function.0),
+                        args,
+                    }),
+                }
                 dst
             }
             Resolution::Method(method) => {
@@ -1433,6 +1735,7 @@ impl Lowerer<'_> {
                 .collect(),
             blocks: Vec::new(),
             native: false,
+            is_abstract: false,
         });
         self.generated.insert(which, id);
         self.pending.push((which, id));

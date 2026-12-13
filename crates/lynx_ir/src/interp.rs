@@ -1,6 +1,7 @@
 //! IR interpreter (T4.6): the reference semantics. Every run test executes both here and
 //! through the C backend, and the two must agree.
 
+use std::cell::RefCell;
 use std::io::Write;
 use std::rc::Rc;
 
@@ -15,7 +16,31 @@ enum Value {
     Str(Rc<str>),
     /// Fields in declaration order. Shared until changed, so copies are cheap.
     Struct(Rc<Vec<Value>>),
+    /// A reference: copies share the object.
+    Object(Rc<Object>),
+    /// The value of an object slot before it is assigned; never read.
+    Unset,
     Void,
+}
+
+/// shortcut: objects are reference-counted, so cycles are never freed; the interpreter is
+/// for tests, and native programs use the garbage collector.
+struct Object {
+    class: ClassId,
+    hash: i32,
+    fields: RefCell<Vec<Value>>,
+}
+
+impl std::fmt::Debug for Object {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "object of class {} #{}", self.class.0, self.hash)
+    }
+}
+
+impl PartialEq for Object {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
 }
 
 /// Why a program stopped early.
@@ -60,6 +85,7 @@ pub fn run(program: &Program, stdout: &mut dyn Write, stderr: &mut dyn Write) ->
             .collect(),
         stdout,
         depth: 0,
+        next_hash: 1,
     };
     let result: Result<i32, Trap> = (|| {
         if let Some(init) = program.init {
@@ -89,6 +115,8 @@ struct Machine<'a> {
     globals: Vec<Value>,
     stdout: &'a mut dyn Write,
     depth: u32,
+    /// The identity hash of the next object, counted like the C runtime's.
+    next_hash: i32,
 }
 
 fn default_value(program: &Program, ty: Type) -> Value {
@@ -101,6 +129,7 @@ fn default_value(program: &Program, ty: Type) -> Value {
                 .collect(),
         )),
         Type::Void => Value::Void,
+        Type::Object => Value::Unset,
         Type::Bool => Value::Bool(false),
         Type::F32 | Type::F64 => Value::Float(0.0),
         Type::Char => Value::Char('\0'),
@@ -284,8 +313,64 @@ impl Machine<'_> {
                 // Copies made earlier keep the old value: structs are values.
                 Rc::make_mut(fields)[*field as usize] = value;
             }
+            Inst::New { dst, class } => {
+                let fields = self.program.classes[class.0 as usize]
+                    .fields
+                    .iter()
+                    .map(|f| default_value(self.program, f.ty))
+                    .collect();
+                let hash = self.next_hash;
+                self.next_hash = self.next_hash.wrapping_add(1);
+                locals[dst.0 as usize] = Value::Object(Rc::new(Object {
+                    class: *class,
+                    hash,
+                    fields: RefCell::new(fields),
+                }));
+            }
+            Inst::GetField {
+                dst, object, field, ..
+            } => {
+                let object = expect_object(&locals[object.0 as usize]);
+                let value = object.fields.borrow()[*field as usize].clone();
+                locals[dst.0 as usize] = value;
+            }
+            Inst::PutField {
+                object, field, src, ..
+            } => {
+                let value = get(locals, *src);
+                expect_object(&locals[object.0 as usize])
+                    .fields
+                    .borrow_mut()[*field as usize] = value;
+            }
+            Inst::CallVirtual { dst, slot, args } => {
+                let class = expect_object(&locals[args[0].0 as usize]).class;
+                let func = self.program.classes[class.0 as usize].vtable[*slot as usize]
+                    .expect("validated: objects of abstract classes are never created");
+                let args = args.iter().map(|&a| get(locals, a)).collect();
+                let result = self.call(func, args)?;
+                if let Some(dst) = dst {
+                    locals[dst.0 as usize] = result;
+                }
+            }
+            Inst::ObjectToString { dst, object } => {
+                let object = expect_object(&locals[object.0 as usize]);
+                let name = &self.program.classes[object.class.0 as usize].name;
+                let text = format!("{name}@{:x}", object.hash as u32);
+                locals[dst.0 as usize] = Value::Str(Rc::from(text));
+            }
+            Inst::IdentityHash { dst, object } => {
+                let hash = expect_object(&locals[object.0 as usize]).hash;
+                locals[dst.0 as usize] = Value::Int(i128::from(hash));
+            }
         }
         Ok(())
+    }
+}
+
+fn expect_object(value: &Value) -> &Rc<Object> {
+    match value {
+        Value::Object(object) => object,
+        other => unreachable!("validated: an object, found {other:?}"),
     }
 }
 
@@ -445,6 +530,11 @@ fn binary(
             B::Ge => a >= b,
             _ => unreachable!("validated: {op:?} on characters"),
         }),
+        (Value::Object(a), Value::Object(b)) => Value::Bool(match op {
+            B::Eq => Rc::ptr_eq(&a, &b),
+            B::Ne => !Rc::ptr_eq(&a, &b),
+            _ => unreachable!("validated: {op:?} on objects"),
+        }),
         (Value::Str(a), Value::Str(b)) => Value::Bool(match op {
             B::Eq => a == b,
             B::Ne => a != b,
@@ -510,7 +600,9 @@ fn to_string(value: &Value, ty: Type) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Char(c) => c.to_string(),
         Value::Str(s) => s.to_string(),
-        Value::Struct(_) => unreachable!("validated: structs use generated toString functions"),
+        Value::Struct(_) | Value::Object(_) | Value::Unset => {
+            unreachable!("validated: structs and objects use toString functions")
+        }
         Value::Void => "void".to_string(),
     }
 }

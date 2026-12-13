@@ -180,16 +180,16 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 ## Phase 8 — Classes, interfaces, and inheritance
 
 - [x] **T8.1** Integrate Boehm GC (git submodule at `runtime/bdwgc`, embedded in `lynxc` and compiled once per C compiler into a cache; Architecture §5), initialize it at startup, and allocate every object with it. *Test:* stress run test allocating 10 million short-lived objects; memory stays bounded.
-- [ ] **T8.2** Classes: fields, field initializers, methods, `this`, implicit `this`, static members. *Test:* run tests.
-- [ ] **T8.3** Visibility checks for `public`, `protected`, `private`, and the default (§11.2). *Test:* error tests.
-- [ ] **T8.4** Constructors: overloads, `this(...)`, `super(...)`, implicit constructors, and definite assignment of non-null fields (§11.3). *Test:* run and error tests.
-- [ ] **T8.5** Object layout and runtime type information: header with type pointer, vtable, type name, and parent type. *Test:* IR and C snapshots.
-- [ ] **T8.6** Inheritance: `extends`, virtual dispatch, `final` classes and methods, `abstract` classes and methods, `super.method()`, and the implicit `Object` root with `toString`, `equals`, and `hashCode`. *Test:* example 17; error tests for instantiating abstract classes and overriding `final` methods.
-- [ ] **T8.7** The `@Override` rule as a compiler-known annotation (generalized in Phase 15). *Test:* error tests for a missing and a misplaced `@Override`.
+- [x] **T8.2** Classes: fields, field initializers, methods, `this`, implicit `this`, static members. *Test:* run tests.
+- [x] **T8.3** Visibility checks for `public`, `protected`, `private`, and the default (§11.2). *Test:* error tests.
+- [x] **T8.4** Constructors: overloads, `this(...)`, `super(...)`, implicit constructors, and definite assignment of non-null fields (§11.3). *Test:* run and error tests.
+- [x] **T8.5** Object layout and runtime type information: header with type pointer, vtable, type name, and parent type. *Test:* IR and C snapshots.
+- [x] **T8.6** Inheritance: `extends`, virtual dispatch, `final` classes and methods, `abstract` classes and methods, `super.method()`, and the implicit `Object` root with `toString` and `hashCode`. *Test:* run test covering example 17's classes; error tests for instantiating abstract classes and overriding `final` methods. (`equals(Object?)` moved to T10.7; example 17 itself needs arrays, T9.5.)
+- [x] **T8.7** The `@Override` rule as a compiler-known annotation (generalized in Phase 15). *Test:* error tests for a missing and a misplaced `@Override`.
 - [ ] **T8.8** Interfaces: abstract methods, `default` and `static` methods, interfaces extending interfaces, and default-method conflicts. Choose and document the interface dispatch strategy (recommended: per-class interface tables found by interface ID). *Test:* run and error tests.
 - [ ] **T8.9** Structs implementing interfaces, with boxing on conversion. *Test:* run test; IR snapshot shows the allocation.
 - [ ] **T8.10** `is` (with binding), `as` downcasts, and type patterns in `switch`. A failed cast stops the program (becomes `CastException` in T11.8). *Test:* run tests.
-- [ ] **T8.11** Example 04 passes. *Test:* example test.
+- [x] **T8.11** Example 04 passes. *Test:* example test.
 
 ## Phase 9 — Arrays
 
@@ -197,6 +197,7 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 - [ ] **T9.2** Indexing with bounds checks, `length()`, multi-dimensional arrays, array invariance. *Test:* run tests; out-of-bounds test with expected exit code.
 - [ ] **T9.3** For-each over arrays, with a fresh variable per iteration. *Test:* example 15 passes.
 - [ ] **T9.4** `values()` on enums (§14). *Test:* run test iterating every constant.
+- [ ] **T9.5** Example 17 passes (an array of shapes). *Test:* example test.
 
 ## Phase 10 — Null safety and nullable values
 
@@ -206,6 +207,7 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 - [ ] **T10.4** Nullable value types stored as value plus flag, without allocation (§7.5). *Test:* IR snapshot shows no allocation.
 - [ ] **T10.5** Nullable arrays and arrays of nullable elements. *Test:* run tests.
 - [ ] **T10.6** Examples 02 and 16 pass. *Test:* example tests.
+- [ ] **T10.7** `Object.equals(Object? other)` (identity by default, overridable), which needs a nullable parameter (§11.4). *Test:* run test.
 
 ## Phase 11 — Exceptions
 

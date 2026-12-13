@@ -1,9 +1,11 @@
-//! Structs and enums (Specification §13, §14): declarations and members, `this`, field and
-//! method access, struct literals, and constructors.
+//! Structs, classes, and enums (Specification §11, §13, §14): declarations and members,
+//! `this`, field and method access, struct literals, and constructors. Inheritance and
+//! virtual methods are in classes.rs.
 
+use super::classes::override_annotation;
 use super::*;
 
-/// A struct member with a body to check after every signature is known.
+/// A member with a body to check after every signature is known.
 pub(super) enum MemberBody<'a> {
     Method(&'a Function, FnId),
     Constructor(&'a Constructor, FnId),
@@ -16,6 +18,14 @@ struct PlaceProblem {
     note: Option<&'static str>,
 }
 
+/// What a member's modifiers say.
+struct Mods {
+    access: Access,
+    is_static: bool,
+    is_final: bool,
+    is_abstract: bool,
+}
+
 const METHODS_CANNOT_CHANGE_THIS: &str = "methods that change a struct are an open design \
      question (Specification §13.3); return a changed copy instead, or use a constructor";
 
@@ -24,13 +34,16 @@ impl Checker<'_> {
 
     pub(super) fn type_ref_span(&self, found: TypeRef) -> Span {
         match found {
-            TypeRef::Struct(s) => self.out.structs[s.0 as usize].span,
+            TypeRef::Def(d) => self.out.defs[d.0 as usize].span,
             TypeRef::Enum(e) => self.out.enums[e.0 as usize].span,
         }
     }
 
-    fn type_modifiers(&mut self, modifiers: &Modifiers, what: &str) {
+    fn type_modifiers(&mut self, modifiers: &Modifiers, allowed: &[Modifier], what: &str) {
         for &(modifier, span) in &modifiers.list {
+            if allowed.contains(&modifier) {
+                continue;
+            }
             let mut diagnostic =
                 Diagnostic::error(format!("`{}` is not allowed on {what}", modifier.as_str()))
                     .with_code(codes::E0122)
@@ -44,46 +57,79 @@ impl Checker<'_> {
             }
             self.push(diagnostic);
         }
+        if modifiers.has(Modifier::Abstract) && modifiers.has(Modifier::Final) {
+            let span = modifiers.list[0].1;
+            self.error(
+                codes::E0122,
+                span,
+                format!("{what} cannot be both `abstract` and `final`"),
+                "an abstract class must be extended to be used",
+            );
+        }
+        self.misplaced_override(modifiers, what);
     }
 
-    pub(super) fn declare_struct(&mut self, decl: &TypeDecl) -> Option<StructId> {
-        self.type_modifiers(&decl.modifiers, "a struct");
+    /// Declares the name of a struct or class; its members come later.
+    pub(super) fn declare_def(&mut self, decl: &TypeDecl, kind: DefKind) -> DefId {
+        let (what, allowed): (&str, &[Modifier]) = match kind {
+            DefKind::Struct => ("a struct", &[]),
+            DefKind::Class => ("a class", &[Modifier::Abstract, Modifier::Final]),
+            DefKind::Interface => ("an interface", &[]),
+        };
+        self.type_modifiers(&decl.modifiers, allowed, what);
         if let Some(param) = decl.type_params.first() {
-            self.unsupported(param.span, "generic structs", "Phase 13");
+            self.unsupported(param.span, "generic types", "Phase 13");
         }
-        if let Some(&parent) = decl.extends.first() {
-            self.error(
-                codes::E0131,
-                self.ast[parent].span,
-                "structs cannot extend other types",
-                "remove this",
-            );
+        if kind == DefKind::Struct {
+            if let Some(&parent) = decl.extends.first() {
+                self.error(
+                    codes::E0131,
+                    self.ast[parent].span,
+                    "structs cannot extend other types",
+                    "remove this",
+                );
+            }
         }
         if let Some(&interface) = decl.implements.first() {
             self.unsupported(self.ast[interface].span, "interfaces", "Phase 8");
         }
-        let id = StructId(self.out.structs.len() as u32);
-        let ty = self.out.types.intern(TyKind::Struct {
-            id: id.0,
-            name: decl.name.name.clone(),
+        let id = DefId(self.out.defs.len() as u32);
+        let name = decl.name.name.clone();
+        let ty = self.out.types.intern(match kind {
+            DefKind::Struct => TyKind::Struct {
+                id: id.0,
+                name: name.clone(),
+            },
+            DefKind::Class => TyKind::Class {
+                id: id.0,
+                name: name.clone(),
+            },
+            DefKind::Interface => TyKind::Interface {
+                id: id.0,
+                name: name.clone(),
+            },
         });
-        self.out.structs.push(StructInfo {
-            name: decl.name.name.clone(),
+        self.out.defs.push(TypeDef {
+            kind,
+            name: name.clone(),
             span: decl.name.span,
             ty,
+            parent: None,
+            is_abstract: decl.modifiers.has(Modifier::Abstract),
+            is_final: decl.modifiers.has(Modifier::Final),
             fields: Vec::new(),
             methods: HashMap::new(),
             constructors: Vec::new(),
             statics: HashMap::new(),
             to_string: None,
+            vtable: Vec::new(),
         });
-        self.type_decls
-            .insert(decl.name.name.clone(), TypeRef::Struct(id));
-        Some(id)
+        self.type_decls.insert(name, TypeRef::Def(id));
+        id
     }
 
     pub(super) fn declare_enum(&mut self, decl: &EnumDecl) {
-        self.type_modifiers(&decl.modifiers, "an enum");
+        self.type_modifiers(&decl.modifiers, &[], "an enum");
         let id = EnumId(self.out.enums.len() as u32);
         let ty = self.out.types.intern(TyKind::Enum {
             id: id.0,
@@ -109,20 +155,23 @@ impl Checker<'_> {
             .insert(decl.name.name.clone(), TypeRef::Enum(id));
     }
 
-    /// Reports modifiers a struct member cannot have; returns (is_private, is_static, is_final).
+    /// Reports modifiers a member cannot have. Struct members are public by default and class
+    /// members private (Specification §11.2, §13.1).
     fn member_modifiers(
         &mut self,
+        owner: DefId,
         modifiers: &Modifiers,
         allowed: &[Modifier],
         what: &str,
-    ) -> (bool, bool, bool) {
+    ) -> Mods {
+        let is_struct = self.out.defs[owner.0 as usize].kind == DefKind::Struct;
         for &(modifier, span) in &modifiers.list {
-            if allowed.contains(&modifier) {
+            if allowed.contains(&modifier) && !(is_struct && modifier == Modifier::Protected) {
                 continue;
             }
             match modifier {
                 Modifier::Async => self.unsupported(span, "async methods", "Phase 19"),
-                Modifier::Protected => self.push(
+                Modifier::Protected if is_struct => self.push(
                     Diagnostic::error(format!("`protected` is not allowed on {what}"))
                         .with_code(codes::E0122)
                         .with_primary(span, "remove this")
@@ -138,17 +187,27 @@ impl Checker<'_> {
                 ),
             }
         }
-        (
-            modifiers.has(Modifier::Private),
-            modifiers.has(Modifier::Static),
-            modifiers.has(Modifier::Final),
-        )
+        let access = if modifiers.has(Modifier::Public) {
+            Access::Public
+        } else if modifiers.has(Modifier::Protected) && !is_struct {
+            Access::Protected
+        } else if modifiers.has(Modifier::Private) || !is_struct {
+            Access::Private
+        } else {
+            Access::Public
+        };
+        Mods {
+            access,
+            is_static: modifiers.has(Modifier::Static),
+            is_final: modifiers.has(Modifier::Final),
+            is_abstract: modifiers.has(Modifier::Abstract),
+        }
     }
 
     /// The span of a member already named `name`, for duplicate checks. Methods may share a
     /// name with each other (overloads), but not with fields.
-    fn member_named(&self, id: StructId, name: &str) -> Option<Span> {
-        let info = &self.out.structs[id.0 as usize];
+    fn member_named(&self, id: DefId, name: &str) -> Option<Span> {
+        let info = &self.out.defs[id.0 as usize];
         if let Some(field) = info.field(name) {
             return Some(info.fields[field as usize].span);
         }
@@ -163,14 +222,14 @@ impl Checker<'_> {
     pub(super) fn declare_members<'a>(
         &mut self,
         decl: &'a TypeDecl,
-        id: StructId,
+        id: DefId,
     ) -> Vec<MemberBody<'a>> {
         let mut bodies = Vec::new();
-        let struct_ty = self.out.structs[id.0 as usize].ty;
-        let struct_name = self.out.structs[id.0 as usize].name.clone();
+        let def_ty = self.out.defs[id.0 as usize].ty;
+        let def_name = self.out.defs[id.0 as usize].name.clone();
         for member in &decl.members {
             match member {
-                Member::Field(field) => self.declare_field(field, id, &struct_name),
+                Member::Field(field) => self.declare_field(field, id, &def_name),
                 Member::Method(method) => {
                     if let Some(fid) = self.declare_method(method, id) {
                         bodies.push(MemberBody::Method(method, fid));
@@ -178,17 +237,19 @@ impl Checker<'_> {
                 }
                 // The parser already checked the constructor's name.
                 Member::Constructor(constructor) => {
-                    let (is_private, _, _) = self.member_modifiers(
+                    let mods = self.member_modifiers(
+                        id,
                         &constructor.modifiers,
-                        &[Modifier::Public, Modifier::Private],
+                        &[Modifier::Public, Modifier::Protected, Modifier::Private],
                         "a constructor",
                     );
+                    self.misplaced_override(&constructor.modifiers, "a constructor");
                     let params: Vec<Ty> = constructor
                         .params
                         .iter()
                         .map(|param| self.resolve_type(param.ty))
                         .collect();
-                    let existing = self.out.structs[id.0 as usize].constructors.clone();
+                    let existing = self.out.defs[id.0 as usize].constructors.clone();
                     if let Some(&other) = existing
                         .iter()
                         .find(|&&other| self.out.functions[other.0 as usize].params == params)
@@ -196,7 +257,7 @@ impl Checker<'_> {
                         let first = self.out.functions[other.0 as usize].span;
                         self.push(
                             Diagnostic::error(format!(
-                                "`{struct_name}` already has a constructor with the same parameter types"
+                                "`{def_name}` already has a constructor with the same parameter types"
                             ))
                             .with_code(codes::E0101)
                             .with_primary(constructor.name.span, "declared again here")
@@ -204,36 +265,63 @@ impl Checker<'_> {
                         );
                         continue;
                     }
-                    let fid = FnId(self.out.functions.len() as u32);
-                    self.out.functions.push(FnSig {
-                        name: struct_name.clone(),
-                        params,
-                        ret: struct_ty,
-                        span: constructor.name.span,
-                        kind: FnKind::Constructor,
-                        owner: Some(id),
-                        is_private,
-                        this: None,
-                    });
-                    self.out.structs[id.0 as usize].constructors.push(fid);
+                    let fid = self.push_constructor(id, params, constructor.name.span, mods.access);
                     bodies.push(MemberBody::Constructor(constructor, fid));
                 }
             }
         }
+        // A class without constructors gets a public one without parameters (§11.3).
+        let info = &self.out.defs[id.0 as usize];
+        if info.kind == DefKind::Class && info.constructors.is_empty() {
+            let span = info.span;
+            let fid = self.push_constructor(id, Vec::new(), span, Access::Public);
+            self.out.functions[fid.0 as usize].implicit = true;
+        }
+        let _ = def_ty;
         bodies
     }
 
-    fn declare_field(&mut self, field: &VarDecl, id: StructId, struct_name: &str) {
-        let (is_private, is_static, is_final) = self.member_modifiers(
+    pub(super) fn push_constructor(
+        &mut self,
+        owner: DefId,
+        params: Vec<Ty>,
+        span: Span,
+        access: Access,
+    ) -> FnId {
+        let info = &self.out.defs[owner.0 as usize];
+        let fid = FnId(self.out.functions.len() as u32);
+        self.out.functions.push(FnSig {
+            name: info.name.clone(),
+            params,
+            ret: info.ty,
+            span,
+            kind: FnKind::Constructor,
+            owner: Some(owner),
+            access,
+            this: None,
+            is_abstract: false,
+            is_final: false,
+            slot: None,
+            implicit: false,
+        });
+        self.out.defs[owner.0 as usize].constructors.push(fid);
+        fid
+    }
+
+    fn declare_field(&mut self, field: &VarDecl, id: DefId, def_name: &str) {
+        let mods = self.member_modifiers(
+            id,
             &field.modifiers,
             &[
                 Modifier::Public,
+                Modifier::Protected,
                 Modifier::Private,
                 Modifier::Static,
                 Modifier::Final,
             ],
             "a field",
         );
+        self.misplaced_override(&field.modifiers, "a field");
         let ty = match field.ty {
             Some(ty) => {
                 let ty = self.resolve_type(ty);
@@ -261,44 +349,67 @@ impl Checker<'_> {
             self.already_declared(&field.name, previous);
             return;
         }
-        if is_static {
+        if mods.is_static {
             let global = GlobalId(self.out.globals.len() as u32);
             self.out.globals.push(GlobalVar {
-                name: format!("{struct_name}.{}", field.name.name),
+                name: format!("{def_name}.{}", field.name.name),
                 ty,
-                is_final,
+                is_final: mods.is_final,
                 span: field.name.span,
                 constant: None,
                 init: field.init,
                 owner: Some(id),
-                is_private,
+                access: mods.access,
             });
-            self.out.structs[id.0 as usize]
+            self.out.defs[id.0 as usize]
                 .statics
                 .insert(field.name.name.clone(), global);
         } else {
-            self.out.structs[id.0 as usize].fields.push(Field {
+            self.out.defs[id.0 as usize].fields.push(Field {
                 name: field.name.name.clone(),
                 ty,
                 span: field.name.span,
-                is_private,
-                is_final,
+                access: mods.access,
+                is_final: mods.is_final,
                 init: field.init,
             });
         }
     }
 
-    fn declare_method(&mut self, method: &Function, id: StructId) -> Option<FnId> {
-        let (is_private, is_static, _) = self.member_modifiers(
-            &method.modifiers,
-            &[Modifier::Public, Modifier::Private, Modifier::Static],
-            "a struct method",
-        );
-        if method.body.is_none() {
+    fn declare_method(&mut self, method: &Function, id: DefId) -> Option<FnId> {
+        let is_class = self.out.defs[id.0 as usize].kind == DefKind::Class;
+        let allowed: &[Modifier] = if is_class {
+            &[
+                Modifier::Public,
+                Modifier::Protected,
+                Modifier::Private,
+                Modifier::Static,
+                Modifier::Final,
+                Modifier::Abstract,
+            ]
+        } else {
+            &[Modifier::Public, Modifier::Private, Modifier::Static]
+        };
+        let what = if is_class {
+            "a method"
+        } else {
+            "a struct method"
+        };
+        let mods = self.member_modifiers(id, &method.modifiers, allowed, what);
+        if mods.is_abstract {
+            self.check_abstract_method(
+                method,
+                id,
+                mods.is_static,
+                mods.access == Access::Private,
+                mods.is_final,
+            );
+        } else if method.body.is_none() {
             self.push(
                 Diagnostic::error(format!("method `{}` has no body", method.name.name))
                     .with_code(codes::E0123)
-                    .with_primary(method.name.span, "add a body in `{ }`"),
+                    .with_primary(method.name.span, "add a body in `{ }`")
+                    .with_note("only `abstract` methods are declared without a body"),
             );
         }
         if let Some(param) = method.type_params.first() {
@@ -311,7 +422,7 @@ impl Checker<'_> {
             .collect();
         let ret = self.resolve_type(method.return_type);
         let name = &method.name.name;
-        let info = &self.out.structs[id.0 as usize];
+        let info = &self.out.defs[id.0 as usize];
         let is_field = info.field(name).is_some() || info.statics.contains_key(name);
         let overloads = info.methods.get(name).cloned().unwrap_or_default();
         if is_field {
@@ -341,20 +452,27 @@ impl Checker<'_> {
             params: params.clone(),
             ret,
             span: method.name.span,
-            kind: if is_static {
+            kind: if mods.is_static {
                 FnKind::Static
             } else {
                 FnKind::Method
             },
             owner: Some(id),
-            is_private,
+            access: mods.access,
             this: None,
+            is_abstract: mods.is_abstract,
+            is_final: mods.is_final,
+            slot: None,
+            implicit: false,
         });
-        // A declared `string toString()` replaces the generated text (Specification §13.2).
-        if name == "toString" && params.is_empty() && !is_static {
+        if let Some(span) = override_annotation(&method.modifiers) {
+            self.override_marks.insert(fid, span);
+        }
+        // A struct's declared `string toString()` replaces the generated text (§13.2).
+        if !is_class && name == "toString" && params.is_empty() && !mods.is_static {
             let string = self.prim(P::String);
             if ret == string {
-                self.out.structs[id.0 as usize].to_string = Some(fid);
+                self.out.defs[id.0 as usize].to_string = Some(fid);
             } else if !self.is_error(ret) {
                 self.error(
                     codes::E0103,
@@ -364,7 +482,7 @@ impl Checker<'_> {
                 );
             }
         }
-        self.out.structs[id.0 as usize]
+        self.out.defs[id.0 as usize]
             .methods
             .entry(name.clone())
             .or_default()
@@ -374,8 +492,8 @@ impl Checker<'_> {
 
     /// Specification §13.2: a struct cannot contain itself by value.
     pub(super) fn check_recursive_structs(&mut self) {
-        for start in 0..self.out.structs.len() as u32 {
-            let start = StructId(start);
+        for start in 0..self.out.defs.len() as u32 {
+            let start = DefId(start);
             if self.recursive.contains(&start) {
                 continue;
             }
@@ -384,14 +502,14 @@ impl Checker<'_> {
             };
             let mut chain: Vec<String> = Vec::new();
             for &(owner, field) in &path {
-                let info = &self.out.structs[owner.0 as usize];
+                let info = &self.out.defs[owner.0 as usize];
                 chain.push(format!(
                     "{}.{}",
                     info.name, info.fields[field as usize].name
                 ));
                 self.recursive.insert(owner);
             }
-            let info = &self.out.structs[start.0 as usize];
+            let info = &self.out.defs[start.0 as usize];
             chain.push(info.name.clone());
             self.push(
                 Diagnostic::error(format!("struct `{}` contains itself", info.name))
@@ -404,19 +522,15 @@ impl Checker<'_> {
     }
 
     /// Fields leading from `start` back to itself, if any.
-    fn containment_cycle(&self, start: StructId) -> Option<Vec<(StructId, u32)>> {
-        let mut stack: Vec<(StructId, Vec<(StructId, u32)>)> = vec![(start, Vec::new())];
+    fn containment_cycle(&self, start: DefId) -> Option<Vec<(DefId, u32)>> {
+        let mut stack: Vec<(DefId, Vec<(DefId, u32)>)> = vec![(start, Vec::new())];
         let mut seen = HashSet::new();
         while let Some((current, path)) = stack.pop() {
-            for (index, field) in self.out.structs[current.0 as usize]
-                .fields
-                .iter()
-                .enumerate()
-            {
+            for (index, field) in self.out.defs[current.0 as usize].fields.iter().enumerate() {
                 let TyKind::Struct { id, .. } = self.out.types.kind(field.ty) else {
                     continue;
                 };
-                let next = StructId(*id);
+                let next = DefId(*id);
                 let mut path = path.clone();
                 path.push((current, index as u32));
                 if next == start {
@@ -431,8 +545,8 @@ impl Checker<'_> {
     }
 
     /// Field initializers run wherever a value is created, so they cannot use `this`.
-    pub(super) fn check_field_initializers(&mut self, id: StructId) {
-        let fields: Vec<(ExprId, Ty)> = self.out.structs[id.0 as usize]
+    pub(super) fn check_field_initializers(&mut self, id: DefId) {
+        let fields: Vec<(ExprId, Ty)> = self.out.defs[id.0 as usize]
             .fields
             .iter()
             .filter_map(|f| f.init.map(|init| (init, f.ty)))
@@ -445,6 +559,7 @@ impl Checker<'_> {
                 this: None,
                 is_constructor: false,
                 pending_fields: Vec::new(),
+                constructor_call: None,
             });
             self.check_expr(init, Some(ty));
             self.coerce(init, ty, "the field's type");
@@ -471,11 +586,13 @@ impl Checker<'_> {
             this: None,
             is_constructor: true,
             pending_fields: Vec::new(),
+            constructor_call: None,
         });
-        let this = self.declare_this(id, constructor.name.span, false);
+        let is_class = self.is_class_def(owner);
+        let this = self.declare_this(id, constructor.name.span, is_class);
         // Fields without any default must be assigned before `this` is complete. Hidden locals
         // (their names are not identifiers) let definite assignment track them.
-        let fields: Vec<(String, Ty, Span, bool)> = self.out.structs[owner.0 as usize]
+        let fields: Vec<(String, Ty, Span, bool)> = self.out.defs[owner.0 as usize]
             .fields
             .iter()
             .map(|f| (f.name.clone(), f.ty, f.span, f.init.is_some()))
@@ -492,9 +609,34 @@ impl Checker<'_> {
                 self.declare_local(&hidden, ty, false, false)
             });
         }
+        // A class constructor may start with `this(...)` or `super(...)`; otherwise it
+        // calls `super()` implicitly.
+        let first_call =
+            constructor
+                .body
+                .stmts
+                .first()
+                .and_then(|&stmt| match &self.ast[stmt].kind {
+                    StmtKind::Expr(expr) => match &self.ast[*expr].kind {
+                        ExprKind::Call { callee, .. }
+                            if matches!(
+                                self.ast[*callee].kind,
+                                ExprKind::This | ExprKind::Super
+                            ) =>
+                        {
+                            Some(*callee)
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                });
         if let Some(context) = &mut self.context {
             context.this = this;
             context.pending_fields = pending;
+            context.constructor_call = first_call;
+        }
+        if is_class && first_call.is_none() {
+            self.implicit_super(owner, constructor.name.span);
         }
         for (param, ty) in constructor.params.iter().zip(params) {
             if let Some(local) = self.declare_local(&param.name, ty, param.is_final, true) {
@@ -515,7 +657,7 @@ impl Checker<'_> {
         let Some(context) = self.context.as_ref().filter(|c| c.is_constructor) else {
             return Vec::new();
         };
-        let info = &self.out.structs[context.id.0 as usize];
+        let info = &self.out.defs[context.id.0 as usize];
         context
             .pending_fields
             .iter()
@@ -549,7 +691,7 @@ impl Checker<'_> {
     // ===== `this` ================================================================
 
     /// The `this` local, or `None` after reporting that there is none here.
-    fn this_local(&mut self, span: Span, what: &str) -> Option<(LocalId, Ty)> {
+    pub(super) fn this_local(&mut self, span: Span, what: &str) -> Option<(LocalId, Ty)> {
         match &self.context {
             Some(StructContext {
                 this: Some(local), ..
@@ -580,7 +722,7 @@ impl Checker<'_> {
     }
 
     /// Uses of the whole `this` in a constructor need every field assigned first.
-    fn check_this_complete(&mut self, span: Span, what: &str) {
+    pub(super) fn check_this_complete(&mut self, span: Span, what: &str) {
         let missing = self.unassigned_fields();
         if missing.is_empty() {
             return;
@@ -613,33 +755,39 @@ impl Checker<'_> {
     }
 
     /// A field read through `this`, written as `field` or `this.field`.
-    fn check_field_read(&mut self, field: u32, span: Span) {
-        let Some(context) = self.context.as_ref().filter(|c| c.is_constructor) else {
+    fn check_field_read(&mut self, owner: DefId, field: u32, span: Span) {
+        // Only the constructor's own fields can be unassigned; inherited ones are set first.
+        let Some(context) = self
+            .context
+            .as_ref()
+            .filter(|c| c.is_constructor && c.id == owner)
+        else {
             return;
         };
         if let Some(Some(local)) = context.pending_fields.get(field as usize).copied() {
-            if !self.flow.is_assigned(local) {
-                let name = &self.out.structs[context.id.0 as usize].fields[field as usize].name;
+            if !self.flow.is_assigned(local) && self.reported_reads.insert(local) {
+                let name = &self.out.defs[context.id.0 as usize].fields[field as usize].name;
                 self.push(
                     Diagnostic::error(format!("field `{name}` is used before it is assigned"))
                         .with_code(codes::E0111)
                         .with_primary(span, "may not have a value here"),
                 );
-                Flow::set(&mut self.flow.assigned, local); // report once
             }
         }
     }
 
     /// A plain name that means `this.field`.
-    pub(super) fn this_field(&mut self, owner: StructId, field: u32, span: Span) -> Ty {
-        let name = self.out.structs[owner.0 as usize].fields[field as usize]
+    pub(super) fn this_field(&mut self, owner: DefId, field: u32, span: Span) -> Ty {
+        let name = self.out.defs[owner.0 as usize].fields[field as usize]
             .name
             .clone();
         if self.this_local(span, &format!("field `{name}`")).is_none() {
             return self.error_ty();
         }
-        self.check_field_read(field, span);
-        self.out.structs[owner.0 as usize].fields[field as usize].ty
+        let access = self.out.defs[owner.0 as usize].fields[field as usize].access;
+        self.check_access(owner, access, span, &format!("field `{name}`"));
+        self.check_field_read(owner, field, span);
+        self.out.defs[owner.0 as usize].fields[field as usize].ty
     }
 
     /// A method called by its plain name, on `this`.
@@ -650,10 +798,6 @@ impl Checker<'_> {
         {
             self.check_this_complete(name.span, &format!("`{}` is called", name.name));
         }
-    }
-
-    fn is_this(&self, expr: ExprId) -> bool {
-        matches!(self.ast[expr].kind, ExprKind::This)
     }
 
     // ===== member access =========================================================
@@ -672,18 +816,113 @@ impl Checker<'_> {
         }
     }
 
-    fn check_access(&mut self, owner: StructId, is_private: bool, span: Span, what: &str) {
-        if is_private && self.context.as_ref().map(|c| c.id) != Some(owner) {
-            let struct_name = &self.out.structs[owner.0 as usize].name;
-            let label = format!("only code inside `{struct_name}` can use it");
-            self.error(codes::E0130, span, format!("{what} is private"), label);
+    /// Whether code here can use a member of `owner` with `access` (Specification §11.2).
+    pub(super) fn can_access(&self, owner: DefId, access: Access) -> bool {
+        let here = self.context.as_ref().map(|c| c.id);
+        match access {
+            Access::Public => true,
+            Access::Private => here == Some(owner),
+            Access::Protected => here.is_some_and(|h| self.is_subclass(h, owner)),
         }
     }
 
-    fn check_args(&mut self, args: &[ExprId]) {
+    pub(super) fn check_access(&mut self, owner: DefId, access: Access, span: Span, what: &str) {
+        if self.can_access(owner, access) {
+            return;
+        }
+        let owner_name = &self.out.defs[owner.0 as usize].name;
+        let (adjective, label) = match access {
+            Access::Protected => (
+                "protected",
+                format!("only `{owner_name}` and its subclasses can use it"),
+            ),
+            _ => (
+                "private",
+                format!("only code inside `{owner_name}` can use it"),
+            ),
+        };
+        self.error(codes::E0130, span, format!("{what} is {adjective}"), label);
+    }
+
+    pub(super) fn check_args(&mut self, args: &[ExprId]) {
         for &arg in args {
             self.check_expr(arg, None);
         }
+    }
+
+    fn kind_word(&self, def: DefId) -> &'static str {
+        match self.out.defs[def.0 as usize].kind {
+            DefKind::Struct => "struct",
+            DefKind::Class => "class",
+            DefKind::Interface => "interface",
+        }
+    }
+
+    fn is_this_or_super(&self, expr: ExprId) -> bool {
+        matches!(self.ast[expr].kind, ExprKind::This | ExprKind::Super)
+    }
+
+    /// The type of a member access's object, with `this` and `super` handled; also whether
+    /// it is `super`. `whole` is false when only a field is read, which a constructor may do
+    /// before every field is assigned.
+    fn receiver_type(&mut self, object: ExprId, whole: bool) -> Option<(Ty, bool)> {
+        let span = self.ast[object].span;
+        match self.ast[object].kind {
+            ExprKind::This if whole => Some((self.this_value(object, span), false)),
+            ExprKind::This => Some((self.this_object(object)?, false)),
+            ExprKind::Super => {
+                let (local, _) = self.this_local(span, "`super`")?;
+                let class = self.context.as_ref().expect("`this` is in a struct").id;
+                let parent = self.out.defs[class.0 as usize]
+                    .parent
+                    .filter(|_| self.is_class_def(class));
+                let Some(parent) = parent else {
+                    self.error(
+                        codes::E0131,
+                        span,
+                        "`super` can only be used in a class",
+                        "there is no superclass here",
+                    );
+                    return None;
+                };
+                let ty = self.out.defs[parent.0 as usize].ty;
+                self.out
+                    .resolutions
+                    .insert(object, Resolution::Local(local));
+                self.out.expr_types.insert(object, ty);
+                if whole {
+                    self.check_this_complete(span, "`super` is used");
+                }
+                Some((ty, true))
+            }
+            _ => Some((self.check_expr(object, None), false)),
+        }
+    }
+
+    /// Every field name of a definition and its superclasses, for suggestions.
+    fn field_names(&self, def: DefId) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut current = Some(def);
+        while let Some(d) = current {
+            names.extend(
+                self.out.defs[d.0 as usize]
+                    .fields
+                    .iter()
+                    .map(|f| f.name.clone()),
+            );
+            current = self.out.defs[d.0 as usize].parent;
+        }
+        names
+    }
+
+    fn method_names(&self, def: DefId) -> Vec<String> {
+        let mut names = Vec::new();
+        let mut current = Some(def);
+        while let Some(d) = current {
+            names.extend(self.out.defs[d.0 as usize].methods.keys().cloned());
+            current = self.out.defs[d.0 as usize].parent;
+        }
+        names
     }
 
     /// `value.name` outside a call.
@@ -702,44 +941,45 @@ impl Checker<'_> {
         if let Some(found) = self.type_object(object) {
             return self.static_member(id, found, name);
         }
-        let ty = if self.is_this(object) {
-            match self.this_object(object) {
-                Some(ty) => ty,
-                None => return self.error_ty(),
-            }
-        } else {
-            self.check_expr(object, None)
+        let Some((ty, _)) = self.receiver_type(object, false) else {
+            return self.error_ty();
         };
         if self.is_error(ty) {
             return ty;
         }
-        match self.out.types.kind(ty).clone() {
-            TyKind::Struct { id: s, .. } => {
-                let s = StructId(s);
-                let info = &self.out.structs[s.0 as usize];
-                if let Some(field) = info.field(&name.name) {
-                    let (field_ty, is_private) = {
-                        let f = &info.fields[field as usize];
-                        (f.ty, f.is_private)
-                    };
-                    self.check_access(s, is_private, name.span, &format!("field `{}`", name.name));
-                    if self.is_this(object) {
-                        self.check_field_read(field, name.span);
-                    }
-                    self.out.resolutions.insert(id, Resolution::Field(s, field));
-                    return field_ty;
+        if let Some(def) = self.def_of(ty) {
+            if let Some((owner, field)) = self.find_field(def, &name.name) {
+                let f = &self.out.defs[owner.0 as usize].fields[field as usize];
+                let (field_ty, access) = (f.ty, f.access);
+                self.check_access(owner, access, name.span, &format!("field `{}`", name.name));
+                if self.is_this_or_super(object) {
+                    self.check_field_read(owner, field, name.span);
                 }
-                if info.methods.contains_key(&name.name) || name.name == "toString" {
-                    self.method_not_field(name);
-                } else {
-                    let candidates: Vec<&str> =
-                        info.fields.iter().map(|f| f.name.as_str()).collect();
-                    let message = format!("struct `{}` has no field `{}`", info.name, name.name);
-                    let suggestion =
-                        suggest(&name.name, candidates.into_iter()).map(str::to_string);
-                    self.unknown_member(message, name.span, suggestion);
-                }
+                self.out
+                    .resolutions
+                    .insert(id, Resolution::Field(owner, field));
+                return field_ty;
             }
+            let is_struct = self.out.defs[def.0 as usize].kind == DefKind::Struct;
+            if !self.find_methods(def, &name.name).is_empty()
+                || (is_struct && name.name == "toString")
+            {
+                self.method_not_field(name);
+            } else {
+                let message = format!(
+                    "{} `{}` has no field `{}`",
+                    self.kind_word(def),
+                    self.out.defs[def.0 as usize].name,
+                    name.name
+                );
+                let candidates = self.field_names(def);
+                let suggestion =
+                    suggest(&name.name, candidates.iter().map(String::as_str)).map(str::to_string);
+                self.unknown_member(message, name.span, suggestion);
+            }
+            return self.error_ty();
+        }
+        match self.out.types.kind(ty).clone() {
             TyKind::Enum {
                 name: enum_name, ..
             } => {
@@ -788,36 +1028,40 @@ impl Checker<'_> {
         self.push(diagnostic);
     }
 
-    /// `Struct.staticField` or `Enum.CONSTANT`.
+    /// `Type.staticField` or `Enum.CONSTANT`.
     fn static_member(&mut self, id: ExprId, found: TypeRef, name: &Ident) -> Ty {
         match found {
-            TypeRef::Struct(s) => {
-                let info = &self.out.structs[s.0 as usize];
-                if let Some(&global) = info.statics.get(&name.name) {
+            TypeRef::Def(s) => {
+                if let Some(global) = self.find_static(s, &name.name) {
                     let g = &self.out.globals[global.0 as usize];
-                    let (ty, is_private) = (g.ty, g.is_private);
-                    self.check_access(s, is_private, name.span, &format!("`{}`", name.name));
+                    let (ty, access, owner) = (g.ty, g.access, g.owner.unwrap_or(s));
+                    self.check_access(owner, access, name.span, &format!("`{}`", name.name));
                     self.out.resolutions.insert(id, Resolution::Global(global));
                     return ty;
                 }
-                if info.methods.contains_key(&name.name) {
+                let info_name = self.out.defs[s.0 as usize].name.clone();
+                if !self.find_methods(s, &name.name).is_empty() {
                     self.method_not_field(name);
-                } else if info.field(&name.name).is_some() {
-                    let struct_name = info.name.clone();
+                } else if self.find_field(s, &name.name).is_some() {
                     self.push(
                         Diagnostic::error(format!("`{}` is not a static field", name.name))
                             .with_code(codes::E0131)
                             .with_primary(name.span, "each value has its own")
-                            .with_help(format!("read it from a value of type `{struct_name}`")),
+                            .with_help(format!("read it from a value of type `{info_name}`")),
                     );
                 } else {
                     let message = format!(
-                        "struct `{}` has no static member `{}`",
-                        info.name, name.name
+                        "{} `{info_name}` has no static member `{}`",
+                        self.kind_word(s),
+                        name.name
                     );
-                    let candidates: Vec<&str> = info.statics.keys().map(String::as_str).collect();
-                    let suggestion =
-                        suggest(&name.name, candidates.into_iter()).map(str::to_string);
+                    let candidates: Vec<String> = self.out.defs[s.0 as usize]
+                        .statics
+                        .keys()
+                        .cloned()
+                        .collect();
+                    let suggestion = suggest(&name.name, candidates.iter().map(String::as_str))
+                        .map(str::to_string);
                     self.unknown_member(message, name.span, suggestion);
                 }
             }
@@ -843,7 +1087,7 @@ impl Checker<'_> {
         self.error_ty()
     }
 
-    /// `value.method(args)` and `Type.method(args)`.
+    /// `value.method(args)`, `super.method(args)`, and `Type.method(args)`.
     pub(super) fn method_call(
         &mut self,
         callee: ExprId,
@@ -861,65 +1105,74 @@ impl Checker<'_> {
         if let Some(found) = self.type_object(object) {
             return self.static_call(callee, found, name, args, span);
         }
-        let ty = if self.is_this(object) {
-            self.this_value(object, self.ast[object].span)
-        } else {
-            self.check_expr(object, None)
+        let Some((ty, via_super)) = self.receiver_type(object, true) else {
+            self.check_args(args);
+            return self.error_ty();
         };
         self.out.expr_types.insert(object, ty);
         if self.is_error(ty) {
             self.check_args(args);
             return ty;
         }
-        match self.out.types.kind(ty).clone() {
-            TyKind::Struct { id: s, .. } => {
-                let s = StructId(s);
-                let info = &self.out.structs[s.0 as usize];
-                match info.methods.get(&name.name).cloned() {
-                    Some(overloads) => {
-                        let instance: Vec<FnId> = overloads
-                            .iter()
-                            .copied()
-                            .filter(|&f| self.out.functions[f.0 as usize].kind == FnKind::Method)
-                            .collect();
-                        if instance.is_empty() {
-                            let struct_name = info.name.clone();
-                            self.push(
-                                Diagnostic::error(format!("`{}` is a static method", name.name))
-                                    .with_code(codes::E0131)
-                                    .with_primary(name.span, "called on a value")
-                                    .with_help(format!(
-                                        "call it on the struct: `{struct_name}.{}(...)`",
-                                        name.name
-                                    )),
-                            );
-                            self.check_args(args);
-                            return self.error_ty();
-                        }
-                        let ret = self.overloaded_call(callee, name, &instance, args, span);
-                        self.check_chosen_access(callee, name);
-                        ret
-                    }
-                    None if name.name == "toString" => {
-                        self.builtin_call(callee, BuiltinMethod::ToString, name, args, span)
-                    }
-                    None => {
-                        let message =
-                            format!("struct `{}` has no method `{}`", info.name, name.name);
-                        let candidates: Vec<&str> = info
-                            .methods
-                            .keys()
-                            .map(String::as_str)
-                            .chain(["toString"])
-                            .collect();
-                        let suggestion =
-                            suggest(&name.name, candidates.into_iter()).map(str::to_string);
-                        self.unknown_method_message(message, name.span, suggestion);
-                        self.check_args(args);
-                        self.error_ty()
+        if let Some(def) = self.def_of(ty) {
+            let overloads = self.find_methods(def, &name.name);
+            let def_name = self.out.defs[def.0 as usize].name.clone();
+            if overloads.is_empty() {
+                if self.out.defs[def.0 as usize].kind == DefKind::Struct && name.name == "toString"
+                {
+                    return self.builtin_call(callee, BuiltinMethod::ToString, name, args, span);
+                }
+                let message = format!(
+                    "{} `{def_name}` has no method `{}`",
+                    self.kind_word(def),
+                    name.name
+                );
+                let mut candidates = self.method_names(def);
+                candidates.push("toString".to_string());
+                let suggestion =
+                    suggest(&name.name, candidates.iter().map(String::as_str)).map(str::to_string);
+                self.unknown_method_message(message, name.span, suggestion);
+                self.check_args(args);
+                return self.error_ty();
+            }
+            let instance: Vec<FnId> = overloads
+                .iter()
+                .copied()
+                .filter(|&f| self.out.functions[f.0 as usize].kind == FnKind::Method)
+                .collect();
+            if instance.is_empty() {
+                self.push(
+                    Diagnostic::error(format!("`{}` is a static method", name.name))
+                        .with_code(codes::E0131)
+                        .with_primary(name.span, "called on a value")
+                        .with_help(format!(
+                            "call it on the type: `{def_name}.{}(...)`",
+                            name.name
+                        )),
+                );
+                self.check_args(args);
+                return self.error_ty();
+            }
+            let ret = self.overloaded_call(callee, name, &instance, args, span);
+            self.check_chosen_access(callee, name);
+            if via_super {
+                if let Some(&Resolution::Function(chosen)) = self.out.resolutions.get(&callee) {
+                    if self.out.functions[chosen.0 as usize].is_abstract {
+                        self.error(
+                            codes::E0134,
+                            name.span,
+                            format!(
+                                "`super.{}` is abstract, so there is nothing to call",
+                                name.name
+                            ),
+                            "abstract method",
+                        );
                     }
                 }
             }
+            return ret;
+        }
+        match self.out.types.kind(ty).clone() {
             TyKind::Enum {
                 name: enum_name, ..
             } => match BuiltinMethod::ENUM.iter().find(|(n, _)| *n == name.name) {
@@ -966,8 +1219,8 @@ impl Checker<'_> {
         self.push(diagnostic);
     }
 
-    /// Reports a call to a private method or constructor from outside its struct.
-    fn check_chosen_access(&mut self, callee: ExprId, name: &Ident) {
+    /// Reports a call to a method or constructor this code cannot see.
+    pub(super) fn check_chosen_access(&mut self, callee: ExprId, name: &Ident) {
         if let Some(&Resolution::Function(chosen)) = self.out.resolutions.get(&callee) {
             let sig = &self.out.functions[chosen.0 as usize];
             if let Some(owner) = sig.owner {
@@ -976,12 +1229,12 @@ impl Checker<'_> {
                 } else {
                     format!("method `{}`", name.name)
                 };
-                self.check_access(owner, sig.is_private, name.span, &what);
+                self.check_access(owner, sig.access, name.span, &what);
             }
         }
     }
 
-    /// `Struct.staticMethod(args)` and `Enum.values()`.
+    /// `Type.staticMethod(args)` and `Enum.values()`.
     fn static_call(
         &mut self,
         callee: ExprId,
@@ -991,9 +1244,8 @@ impl Checker<'_> {
         span: Span,
     ) -> Ty {
         match found {
-            TypeRef::Struct(s) => {
-                let info = &self.out.structs[s.0 as usize];
-                let overloads = info.methods.get(&name.name).cloned().unwrap_or_default();
+            TypeRef::Def(s) => {
+                let overloads = self.find_methods(s, &name.name);
                 let statics: Vec<FnId> = overloads
                     .iter()
                     .copied()
@@ -1004,22 +1256,23 @@ impl Checker<'_> {
                     self.check_chosen_access(callee, name);
                     return ret;
                 }
+                let info_name = self.out.defs[s.0 as usize].name.clone();
                 if overloads.is_empty() {
                     let message = format!(
-                        "struct `{}` has no static method `{}`",
-                        info.name, name.name
+                        "{} `{info_name}` has no static method `{}`",
+                        self.kind_word(s),
+                        name.name
                     );
-                    let candidates: Vec<&str> = info.methods.keys().map(String::as_str).collect();
-                    let suggestion =
-                        suggest(&name.name, candidates.into_iter()).map(str::to_string);
+                    let candidates = self.method_names(s);
+                    let suggestion = suggest(&name.name, candidates.iter().map(String::as_str))
+                        .map(str::to_string);
                     self.unknown_method_message(message, name.span, suggestion);
                 } else {
-                    let struct_name = info.name.clone();
                     self.push(
                         Diagnostic::error(format!("`{}` is not a static method", name.name))
                             .with_code(codes::E0131)
-                            .with_primary(name.span, "called on the struct itself")
-                            .with_help(format!("call it on a value of type `{struct_name}`")),
+                            .with_primary(name.span, "called on the type itself")
+                            .with_help(format!("call it on a value of type `{info_name}`")),
                     );
                 }
             }
@@ -1143,15 +1396,14 @@ impl Checker<'_> {
             self.out.expr_types.insert(target, ty);
             return Some(ty);
         }
-        let ty = if self.is_this(object) {
-            self.this_object(object)?
-        } else {
-            self.check_expr(object, None)
-        };
+        let (ty, _) = self.receiver_type(object, false)?;
         if self.is_error(ty) {
             return None;
         }
-        let TyKind::Struct { id: s, .. } = self.out.types.kind(ty).clone() else {
+        let Some(def) = self
+            .def_of(ty)
+            .filter(|&d| self.out.defs[d.0 as usize].kind != DefKind::Interface)
+        else {
             self.error(
                 codes::E0117,
                 span,
@@ -1160,16 +1412,20 @@ impl Checker<'_> {
             );
             return None;
         };
-        let s = StructId(s);
-        let Some(field) = self.out.structs[s.0 as usize].field(&name.name) else {
-            let info = &self.out.structs[s.0 as usize];
-            let message = format!("struct `{}` has no field `{}`", info.name, name.name);
-            let candidates: Vec<&str> = info.fields.iter().map(|f| f.name.as_str()).collect();
-            let suggestion = suggest(&name.name, candidates.into_iter()).map(str::to_string);
+        let Some((owner, field)) = self.find_field(def, &name.name) else {
+            let message = format!(
+                "{} `{}` has no field `{}`",
+                self.kind_word(def),
+                self.out.defs[def.0 as usize].name,
+                name.name
+            );
+            let candidates = self.field_names(def);
+            let suggestion =
+                suggest(&name.name, candidates.iter().map(String::as_str)).map(str::to_string);
             self.unknown_member(message, name.span, suggestion);
             return None;
         };
-        self.field_target(target, Some(object), s, field, name, reads)
+        self.field_target(target, Some(object), owner, field, name, reads)
     }
 
     /// Assignment to a field: `object.field`, or a plain `field` (on `this`) when `object` is
@@ -1178,25 +1434,20 @@ impl Checker<'_> {
         &mut self,
         target: ExprId,
         object: Option<ExprId>,
-        owner: StructId,
+        owner: DefId,
         field: u32,
         name: &Ident,
         reads: bool,
     ) -> Option<Ty> {
-        let through_this = object.is_none_or(|o| self.is_this(o));
+        let through_this = object.is_none_or(|o| self.is_this_or_super(o));
         if object.is_none() {
             self.this_local(name.span, &format!("field `{}`", name.name))?;
         }
-        let (ty, is_private, is_final) = {
-            let f = &self.out.structs[owner.0 as usize].fields[field as usize];
-            (f.ty, f.is_private, f.is_final)
+        let (ty, access, is_final) = {
+            let f = &self.out.defs[owner.0 as usize].fields[field as usize];
+            (f.ty, f.access, f.is_final)
         };
-        self.check_access(
-            owner,
-            is_private,
-            name.span,
-            &format!("field `{}`", name.name),
-        );
+        self.check_access(owner, access, name.span, &format!("field `{}`", name.name));
         let in_constructor = self
             .context
             .as_ref()
@@ -1229,7 +1480,7 @@ impl Checker<'_> {
                 .and_then(|c| c.pending_fields.get(field as usize).copied().flatten());
             if let Some(local) = pending {
                 if reads {
-                    self.check_field_read(field, name.span);
+                    self.check_field_read(owner, field, name.span);
                 }
                 Flow::set(&mut self.flow.assigned, local);
                 Flow::set(&mut self.flow.maybe, local);
@@ -1245,9 +1496,19 @@ impl Checker<'_> {
     /// Why fields of `object` (already checked) cannot change, if they cannot: a struct is a
     /// value, so a field changes only through a variable that holds it.
     fn place_problem(&self, object: Option<ExprId>) -> Option<PlaceProblem> {
+        // Objects are references, so their fields change wherever the reference came from.
+        if object.is_some_and(|o| {
+            self.out
+                .expr_types
+                .get(&o)
+                .is_some_and(|&t| self.is_reference(t))
+        }) {
+            return None;
+        }
         let this_problem = || {
             let context = self.context.as_ref()?;
-            (!context.is_constructor && context.this.is_some()).then(|| PlaceProblem {
+            let is_class = self.is_class_def(context.id);
+            (!is_class && !context.is_constructor && context.this.is_some()).then(|| PlaceProblem {
                 code: codes::E0112,
                 reason: "struct methods cannot change `this`".to_string(),
                 note: Some(METHODS_CANNOT_CHANGE_THIS),
@@ -1264,7 +1525,7 @@ impl Checker<'_> {
             ),
         };
         match &self.ast[object].kind {
-            ExprKind::This => this_problem(),
+            ExprKind::This | ExprKind::Super => this_problem(),
             ExprKind::Name { name, .. } => match self.out.resolutions.get(&object)? {
                 Resolution::Local(local) => self.out.locals[local.0 as usize]
                     .is_final
@@ -1273,7 +1534,7 @@ impl Checker<'_> {
                     .is_final
                     .then(|| final_variable(&name.name)),
                 Resolution::Field(owner, field) => {
-                    let f = &self.out.structs[owner.0 as usize].fields[*field as usize];
+                    let f = &self.out.defs[owner.0 as usize].fields[*field as usize];
                     let in_constructor = self.context.as_ref().is_some_and(|c| c.is_constructor);
                     if f.is_final && !in_constructor {
                         Some(final_variable(&name.name))
@@ -1289,7 +1550,7 @@ impl Checker<'_> {
                 ..
             } => match self.out.resolutions.get(&object)? {
                 Resolution::Field(owner, field) => {
-                    let f = &self.out.structs[owner.0 as usize].fields[*field as usize];
+                    let f = &self.out.defs[owner.0 as usize].fields[*field as usize];
                     let in_constructor = self.context.as_ref().is_some_and(|c| c.is_constructor);
                     if f.is_final && !in_constructor {
                         Some(final_variable(&name.name))
@@ -1339,7 +1600,18 @@ impl Checker<'_> {
         }
         let first = &name.parts[0];
         let s = match self.type_decls.get(&first.name).copied() {
-            Some(TypeRef::Struct(s)) => s,
+            Some(TypeRef::Def(s)) if self.out.defs[s.0 as usize].kind == DefKind::Struct => s,
+            Some(TypeRef::Def(s)) => {
+                let kind = self.kind_word(s);
+                self.error(
+                    codes::E0131,
+                    first.span,
+                    format!("`{}` is a {kind}, not a struct", first.name),
+                    format!("create objects with `new {}(...)`", first.name),
+                );
+                check_values(self);
+                return self.error_ty();
+            }
             Some(TypeRef::Enum(_)) => {
                 self.error(
                     codes::E0131,
@@ -1354,8 +1626,7 @@ impl Checker<'_> {
                 if self.type_names.contains(&first.name) {
                     self.unsupported(first.span, "classes", "Phase 8");
                 } else {
-                    let names: Vec<String> =
-                        self.out.structs.iter().map(|s| s.name.clone()).collect();
+                    let names: Vec<String> = self.out.defs.iter().map(|s| s.name.clone()).collect();
                     let mut diagnostic =
                         Diagnostic::error(format!("cannot find struct `{}`", first.name))
                             .with_code(codes::E0119)
@@ -1370,10 +1641,10 @@ impl Checker<'_> {
                 return self.error_ty();
             }
         };
-        let struct_ty = self.out.structs[s.0 as usize].ty;
-        let struct_name = self.out.structs[s.0 as usize].name.clone();
+        let struct_ty = self.out.defs[s.0 as usize].ty;
+        let struct_name = self.out.defs[s.0 as usize].name.clone();
         let inside = self.context.as_ref().is_some_and(|c| c.id == s);
-        if self.out.structs[s.0 as usize].has_private_fields() && !inside {
+        if self.out.defs[s.0 as usize].has_private_fields() && !inside {
             self.push(
                 Diagnostic::error(format!("struct `{struct_name}` has private fields"))
                     .with_code(codes::E0130)
@@ -1384,12 +1655,12 @@ impl Checker<'_> {
             return struct_ty;
         }
 
-        let count = self.out.structs[s.0 as usize].fields.len();
+        let count = self.out.defs[s.0 as usize].fields.len();
         let mut given: Vec<Option<Span>> = vec![None; count];
         for (field_name, value) in fields {
-            let found = self.out.structs[s.0 as usize].field(&field_name.name);
+            let found = self.out.defs[s.0 as usize].field(&field_name.name);
             let Some(field) = found else {
-                let info = &self.out.structs[s.0 as usize];
+                let info = &self.out.defs[s.0 as usize];
                 let message = format!("struct `{}` has no field `{}`", info.name, field_name.name);
                 let candidates: Vec<&str> = info.fields.iter().map(|f| f.name.as_str()).collect();
                 let suggestion =
@@ -1409,12 +1680,12 @@ impl Checker<'_> {
                 continue;
             }
             given[field as usize] = Some(field_name.span);
-            let ty = self.out.structs[s.0 as usize].fields[field as usize].ty;
+            let ty = self.out.defs[s.0 as usize].fields[field as usize].ty;
             self.check_expr(*value, Some(ty));
             self.coerce(*value, ty, "the field's type");
         }
 
-        let missing: Vec<String> = self.out.structs[s.0 as usize]
+        let missing: Vec<String> = self.out.defs[s.0 as usize]
             .fields
             .iter()
             .zip(&given)
@@ -1456,7 +1727,9 @@ impl Checker<'_> {
             return target;
         }
         let type_span = self.ast[ty].span;
-        let TyKind::Struct { id: s, name } = self.out.types.kind(target).clone() else {
+        let (TyKind::Struct { id: s, name } | TyKind::Class { id: s, name }) =
+            self.out.types.kind(target).clone()
+        else {
             self.error(
                 codes::E0131,
                 type_span,
@@ -1466,7 +1739,19 @@ impl Checker<'_> {
             self.check_args(args);
             return self.error_ty();
         };
-        let constructors = self.out.structs[s as usize].constructors.clone();
+        if self.out.defs[s as usize].is_abstract {
+            self.push(
+                Diagnostic::error(format!(
+                    "cannot create an object of abstract class `{name}`"
+                ))
+                .with_code(codes::E0134)
+                .with_primary(type_span, "abstract class")
+                .with_help("create one of its concrete subclasses instead"),
+            );
+            self.check_args(args);
+            return self.error_ty();
+        }
+        let constructors = self.out.defs[s as usize].constructors.clone();
         if constructors.is_empty() {
             self.push(
                 Diagnostic::error(format!("struct `{name}` has no constructors"))

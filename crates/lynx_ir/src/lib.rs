@@ -1,7 +1,7 @@
 //! The Lynx intermediate representation (Phase 4 of docs/TASKS.md).
 //!
 //! - [`ir`]: the data structures.
-//! - [`lower`]: from the type-checked syntax tree to IR.
+//! - [`lower`]: from the type-checked syntax tree to IR, without unused functions and classes.
 //! - [`validate`]: consistency checks.
 //! - [`print_program`]: text form for `--dump-ir`.
 //! - [`interp`]: the reference interpreter.
@@ -10,6 +10,7 @@ pub mod interp;
 pub mod ir;
 mod lower;
 mod print;
+mod prune;
 mod validate;
 
 pub use lower::{LowerOptions, lower};

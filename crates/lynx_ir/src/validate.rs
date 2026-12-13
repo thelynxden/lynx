@@ -112,6 +112,18 @@ impl<'a> FnValidator<'a> {
         }
     }
 
+    fn object_field(&mut self, class: ClassId, field: u32, block: usize) -> Option<Type> {
+        let Some(def) = self.program.classes.get(class.0 as usize) else {
+            self.error(format!("bb{block}: missing class {}", class.0));
+            return None;
+        };
+        let ty = def.fields.get(field as usize).map(|f| f.ty);
+        if ty.is_none() {
+            self.error(format!("bb{block}: {} has no field #{field}", def.name));
+        }
+        ty
+    }
+
     fn field_type(&mut self, local: LocalId, field: u32, what: &str) -> Option<Type> {
         let def = self.struct_def(local, what)?;
         let ty = def.fields.get(field as usize).map(|f| f.ty);
@@ -127,9 +139,9 @@ impl<'a> FnValidator<'a> {
                 self.error(format!("parameter %{} has type void", param.0));
             }
         }
-        if self.f.native {
+        if self.f.native || self.f.is_abstract {
             if !self.f.blocks.is_empty() {
-                self.error("native function has a body".to_string());
+                self.error("native or abstract function has a body".to_string());
             }
             return;
         }
@@ -240,7 +252,11 @@ impl<'a> FnValidator<'a> {
                         let ordered = matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge);
                         // Structs compare through their generated `==` function.
                         if matches!(left, Type::Void | Type::Struct(_))
-                            || (ordered && matches!(left, Type::Bool | Type::Str | Type::Enum(_)))
+                            || (ordered
+                                && matches!(
+                                    left,
+                                    Type::Bool | Type::Str | Type::Enum(_) | Type::Object
+                                ))
                         {
                             self.error(format!(
                                 "bb{block}: {} cannot be compared with {}",
@@ -286,7 +302,9 @@ impl<'a> FnValidator<'a> {
                 }
             }
             Inst::ToString { dst, src } => {
-                if let Some(ty @ (Type::Void | Type::Struct(_) | Type::Enum(_))) = self.ty(*src) {
+                if let Some(ty @ (Type::Void | Type::Struct(_) | Type::Enum(_) | Type::Object)) =
+                    self.ty(*src)
+                {
                     self.error(format!("bb{block}: to_string of {}", ty.name()));
                 }
                 self.expect(*dst, Type::Str, "to_string result");
@@ -384,6 +402,50 @@ impl<'a> FnValidator<'a> {
                     self.expect(*src, ty, "field write");
                 }
             }
+            Inst::New { dst, class } => {
+                match self.program.classes.get(class.0 as usize) {
+                    Some(def) if def.is_abstract => {
+                        self.error(format!("bb{block}: new of abstract class {}", def.name))
+                    }
+                    Some(_) => {}
+                    None => self.error(format!("bb{block}: new of missing class {}", class.0)),
+                }
+                self.expect(*dst, Type::Object, "new object");
+            }
+            Inst::GetField {
+                dst,
+                object,
+                class,
+                field,
+            } => {
+                self.expect(*object, Type::Object, "object field read");
+                if let Some(ty) = self.object_field(*class, *field, block) {
+                    self.expect(*dst, ty, "object field read");
+                }
+            }
+            Inst::PutField {
+                object,
+                class,
+                field,
+                src,
+            } => {
+                self.expect(*object, Type::Object, "object field write");
+                if let Some(ty) = self.object_field(*class, *field, block) {
+                    self.expect(*src, ty, "object field write");
+                }
+            }
+            Inst::CallVirtual { args, .. } => match args.first() {
+                Some(&receiver) => self.expect(receiver, Type::Object, "virtual call receiver"),
+                None => self.error(format!("bb{block}: virtual call without a receiver")),
+            },
+            Inst::ObjectToString { dst, object } => {
+                self.expect(*object, Type::Object, "object to_string");
+                self.expect(*dst, Type::Str, "object to_string");
+            }
+            Inst::IdentityHash { dst, object } => {
+                self.expect(*object, Type::Object, "object hash");
+                self.expect(*dst, Type::I32, "object hash");
+            }
         }
     }
 }
@@ -405,6 +467,7 @@ mod tests {
                     .collect(),
                 blocks: vec![Block { insts, terminator }],
                 native: false,
+                is_abstract: false,
             }],
             ..Program::default()
         }

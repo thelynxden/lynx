@@ -1,4 +1,4 @@
-class Player //~ ERROR E0014
+interface Player //~ ERROR E0014
 {
 }
 

@@ -80,6 +80,10 @@ error_codes! {
     E0129: "invalid switch",
     E0130: "member is private",
     E0131: "invalid struct member or use of `this`",
+    E0132: "missing or misplaced `@Override`",
+    E0133: "invalid override",
+    E0134: "abstract class or method used incorrectly",
+    E0135: "invalid superclass",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

@@ -1,0 +1,199 @@
+class Base
+{
+    private integer secret = 1;
+    protected integer shared = 2;
+    public integer open = 3;
+    integer hidden = 4;
+
+    public Base(integer value)
+    {
+    }
+
+    public final void locked()
+    {
+    }
+
+    public void greet()
+    {
+    }
+
+    protected void helper()
+    {
+    }
+
+    private void own()
+    {
+    }
+}
+
+class Derived extends Base
+{
+    public Derived()
+    {
+        super(1);
+        println(shared);
+        println(secret); //~ ERROR E0130 field `secret` is private
+        helper();
+        own(); //~ ERROR E0130 method `own` is private
+    }
+
+    @Override
+    public void locked() //~ ERROR E0133 it is `final`
+    {
+    }
+
+    public void greet() //~ ERROR E0132 without `@Override`
+    {
+    }
+
+    @Override //~ ERROR E0132 does not override anything
+    public void farewell()
+    {
+    }
+
+    @Override
+    private void helper() //~ ERROR E0133 cannot be less visible
+    {
+    }
+}
+
+class NoSuper extends Base
+{
+    public NoSuper() //~ ERROR E0131 `Base` has no constructor without parameters
+    {
+    }
+}
+
+class Implicit extends Base //~ ERROR E0131 `Base` has no constructor without parameters
+{
+}
+
+final class Sealed
+{
+}
+
+class Child extends Sealed //~ ERROR E0135 it is a `final` class
+{
+}
+
+struct Data
+{
+    integer x;
+}
+
+class FromStruct extends Data //~ ERROR E0135 it is not a class
+{
+}
+
+class Loop1 extends Loop2 //~ ERROR E0135 extends itself
+{
+}
+
+class Loop2 extends Loop1
+{
+}
+
+abstract class Shape
+{
+    public abstract double area();
+
+    public abstract double perimeter()
+    { //~ ERROR E0134 cannot have a body
+        return 0.0;
+    }
+}
+
+class Square extends Shape //~ ERROR E0134 does not implement `Shape.area`
+{
+    @Override
+    public double perimeter()
+    {
+        return 4.0;
+    }
+}
+
+class Plain
+{
+    public abstract void nothing(); //~ ERROR E0134 must be declared `abstract`
+
+    @Override //~ ERROR E0132 not allowed on a field
+    public integer value;
+
+    public integer count;
+
+    @Override
+    public string toString()
+    {
+        return "plain";
+    }
+
+    @Override
+    public integer hashCode()
+    {
+        return 7;
+    }
+
+    @Override //~ ERROR E0132 not allowed on a static method
+    public static void make()
+    {
+    }
+
+    public void twice()
+    {
+        this(1); //~ ERROR E0131 must be the first statement
+    }
+
+    public Plain()
+    {
+        count = 1;
+        super(); //~ ERROR E0131 must be the first statement
+    }
+}
+
+class NeedsInit //~ ERROR E0131 class `NeedsInit` needs a constructor
+{
+    public Base base;
+}
+
+class Assigns
+{
+    public Base base;
+    public Base other;
+
+    public Assigns(boolean flag)
+    {
+        if (flag)
+        {
+            base = new Base(1);
+        }
+        other = base; //~ ERROR E0111 field `base` is used before it is assigned
+    } //~ ERROR E0111 not assigned on every path
+
+    public Assigns()
+    {
+        this(true);
+        println(base.open);
+    }
+}
+
+@Override //~ ERROR E0132 not allowed on a top-level function
+void topLevel()
+{
+}
+
+void main()
+{
+    Base base = new Base(1);
+    println(base.open);
+    println(base.shared); //~ ERROR E0130 field `shared` is protected
+    println(base.hidden); //~ ERROR E0130 field `hidden` is private
+    Shape shape = new Shape(); //~ ERROR E0134 abstract class `Shape`
+    Derived derived = new Derived();
+    Base upcast = derived;
+    Derived downcast = base; //~ ERROR E0103
+    Plain plain = Plain { count: 1 }; //~ ERROR E0131 is a class, not a struct
+    println(base == derived);
+    println(base == plain); //~ ERROR E0104
+    println(super.toString()); //~ ERROR E0131 can only be used inside a struct
+    Base copy = new Base(); //~ ERROR E0106
+}
