@@ -1,0 +1,61 @@
+[!lynxc] skip 'lynxc is not built'
+
+# Output is plain when redirected, unless colors are asked for.
+exec den new tinted
+! stdout '\x1b\['
+exec den --color always new painted
+stdout '^\x1b\[1;32mCreated\x1b\[0m application `painted`$'
+
+cd painted
+env CLICOLOR_FORCE=1
+exec den build
+stdout '\x1b\[1;32mCompiling\x1b\[0m painted 0.1.0'
+exec den build
+stdout 'is \x1b\[1;32mup to date\x1b\[0m'
+
+# NO_COLOR wins over CLICOLOR_FORCE; --color wins over both.
+env NO_COLOR=1
+exec den build
+! stdout '\x1b\['
+exec den --color always build
+stdout '\x1b\['
+env NO_COLOR=
+env CLICOLOR_FORCE=
+
+# Diagnostics, errors, and test results.
+cp ../broken.lynx src/main.lynx
+! exec den build --color always
+stderr '^\x1b\[1;31merror\[E0103\]\x1b\[0m\x1b\[1m: expected `integer`, found `string`\x1b\[0m$'
+stderr '^  \x1b\[1;34m-->\x1b\[0m src/main.lynx:3:\d+'
+
+cp ../tests.lynx src/main.lynx
+! exec den test --color always
+stdout '^\x1b\[1;32mPASS\x1b\[0m passes$'
+stdout '^\x1b\[1;31mFAIL\x1b\[0m fails: '
+stdout '^\x1b\[1;31m2 tests, 1 passed, 1 failed\x1b\[0m$'
+
+! exec den --color sometimes build
+stderr 'invalid --color "sometimes"'
+
+-- broken.lynx --
+void main()
+{
+    integer count = "three";
+}
+-- tests.lynx --
+import { Test, assertEquals } from "lynx:testing";
+
+@Test
+void passes()
+{
+}
+
+@Test
+void fails()
+{
+    assertEquals(1, 2);
+}
+
+void main()
+{
+}

@@ -2,11 +2,14 @@
 package cli
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -16,6 +19,7 @@ import (
 	"github.com/thelynxden/lynx/den/internal/project"
 	"github.com/thelynxden/lynx/den/internal/registry"
 	"github.com/thelynxden/lynx/den/internal/storage"
+	"github.com/thelynxden/lynx/den/internal/style"
 	"github.com/thelynxden/lynx/den/internal/toolchain"
 )
 
@@ -35,6 +39,8 @@ func NewRootCommand(version string) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	color := root.PersistentFlags().String("color", "auto", "when to color output: auto, always, or never (auto honors NO_COLOR and CLICOLOR_FORCE)")
+	root.PersistentPreRunE = func(*cobra.Command, []string) error { return style.Configure(*color) }
 	root.AddCommand(
 		newCommand(),
 		buildCommand(version),
@@ -52,6 +58,8 @@ func NewRootCommand(version string) *cobra.Command {
 // Execute runs Den with the process's arguments and returns its exit code: 0, 1 for
 // errors, 2 when the compiler failed, or the program's own code for `run` and `test`.
 func Execute(version string) int {
+	// Colors for errors found before the flags are read; `--color` then decides.
+	style.Configure("auto")
 	err := NewRootCommand(version).Execute()
 	if err == nil {
 		return 0
@@ -61,7 +69,7 @@ func Execute(version string) int {
 		return exit.Code
 	}
 	if !errors.Is(err, build.ErrCompile) {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		fmt.Fprintln(os.Stderr, style.Err.Error(err.Error()))
 	}
 	var internal *build.InternalError
 	if errors.As(err, &internal) {
@@ -85,7 +93,7 @@ func newCommand() *cobra.Command {
 			if library {
 				kind = "library"
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Created %s `%s`\n", kind, filepath.Base(name))
+			fmt.Fprintln(cmd.OutOrStdout(), style.Out.Status("Created", fmt.Sprintf("%s `%s`", kind, filepath.Base(name))))
 			return nil
 		},
 	}
@@ -117,7 +125,10 @@ func open(cmd *cobra.Command) (*session, error) {
 		ProjectDir: p.Dir,
 		Storage:    s,
 		Registry:   registry.FromEnvironment,
-		Progress:   func(message string) { fmt.Fprintln(cmd.OutOrStdout(), message) },
+		Progress: func(message string) {
+			verb, rest, _ := strings.Cut(message, " ")
+			fmt.Fprintln(cmd.OutOrStdout(), style.Out.Status(verb, rest))
+		},
 	}
 	return &session{project: p, storage: s, resolver: resolver}, nil
 }
@@ -175,6 +186,63 @@ func execute(cmd *cobra.Command, path string, args []string) error {
 	return err
 }
 
+// summary matches the last line of lynx:testing's TestRunner.
+var summary = regexp.MustCompile(`^\d+ tests, \d+ passed, (\d+) failed$`)
+
+// colorTestLine colors the lines TestRunner prints: PASS green, FAIL red, and the summary
+// by whether anything failed. Other output of the tests stays as it is.
+func colorTestLine(line string) string {
+	st := style.Out
+	switch {
+	case strings.HasPrefix(line, "PASS "):
+		return st.Green("PASS") + line[4:]
+	case strings.HasPrefix(line, "FAIL "):
+		return st.Red("FAIL") + line[4:]
+	}
+	if m := summary.FindStringSubmatch(line); m != nil {
+		if m[1] == "0" {
+			return st.Green(line)
+		}
+		return st.Red(line)
+	}
+	return line
+}
+
+// executeTests runs a test program like execute, coloring its report on a terminal.
+func executeTests(cmd *cobra.Command, path string) error {
+	if !style.Out.On() {
+		return execute(cmd, path, nil)
+	}
+	program := exec.Command(path)
+	program.Stdin = cmd.InOrStdin()
+	program.Stderr = cmd.ErrOrStderr()
+	stdout, err := program.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := program.Start(); err != nil {
+		return err
+	}
+	reader := bufio.NewReader(stdout)
+	out := cmd.OutOrStdout()
+	for {
+		line, err := reader.ReadString('\n')
+		if line != "" {
+			text := strings.TrimRight(line, "\r\n")
+			io.WriteString(out, colorTestLine(text)+line[len(text):])
+		}
+		if err != nil {
+			break
+		}
+	}
+	err = program.Wait()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return &ExitError{Code: exit.ExitCode()}
+	}
+	return err
+}
+
 func runCommand(version string) *cobra.Command {
 	var release bool
 	cmd := &cobra.Command{
@@ -221,19 +289,19 @@ func testCommand(version string) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(tests) == 0 {
-				fmt.Fprintln(out, "No tests: mark functions with @Test from lynx:testing")
+				fmt.Fprintln(out, style.Out.Yellow("No tests")+": mark functions with @Test from lynx:testing")
 				return nil
 			}
 			plural := "s"
 			if len(tests) == 1 {
 				plural = ""
 			}
-			fmt.Fprintf(out, "Running %d test%s of %s\n", len(tests), plural, s.project.Config.Project.Name)
+			fmt.Fprintln(out, style.Out.Status("Running", fmt.Sprintf("%d test%s of %s", len(tests), plural, s.project.Config.Project.Name)))
 			path, err := b.BuildTests()
 			if err != nil {
 				return err
 			}
-			return execute(cmd, path, nil)
+			return executeTests(cmd, path)
 		},
 	}
 	cmd.Flags().BoolVar(&release, "release", false, "build the tests with Release optimization")
@@ -254,7 +322,7 @@ func cleanCommand() *cobra.Command {
 			if err := b.Clean(); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Removed %s\n", s.project.Config.Compiler.Output)
+			fmt.Fprintln(cmd.OutOrStdout(), style.Out.Status("Removed", s.project.Config.Compiler.Output))
 			return nil
 		},
 	}
@@ -328,7 +396,7 @@ func addCommand() *cobra.Command {
 			case git != "":
 				what = "from " + git
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Added %s %s\n", name, what)
+			fmt.Fprintln(cmd.OutOrStdout(), style.Out.Status("Added", name+" "+what))
 			return nil
 		},
 	}
@@ -352,7 +420,7 @@ func removeCommand() *cobra.Command {
 			if err := editConfig(s, func(data []byte) ([]byte, error) { return config.RemoveDependency(data, args[0]) }); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Removed %s\n", args[0])
+			fmt.Fprintln(cmd.OutOrStdout(), style.Out.Status("Removed", args[0]))
 			return nil
 		},
 	}
@@ -408,11 +476,11 @@ func updateCommand() *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			if len(changes) == 0 {
-				fmt.Fprintln(out, "Dependencies are up to date")
+				fmt.Fprintln(out, "Dependencies are "+style.Out.Green("up to date"))
 			}
 			for _, dep := range s.project.Config.Dependencies {
 				if version, ok := changes[dep.Name]; ok {
-					fmt.Fprintf(out, "Updated %s %s -> %s\n", dep.Name, dep.Version, version)
+					fmt.Fprintln(out, style.Out.Status("Updated", fmt.Sprintf("%s %s -> %s", dep.Name, dep.Version, version)))
 				}
 			}
 			return nil
@@ -452,7 +520,7 @@ func publishCommand() *cobra.Command {
 			if err := client.Publish(cfg.Project.Name, cfg.Project.Version, archive, requirements); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Published %s %s (%d bytes)\n", cfg.Project.Name, cfg.Project.Version, len(archive))
+			fmt.Fprintln(cmd.OutOrStdout(), style.Out.Status("Published", fmt.Sprintf("%s %s (%d bytes)", cfg.Project.Name, cfg.Project.Version, len(archive))))
 			return nil
 		},
 	}

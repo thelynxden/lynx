@@ -12,6 +12,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+anstream.workspace = true
 clap.workspace = true
 lynx_codegen_c.workspace = true
 lynx_driver.workspace = true

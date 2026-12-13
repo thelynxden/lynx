@@ -71,6 +71,8 @@ Den finds the project by searching upward from the current directory for `lynx.y
 
 Den looks for `lynxc` next to its own executable first, then on `PATH`, and requires the same major and minor version as its own.
 
+Both programs color their messages on a terminal: progress verbs, errors, diagnostics, and `den test` results. `--color auto|always|never` chooses; `auto`, the default, colors only a terminal, never when `NO_COLOR` is set, and also redirected output when `CLICOLOR_FORCE` is set. Den passes its choice for standard error on to `lynxc` with `--color`.
+
 Dependencies come from the registry, from local directories (`Path`), or from git repositories at a tag or commit (`Git` with `Tag` or `Commit`). Registry versions are chosen by minimal version selection: each package gets the highest of the minimum versions anything in the graph asks for, never a newer release nobody asked for. A directory or git dependency of the project replaces registry requirements on the same name. A dependency must be a library (`Output: Type: Library`), and its `Source.Entry` is the module that `import ... from "name"` loads.
 
 `lynx.lock` records each package's version, source, git commit, and a SHA-256 hash of its files (directory dependencies have no hash, since they change while you work on them). While the lock still satisfies `lynx.yaml`, builds use exactly the locked packages and check their hashes; when `lynx.yaml` asks for something the lock does not have, Den resolves again and rewrites the lock. The same packages always give a byte-identical lock file.

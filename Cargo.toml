@@ -19,6 +19,7 @@ lynx_codegen_c = { path = "crates/lynx_codegen_c" }
 lynx_driver = { path = "crates/lynx_driver" }
 lynx_testkit = { path = "crates/lynx_testkit" }
 
+anstream = "1"
 ariadne = "0.6"
 clap = { version = "4", features = ["derive"] }
 insta = { version = "1", features = ["json"] }

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/thelynxden/lynx/den/internal/style"
 )
 
 // Diagnostic is one line of `lynxc --message-format json` (schemas in the compiler
@@ -30,13 +32,13 @@ type Label struct {
 //	error[E0103]: expected `integer`, found `string`
 //	  --> src/main.lynx:3:17: this does not match the variable's type
 //	  = note: ...
-func (d Diagnostic) Render(projectDir string) string {
+func (d Diagnostic) Render(projectDir string, st *style.Styler) string {
 	var out strings.Builder
-	out.WriteString(d.Severity)
+	head := d.Severity
 	if d.Code != "" {
-		fmt.Fprintf(&out, "[%s]", d.Code)
+		head += "[" + d.Code + "]"
 	}
-	fmt.Fprintf(&out, ": %s\n", d.Message)
+	fmt.Fprintf(&out, "%s%s\n", st.Severity(d.Severity, head), st.Bold(": "+d.Message))
 	for _, primary := range []bool{true, false} {
 		for _, label := range d.Labels {
 			if label.Primary != primary {
@@ -46,18 +48,22 @@ func (d Diagnostic) Render(projectDir string) string {
 			if !primary {
 				arrow = "..."
 			}
-			fmt.Fprintf(&out, "  %s %s:%d:%d", arrow, relativeTo(projectDir, label.File), label.Line, label.Column)
+			fmt.Fprintf(&out, "  %s %s:%d:%d", st.Blue(arrow), relativeTo(projectDir, label.File), label.Line, label.Column)
 			if label.Message != "" {
-				fmt.Fprintf(&out, ": %s", label.Message)
+				text := ": " + label.Message
+				if primary {
+					text = st.Severity(d.Severity, text)
+				}
+				out.WriteString(text)
 			}
 			out.WriteString("\n")
 		}
 	}
 	for _, note := range d.Notes {
-		fmt.Fprintf(&out, "  = note: %s\n", note)
+		fmt.Fprintf(&out, "  %s %s: %s\n", st.Blue("="), st.Bold("note"), note)
 	}
 	for _, help := range d.Help {
-		fmt.Fprintf(&out, "  = help: %s\n", help)
+		fmt.Fprintf(&out, "  %s %s: %s\n", st.Blue("="), st.Cyan("help"), help)
 	}
 	return out.String()
 }

@@ -533,6 +533,7 @@ dependencies = [
 name = "lynxc"
 version = "0.1.0"
 dependencies = [
+ "anstream",
  "clap",
  "libtest-mimic",
  "lynx_codegen_c",

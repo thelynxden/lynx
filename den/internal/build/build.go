@@ -20,6 +20,7 @@ import (
 	"github.com/thelynxden/lynx/den/internal/deps"
 	"github.com/thelynxden/lynx/den/internal/project"
 	"github.com/thelynxden/lynx/den/internal/storage"
+	"github.com/thelynxden/lynx/den/internal/style"
 	"github.com/thelynxden/lynx/den/internal/toolchain"
 )
 
@@ -123,12 +124,12 @@ func (b *Builder) Build() (string, bool, error) {
 	if !cfg.Build.Clean {
 		if old, err := os.ReadFile(keyFile); err == nil && string(old) == key {
 			if _, err := os.Stat(output); err == nil {
-				fmt.Fprintf(b.Stdout, "%s %s is up to date\n", cfg.Project.Name, cfg.Project.Version)
+				fmt.Fprintf(b.Stdout, "%s %s is %s\n", cfg.Project.Name, cfg.Project.Version, style.Out.Green("up to date"))
 				return output, true, nil
 			}
 		}
 	}
-	fmt.Fprintf(b.Stdout, "Compiling %s %s (%s)\n", cfg.Project.Name, cfg.Project.Version, b.Mode())
+	fmt.Fprintln(b.Stdout, style.Out.Status("Compiling", fmt.Sprintf("%s %s (%s)", cfg.Project.Name, cfg.Project.Version, b.Mode())))
 	planPath, err := b.writePlan(packages, output)
 	if err != nil {
 		return "", false, err
@@ -143,7 +144,7 @@ func (b *Builder) Build() (string, bool, error) {
 	if err := os.WriteFile(keyFile, []byte(key), 0o644); err != nil {
 		return "", false, err
 	}
-	fmt.Fprintf(b.Stdout, "Finished %s\n", b.relative(output))
+	fmt.Fprintln(b.Stdout, style.Out.Status("Finished", b.relative(output)))
 	return output, false, nil
 }
 
@@ -190,7 +191,7 @@ func (b *Builder) ListTests() ([]Test, error) {
 		return nil, err
 	}
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command(b.Compiler.Path, "list-tests", "--plan", planPath)
+	cmd := exec.Command(b.Compiler.Path, "list-tests", "--plan", planPath, "--color", style.Err.Flag())
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err = cmd.Run()
 	if stderr.Len() > 0 {
@@ -222,6 +223,8 @@ func exitError(err error) error {
 
 // lynxc runs the compiler and shows its diagnostics.
 func (b *Builder) lynxc(args ...string) error {
+	// lynxc's own messages (not its JSON diagnostics) reach Den's standard error.
+	args = append(args, "--color", style.Err.Flag())
 	cmd := exec.Command(b.Compiler.Path, args...)
 	var stderr bytes.Buffer
 	stdout, err := cmd.StdoutPipe()
@@ -244,7 +247,7 @@ func (b *Builder) lynxc(args ...string) error {
 		if d.Severity == "warning" && !b.Project.Config.Build.Warnings {
 			continue
 		}
-		fmt.Fprint(b.Stderr, d.Render(b.Project.Dir))
+		fmt.Fprint(b.Stderr, d.Render(b.Project.Dir, style.Err))
 	}
 	err = cmd.Wait()
 	if stderr.Len() > 0 {

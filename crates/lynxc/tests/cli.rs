@@ -474,3 +474,31 @@ fn build_test_runs_the_tests() {
     let output = lynxc(&["check", dir.0.join("main.lynx").to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(1));
 }
+
+/// `--color` colors messages; redirected output is plain unless asked.
+#[test]
+fn color_is_opt_in_when_redirected() {
+    let missing = std::env::temp_dir().join("lynxc-color-missing.lynx");
+    let missing = missing.to_str().unwrap();
+    let plain = lynxc(&["check", missing]);
+    assert!(
+        String::from_utf8_lossy(&plain.stderr).starts_with("error: cannot read"),
+        "{}",
+        String::from_utf8_lossy(&plain.stderr)
+    );
+    let colored = lynxc(&["check", "--color", "always", missing]);
+    assert!(
+        String::from_utf8_lossy(&colored.stderr)
+            .starts_with("\x1b[1;31merror\x1b[0m\x1b[1m: cannot read"),
+        "{}",
+        String::from_utf8_lossy(&colored.stderr)
+    );
+    let source = temp_file(
+        "color.lynx",
+        b"void main()\n{\n    integer x = \"no\";\n}\n",
+    );
+    let output = lynxc(&["check", "--color", "never", source.to_str().unwrap()]);
+    assert!(!String::from_utf8_lossy(&output.stderr).contains('\x1b'));
+    let output = lynxc(&["check", "--color", "always", source.to_str().unwrap()]);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("\x1b[31m[E0103] Error:"));
+}

@@ -20,8 +20,72 @@ use lynx_ir::ir::Program;
     arg_required_else_help = true
 )]
 struct Cli {
+    /// When to color messages: `auto` colors them on a terminal, unless `NO_COLOR` is set
+    /// (`CLICOLOR_FORCE` colors them anywhere)
+    #[arg(long, global = true, value_enum, default_value_t = ColorWhen::Auto)]
+    color: ColorWhen,
     #[command(subcommand)]
     command: Command,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum ColorWhen {
+    Auto,
+    Always,
+    Never,
+}
+
+/// Whether messages on standard error are colored; decided once, from `--color`.
+static COLOR: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+fn decide_color(when: ColorWhen) -> bool {
+    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    match when {
+        ColorWhen::Always => true,
+        ColorWhen::Never => false,
+        ColorWhen::Auto if set("NO_COLOR") => false,
+        ColorWhen::Auto
+            if set("CLICOLOR_FORCE") && std::env::var_os("CLICOLOR_FORCE") != Some("0".into()) =>
+        {
+            true
+        }
+        ColorWhen::Auto => {
+            std::io::stderr().is_terminal()
+                && std::env::var_os("TERM").is_none_or(|term| term != "dumb")
+        }
+    }
+}
+
+fn color() -> bool {
+    *COLOR.get_or_init(|| decide_color(ColorWhen::Auto))
+}
+
+/// Standard error, which turns the ANSI styles into console calls where a Windows console
+/// needs them.
+fn stderr() -> anstream::AutoStream<std::io::Stderr> {
+    let choice = if color() {
+        anstream::ColorChoice::Always
+    } else {
+        anstream::ColorChoice::Never
+    };
+    anstream::AutoStream::new(std::io::stderr(), choice)
+}
+
+/// Prints `error: message`, with `error` in bold red when colors are on.
+fn print_error(message: std::fmt::Arguments<'_>) {
+    use std::io::Write as _;
+    let mut out = stderr();
+    let _ = if color() {
+        writeln!(out, "\x1b[1;31merror\x1b[0m\x1b[1m: {message}\x1b[0m")
+    } else {
+        writeln!(out, "error: {message}")
+    };
+}
+
+macro_rules! error {
+    ($($arg:tt)*) => {
+        print_error(format_args!($($arg)*))
+    };
 }
 
 #[derive(Subcommand)]
@@ -133,13 +197,14 @@ const STACK_SIZE: usize = 64 * 1024 * 1024;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    COLOR.get_or_init(|| decide_color(cli.color));
     let worker = std::thread::Builder::new()
         .name("lynxc".to_string())
         .stack_size(STACK_SIZE)
         .spawn(move || run(cli.command))
         .expect("the compiler thread starts");
     worker.join().unwrap_or_else(|_| {
-        eprintln!("error: internal compiler error (the compiler panicked); please report this bug");
+        error!("internal compiler error (the compiler panicked); please report this bug");
         ExitCode::from(2)
     })
 }
@@ -160,7 +225,7 @@ fn run(command: Command) -> ExitCode {
                 Some(plan) => match lynx_driver::BuildPlan::load(&plan) {
                     Ok(plan) => (plan.entry, plan.output, plan.mode, plan.packages),
                     Err(message) => {
-                        eprintln!("error: {message}");
+                        error!("{message}");
                         return ExitCode::from(1);
                     }
                 },
@@ -233,7 +298,7 @@ fn input(
         Some(plan) => match lynx_driver::BuildPlan::load(&plan) {
             Ok(plan) => Ok((plan.entry, plan.packages, Some(plan.mode))),
             Err(message) => {
-                eprintln!("error: {message}");
+                error!("{message}");
                 Err(ExitCode::from(1))
             }
         },
@@ -248,7 +313,7 @@ fn input(
 /// Reads a file into a new source map. On failure the error is already printed.
 fn load(path: &Path, format: MessageFormat) -> Result<(SourceMap, FileId), ExitCode> {
     let bytes = std::fs::read(path).map_err(|error| {
-        eprintln!("error: cannot read {}: {error}", path.display());
+        error!("cannot read {}: {error}", path.display());
         ExitCode::from(1)
     })?;
     let mut sources = SourceMap::new();
@@ -298,7 +363,7 @@ fn compile(
     let compiled = match lynx_driver::front_end_with(path, mode, packages) {
         Ok(compiled) => compiled,
         Err(error) => {
-            eprintln!("error: cannot read {}: {error}", path.display());
+            error!("cannot read {}: {error}", path.display());
             return Err(ExitCode::from(1));
         }
     };
@@ -324,7 +389,7 @@ fn build(
     }
     if let Some(path) = emit_c {
         if let Err(error) = std::fs::write(path, lynx_codegen_c::emit(&program)) {
-            eprintln!("error: cannot write {}: {error}", path.display());
+            error!("cannot write {}: {error}", path.display());
             return ExitCode::from(1);
         }
     }
@@ -355,11 +420,11 @@ fn native_build(program: &Program, mode: Mode, output: &Path) -> ExitCode {
     match lynx_driver::build_executable(program, mode, output) {
         Ok(_) => ExitCode::SUCCESS,
         Err(error @ BuildError::CCompilerFailed { .. }) => {
-            eprintln!("error: internal compiler error: {error}");
+            error!("internal compiler error: {error}");
             ExitCode::from(2)
         }
         Err(error) => {
-            eprintln!("error: {error}");
+            error!("{error}");
             ExitCode::from(1)
         }
     }
@@ -385,9 +450,7 @@ fn run_program(
                 .iter()
                 .any(|f| f.native && !lynx_ir::natives::supported(&f.symbol))
             {
-                eprintln!(
-                    "error: the interpreter cannot call `native` functions; use `--backend c`"
-                );
+                error!("the interpreter cannot call `native` functions; use `--backend c`");
                 return ExitCode::from(1);
             }
             let stdout = std::io::stdout();
@@ -399,7 +462,7 @@ fn run_program(
             let dir = match lynx_driver::TempDir::new("run") {
                 Ok(dir) => dir,
                 Err(error) => {
-                    eprintln!("error: cannot create a temporary directory: {error}");
+                    error!("cannot create a temporary directory: {error}");
                     return ExitCode::from(1);
                 }
             };
@@ -413,7 +476,7 @@ fn run_program(
             match std::process::Command::new(&executable).args(args).status() {
                 Ok(status) => exit_code_of(status.code().unwrap_or(1)),
                 Err(error) => {
-                    eprintln!("error: cannot run the program: {error}");
+                    error!("cannot run the program: {error}");
                     ExitCode::from(1)
                 }
             }
@@ -434,7 +497,7 @@ fn check(path: &Path, packages: &Packages, format: MessageFormat, dump_types: bo
     } = match lynx_driver::load_program(path, packages) {
         Ok(loaded) => loaded,
         Err(error) => {
-            eprintln!("error: cannot read {}: {error}", path.display());
+            error!("cannot read {}: {error}", path.display());
             return ExitCode::from(1);
         }
     };
@@ -490,7 +553,7 @@ fn find_tests(path: &Path, packages: &Packages) -> Option<Vec<lynx_driver::TestI
             tests
         }
         Err(error) => {
-            eprintln!("error: cannot read {}: {error}", path.display());
+            error!("cannot read {}: {error}", path.display());
             None
         }
     }
@@ -507,9 +570,10 @@ fn exit_code(diagnostics: &[Diagnostic]) -> ExitCode {
 fn report(diagnostics: &[Diagnostic], sources: &SourceMap, format: MessageFormat) {
     match format {
         MessageFormat::Human => {
-            let color = std::io::stderr().is_terminal();
+            use std::io::Write as _;
+            let mut out = stderr();
             for diagnostic in diagnostics {
-                eprint!("{}", render_human(diagnostic, sources, color));
+                let _ = write!(out, "{}", render_human(diagnostic, sources, color()));
             }
         }
         MessageFormat::Json => {
