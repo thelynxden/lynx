@@ -53,32 +53,38 @@ Den is Lynx's package manager and build orchestrator. Its responsibilities inclu
 - Cleaning generated artifacts.
 - Publishing packages, once a registry exists.
 
-Proposed commands:
+Commands:
 
-```sh
-den new MyApplication
-den build
-den run
-den test
-den add sqlite
-den remove sqlite
-den update
-den clean
-den publish
-```
+| Command | What it does |
+|---|---|
+| `den new <name> [--library]` | Creates a project: `lynx.yaml`, `src/main.lynx`, and `.gitignore` |
+| `den build [--release]` | Resolves dependencies, then compiles, unless nothing changed (§9) |
+| `den run [--release] [-- arguments]` | Builds, then runs the program with the arguments; Den exits with the program's exit code |
+| `den test [--release]` | Builds and runs the project's `@Test` functions and methods; exits with 1 when one fails |
+| `den clean` | Deletes the build output and the project's cached build data |
+| `den add <name>[@version]`, `--path <dir>`, `--git <url> --tag/--commit` | Adds a dependency to `lynx.yaml` (the latest registry version when none is given) |
+| `den remove <name>` | Removes a dependency |
+| `den update [name]` | Moves registry dependencies to their latest versions |
+| `den publish` | Publishes a library to the registry ([Registry.md](Registry.md)) |
 
-These are proposed command names, not an implemented CLI contract.
+Den finds the project by searching upward from the current directory for `lynx.yaml`. `add`, `remove`, and `update` edit `lynx.yaml` in place, keeping its comments and layout, and put it back when the new dependencies do not resolve. Den exits with `0` on success, `1` for errors (compile errors included), and `2` when `lynxc` fails internally.
+
+Den looks for `lynxc` next to its own executable first, then on `PATH`, and requires the same major and minor version as its own.
+
+Dependencies come from the registry, from local directories (`Path`), or from git repositories at a tag or commit (`Git` with `Tag` or `Commit`). Registry versions are chosen by minimal version selection: each package gets the highest of the minimum versions anything in the graph asks for, never a newer release nobody asked for. A directory or git dependency of the project replaces registry requirements on the same name. A dependency must be a library (`Output: Type: Library`), and its `Source.Entry` is the module that `import ... from "name"` loads.
+
+`lynx.lock` records each package's version, source, git commit, and a SHA-256 hash of its files (directory dependencies have no hash, since they change while you work on them). While the lock still satisfies `lynx.yaml`, builds use exactly the locked packages and check their hashes; when `lynx.yaml` asks for something the lock does not have, Den resolves again and rewrites the lock. The same packages always give a byte-identical lock file.
 
 Den is written in Go. Its work is networking, file handling, archives, hashing, and running processes, which Go's standard library covers well, and Go produces a single static binary per platform with simple cross-compilation.
 
 Den and `lynxc` are separate programs that talk through files and process exit codes, never through shared libraries:
 
-1. Den resolves the project and writes a build plan, `build-plan.json`, into `.lynx`: entry point, source roots, dependency locations, target, optimization level, and output path.
+1. Den resolves the project and writes a build plan, `build-plan.json`, into the storage directory (`metadata/<project>/build-plan.json`, §7): entry point, package locations, optimization level, and output path, all as absolute paths ([schema](../schemas/build-plan.schema.json)).
 2. Den runs `lynxc build --plan <path> --message-format json`.
 3. `lynxc` writes diagnostics to standard output as one JSON object per line, and exits with `0` on success, `1` for compile errors, or `2` for internal errors.
 4. Den prints the diagnostics and reports the output artifact.
 
-For `den test`, Den runs `lynxc list-tests --plan <path>`, which prints the program's `@Test` functions and methods as one JSON object: `{"version":1,"tests":[{"name":"addsNumbers","owner":null,"file":"main.lynx","line":5}]}`. `owner` is the class of a test method, and `file` is relative to the entry file's directory. Diagnostics go to standard error, and the exit codes are as above.
+For `den test`, Den runs `lynxc list-tests --plan <path>`, which prints the program's `@Test` functions and methods as one JSON object: `{"version":1,"tests":[{"name":"addsNumbers","owner":null,"file":"main.lynx","line":5}]}`. `owner` is the class of a test method, and `file` is relative to the entry file's directory. Diagnostics go to standard error, and the exit codes are as above. It then runs `lynxc build --plan <path> --test`, which builds a program whose `main` runs every listed test with `TestRunner` from `lynx:testing`, and runs that program. Tests need not be exported: the generated runner module may import any declaration of the project's modules, which no other module can.
 
 The build-plan format and the diagnostic format are versioned, with JSON Schema files kept in the compiler repository. Because the contract is plain JSON, `lynxc` can also be run directly, without Den, for single-file programs: `lynxc run hello.lynx`.
 
@@ -242,19 +248,21 @@ The default location is the user's home directory:
 - Windows: `%USERPROFILE%\.lynx\`
 - Linux/macOS: `$HOME/.lynx/`
 
-A possible layout:
+The layout:
 
 ```text
 .lynx/
 ├── cache/
-│   ├── compiler/
-│   ├── dependencies/
-│   └── artifacts/
+│   └── artifacts/<project>/     build cache keys (§9)
 ├── packages/
+│   ├── registry/<name>@<version>/   unpacked registry packages
+│   └── git/<url-hash>-<rev>/        git checkouts, without .git
 ├── toolchains/
-├── metadata/
-└── tmp/
+├── metadata/<project>/          build-plan.json
+└── tmp/<project>/               test runner executables
 ```
+
+`<project>` is the project directory's name followed by a hash of its full path, so projects with the same name do not collide.
 
 Global storage lets projects share downloaded packages and reusable cache entries.
 
@@ -274,7 +282,7 @@ MyApplication/
 └── lynx.lock
 ```
 
-Project storage is useful for isolated builds and CI environments.
+Project storage is useful for isolated builds and CI environments. It uses the same layout as global storage.
 
 ### Configuration
 
@@ -372,6 +380,8 @@ Cache keys account for every input that affects output:
 - Standard-library version.
 - Relevant environment inputs.
 
+Den's build cache (Phase 17) keys each build by: the `lynxc` version (which fixes the standard library), target, mode, output path, a hash of every project file, each dependency's name, version, source, and file hash, and the `CC`, `LYNX_CC`, and `LYNX_STDLIB` environment variables. When the key and the executable are unchanged, `den build` prints "up to date" and does nothing. `Build: Clean: true` in `lynx.yaml` ignores the cache.
+
 `lynx.lock` records resolved dependency versions and integrity hashes. It belongs in source control.
 
 ## 10. Distribution and installers
@@ -411,6 +421,6 @@ lynx-<version>-<target>/
 - Standard-library bootstrap: which parts are intrinsics, runtime C, or Lynx.
 - Target support and linker strategy, including cross-compilation.
 - Incremental compilation granularity (per module or per function).
-- Package registry protocol and security model.
+- Package registry security model: signing, and a default public registry ([Registry.md](Registry.md) §6).
 - Bundling a linker (LLD) and platform libraries so Lynx works without a system C toolchain.
 - Build-script sandbox and permissions.

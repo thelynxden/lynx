@@ -131,6 +131,7 @@ impl ProgramBuilder {
                 units: self.units,
                 core,
                 library: self.library,
+                test_runner: None,
                 links: self.links,
             },
             diagnostics: self.diagnostics,
@@ -629,6 +630,7 @@ impl<'a> Parser<'a> {
             units: Vec::new(),
             core: None,
             library: Vec::new(),
+            test_runner: None,
             links: std::collections::HashMap::new(),
         }
     }

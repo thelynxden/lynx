@@ -46,6 +46,9 @@ enum Command {
         /// Print the IR (for debugging the compiler)
         #[arg(long)]
         dump_ir: bool,
+        /// Build a program that runs the `@Test` functions and methods instead of `main`
+        #[arg(long)]
+        test: bool,
         /// How to print diagnostics
         #[arg(long, value_enum, default_value_t = MessageFormat::Human)]
         message_format: MessageFormat,
@@ -150,6 +153,7 @@ fn run(command: Command) -> ExitCode {
             release,
             emit_c,
             dump_ir,
+            test,
             message_format,
         } => {
             let (entry, output, mode, packages) = match plan {
@@ -171,6 +175,9 @@ fn run(command: Command) -> ExitCode {
                     )
                 }
             };
+            if test {
+                return build_tests(&entry, &packages, &output, mode, message_format);
+            }
             build(
                 &entry,
                 &packages,
@@ -324,6 +331,26 @@ fn build(
     native_build(&program, mode, output)
 }
 
+/// `lynxc build --test`: an executable that runs the program's tests and exits with 1
+/// when one fails (docs/TASKS.md T17.8).
+fn build_tests(
+    entry: &Path,
+    packages: &Packages,
+    output: &Path,
+    mode: Mode,
+    format: MessageFormat,
+) -> ExitCode {
+    let Some(tests) = find_tests(entry, packages) else {
+        return ExitCode::from(1);
+    };
+    let compiled = lynx_driver::test_front_end(entry, &tests, mode, packages);
+    report(&compiled.diagnostics, &compiled.sources, format);
+    match compiled.program {
+        Some(program) => native_build(&program, mode, output),
+        None => ExitCode::from(1),
+    }
+}
+
 fn native_build(program: &Program, mode: Mode, output: &Path) -> ExitCode {
     match lynx_driver::build_executable(program, mode, output) {
         Ok(_) => ExitCode::SUCCESS,
@@ -437,53 +464,36 @@ fn check(path: &Path, packages: &Packages, format: MessageFormat, dump_types: bo
 /// on standard output: `{"version":1,"tests":[{"name":..., "owner":..., "file":..., "line":...}]}`.
 /// Files are relative to the entry file's directory. Diagnostics go to standard error.
 fn list_tests(path: &Path, packages: &Packages) -> ExitCode {
-    let lynx_driver::Loaded {
-        sources,
-        parsed,
-        unresolved,
-    } = match lynx_driver::load_program(path, packages) {
-        Ok(loaded) => loaded,
-        Err(error) => {
-            eprintln!("error: cannot read {}: {error}", path.display());
-            return ExitCode::from(1);
-        }
+    let Some(tests) = find_tests(path, packages) else {
+        return ExitCode::from(1);
     };
-    let mut diagnostics = parsed.diagnostics;
-    diagnostics.extend(unresolved);
-    if diagnostics.iter().any(Diagnostic::is_error) {
-        report(&diagnostics, &sources, MessageFormat::Human);
-        return ExitCode::from(1);
-    }
-    let checked = lynx_sema::check_module(
-        &parsed.module,
-        lynx_sema::Options {
-            require_main: false,
-        },
-    );
-    diagnostics.extend(checked.diagnostics.iter().cloned());
-    report(&diagnostics, &sources, MessageFormat::Human);
-    if checked.has_errors() {
-        return ExitCode::from(1);
-    }
-    let root = path.parent().unwrap_or(Path::new(""));
-    let tests: Vec<serde_json::Value> = checked
-        .tests
+    let tests: Vec<serde_json::Value> = tests
         .iter()
-        .map(|&f| {
-            let sig = &checked.functions[f.0 as usize];
-            let file = sources.file(sig.span.file);
-            let name = Path::new(file.name());
-            let relative = name.strip_prefix(root).unwrap_or(name);
+        .map(|test| {
             serde_json::json!({
-                "name": sig.name,
-                "owner": sig.owner.map(|o| checked.defs[o.0 as usize].name.clone()),
-                "file": relative.to_string_lossy().replace('\\', "/"),
-                "line": file.line_col(sig.span.start).line,
+                "name": test.name,
+                "owner": test.owner,
+                "file": test.file,
+                "line": test.line,
             })
         })
         .collect();
     println!("{}", serde_json::json!({ "version": 1, "tests": tests }));
     ExitCode::SUCCESS
+}
+
+/// The program's tests, with diagnostics printed; `None` when it does not check.
+fn find_tests(path: &Path, packages: &Packages) -> Option<Vec<lynx_driver::TestInfo>> {
+    match lynx_driver::find_tests(path, packages) {
+        Ok((sources, diagnostics, tests)) => {
+            report(&diagnostics, &sources, MessageFormat::Human);
+            tests
+        }
+        Err(error) => {
+            eprintln!("error: cannot read {}: {error}", path.display());
+            None
+        }
+    }
 }
 
 fn exit_code(diagnostics: &[Diagnostic]) -> ExitCode {

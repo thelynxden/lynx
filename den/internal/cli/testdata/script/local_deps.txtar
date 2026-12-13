@@ -1,0 +1,62 @@
+[!lynxc] skip 'lynxc is not built'
+
+# An application uses a local library, which uses another local library.
+exec den new --library greeting
+exec den new --library shout
+exec den new app
+cp greeting.lynx greeting/src/main.lynx
+cd greeting
+exec den add shout --path ../shout
+stdout 'Added shout from ../shout'
+cd ../app
+exec den add greeting --path ../greeting
+cp ../app.lynx src/main.lynx
+exec den run
+stdout 'HELLO, LYNX!'
+cmp lynx.lock ../expected.lock
+
+# Changing a local library rebuilds the application.
+cp ../shout.lynx ../shout/src/main.lynx
+exec den run
+stdout 'Compiling app'
+stdout 'HELLO, LYNX!!!'
+
+# A missing dependency directory is an error, and lynx.yaml stays as it was.
+! exec den add missing --path ../nowhere
+stderr 'dependency `missing`'
+! grep missing lynx.yaml
+-- greeting.lynx --
+import { greet as shout } from "shout";
+
+export string loudly(string who)
+{
+    return shout(who);
+}
+-- shout.lynx --
+export string greet(string who)
+{
+    return "Hello, " + who + "!!!";
+}
+-- app.lynx --
+import { loudly } from "greeting";
+
+void main()
+{
+    println(loudly("Lynx").toUpperCase());
+}
+-- expected.lock --
+{
+  "version": 1,
+  "packages": [
+    {
+      "name": "greeting",
+      "version": "0.1.0",
+      "source": "path:../greeting"
+    },
+    {
+      "name": "shout",
+      "version": "0.1.0",
+      "source": "path:../shout"
+    }
+  ]
+}

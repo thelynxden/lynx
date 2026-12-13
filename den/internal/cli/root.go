@@ -1,16 +1,459 @@
-// Package cli defines Den's command-line interface.
+// Package cli defines Den's command-line interface (docs/TASKS.md Phase 17).
 package cli
 
-import "github.com/spf13/cobra"
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 
-// NewRootCommand returns the `den` command. Subcommands are added by their tasks
-// in docs/TASKS.md (Phase 17).
+	"github.com/spf13/cobra"
+	"github.com/thelynxden/lynx/den/internal/build"
+	"github.com/thelynxden/lynx/den/internal/config"
+	"github.com/thelynxden/lynx/den/internal/deps"
+	"github.com/thelynxden/lynx/den/internal/project"
+	"github.com/thelynxden/lynx/den/internal/registry"
+	"github.com/thelynxden/lynx/den/internal/storage"
+	"github.com/thelynxden/lynx/den/internal/toolchain"
+)
+
+// ExitError ends Den with a program's own exit code (from `den run` and `den test`).
+type ExitError struct {
+	Code int
+}
+
+func (e *ExitError) Error() string { return fmt.Sprintf("exit code %d", e.Code) }
+
+// NewRootCommand returns the `den` command.
 func NewRootCommand(version string) *cobra.Command {
-	return &cobra.Command{
+	root := &cobra.Command{
 		Use:           "den",
 		Short:         "Den is the Lynx package manager and build orchestrator",
 		Version:       version,
 		SilenceUsage:  true,
-		SilenceErrors: false,
+		SilenceErrors: true,
+	}
+	root.AddCommand(
+		newCommand(),
+		buildCommand(version),
+		runCommand(version),
+		testCommand(version),
+		cleanCommand(),
+		addCommand(),
+		removeCommand(),
+		updateCommand(),
+		publishCommand(),
+	)
+	return root
+}
+
+// Execute runs Den with the process's arguments and returns its exit code: 0, 1 for
+// errors, 2 when the compiler failed, or the program's own code for `run` and `test`.
+func Execute(version string) int {
+	err := NewRootCommand(version).Execute()
+	if err == nil {
+		return 0
+	}
+	var exit *ExitError
+	if errors.As(err, &exit) {
+		return exit.Code
+	}
+	if !errors.Is(err, build.ErrCompile) {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	}
+	var internal *build.InternalError
+	if errors.As(err, &internal) {
+		return 2
+	}
+	return 1
+}
+
+func newCommand() *cobra.Command {
+	var library bool
+	cmd := &cobra.Command{
+		Use:   "new <name>",
+		Short: "Create a new project in a directory called <name>",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			name := args[0]
+			if err := project.Create(name, filepath.Base(name), library); err != nil {
+				return err
+			}
+			kind := "application"
+			if library {
+				kind = "library"
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Created %s `%s`\n", kind, filepath.Base(name))
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&library, "library", false, "create a library, for other projects to use")
+	return cmd
+}
+
+// session is what most commands need: the project, its storage, and a resolver.
+type session struct {
+	project  *project.Project
+	storage  *storage.Storage
+	resolver *deps.Resolver
+}
+
+func open(cmd *cobra.Command) (*session, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	p, err := project.Find(dir)
+	if err != nil {
+		return nil, err
+	}
+	s, err := storage.Default(p.Dir, p.Config)
+	if err != nil {
+		return nil, err
+	}
+	resolver := &deps.Resolver{
+		ProjectDir: p.Dir,
+		Storage:    s,
+		Registry:   registry.FromEnvironment,
+		Progress:   func(message string) { fmt.Fprintln(cmd.OutOrStdout(), message) },
+	}
+	return &session{project: p, storage: s, resolver: resolver}, nil
+}
+
+func (s *session) builder(cmd *cobra.Command, version string, release bool) (*build.Builder, error) {
+	compiler, err := toolchain.Locate(version)
+	if err != nil {
+		return nil, err
+	}
+	return &build.Builder{
+		Project:  s.project,
+		Storage:  s.storage,
+		Compiler: compiler,
+		Resolver: s.resolver,
+		Release:  release,
+		Stdout:   cmd.OutOrStdout(),
+		Stderr:   cmd.ErrOrStderr(),
+	}, nil
+}
+
+func buildCommand(version string) *cobra.Command {
+	var release bool
+	cmd := &cobra.Command{
+		Use:   "build",
+		Short: "Compile the project",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			b, err := s.builder(cmd, version, release)
+			if err != nil {
+				return err
+			}
+			_, _, err = b.Build()
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&release, "release", false, "build with Release optimization, whatever lynx.yaml says")
+	return cmd
+}
+
+// execute runs a built program, forwarding its standard streams and exit code.
+func execute(cmd *cobra.Command, path string, args []string) error {
+	program := exec.Command(path, args...)
+	program.Stdin = cmd.InOrStdin()
+	program.Stdout = cmd.OutOrStdout()
+	program.Stderr = cmd.ErrOrStderr()
+	err := program.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return &ExitError{Code: exit.ExitCode()}
+	}
+	return err
+}
+
+func runCommand(version string) *cobra.Command {
+	var release bool
+	cmd := &cobra.Command{
+		Use:   "run [-- arguments...]",
+		Short: "Build the project, then run it with the arguments",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			b, err := s.builder(cmd, version, release)
+			if err != nil {
+				return err
+			}
+			path, _, err := b.Build()
+			if err != nil {
+				return err
+			}
+			return execute(cmd, path, args)
+		},
+	}
+	cmd.Flags().BoolVar(&release, "release", false, "build with Release optimization")
+	return cmd
+}
+
+func testCommand(version string) *cobra.Command {
+	var release bool
+	cmd := &cobra.Command{
+		Use:   "test",
+		Short: "Run the project's @Test functions and methods",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			b, err := s.builder(cmd, version, release)
+			if err != nil {
+				return err
+			}
+			tests, err := b.ListTests()
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if len(tests) == 0 {
+				fmt.Fprintln(out, "No tests: mark functions with @Test from lynx:testing")
+				return nil
+			}
+			plural := "s"
+			if len(tests) == 1 {
+				plural = ""
+			}
+			fmt.Fprintf(out, "Running %d test%s of %s\n", len(tests), plural, s.project.Config.Project.Name)
+			path, err := b.BuildTests()
+			if err != nil {
+				return err
+			}
+			return execute(cmd, path, nil)
+		},
+	}
+	cmd.Flags().BoolVar(&release, "release", false, "build the tests with Release optimization")
+	return cmd
+}
+
+func cleanCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "clean",
+		Short: "Delete the build output and cached build data",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			b := &build.Builder{Project: s.project, Storage: s.storage}
+			if err := b.Clean(); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Removed %s\n", s.project.Config.Compiler.Output)
+			return nil
+		},
+	}
+}
+
+// editConfig changes lynx.yaml, then resolves the dependencies again; when that fails,
+// lynx.yaml is put back.
+func editConfig(s *session, change func([]byte) ([]byte, error)) error {
+	path := filepath.Join(s.project.Dir, config.FileName)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	after, err := change(before)
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Parse(path, after)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, after, 0o644); err != nil {
+		return err
+	}
+	_, lock, err := s.resolver.Resolve(cfg, nil)
+	if err == nil {
+		err = lock.Write(s.project.Dir)
+	}
+	if err != nil {
+		os.WriteFile(path, before, 0o644)
+		return err
+	}
+	return nil
+}
+
+func addCommand() *cobra.Command {
+	var path, git, tag, commit string
+	cmd := &cobra.Command{
+		Use:   "add <name>[@version]",
+		Short: "Add a dependency from the registry, a directory (--path), or git (--git)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			name, version, _ := strings.Cut(args[0], "@")
+			dep := config.Dependency{Name: name, Version: version, Path: path, Git: git, Tag: tag, Commit: commit}
+			if path == "" && git == "" && version == "" {
+				client, err := registry.FromEnvironment()
+				if err != nil {
+					return err
+				}
+				index, err := client.Index(name)
+				if err != nil {
+					return err
+				}
+				latest, ok := index.Latest()
+				if !ok {
+					return fmt.Errorf("the registry has no versions of `%s`", name)
+				}
+				dep.Version = latest
+			}
+			if err := editConfig(s, func(data []byte) ([]byte, error) { return config.AddDependency(data, dep) }); err != nil {
+				return err
+			}
+			what := dep.Version
+			switch {
+			case path != "":
+				what = "from " + path
+			case git != "":
+				what = "from " + git
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Added %s %s\n", name, what)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&path, "path", "", "a local directory with the package")
+	cmd.Flags().StringVar(&git, "git", "", "a git repository with the package")
+	cmd.Flags().StringVar(&tag, "tag", "", "the git tag to use")
+	cmd.Flags().StringVar(&commit, "commit", "", "the git commit to use")
+	return cmd
+}
+
+func removeCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "remove <name>",
+		Short: "Remove a dependency",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			if err := editConfig(s, func(data []byte) ([]byte, error) { return config.RemoveDependency(data, args[0]) }); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Removed %s\n", args[0])
+			return nil
+		},
+	}
+}
+
+func updateCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "update [name]",
+		Short: "Move registry dependencies (or one) to their latest versions, and resolve again",
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			if len(args) == 1 {
+				found := false
+				for _, dep := range s.project.Config.Dependencies {
+					found = found || dep.Name == args[0]
+				}
+				if !found {
+					return fmt.Errorf("lynx.yaml has no dependency `%s`", args[0])
+				}
+			}
+			changes := map[string]string{}
+			for _, dep := range s.project.Config.Dependencies {
+				if dep.Kind() != "registry" || (len(args) == 1 && dep.Name != args[0]) {
+					continue
+				}
+				client, err := registry.FromEnvironment()
+				if err != nil {
+					return err
+				}
+				index, err := client.Index(dep.Name)
+				if err != nil {
+					return err
+				}
+				if latest, ok := index.Latest(); ok && latest != dep.Version {
+					changes[dep.Name] = latest
+				}
+			}
+			err = editConfig(s, func(data []byte) ([]byte, error) {
+				for name, version := range changes {
+					var err error
+					if data, err = config.SetDependencyVersion(data, name, version); err != nil {
+						return nil, err
+					}
+				}
+				return data, nil
+			})
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			if len(changes) == 0 {
+				fmt.Fprintln(out, "Dependencies are up to date")
+			}
+			for _, dep := range s.project.Config.Dependencies {
+				if version, ok := changes[dep.Name]; ok {
+					fmt.Fprintf(out, "Updated %s %s -> %s\n", dep.Name, dep.Version, version)
+				}
+			}
+			return nil
+		},
+	}
+}
+
+func publishCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "publish",
+		Short: "Publish this library to the registry (LYNX_REGISTRY)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			cfg := s.project.Config
+			if cfg.Output.Type != "Library" {
+				return fmt.Errorf("only libraries can be published: set `Output: Type: Library` in lynx.yaml")
+			}
+			var requirements []registry.Requirement
+			for _, dep := range cfg.Dependencies {
+				if dep.Kind() != "registry" {
+					return fmt.Errorf("a published package can only depend on registry packages, but `%s` comes from a %s", dep.Name, dep.Kind())
+				}
+				requirements = append(requirements, registry.Requirement{Name: dep.Name, Version: dep.Version})
+			}
+			client, err := registry.FromEnvironment()
+			if err != nil {
+				return err
+			}
+			archive, err := registry.Pack(s.project.Dir, cfg.Compiler.Output)
+			if err != nil {
+				return err
+			}
+			if err := client.Publish(cfg.Project.Name, cfg.Project.Version, archive, requirements); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Published %s %s (%d bytes)\n", cfg.Project.Name, cfg.Project.Version, len(archive))
+			return nil
+		},
 	}
 }

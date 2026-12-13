@@ -1,0 +1,8 @@
+# Hello.
+Project:
+  Name: app
+  Version: 1.0.0
+Dependencies:
+  - Name: lib
+    Git: https://example.com/lib.git
+    Tag: v1.0.0

@@ -1,0 +1,22 @@
+# Den describes itself and its commands.
+exec den --help
+stdout 'Den is the Lynx package manager'
+stdout 'new +Create a new project'
+stdout 'build +Compile the project'
+stdout 'run +Build the project, then run it'
+stdout 'test +Run the project''s @Test functions'
+stdout 'clean +Delete the build output'
+stdout 'add +Add a dependency'
+stdout 'remove +Remove a dependency'
+stdout 'update +Move registry dependencies'
+stdout 'publish +Publish this library'
+
+exec den --version
+stdout '^den version 0.1.0$'
+
+! exec den frobnicate
+stderr 'unknown command "frobnicate"'
+
+# Outside a project, project commands say how to start one.
+! exec den build
+stderr 'no lynx.yaml'

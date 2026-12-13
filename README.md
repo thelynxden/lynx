@@ -66,7 +66,7 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 14: modules and packages
 - [x] Phase 15: annotations
 - [x] Phase 16: standard library (`lynx:collections`, `strings`, `math`, `filesystem`, `json`, `testing`)
-- [ ] Phase 17: Den
+- [x] Phase 17: Den (`new`, `build`, `run`, `test`, `clean`, `add`, `remove`, `update`, `publish`; dependencies, `lynx.lock`, build cache)
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 
@@ -77,6 +77,7 @@ The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.m
 | [Specification](docs/Specification.md) | The language: types, null safety, classes, structs, generics, modules, exceptions, async, annotations |
 | [Grammar](docs/Grammar.md) | The full grammar and how its ambiguities are resolved |
 | [Architecture](docs/Architecture.md) | Compiler pipeline, runtime, garbage collection, Den, storage, installers |
+| [Registry](docs/Registry.md) | The package registry protocol |
 | [Code and tooling](docs/CODE.md) | What each part is written in, and how to set up a development machine |
 | [Tasks](docs/TASKS.md) | The work plan and testing strategy |
 | [Examples](docs/examples) | Example programs for each language feature |

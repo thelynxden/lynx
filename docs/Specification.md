@@ -1368,7 +1368,24 @@ Output:
   Name: MyApplication
 ```
 
-Configuration keys use PascalCase. `Optimization: Debug` enables integer overflow checks (§4.1); `Release` disables them.
+Configuration keys use PascalCase; an unknown key is an error that names its line and the keys allowed there.
+
+| Key | Meaning | Default |
+|---|---|---|
+| `Project.Name`, `Project.Version` | The package's name and semantic version (without `v`). Required. A dependency's name matches `^[a-z][a-z0-9_-]*$` | — |
+| `Project.Description` | Free text | empty |
+| `Compiler.Target` | `Native`, the only target so far | `Native` |
+| `Compiler.Optimization` | `Debug` checks integer overflow (§4.1); `Release` optimizes and wraps | `Debug` |
+| `Compiler.Output` | Directory of the built executable, relative to the project | `build/` |
+| `Source.Entry` | The module with `main`, or a library's module that importers load | `src/main.lynx` |
+| `Source.Directories` | Source directories | `[src/]` |
+| `Storage.Mode`, `Storage.Directory` | `Global` or `Project` storage (Architecture §7); `Directory` defaults to `.lynx` in `Project` mode | `Global` |
+| `Dependencies` | A list of packages: `Name`, and exactly one of `Version` (a minimum registry version), `Path` (a directory, relative to the project), or `Git` (with exactly one of `Tag` or `Commit`) | none |
+| `Build.Clean` | `true` rebuilds every time, ignoring the build cache | `false` |
+| `Build.Warnings` | `false` hides compiler warnings | `true` |
+| `Build.DebugSymbols`, `Build.Parallel` | Accepted, with no effect yet | `false`, `true` |
+| `Output.Type` | `Executable`, or `Library` for a package other projects use | `Executable` |
+| `Output.Name` | The executable's name (`.exe` is added on Windows) | `Project.Name` |
 
 ### 24.2 Programmatic build
 

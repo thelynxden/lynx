@@ -142,6 +142,7 @@ impl Scratch {
     }
     fn file(&self, name: &str, contents: &str) -> std::path::PathBuf {
         let path = self.0.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, contents).unwrap();
         path
     }
@@ -430,4 +431,46 @@ fn list_tests_prints_test_functions() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(output.status.success());
+}
+
+/// T17.8: `lynxc build --test` builds a program that runs every `@Test` of the project,
+/// exported or not, and exits with 1 when one fails.
+#[test]
+fn build_test_runs_the_tests() {
+    let dir = Scratch::new("build_test");
+    dir.file(
+        "build-plan.json",
+        r#"{ "version": 1, "entry": "main.lynx", "output": "tests", "mode": "debug" }"#,
+    );
+    dir.file(
+        "main.lynx",
+        "import { Test, assertEquals } from \"lynx:testing\";\nimport \"./sub/more.lynx\";\n\n@Test\nvoid passes()\n{\n    assertEquals(2, 1 + 1);\n}\n\n@Test\nvoid fails()\n{\n    assertEquals(3, 1 + 1);\n}\n\nvoid main()\n{\n}\n",
+    );
+    dir.file(
+        "sub/more.lynx",
+        "import { Test } from \"lynx:testing\";\n\nclass Suite\n{\n    @Test\n    public void inner()\n    {\n    }\n}\n",
+    );
+    let plan = dir.0.join("build-plan.json");
+    let output = lynxc(&["build", "--plan", plan.to_str().unwrap(), "--test"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let run = std::process::Command::new(exe(dir.0.join("tests")))
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "PASS passes\nFAIL fails: AssertionException: expected: 3, actual: 2\nPASS Suite.inner\n3 tests, 2 passed, 1 failed\n"
+    );
+    assert_eq!(run.status.code(), Some(1));
+
+    // Only the generated runner may import what a module does not export.
+    dir.file(
+        "main.lynx",
+        "import { Suite } from \"./sub/more.lynx\";\n\nvoid main()\n{\n}\n",
+    );
+    let output = lynxc(&["check", dir.0.join("main.lynx").to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1));
 }

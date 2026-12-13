@@ -25,7 +25,7 @@ The complete work plan for the compiler (Rust), runtime (C), standard library (L
 | Example tests | `tests/examples/` | Same harness | Every file in `docs/examples` behaves as documented |
 | Fuzz tests | `fuzz/` | `cargo fuzz` (Linux CI, nightly) | The lexer and parser never panic or hang |
 | Differential tests | Run tests | Harness | The IR interpreter, C backend, and LLVM backend agree, in Debug and Release |
-| CLI tests | `den/testdata/*.txtar` | `testscript` | Den commands end to end |
+| CLI tests | `den/internal/cli/testdata/script/*.txtar` | `testscript` | Den commands end to end |
 | Installer tests | CI release job | Shell / PowerShell | Install, use, and uninstall on clean machines |
 
 ### Run test format
@@ -277,22 +277,22 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 Can start once Phase 5 is complete.
 
-- [ ] **T17.1** Commands with cobra: `new`, `build`, `run`, `test`, `clean`, `add`, `remove`, `update`, `publish` (stub), `--version`, `--help`. *Test:* testscript for help output.
-- [ ] **T17.2** `lynx.yaml` parsing and validation with `go.yaml.in/yaml/v4`: PascalCase keys, defaults, unknown-key errors with line numbers. *Test:* table-driven tests of valid and invalid files.
-- [ ] **T17.3** Project discovery (search upward for `lynx.yaml`) and `den new` templates. *Test:* testscript creating and building a project.
-- [ ] **T17.4** Storage: global and project modes, `LYNX_HOME` precedence, directory layout (Architecture §7). *Test:* tests with temporary home directories, including Windows paths.
-- [ ] **T17.5** Toolchain discovery: `lynxc` next to `den`, then on `PATH`; version compatibility check. *Test:* tests with fake `lynxc` binaries.
-- [ ] **T17.6** Write `build-plan.json`, run `lynxc`, render its JSON diagnostics, and map exit codes. *Test:* testscript with a real `lynxc`, for success and for a compile error.
-- [ ] **T17.7** `den run` (builds, then runs with arguments, forwarding the exit code) and `den clean`. *Test:* testscript.
-- [ ] **T17.8** `den test`: `lynxc list-tests`, build a test runner, report passes and failures. *Test:* testscript with passing and failing tests.
-- [ ] **T17.9** Dependencies from local paths. *Test:* testscript with two local packages.
-- [ ] **T17.10** Dependencies from git repositories, at tags or commits. *Test:* test using a local bare git repository.
-- [ ] **T17.11** Version resolution. Recommended: minimal version selection (as in Go modules), which is simple and reproducible. *Test:* table-driven resolver tests, including conflicts.
-- [ ] **T17.12** `lynx.lock`: deterministic output, SHA-256 integrity hashes, verification on every build. *Test:* the same inputs produce a byte-identical lock file; a tampered package fails verification.
-- [ ] **T17.13** `den add`, `den remove`, `den update`, editing `lynx.yaml` while preserving comments (yaml v4 node API). *Test:* golden files of edited YAML.
-- [ ] **T17.14** Build caching with the keys from Architecture §9; skip unchanged builds. *Test:* second build reports "up to date"; changing a source file rebuilds.
-- [ ] **T17.15** Registry protocol design document, then a registry client with a fake server (`httptest`), then `den publish`. *Test:* client tests against the fake registry.
-- [ ] **T17.16** Example 12 drives a real build. *Test:* testscript.
+- [x] **T17.1** Commands with cobra: `new`, `build`, `run`, `test`, `clean`, `add`, `remove`, `update`, `publish`, `--version`, `--help`. *Test:* testscript for help output.
+- [x] **T17.2** `lynx.yaml` parsing and validation with `go.yaml.in/yaml/v4`: PascalCase keys, defaults, unknown-key errors with line numbers. *Test:* table-driven tests of valid and invalid files.
+- [x] **T17.3** Project discovery (search upward for `lynx.yaml`) and `den new` templates. *Test:* testscript creating and building a project.
+- [x] **T17.4** Storage: global and project modes, `LYNX_HOME` precedence, directory layout (Architecture §7). *Test:* tests with temporary home directories, including Windows paths.
+- [x] **T17.5** Toolchain discovery: `lynxc` next to `den`, then on `PATH`; version compatibility check. *Test:* tests with fake `lynxc` binaries.
+- [x] **T17.6** Write `build-plan.json`, run `lynxc`, render its JSON diagnostics, and map exit codes. *Test:* testscript with a real `lynxc`, for success and for a compile error.
+- [x] **T17.7** `den run` (builds, then runs with arguments, forwarding the exit code) and `den clean`. *Test:* testscript.
+- [x] **T17.8** `den test`: `lynxc list-tests`, build a test runner, report passes and failures. *Test:* testscript with passing and failing tests.
+- [x] **T17.9** Dependencies from local paths. *Test:* testscript with two local packages.
+- [x] **T17.10** Dependencies from git repositories, at tags or commits. *Test:* test using a local bare git repository.
+- [x] **T17.11** Version resolution. Recommended: minimal version selection (as in Go modules), which is simple and reproducible. *Test:* table-driven resolver tests, including conflicts.
+- [x] **T17.12** `lynx.lock`: deterministic output, SHA-256 integrity hashes, verification on every build. *Test:* the same inputs produce a byte-identical lock file; a tampered package fails verification.
+- [x] **T17.13** `den add`, `den remove`, `den update`, editing `lynx.yaml` while preserving comments (yaml v4 node API). *Test:* golden files of edited YAML.
+- [x] **T17.14** Build caching with the keys from Architecture §9; skip unchanged builds. *Test:* second build reports "up to date"; changing a source file rebuilds.
+- [x] **T17.15** Registry protocol design document, then a registry client with a fake server (`httptest`), then `den publish`. *Test:* client tests against the fake registry.
+- [x] **T17.16** Example 12 drives a real build. *Test:* testscript.
 
 ## Phase 18 — LLVM backend
 
@@ -381,7 +381,7 @@ Each must be settled, and the specification updated, before the task that needs 
 | ~~Interface dispatch strategy~~ (decided: per-class interface tables, Architecture §4.1) | §12 | T8.8 |
 | Data-race memory model | §21.2 | T19.5 |
 | TLS provider for `lynx:http` | — | T19.7 |
-| Registry protocol | Architecture §11 | T17.15 |
+| ~~Registry protocol~~ (decided: static files with `index.json`, [Registry.md](Registry.md)) | Architecture §2.2 | T17.15 |
 | Mutating struct methods | §13.3 | Optional: `lynx:collections` (T16.3) is built from classes and did not need them |
 | Enums with data and pattern matching | §14 | Optional; after Phase 16 |
 | String interpolation | §3.5 | Optional; any time after Phase 6 |

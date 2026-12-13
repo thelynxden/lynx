@@ -1,0 +1,74 @@
+[!lynxc] skip 'lynxc is not built'
+
+# den test runs @Test functions and methods from every module of the project.
+exec den new tested
+cd tested
+cp ../main.lynx src/main.lynx
+cp ../more.lynx src/more.lynx
+! exec den test
+stdout 'Running 3 tests of tested'
+stdout 'PASS addsNumbers'
+stdout 'FAIL failsNicely: AssertionException: expected: a, actual: b'
+stdout 'PASS Suite.checksSuite'
+stdout '3 tests, 2 passed, 1 failed'
+
+cp ../fixed.lynx src/main.lynx
+exec den test
+stdout '3 tests, 3 passed, 0 failed'
+
+# A project without tests says so.
+cd ..
+exec den new plain
+cd plain
+exec den test
+stdout 'No tests'
+
+-- main.lynx --
+import { Test, assertEquals } from "lynx:testing";
+import "./more.lynx";
+
+@Test
+void addsNumbers()
+{
+    assertEquals(4, 2 + 2);
+}
+
+@Test
+void failsNicely()
+{
+    assertEquals("a", "b");
+}
+
+void main()
+{
+}
+-- fixed.lynx --
+import { Test, assertEquals } from "lynx:testing";
+import "./more.lynx";
+
+@Test
+void addsNumbers()
+{
+    assertEquals(4, 2 + 2);
+}
+
+@Test
+void failsNicely()
+{
+    assertEquals("a", "a");
+}
+
+void main()
+{
+}
+-- more.lynx --
+import { Test, assertTrue } from "lynx:testing";
+
+class Suite
+{
+    @Test
+    public void checksSuite()
+    {
+        assertTrue(true);
+    }
+}

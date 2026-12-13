@@ -1,0 +1,53 @@
+[!lynxc] skip 'lynxc is not built'
+
+# docs/examples/12-build-yaml.yaml builds a real program: its `sqlite` dependency comes
+# from a registry, here a directory.
+env LYNX_REGISTRY=file://$WORK/registry
+cd sqlite
+exec den publish
+stdout 'Published sqlite 1.0.0'
+! exec den publish
+stderr 'already published'
+exists $WORK/registry/sqlite/index.json $WORK/registry/sqlite/1.0.0.tar.gz
+
+cd ../app
+cp $EXAMPLES/12-build-yaml.yaml lynx.yaml
+exec den run
+stdout 'Downloading sqlite 1.0.0'
+stdout 'Compiling ExampleApplication 1.0.0 \(release\)'
+stdout 'sqlite 1.0.0 opened example.db'
+exists lynx.lock
+grep '"hash": "sha256:' lynx.lock
+
+# `Build: Clean: true` in example 12 rebuilds every time.
+exec den build
+stdout 'Compiling ExampleApplication'
+
+# A package whose files changed after download fails verification.
+cp $WORK/tampered.lynx $WORK/.lynx-home/packages/registry/sqlite@1.0.0/src/main.lynx
+! exec den build
+stderr 'integrity check failed for `sqlite`'
+
+-- sqlite/lynx.yaml --
+Project:
+  Name: sqlite
+  Version: 1.0.0
+Output:
+  Type: Library
+-- sqlite/src/main.lynx --
+export string open(string path)
+{
+    return "sqlite 1.0.0 opened " + path;
+}
+-- app/src/main.lynx --
+import { open } from "sqlite";
+
+void main()
+{
+    println(open("example.db"));
+}
+-- tampered.lynx --
+export string open(string path)
+{
+    return "something else";
+}

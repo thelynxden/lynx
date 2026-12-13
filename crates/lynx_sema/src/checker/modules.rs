@@ -398,7 +398,13 @@ impl Checker<'_> {
                     ImportKind::Named(specs) => {
                         for spec in specs {
                             let local = spec.alias.as_ref().unwrap_or(&spec.name);
-                            match self.export_of(target, &spec.name.name) {
+                            // A generated test runner reaches tests that are not exported.
+                            let found = self.export_of(target, &spec.name.name).or_else(|| {
+                                (Some(unit.file) == module.test_runner)
+                                    .then(|| self.own_entity(target, &spec.name.name))
+                                    .flatten()
+                            });
+                            match found {
                                 Some(entity) => self.bind_name(local, Some(entity), None, last),
                                 None if last => self.not_exported(target, &spec.name, &path),
                                 None => {}

@@ -1,0 +1,54 @@
+[!lynxc] skip 'lynxc is not built'
+
+# den new makes a project that builds and runs.
+exec den new hello
+stdout 'Created application `hello`'
+exists hello/lynx.yaml hello/src/main.lynx hello/.gitignore
+! exec den new hello
+stderr 'not empty'
+
+cd hello
+exec den build
+stdout 'Compiling hello 0.1.0 \(debug\)'
+stdout 'Finished build/hello'
+exists build/hello$exe
+
+# Nothing changed: the build is skipped.
+exec den build
+stdout 'hello 0.1.0 is up to date'
+
+exec den run
+stdout 'Hello from hello!'
+
+# Den works from any directory inside the project.
+cd src
+exec den run
+stdout 'Hello from hello!'
+cd ..
+
+# A changed source rebuilds; arguments and the exit code are passed through.
+cp ../args.lynx src/main.lynx
+! exec den run -- one two
+stdout 'Compiling hello'
+stdout '2 arguments: one two'
+! stderr .
+
+exec den clean
+stdout 'Removed build/'
+! exists build
+
+# --release builds with Release optimization, cached separately.
+exec den build --release
+stdout 'Compiling hello 0.1.0 \(release\)'
+
+-- args.lynx --
+integer main(string[] args)
+{
+    print(args.length() + " arguments:");
+    for (string arg : args)
+    {
+        print(" " + arg);
+    }
+    println("");
+    return 3;
+}

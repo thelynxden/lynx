@@ -1,0 +1,17 @@
+# The project's configuration.
+Project:
+  Name: app # lowercase, used in imports
+  Version: 1.0.0
+
+# Libraries this project uses.
+Dependencies:
+  # The database driver.
+  - Name: sqlite
+    Version: 1.0.0
+  - Name: local
+    Path: ../local # next to this project
+  - Name: json
+    Version: 2.1.0
+
+Build:
+  Clean: true

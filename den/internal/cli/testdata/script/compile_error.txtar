@@ -1,0 +1,17 @@
+[!lynxc] skip 'lynxc is not built'
+
+# Compile errors are shown relative to the project, and the build fails with code 1.
+exec den new broken
+cd broken
+cp ../main.lynx src/main.lynx
+! exec den build
+stderr '^error\[E\d+\]: '
+stderr '  --> src/main.lynx:3:\d+'
+! stderr 'internal'
+! exists build/broken$exe
+
+-- main.lynx --
+void main()
+{
+    integer count = "three";
+}

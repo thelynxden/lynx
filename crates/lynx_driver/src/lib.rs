@@ -83,6 +83,12 @@ pub fn stdlib_dir() -> PathBuf {
 /// missing module, are diagnostics.
 pub fn load_program(entry: &Path, packages: &Packages) -> std::io::Result<Loaded> {
     let bytes = std::fs::read(entry)?;
+    Ok(load_program_from(entry, bytes, packages))
+}
+
+/// Like `load_program`, with the entry's content given instead of read: `entry` names it
+/// and places it for relative imports.
+pub fn load_program_from(entry: &Path, bytes: Vec<u8>, packages: &Packages) -> Loaded {
     let mut sources = SourceMap::new();
     let mut builder = lynx_syntax::ProgramBuilder::default();
     let mut diagnostics = Vec::new();
@@ -99,11 +105,11 @@ pub fn load_program(entry: &Path, packages: &Packages) -> std::io::Result<Loaded
                 module: builder.finish(core, Some(core)).module,
                 diagnostics,
             };
-            return Ok(Loaded {
+            return Loaded {
                 sources,
                 parsed,
                 unresolved: Vec::new(),
-            });
+            };
         }
     };
     let stdlib = stdlib_dir();
@@ -173,11 +179,118 @@ pub fn load_program(entry: &Path, packages: &Packages) -> std::io::Result<Loaded
         }
     }
     let parsed = builder.finish(entry_file, Some(core));
-    Ok(Loaded {
+    Loaded {
         sources,
         parsed,
         unresolved: diagnostics,
-    })
+    }
+}
+
+/// A `@Test` function or method (docs/TASKS.md T15.6, T17.8).
+#[derive(Clone, Debug)]
+pub struct TestInfo {
+    pub name: String,
+    /// The class of a test method.
+    pub owner: Option<String>,
+    /// The module, relative to the entry's directory, with `/`.
+    pub file: String,
+    pub line: usize,
+}
+
+/// The program's `@Test` functions and methods: those in the project's own modules (the
+/// entry's directory and below), not in libraries or packages. Diagnostics come back when
+/// the program does not check.
+pub fn find_tests(
+    entry: &Path,
+    packages: &Packages,
+) -> std::io::Result<(SourceMap, Vec<Diagnostic>, Option<Vec<TestInfo>>)> {
+    let Loaded {
+        sources,
+        parsed,
+        unresolved,
+    } = load_program(entry, packages)?;
+    let mut diagnostics = parsed.diagnostics;
+    diagnostics.extend(unresolved);
+    if diagnostics.iter().any(Diagnostic::is_error) {
+        return Ok((sources, diagnostics, None));
+    }
+    let checked = lynx_sema::check_module(
+        &parsed.module,
+        lynx_sema::Options {
+            require_main: false,
+        },
+    );
+    diagnostics.extend(checked.diagnostics.iter().cloned());
+    if checked.has_errors() {
+        return Ok((sources, diagnostics, None));
+    }
+    let root = entry.parent().unwrap_or(Path::new(""));
+    let mut tests = Vec::new();
+    for &f in &checked.tests {
+        let sig = &checked.functions[f.0 as usize];
+        if parsed.module.library.contains(&sig.span.file) {
+            continue;
+        }
+        let file = sources.file(sig.span.file);
+        let name = Path::new(file.name());
+        let Ok(relative) = name.strip_prefix(root) else {
+            continue; // a package's tests
+        };
+        tests.push(TestInfo {
+            name: sig.name.clone(),
+            owner: sig.owner.map(|o| checked.defs[o.0 as usize].name.clone()),
+            file: relative.to_string_lossy().replace('\\', "/"),
+            line: file.line_col(sig.span.start).line as usize,
+        });
+    }
+    Ok((sources, diagnostics, Some(tests)))
+}
+
+/// The Lynx source of a program that runs `tests` with lynx:testing's `TestRunner`, as a
+/// module in the entry's directory. It is the entry of a test build: it may import the
+/// tests even when they are not exported.
+pub fn test_runner_source(tests: &[TestInfo]) -> String {
+    let mut imports = String::from("import { TestRunner } from \"lynx:testing\";\n");
+    let mut calls = String::new();
+    for (index, test) in tests.iter().enumerate() {
+        let alias = format!("test{index}");
+        let (imported, call, shown) = match &test.owner {
+            Some(owner) => (
+                owner.clone(),
+                format!("new {alias}().{}()", test.name),
+                format!("{owner}.{}", test.name),
+            ),
+            None => (test.name.clone(), format!("{alias}()"), test.name.clone()),
+        };
+        let specifier = if test.file.starts_with("../") {
+            test.file.clone()
+        } else {
+            format!("./{}", test.file)
+        };
+        imports.push_str(&format!(
+            "import {{ {imported} as {alias} }} from \"{specifier}\";\n"
+        ));
+        calls.push_str(&format!("    runner.run(\"{shown}\", () -> {call});\n"));
+    }
+    format!(
+        "{imports}\ninteger main()\n{{\n    TestRunner runner = new TestRunner();\n{calls}    return runner.finish();\n}}\n"
+    )
+}
+
+/// Compiles the test runner for a program: `tests` from `find_tests`.
+pub fn test_front_end(
+    entry: &Path,
+    tests: &[TestInfo],
+    mode: Mode,
+    packages: &Packages,
+) -> Compiled {
+    let runner = entry
+        .parent()
+        .unwrap_or(Path::new(""))
+        .join("lynx-test-runner.lynx");
+    let mut loaded = load_program_from(&runner, test_runner_source(tests).into_bytes(), packages);
+    loaded.parsed.module.test_runner = Some(loaded.parsed.module.file);
+    finish_front_end(loaded, mode)
 }
 
 fn canonical(path: &Path) -> PathBuf {
@@ -293,19 +406,23 @@ pub fn front_end(path: &Path, mode: Mode) -> std::io::Result<Compiled> {
 }
 
 pub fn front_end_with(path: &Path, mode: Mode, packages: &Packages) -> std::io::Result<Compiled> {
+    Ok(finish_front_end(load_program(path, packages)?, mode))
+}
+
+fn finish_front_end(loaded: Loaded, mode: Mode) -> Compiled {
     let Loaded {
         sources,
         parsed,
         unresolved,
-    } = load_program(path, packages)?;
+    } = loaded;
     let mut diagnostics = parsed.diagnostics;
     if diagnostics.iter().any(Diagnostic::is_error) {
         diagnostics.extend(unresolved);
-        return Ok(Compiled {
+        return Compiled {
             sources,
             diagnostics,
             program: None,
-        });
+        };
     }
     let checked =
         lynx_sema::check_module(&parsed.module, lynx_sema::Options { require_main: true });
@@ -313,11 +430,11 @@ pub fn front_end_with(path: &Path, mode: Mode, packages: &Packages) -> std::io::
     diagnostics.extend(unresolved);
     diagnostics.extend(checked.diagnostics.iter().cloned());
     if failed {
-        return Ok(Compiled {
+        return Compiled {
             sources,
             diagnostics,
             program: None,
-        });
+        };
     }
     let options = lynx_ir::LowerOptions {
         overflow_checks: mode == Mode::Debug,
@@ -326,11 +443,11 @@ pub fn front_end_with(path: &Path, mode: Mode, packages: &Packages) -> std::io::
         Ok(program) => program,
         Err(errors) => {
             diagnostics.extend(errors);
-            return Ok(Compiled {
+            return Compiled {
                 sources,
                 diagnostics,
                 program: None,
-            });
+            };
         }
     };
     let problems = lynx_ir::validate(&program);
@@ -339,11 +456,11 @@ pub fn front_end_with(path: &Path, mode: Mode, packages: &Packages) -> std::io::
         "internal compiler error: invalid IR\n{}",
         problems.join("\n")
     );
-    Ok(Compiled {
+    Compiled {
         sources,
         diagnostics,
         program: Some(program),
-    })
+    }
 }
 
 // ===== build plans (Architecture §2.2) =============================================

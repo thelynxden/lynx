@@ -67,6 +67,28 @@ jobs:
         working-directory: den
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true # the end-to-end tests build programs with lynxc
+      - name: Install Rust toolchain from rust-toolchain.toml
+        shell: bash
+        working-directory: .
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-bin: "false"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build lynxc
+        working-directory: .
+        run: cargo build -p lynxc
       - uses: actions/setup-go@v5
         with:
           go-version-file: den/go.mod
@@ -82,5 +104,9 @@ jobs:
           fi
       - name: Vet
         run: go vet ./...
+      # The testscripts build real projects with ../target/debug/lynxc; here they must
+      # not skip for want of it.
       - name: Test
         run: go test ./...
+        env:
+          DEN_REQUIRE_LYNXC: "1"
