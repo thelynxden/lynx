@@ -48,11 +48,12 @@ build_from_source() {
     trap 'rm -rf "$work"' EXIT
     export TMPDIR="$work" TMP="$work" TEMP="$work"
     echo "Building LLVM $version from source into $dir (once per runner)"
-    # Only llvm/, cmake/, and third-party/; mlgo-utils has symlinks Windows' tar cannot make.
+    # Only what the LLVM build reads (it needs libc/ for shared headers); mlgo-utils has
+    # symlinks that Windows' tar cannot make.
     local src="llvm-project-$version.src"
     curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/$src.tar.xz" |
         xz -d -c | tar -x -C "$work" --strip-components=1 --exclude="$src/llvm/utils/mlgo-utils" \
-            "$src/llvm" "$src/cmake" "$src/third-party"
+            "$src/llvm" "$src/cmake" "$src/third-party" "$src/libc"
     build_tools
     local extra=()
     if [ "$windows" = 1 ]; then
