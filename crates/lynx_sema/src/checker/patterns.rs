@@ -10,6 +10,16 @@ impl Checker<'_> {
         if self.is_error(from) || self.is_error(to) {
             return false;
         }
+        // On a nullable value, testing for its own type (or a supertype) tests for null.
+        let from = match self.inner_of(from) {
+            Some(inner) if self.converts(inner, to) => return true,
+            Some(inner) => inner,
+            None => from,
+        };
+        // A test that always succeeds is allowed, such as on a narrowed local.
+        if self.converts(from, to) {
+            return true;
+        }
         if !self.is_reference(from) {
             self.push(
                 Diagnostic::error(format!(

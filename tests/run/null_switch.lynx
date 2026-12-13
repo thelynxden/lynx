@@ -1,0 +1,17 @@
+// exit-code: 1
+// stderr-contains: NullException: the value is null
+void show(integer? code)
+{
+    switch (code)
+    {
+        case 1 -> println("one");
+        default -> println("other");
+    }
+}
+
+void main()
+{
+    show(1);
+    show(7);
+    show(null);
+}

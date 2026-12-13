@@ -126,7 +126,10 @@ impl Checker<'_> {
                 ))
                 .with_code(codes::E0111)
                 .with_primary(span, "no default value (Specification §4.6)")
-                .with_help("write an array literal such as `[a, b]`; nullable element types arrive in Phase 10"),
+                .with_help(format!(
+                    "use nullable elements, `{}?[]`, or an array literal such as `[a, b]`",
+                    self.out.types.display(ty)
+                )),
             );
             return self.error_ty();
         }
@@ -136,6 +139,7 @@ impl Checker<'_> {
     /// `array[index]`.
     pub(super) fn index(&mut self, object: ExprId, index: ExprId, span: Span) -> Ty {
         let ty = self.check_expr(object, None);
+        let ty = self.require_non_null(ty, self.ast[object].span);
         self.check_index(index, "an array index");
         if self.is_error(ty) {
             return ty;
@@ -167,6 +171,8 @@ impl Checker<'_> {
         body: StmtId,
     ) {
         let ty = self.check_expr(iterable, None);
+        let ty = self.require_non_null(ty, self.ast[iterable].span);
+        self.forget_narrowing_in_loop(&[body], &[]);
         let element = match self.element_of(ty) {
             Some(element) => element,
             None if self.is_error(ty) => ty,
@@ -217,6 +223,10 @@ impl Checker<'_> {
     /// Whether a value of type `from` converts implicitly to `to`, without an expression
     /// (so without the constant rules for literals).
     pub(super) fn converts(&self, from: Ty, to: Ty) -> bool {
+        if let Some(inner) = self.inner_of(to) {
+            let from = self.inner_of(from).unwrap_or(from);
+            return matches!(self.out.types.kind(from), TyKind::Null) || self.converts(from, inner);
+        }
         from == to
             || self.is_error(from)
             || self.is_error(to)

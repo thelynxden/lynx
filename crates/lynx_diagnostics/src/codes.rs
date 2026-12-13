@@ -84,6 +84,7 @@ error_codes! {
     E0133: "invalid override",
     E0134: "abstract class or method used incorrectly",
     E0135: "invalid superclass",
+    E0136: "value may be null",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

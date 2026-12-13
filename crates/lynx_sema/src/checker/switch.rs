@@ -17,12 +17,16 @@ enum Key {
     Const(Const),
     Ordinal(usize),
     Type(Ty),
+    Null,
 }
 
 impl Checker<'_> {
     /// Checks the scrutinee and every case label.
     fn switch_cases(&mut self, switch: &Switch) -> Coverage {
         let ty = self.check_expr(switch.scrutinee, None);
+        // Cases match the non-null value; `case null` matches null (Specification §16.5).
+        let nullable = self.inner_of(ty).is_some();
+        let ty = self.inner_of(ty).unwrap_or(ty);
         let enum_info = match self.out.types.kind(ty) {
             TyKind::Enum { id, .. } => Some(EnumId(*id)),
             _ => None,
@@ -68,32 +72,44 @@ impl Checker<'_> {
                     Pattern::Literal(expr) => {
                         let span = self.ast[*expr].span;
                         if matches!(self.ast[*expr].kind, ExprKind::Literal(Literal::Null)) {
-                            self.unsupported(span, "`case null`", "Phase 10");
-                            continue;
-                        }
-                        if is_reference {
-                            self.check_expr(*expr, None);
-                            self.only_type_patterns(span);
-                            continue;
-                        }
-                        if let Some(e) = enum_info {
-                            self.check_expr(*expr, None);
-                            let enum_name = self.out.enums[e.0 as usize].name.clone();
-                            self.error(
-                                codes::E0129,
-                                span,
-                                format!("this case is not a constant of enum `{enum_name}`"),
-                                "write the constant's name, such as `case NORTH`",
-                            );
-                            continue;
-                        }
-                        self.check_expr(*expr, Some(ty));
-                        if !valid || !self.coerce(*expr, ty, "the switch value's type") {
-                            continue;
-                        }
-                        match self.constant(*expr) {
-                            Some(value) => (Key::Const(value), span),
-                            None => continue,
+                            if !nullable && !self.is_error(ty) {
+                                self.push(
+                                    Diagnostic::error("`case null` on a value that is never null")
+                                        .with_code(codes::E0136)
+                                        .with_primary(
+                                            span,
+                                            format!("the value is {}", self.show(ty)),
+                                        )
+                                        .with_note("only `T?` values can be null"),
+                                );
+                                continue;
+                            }
+                            (Key::Null, span)
+                        } else {
+                            if is_reference {
+                                self.check_expr(*expr, None);
+                                self.only_type_patterns(span);
+                                continue;
+                            }
+                            if let Some(e) = enum_info {
+                                self.check_expr(*expr, None);
+                                let enum_name = self.out.enums[e.0 as usize].name.clone();
+                                self.error(
+                                    codes::E0129,
+                                    span,
+                                    format!("this case is not a constant of enum `{enum_name}`"),
+                                    "write the constant's name, such as `case NORTH`",
+                                );
+                                continue;
+                            }
+                            self.check_expr(*expr, Some(ty));
+                            if !valid || !self.coerce(*expr, ty, "the switch value's type") {
+                                continue;
+                            }
+                            match self.constant(*expr) {
+                                Some(value) => (Key::Const(value), span),
+                                None => continue,
+                            }
                         }
                     }
                     Pattern::Name(name) if is_reference => {

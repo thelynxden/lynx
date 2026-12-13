@@ -20,8 +20,9 @@ enum Value {
     Object(Rc<Object>),
     /// A reference to an array's elements.
     Array(Rc<RefCell<Vec<Value>>>),
-    /// The value of an object slot before it is assigned; never read.
-    Unset,
+    /// Null, for any nullable type. Options hold their value directly otherwise, so wrapping
+    /// and unwrapping change nothing here.
+    Null,
     Void,
 }
 
@@ -53,6 +54,7 @@ enum Trap {
     IndexOutOfBounds(String),
     /// A failed `as`: the object's class and the type it was cast to.
     Cast(String, String),
+    Null,
     StackOverflow,
 }
 
@@ -68,6 +70,7 @@ impl Trap {
             Trap::Cast(class, target) => {
                 format!("Uncaught CastException: {class} cannot be cast to {target}")
             }
+            Trap::Null => "Uncaught NullException: the value is null".to_string(),
             Trap::StackOverflow => "Fatal error: stack overflow".to_string(),
         }
     }
@@ -150,7 +153,7 @@ fn default_value(program: &Program, ty: Type) -> Value {
                 .collect(),
         )),
         Type::Void => Value::Void,
-        Type::Object | Type::Array(_) => Value::Unset,
+        Type::Object | Type::Array(_) | Type::Option(_) => Value::Null,
         Type::Bool => Value::Bool(false),
         Type::F32 | Type::F64 => Value::Float(0.0),
         Type::Char => Value::Char('\0'),
@@ -456,8 +459,24 @@ impl Machine<'_> {
                 locals[dst.0 as usize] = Value::Int(len as i128);
             }
             Inst::InstanceOf { dst, object, test } => {
-                let class = expect_object(&locals[object.0 as usize]).class;
-                locals[dst.0 as usize] = Value::Bool(self.instance_of(class, *test));
+                // Null is an instance of nothing.
+                let result = match &locals[object.0 as usize] {
+                    Value::Null => false,
+                    value => self.instance_of(expect_object(value).class, *test),
+                };
+                locals[dst.0 as usize] = Value::Bool(result);
+            }
+            Inst::Null { dst } => locals[dst.0 as usize] = Value::Null,
+            Inst::IsNull { dst, src } => {
+                locals[dst.0 as usize] = Value::Bool(locals[src.0 as usize] == Value::Null)
+            }
+            Inst::Wrap { dst, src } | Inst::Unwrap { dst, src } => {
+                locals[dst.0 as usize] = get(locals, *src)
+            }
+            Inst::CheckNull { src } => {
+                if locals[src.0 as usize] == Value::Null {
+                    return Err(Trap::Null);
+                }
             }
             Inst::CheckCast { object, test } => {
                 let class = expect_object(&locals[object.0 as usize]).class;
@@ -659,6 +678,12 @@ fn binary(
             B::Ge => a >= b,
             _ => unreachable!("validated: {op:?} on characters"),
         }),
+        // A nullable object or array compared with null (options never reach `binary`).
+        (Value::Null, other) | (other, Value::Null) => Value::Bool(match op {
+            B::Eq => other == Value::Null,
+            B::Ne => other != Value::Null,
+            _ => unreachable!("validated: {op:?} on null"),
+        }),
         (Value::Array(a), Value::Array(b)) => Value::Bool(match op {
             B::Eq => Rc::ptr_eq(&a, &b),
             B::Ne => !Rc::ptr_eq(&a, &b),
@@ -734,7 +759,7 @@ fn to_string(value: &Value, ty: Type) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Char(c) => c.to_string(),
         Value::Str(s) => s.to_string(),
-        Value::Struct(_) | Value::Object(_) | Value::Array(_) | Value::Unset => {
+        Value::Struct(_) | Value::Object(_) | Value::Array(_) | Value::Null => {
             unreachable!("validated: structs and objects use toString functions")
         }
         Value::Void => "void".to_string(),

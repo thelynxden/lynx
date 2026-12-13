@@ -915,6 +915,7 @@ impl Checker<'_> {
     /// before every field is assigned.
     fn receiver_type(&mut self, object: ExprId, whole: bool) -> Option<(Ty, bool)> {
         let span = self.ast[object].span;
+        let null_safe = self.null_safe_receiver;
         match self.ast[object].kind {
             ExprKind::This if whole => Some((self.this_value(object, span), false)),
             ExprKind::This => Some((self.this_object(object)?, false)),
@@ -943,7 +944,17 @@ impl Checker<'_> {
                 }
                 Some((ty, true))
             }
-            _ => Some((self.check_expr(object, None), false)),
+            _ => {
+                // With `?.` a nullable object is used as its non-null type; with `.` it is an
+                // error (Specification §7.2).
+                let ty = self.check_expr(object, None);
+                let ty = if null_safe {
+                    self.inner_of(ty).unwrap_or(ty)
+                } else {
+                    self.require_non_null(ty, span)
+                };
+                Some((ty, false))
+            }
         }
     }
 
@@ -979,10 +990,14 @@ impl Checker<'_> {
         null_safe: bool,
         span: Span,
     ) -> Ty {
-        if null_safe {
-            self.unsupported(span, "`?.`", "Phase 10");
-            return self.error_ty();
-        }
+        // `a?.b` is null when `a` is.
+        let previous = std::mem::replace(&mut self.null_safe_receiver, null_safe);
+        let ty = self.member_value_of(id, object, name, span);
+        self.null_safe_receiver = previous;
+        if null_safe { self.nullable_of(ty) } else { ty }
+    }
+
+    fn member_value_of(&mut self, id: ExprId, object: ExprId, name: &Ident, span: Span) -> Ty {
         if let Some(found) = self.type_object(object) {
             return self.static_member(id, found, name);
         }
@@ -1053,7 +1068,12 @@ impl Checker<'_> {
                 name.span,
                 None,
             ),
-            _ => self.unsupported(span, "members of nullable values", "Phase 10"),
+            _ => self.error(
+                codes::E0126,
+                span,
+                format!("{} has no members", self.show(ty)),
+                "no fields or methods",
+            ),
         }
         self.error_ty()
     }
@@ -1146,11 +1166,21 @@ impl Checker<'_> {
         args: &[ExprId],
         span: Span,
     ) -> Ty {
-        if null_safe {
-            self.unsupported(span, "`?.`", "Phase 10");
-            self.check_args(args);
-            return self.error_ty();
-        }
+        // `a?.m()` is null when `a` is, and then does not evaluate the arguments.
+        let previous = std::mem::replace(&mut self.null_safe_receiver, null_safe);
+        let ty = self.method_call_of(callee, object, name, args, span);
+        self.null_safe_receiver = previous;
+        if null_safe { self.nullable_of(ty) } else { ty }
+    }
+
+    fn method_call_of(
+        &mut self,
+        callee: ExprId,
+        object: ExprId,
+        name: &Ident,
+        args: &[ExprId],
+        span: Span,
+    ) -> Ty {
         if let Some(found) = self.type_object(object) {
             return self.static_call(callee, found, name, args, span);
         }
@@ -1158,7 +1188,9 @@ impl Checker<'_> {
             self.check_args(args);
             return self.error_ty();
         };
-        self.out.expr_types.insert(object, ty);
+        // `this` and `super` are not typed elsewhere; other objects keep their own type,
+        // which `?.` must not replace with the non-null one.
+        self.out.expr_types.entry(object).or_insert(ty);
         if self.is_error(ty) {
             self.check_args(args);
             return ty;
@@ -1262,7 +1294,12 @@ impl Checker<'_> {
                 self.builtin_call(callee, method, name, args, span)
             }
             _ => {
-                self.unsupported(span, "methods on nullable values", "Phase 10");
+                self.error(
+                    codes::E0124,
+                    span,
+                    format!("{} has no methods", self.show(ty)),
+                    "no methods to call",
+                );
                 self.check_args(args);
                 self.error_ty()
             }
@@ -1435,7 +1472,12 @@ impl Checker<'_> {
     ) -> Option<Ty> {
         let span = self.ast[target].span;
         if null_safe {
-            self.unsupported(span, "`?.`", "Phase 10");
+            self.error(
+                codes::E0117,
+                span,
+                "cannot assign through `?.`",
+                "check the object with `!= null` first",
+            );
             return None;
         }
         if let Some(found) = self.type_object(object) {

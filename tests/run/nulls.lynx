@@ -1,0 +1,205 @@
+// T10.1 to T10.5 and T10.7: nullable types, ?. ?? ??= !!, narrowing, nullable value types,
+// nullable arrays, case null, and Object.equals.
+struct Point
+{
+    integer x;
+    integer y;
+    string? label;
+}
+
+class Player
+{
+    public string name;
+    public string? nickname;
+    public Player? friend;
+
+    public Player(string name)
+    {
+        this.name = name;
+    }
+
+    public string greet(string greeting)
+    {
+        return greeting + ", " + name;
+    }
+}
+
+class Money
+{
+    private long cents;
+
+    public Money(long cents)
+    {
+        this.cents = cents;
+    }
+
+    @Override
+    public boolean equals(Object? other)
+    {
+        return other is Money money && money.cents == cents;
+    }
+}
+
+enum Color
+{
+    RED,
+    GREEN
+}
+
+integer calls = 0;
+
+string counted(string text)
+{
+    calls++;
+    return text;
+}
+
+integer lengthOf(string? text)
+{
+    if (text == null)
+    {
+        return -1;
+    }
+    return text.length();
+}
+
+string describe(string? value)
+{
+    return "string? " + (value ?? "(none)");
+}
+
+string describe(string value)
+{
+    return "string " + value;
+}
+
+string kind(Color? color)
+{
+    return switch (color)
+    {
+        case null -> "no color";
+        case RED -> "red";
+        default -> "another color";
+    };
+}
+
+void main()
+{
+    // Nullable value types: a value and a flag.
+    integer? maybe = null;
+    println(maybe);
+    println(maybe ?? 5);
+    println(maybe == null);
+    maybe = 3;
+    println(maybe ?? 5);
+    println(maybe == 3);
+    integer? other = 3;
+    println(maybe == other);
+    other = null;
+    println(maybe == other);
+    println("value: " + maybe + ", other: " + other);
+    byte? small = 7;
+    integer? wide = small;
+    long? none = null;
+    println(wide + " " + none);
+    println(null);
+    println("text " + null);
+
+    // Strings.
+    string? nickname = null;
+    println(nickname?.length() ?? 0);
+    nickname ??= "Kit";
+    nickname ??= "ignored";
+    println(nickname);
+    println(nickname!!.toUpperCase());
+    println(lengthOf(null) + " " + lengthOf("four"));
+    println(describe(null));
+    println(describe(nickname));
+    println(describe("plain"));
+
+    // Narrowing after checks.
+    string? word = "lynx";
+    if (word != null && word.length() > 2)
+    {
+        println(word.toUpperCase());
+    }
+    string? empty = null;
+    if (empty == null || empty.isEmpty())
+    {
+        println("nothing");
+    }
+    println(word != null ? word.length() : 0);
+    if (nickname is string known)
+    {
+        println("known " + known);
+    }
+
+    // A loop assigns `current`, so it is checked again on each pass.
+    string? current = "abc";
+    integer rounds = 0;
+    while (current != null)
+    {
+        println(current.length());
+        current = rounds < 2 ? current.substring(1, current.length()) : null;
+        rounds++;
+    }
+
+    // Objects.
+    Player kim = new Player("Kim");
+    println(kim.nickname);
+    println(kim.friend?.name ?? "no friend");
+    println(kim.friend?.greet(counted("hi")) ?? "nobody to greet");
+    println(calls);
+    kim.friend = new Player("Lee");
+    println(kim.friend?.greet(counted("hello")));
+    println(calls);
+    Player? lost = null;
+    println(lost == null);
+    println(lost?.friend?.name);
+
+    // Structs.
+    Point? point = null;
+    println(point);
+    println(point?.x ?? -1);
+    point = Point { x: 1, y: 2 };
+    println(point);
+    println(point!!.label ?? "no label");
+    Point? same = Point { x: 1, y: 2 };
+    println(point == same);
+
+    // Arrays of nullable elements, and nullable arrays.
+    string?[] names = new string?[3];
+    names[1] = "Ana";
+    for (string? name : names)
+    {
+        print((name ?? "-") + " ");
+    }
+    println();
+    println(names);
+    Player?[] team = new Player?[2];
+    team[0] = kim;
+    println(team[0]?.name + " " + team[1]?.name);
+    integer[]? numbers = null;
+    println(numbers?.length() ?? -1);
+    numbers = [1, 2, 3];
+    println(numbers?.length() ?? -1);
+    integer[]?[] rows = [null, [9]];
+    rows[0] = [8, 7];
+    println(rows);
+
+    // switch with case null.
+    println(kind(null) + ", " + kind(Color.RED) + ", " + kind(Color.GREEN));
+    string? command = null;
+    switch (command)
+    {
+        case null -> println("no command");
+        case "go" -> println("going");
+        default -> println("unknown");
+    }
+
+    // equals: identity by default, or what a class declares.
+    Object a = kim;
+    println(a.equals(kim) + " " + a.equals(null) + " " + a.equals(new Player("Kim")));
+    Money five = new Money(500);
+    println(five.equals(new Money(500)) + " " + five.equals(new Money(1)) + " " + five.equals(kim));
+}

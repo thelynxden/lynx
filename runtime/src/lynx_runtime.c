@@ -38,6 +38,8 @@ void lynx_division_by_zero(void) { lynx_fatal("Uncaught ArithmeticException: div
 
 void lynx_unreachable(void) { lynx_fatal("Internal error: reached unreachable code"); }
 
+void lynx_null_exception(void) { lynx_fatal("Uncaught NullException: the value is null"); }
+
 /* Memory for string bytes: the collector does not scan it for pointers. */
 static char *lynx_alloc(size_t size) {
     char *memory = (char *)GC_MALLOC_ATOMIC(size == 0 ? 1 : size);
@@ -508,6 +510,7 @@ lynx_array *lynx_args(int argc, char **argv) {
 }
 
 bool lynx_is_class(void *object, const lynx_class *klass) {
+    if (object == NULL) return false;
     for (const lynx_class *c = ((const lynx_object *)object)->klass; c != NULL; c = c->parent) {
         if (c == klass) return true;
     }
@@ -515,6 +518,7 @@ bool lynx_is_class(void *object, const lynx_class *klass) {
 }
 
 bool lynx_is_interface(void *object, int32_t interface) {
+    if (object == NULL) return false;
     const lynx_class *klass = ((const lynx_object *)object)->klass;
     for (int32_t i = 0; i < klass->itable_count; i++) {
         if (klass->itables[i].interface == interface) return true;

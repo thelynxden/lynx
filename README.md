@@ -59,7 +59,8 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 7: structs, enums, and `switch`
 - [x] Phase 8: classes, interfaces, inheritance, and the garbage collector
 - [x] Phase 9: arrays, for-each, and `main(string[] args)`
-- [ ] Phase 10: null safety
+- [x] Phase 10: null safety: `T?`, `?.`, `??`, `!!`, and narrowing
+- [ ] Phase 11: exceptions
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 

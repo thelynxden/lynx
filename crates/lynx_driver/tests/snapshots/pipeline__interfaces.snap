@@ -3,18 +3,18 @@ source: crates/lynx_driver/tests/pipeline.rs
 expression: ir
 ---
 struct Square { side: f64 }
-class Circle extends Object { radius: f64 } vtable [Object.toString, Object.hashCode, Circle.draw, Circle.getName, Circle.area]
+class Circle extends Object { radius: f64 } vtable [Object.toString, Object.hashCode, Object.equals, Circle.draw, Circle.getName, Circle.area]
   implements Shape [Circle.area]
   implements Drawable [Circle.draw, Drawable.drawTwice]
   implements Named [Circle.getName, Named.label]
-class Ring extends Circle { radius: f64 } vtable [Object.toString, Object.hashCode, Ring.draw, Circle.getName, Circle.area, Ring.label]
+class Ring extends Circle { radius: f64 } vtable [Object.toString, Object.hashCode, Object.equals, Ring.draw, Circle.getName, Circle.area, Ring.label]
   implements Shape [Circle.area]
   implements Drawable [Ring.draw, Drawable.drawTwice]
   implements Named [Circle.getName, Ring.label]
-class Siren extends Object {  } vtable [Object.toString, Object.hashCode, Siren.getName, Siren.label]
+class Siren extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, Siren.getName, Siren.label]
   implements Named [Siren.getName, Siren.label]
   implements Loud [Siren.label]
-class Square extends Object { value: Square } vtable [Square(boxed).toString, Object.hashCode]
+class Square extends Object { value: Square } vtable [Square(boxed).toString, Object.hashCode, Object.equals]
   implements Shape [Square.area(boxed)]
   implements Drawable [Square.draw(boxed), Drawable.drawTwice]
   implements Named [Square.getName(boxed), Named.label]
@@ -34,6 +34,14 @@ fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
 bb0:
   %1 = object.hash %0
   return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
 bb1:
   unreachable
 
@@ -86,28 +94,31 @@ fn main() -> void [lx_main__]
   %19: object
   %20: object
   %21: str
-  %22: Square
-  %23: f64
+  %22: bool
+  %23: str
   %24: str
-  %25: object (drawable)
-  %26: object
-  %27: object
-  %28: object (object)
+  %25: Square
+  %26: f64
+  %27: str
+  %28: object (drawable)
   %29: object
   %30: object
-  %31: object
-  %32: bool
-  %33: str
+  %31: object (object)
+  %32: object
+  %33: object
   %34: object
-  %35: i32
-  %36: object
-  %37: i32
-  %38: bool
-  %39: str
-  %40: object (fromShape)
-  %41: object
-  %42: object
-  %43: str
+  %35: bool
+  %36: str
+  %37: object
+  %38: i32
+  %39: object
+  %40: i32
+  %41: bool
+  %42: str
+  %43: object (fromShape)
+  %44: object
+  %45: object
+  %46: str
 bb0:
   %1 = const 1.0
   %2 = new Circle
@@ -140,36 +151,52 @@ bb0:
   %19 = %15
   call show(%19)
   %20 = %15
-  %21 = call virtual #0(%20)
+  %22 = is_null %20
+  branch %22, bb1, bb2
+bb1:
+  %23 = const "null"
+  %21 = %23
+  goto bb3
+bb2:
+  %24 = call virtual #0(%20)
+  %21 = %24
+  goto bb3
+bb3:
   println %21
-  %22 = %12
-  %23 = call Square.area(%22)
-  %24 = to_string %23
-  println %24
-  %26 = %0
-  %25 = %26
-  %27 = %25
-  call Drawable#0(%27)
-  %29 = %25
+  %25 = %12
+  %26 = call Square.area(%25)
+  %27 = to_string %26
+  println %27
+  %29 = %0
   %28 = %29
   %30 = %28
-  %31 = %0
-  %32 = eq %30, %31
-  %33 = to_string %32
-  println %33
-  %34 = %25
-  %35 = call virtual #1(%34)
-  %36 = %0
-  %37 = call virtual #1(%36)
-  %38 = eq %35, %37
-  %39 = to_string %38
-  println %39
-  %41 = %15
-  %40 = %41
-  %42 = %40
-  %43 = call Named#0(%42)
-  println %43
+  call Drawable#0(%30)
+  %32 = %28
+  %31 = %32
+  %33 = %31
+  %34 = %0
+  %35 = eq %33, %34
+  %36 = to_string %35
+  println %36
+  %37 = %28
+  %38 = call virtual #1(%37)
+  %39 = %0
+  %40 = call virtual #1(%39)
+  %41 = eq %38, %40
+  %42 = to_string %41
+  println %42
+  %44 = %15
+  %43 = %44
+  %45 = %43
+  %46 = call Named#0(%45)
+  println %46
   return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
 
 fn Named.label(%0: object) -> str [lx_5Named_label__]
   %1: str
@@ -299,7 +326,7 @@ fn Siren.label(%0: object) -> str [lx_5Siren_label__]
 bb0:
   %1 = const "both: "
   %2 = %0
-  %3 = call virtual #2(%2)
+  %3 = call virtual #3(%2)
   %4 = concat %1, %3
   return %4
 bb1:

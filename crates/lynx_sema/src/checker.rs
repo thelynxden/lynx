@@ -5,6 +5,7 @@
 mod arrays;
 mod classes;
 mod interfaces;
+mod nulls;
 mod patterns;
 mod structs;
 mod switch;
@@ -296,6 +297,7 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         override_marks: HashMap::new(),
         reported_reads: HashSet::new(),
         is_bindings: HashMap::new(),
+        null_safe_receiver: false,
         scopes: Vec::new(),
         flow: Flow::default(),
         loops: Vec::new(),
@@ -325,6 +327,8 @@ struct Flow {
     assigned: Vec<bool>,
     /// Assigned on at least one path (for `final` variables).
     maybe: Vec<bool>,
+    /// Nullable locals known to be non-null on every path (narrowing, Specification §7.3).
+    nonnull: Vec<bool>,
 }
 
 impl Flow {
@@ -376,6 +380,9 @@ impl Flow {
                 .collect(),
             maybe: (0..a.maybe.len().max(b.maybe.len()))
                 .map(|i| bit(&a.maybe, i) || bit(&b.maybe, i))
+                .collect(),
+            nonnull: (0..a.nonnull.len().max(b.nonnull.len()))
+                .map(|i| bit(&a.nonnull, i) && bit(&b.nonnull, i))
                 .collect(),
         }
     }
@@ -464,6 +471,8 @@ struct Checker<'a> {
     reported_reads: HashSet<LocalId>,
     /// The local each `x is T name` binds.
     is_bindings: HashMap<ExprId, LocalId>,
+    /// Checking the object of `?.`, which may be null.
+    null_safe_receiver: bool,
     /// Locals of the current function, one list per block scope.
     scopes: Vec<Vec<LocalId>>,
     flow: Flow,
@@ -1186,8 +1195,10 @@ impl Checker<'_> {
                 self.condition(*cond);
                 let before = self.flow.clone();
                 self.assume_true(*cond);
+                self.assume_not_null(*cond, true);
                 self.body(*then);
                 let after_then = std::mem::replace(&mut self.flow, before);
+                self.assume_not_null(*cond, false);
                 if let Some(otherwise) = otherwise {
                     self.body(*otherwise);
                 }
@@ -1197,9 +1208,15 @@ impl Checker<'_> {
             StmtKind::While { cond, body } => {
                 self.scopes.push(Vec::new());
                 let infinite = self.is_true(*cond);
+                self.forget_narrowing_in_loop(&[*body], &[*cond]);
                 self.condition(*cond);
-                let exit = self.flow.clone();
+                // Leaving the loop means the condition was false.
+                let mut exit = self.flow.clone();
+                std::mem::swap(&mut self.flow, &mut exit);
+                self.assume_not_null(*cond, false);
+                std::mem::swap(&mut self.flow, &mut exit);
                 self.assume_true(*cond);
+                self.assume_not_null(*cond, true);
                 self.loops.push(LoopContext::default());
                 self.body(*body);
                 let context = self.loops.pop().expect("loop context");
@@ -1207,6 +1224,7 @@ impl Checker<'_> {
                 self.scopes.pop();
             }
             StmtKind::DoWhile { body, cond } => {
+                self.forget_narrowing_in_loop(&[*body], &[*cond]);
                 self.loops.push(LoopContext::default());
                 self.body(*body);
                 let context = self.loops.pop().expect("loop context");
@@ -1215,7 +1233,10 @@ impl Checker<'_> {
                 }
                 let infinite = self.is_true(*cond);
                 self.condition(*cond);
-                let exit = self.flow.clone();
+                let mut exit = self.flow.clone();
+                std::mem::swap(&mut self.flow, &mut exit);
+                self.assume_not_null(*cond, false);
+                std::mem::swap(&mut self.flow, &mut exit);
                 self.flow = self.loop_exit(infinite, &exit, context.breaks);
             }
             StmtKind::For {
@@ -1235,10 +1256,19 @@ impl Checker<'_> {
                     }
                 }
                 let infinite = cond.is_none_or(|cond| self.is_true(cond));
+                let mut loop_exprs: Vec<ExprId> = update.clone();
+                loop_exprs.extend(*cond);
+                self.forget_narrowing_in_loop(&[*body], &loop_exprs);
                 if let Some(cond) = cond {
                     self.condition(*cond);
                 }
-                let exit = self.flow.clone();
+                let mut exit = self.flow.clone();
+                if let Some(cond) = cond {
+                    std::mem::swap(&mut self.flow, &mut exit);
+                    self.assume_not_null(*cond, false);
+                    std::mem::swap(&mut self.flow, &mut exit);
+                    self.assume_not_null(*cond, true);
+                }
                 self.loops.push(LoopContext::default());
                 self.body(*body);
                 if let Some(continues) = &self.loops.last().expect("loop context").continues {
@@ -1409,6 +1439,11 @@ impl Checker<'_> {
         if let Some(init) = decl.init {
             Flow::set(&mut self.flow.assigned, local);
             Flow::set(&mut self.flow.maybe, local);
+            // Rejected initializers (such as `var x = null`) have no type.
+            let init_ty = self.out.expr_types.get(&init).copied();
+            if init_ty.is_some_and(|ty| !self.may_be_null(ty)) {
+                Flow::set(&mut self.flow.nonnull, local);
+            }
             if is_final {
                 self.out.locals[local.0 as usize].constant = self.constant(init);
             }
@@ -1555,15 +1590,12 @@ impl Checker<'_> {
             }
             ExprKind::Unary { op, operand } => self.unary(*op, *operand, span, expected),
             ExprKind::Postfix { op, operand } => match op {
-                PostfixOp::NonNull => {
-                    self.unsupported(span, "`!!`", "Phase 10");
-                    self.error_ty()
-                }
+                PostfixOp::NonNull => self.non_null_assert(*operand),
                 PostfixOp::Increment | PostfixOp::Decrement => {
                     self.increment(*operand, op.as_str())
                 }
             },
-            ExprKind::Binary { op, lhs, rhs } => self.binary(id, *op, *lhs, *rhs, span),
+            ExprKind::Binary { op, lhs, rhs } => self.binary(id, *op, *lhs, *rhs, span, expected),
             ExprKind::Assign { op, target, value } => self.assign(*op, *target, *value),
             ExprKind::Conditional {
                 cond,
@@ -1630,10 +1662,7 @@ impl Checker<'_> {
             Literal::Char(_) => self.prim(P::Character),
             Literal::String(_) => self.prim(P::String),
             Literal::Bool(_) => self.prim(P::Boolean),
-            Literal::Null => {
-                self.unsupported(span, "`null`", "Phase 10");
-                self.error_ty()
-            }
+            Literal::Null => self.out.types.intern(TyKind::Null),
         }
     }
 
@@ -1654,7 +1683,9 @@ impl Checker<'_> {
         if let Some(p) = typed {
             return self.fitting_literal(value, p, span);
         }
-        // An unsuffixed literal takes its target's type when the value fits.
+        // An unsuffixed literal takes its target's type when the value fits; for a `T?`
+        // target, `T`'s.
+        let expected = expected.map(|ty| self.inner_of(ty).unwrap_or(ty));
         if let Some(target) = expected.and_then(|ty| self.out.types.primitive(ty)) {
             if int_info(target).is_some_and(|info| info.contains(value))
                 || exact_in_float(value, target)
@@ -1704,7 +1735,10 @@ impl Checker<'_> {
                     // Report once per variable.
                     Flow::set(&mut self.flow.assigned, local);
                 }
-                ty
+                match self.inner_of(ty) {
+                    Some(inner) if self.is_narrowed(local) => inner,
+                    _ => ty,
+                }
             }
             Resolution::Global(global) => self.out.globals[global.0 as usize].ty,
             Resolution::Field(owner, field) => self.this_field(owner, field, name.span),
@@ -1829,7 +1863,15 @@ impl Checker<'_> {
         }
     }
 
-    fn binary(&mut self, id: ExprId, op: BinaryOp, lhs: ExprId, rhs: ExprId, span: Span) -> Ty {
+    fn binary(
+        &mut self,
+        id: ExprId,
+        op: BinaryOp,
+        lhs: ExprId,
+        rhs: ExprId,
+        span: Span,
+        expected: Option<Ty>,
+    ) -> Ty {
         let boolean = self.prim(P::Boolean);
         match op {
             BinaryOp::And | BinaryOp::Or => {
@@ -1838,8 +1880,10 @@ impl Checker<'_> {
                 if op == BinaryOp::And {
                     self.assume_true(lhs);
                 }
+                self.assume_not_null(lhs, op == BinaryOp::And);
                 let right = self.check_expr(rhs, Some(boolean));
                 self.forget_bindings(lhs, &saved);
+                self.flow.nonnull = saved.nonnull.clone();
                 if self.is_error(left) || self.is_error(right) {
                     return self.error_ty();
                 }
@@ -1854,10 +1898,7 @@ impl Checker<'_> {
                 }
                 return boolean;
             }
-            BinaryOp::Coalesce => {
-                self.unsupported(span, "`??`", "Phase 10");
-                return self.error_ty();
-            }
+            BinaryOp::Coalesce => return self.coalesce(lhs, rhs, expected),
             _ => {}
         }
 
@@ -1936,7 +1977,15 @@ impl Checker<'_> {
             self.out.types.primitive(right),
         );
 
+        let null = self.out.types.intern(TyKind::Null);
         if op == BinaryOp::Add && (left == string || right == string) {
+            // A bare `null` concatenates as the text "null".
+            for (operand, ty) in [(lhs, left), (rhs, right)] {
+                if ty == null {
+                    let string_or_null = self.out.types.nullable(string);
+                    self.out.coercions.insert(operand, string_or_null);
+                }
+            }
             if left == void || right == void {
                 self.operator_error(
                     span,
@@ -1995,6 +2044,32 @@ impl Checker<'_> {
                     Some(boolean)
                 } else {
                     common(self).map(|_| boolean)
+                }
+            }
+            BinaryOp::Eq | BinaryOp::NotEq if left == null || right == null => {
+                // `x == null` works for any value; it is always false when `x` is never null.
+                let other = if left == null { right } else { left };
+                (other != void).then_some(boolean)
+            }
+            BinaryOp::Eq | BinaryOp::NotEq
+                if self.inner_of(left).is_some() || self.inner_of(right).is_some() =>
+            {
+                // `T?` compares with `T` and `T?`: equal when both are null, or both hold
+                // equal values.
+                let (inner_left, inner_right) = (
+                    self.inner_of(left).unwrap_or(left),
+                    self.inner_of(right).unwrap_or(right),
+                );
+                if inner_left == inner_right {
+                    let nullable = self.out.types.nullable(inner_left);
+                    for (operand, ty) in [(lhs, left), (rhs, right)] {
+                        if ty != nullable {
+                            self.out.coercions.insert(operand, nullable);
+                        }
+                    }
+                    Some(boolean)
+                } else {
+                    None
                 }
             }
             BinaryOp::Eq | BinaryOp::NotEq => {
@@ -2161,16 +2236,17 @@ impl Checker<'_> {
             self.ast[value].span.end,
         );
         if op == AssignOp::Coalesce {
-            self.unsupported(span, "`??=`", "Phase 10");
-            return self.error_ty();
+            let _ = span;
+            return self.coalesce_assign(target, value);
         }
         let Some(target_ty) = self.assign_target(target, op != AssignOp::Assign) else {
             self.check_expr(value, None);
             return self.error_ty();
         };
         if op == AssignOp::Assign {
-            self.check_expr(value, Some(target_ty));
+            let value_ty = self.check_expr(value, Some(target_ty));
             self.coerce(value, target_ty, "the variable's type");
+            self.after_assignment(target, !self.may_be_null(value_ty));
             return target_ty;
         }
 
@@ -2224,9 +2300,12 @@ impl Checker<'_> {
         self.condition(cond);
         let saved = self.flow.clone();
         self.assume_true(cond);
+        self.assume_not_null(cond, true);
         if let Some(expected) = expected {
             self.check_expr(then, Some(expected));
             self.forget_bindings(cond, &saved);
+            self.flow.nonnull = saved.nonnull.clone();
+            self.assume_not_null(cond, false);
             self.check_expr(otherwise, Some(expected));
             let then_ok = self.coerce(then, expected, "the expected type");
             let otherwise_ok = self.coerce(otherwise, expected, "the expected type");
@@ -2238,6 +2317,8 @@ impl Checker<'_> {
         }
         let then_ty = self.check_expr(then, None);
         self.forget_bindings(cond, &saved);
+        self.flow.nonnull = saved.nonnull.clone();
+        self.assume_not_null(cond, false);
         let hint = self.numeric(then_ty).map(|_| then_ty);
         let otherwise_ty = self.check_expr(otherwise, hint);
         if self.is_error(then_ty) || self.is_error(otherwise_ty) {
@@ -2287,6 +2368,18 @@ impl Checker<'_> {
         let from = self.check_expr(expr, None);
         let to = self.resolve_type(target);
         if self.is_error(from) || self.is_error(to) {
+            return self.error_ty();
+        }
+        if self.may_be_null(from) {
+            self.push(
+                Diagnostic::error(format!(
+                    "cannot use `as` on {}, which may be null",
+                    self.show(from)
+                ))
+                .with_code(codes::E0136)
+                .with_primary(self.ast[expr].span, "may be null")
+                .with_help("check it with `is` or `!= null` first, or use `!!`"),
+            );
             return self.error_ty();
         }
         if self.def_of(from).is_some() || self.def_of(to).is_some() {
@@ -2460,6 +2553,12 @@ impl Checker<'_> {
         }
         for &arg in args {
             let ty = self.check_expr(arg, None);
+            // A bare `null` prints as "null".
+            if matches!(self.out.types.kind(ty), TyKind::Null) {
+                let string = self.prim(P::String);
+                let nullable = self.out.types.nullable(string);
+                self.out.coercions.insert(arg, nullable);
+            }
             if self.out.types.is(ty, P::Void) {
                 self.error(
                     codes::E0103,
@@ -2533,6 +2632,12 @@ impl Checker<'_> {
                         }
                         (None, None) => Some(0), // malformed literal; reported when checked
                         (Some(ty), _) if ty == param || checker.is_error(ty) => Some(0),
+                        (Some(ty), _) if checker.inner_of(param).is_some() => {
+                            let inner = checker.inner_of(param).expect("nullable");
+                            let from = checker.inner_of(ty).unwrap_or(ty);
+                            let is_null = matches!(checker.out.types.kind(ty), TyKind::Null);
+                            (is_null || checker.converts(from, inner)).then_some(1)
+                        }
                         (Some(ty), _) if checker.upcast_distance(ty, param).is_some() => checker
                             .upcast_distance(ty, param)
                             .map(|d| d.saturating_add(1)),
@@ -2688,11 +2793,40 @@ impl Checker<'_> {
             self.out.coercions.insert(expr, target);
             return true;
         }
-        // T converts to T? (Specification §7.1).
-        if let TyKind::Nullable(inner) = self.out.types.kind(target) {
-            if *inner == actual {
+        // `null` and every `T` convert to `T?` (Specification §7.1), as do values that
+        // convert to `T`, and `S?` when `S` converts to `T`.
+        if let TyKind::Nullable(inner) = self.out.types.kind(target).clone() {
+            let from = self.inner_of(actual).unwrap_or(actual);
+            if matches!(self.out.types.kind(actual), TyKind::Null) || self.converts(from, inner) {
                 self.out.coercions.insert(expr, target);
                 return true;
+            }
+        }
+        if matches!(self.out.types.kind(actual), TyKind::Null) {
+            self.push(
+                Diagnostic::error(format!("{} cannot be null", self.show(target)))
+                    .with_code(codes::E0136)
+                    .with_primary(span, format!("this does not match {context}"))
+                    .with_help(format!(
+                        "make the type nullable: `{}?`",
+                        self.out.types.display(target)
+                    )),
+            );
+            return false;
+        }
+        if let Some(inner) = self.inner_of(actual) {
+            if self.converts(inner, target) {
+                self.push(
+                    Diagnostic::error(format!(
+                        "expected {}, found {}, which may be null",
+                        self.show(target),
+                        self.show(actual)
+                    ))
+                    .with_code(codes::E0136)
+                    .with_primary(span, format!("this does not match {context}"))
+                    .with_help("check it with `!= null` first, or use `??` or `!!`"),
+                );
+                return false;
             }
         }
         if let (Some(from), Some(to)) = (from, to) {

@@ -1,0 +1,13 @@
+// exit-code: 1
+// stderr-contains: NullException: the value is null
+string? find(boolean found)
+{
+    return found ? "here" : null;
+}
+
+void main()
+{
+    println(find(true)!!);
+    println(find(false)!!);
+    println("not reached");
+}

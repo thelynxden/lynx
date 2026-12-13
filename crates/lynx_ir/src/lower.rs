@@ -55,6 +55,8 @@ pub fn lower(
         pending: Vec::new(),
         boxes: HashMap::new(),
         array_ids: HashMap::new(),
+        option_ids: HashMap::new(),
+        receivers: HashMap::new(),
     };
     let program = lowerer.program(module);
     if lowerer.diagnostics.is_empty() {
@@ -152,6 +154,10 @@ struct Lowerer<'a> {
     boxes: HashMap<StructId, ClassId>,
     /// The IR number of each array type.
     array_ids: HashMap<Ty, ArrayId>,
+    /// The IR number of each nullable value type.
+    option_ids: HashMap<Ty, OptionId>,
+    /// Objects of `?.` already evaluated (and known to be present), by their expression.
+    receivers: HashMap<ExprId, LocalId>,
 }
 
 /// Where an assignment stores, with any array, index, or object already evaluated once.
@@ -241,6 +247,13 @@ impl Lowerer<'_> {
             TyKind::Class { .. } | TyKind::Interface { .. } => return Some(Type::Object),
             TyKind::Enum { id, .. } => return Some(Type::Enum(EnumId(*id))),
             TyKind::Array(_) => return self.array_ids.get(&ty).map(|&id| Type::Array(id)),
+            // Nullable objects and arrays use the null pointer; other values get an option.
+            TyKind::Nullable(inner) => {
+                return match self.option_ids.get(&ty) {
+                    Some(&id) => Some(Type::Option(id)),
+                    None => self.ir_type(*inner),
+                };
+            }
             _ => {}
         }
         Some(match self.checked.types.primitive(ty)? {
@@ -345,6 +358,7 @@ impl Lowerer<'_> {
             TyKind::Class { name, .. } | TyKind::Interface { name, .. } => named('C', name),
             TyKind::Enum { name, .. } => named('E', name),
             TyKind::Array(element) => format!("A{}", self.type_code(*element)),
+            TyKind::Nullable(inner) => format!("N{}", self.type_code(*inner)),
             _ => self.ir_type(ty).map_or("void", |t| t.name()).to_string(),
         }
     }
@@ -380,12 +394,24 @@ impl Lowerer<'_> {
         // Array types next (they may hold structs and objects): an element type always comes
         // before its array type.
         for (ty, kind) in checked.types.all() {
-            if let TyKind::Array(element) = kind {
-                if let Some(element) = self.ir_type(*element) {
-                    self.array_ids
-                        .insert(ty, ArrayId(self.program.arrays.len() as u32));
-                    self.program.arrays.push(element);
+            match kind {
+                TyKind::Array(element) => {
+                    if let Some(element) = self.ir_type(*element) {
+                        self.array_ids
+                            .insert(ty, ArrayId(self.program.arrays.len() as u32));
+                        self.program.arrays.push(element);
+                    }
                 }
+                TyKind::Nullable(inner) => {
+                    if let Some(value) = self.ir_type(*inner) {
+                        if !matches!(value, Type::Object | Type::Array(_)) {
+                            self.option_ids
+                                .insert(ty, OptionId(self.program.options.len() as u32));
+                            self.program.options.push(value);
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         let field_defs = |lowerer: &Self, def: DefId| -> Vec<FieldDef> {
@@ -715,14 +741,32 @@ impl Lowerer<'_> {
                 }
             }
             None if sig.kind == FnKind::Method => {
-                // `Object.toString()` and `Object.hashCode()`.
+                // `Object.toString()`, `Object.hashCode()`, and `Object.equals(other)`, which
+                // compares identity.
                 let this = params[0];
-                let (ty, inst) = if sig.name == "toString" {
-                    let dst = self.temp(Type::Str);
-                    (dst, Inst::ObjectToString { dst, object: this })
-                } else {
-                    let dst = self.temp(Type::I32);
-                    (dst, Inst::IdentityHash { dst, object: this })
+                let (ty, inst) = match sig.name.as_str() {
+                    "toString" => {
+                        let dst = self.temp(Type::Str);
+                        (dst, Inst::ObjectToString { dst, object: this })
+                    }
+                    "hashCode" => {
+                        let dst = self.temp(Type::I32);
+                        (dst, Inst::IdentityHash { dst, object: this })
+                    }
+                    _ => {
+                        let dst = self.temp(Type::Bool);
+                        let other = params[1];
+                        (
+                            dst,
+                            Inst::Binary {
+                                dst,
+                                op: BinOp::Eq,
+                                lhs: this,
+                                rhs: other,
+                                overflow: Overflow::Wrap,
+                            },
+                        )
+                    }
                 };
                 self.fb.emit(inst);
                 self.fb.terminate(Terminator::Return(Some(ty)));
@@ -829,6 +873,11 @@ impl Lowerer<'_> {
     /// checker guarantees is overwritten before it is read.
     fn default_of(&mut self, ty: Ty) -> LocalId {
         let ir = self.ir_type(ty).expect("supported type");
+        if matches!(self.checked.types.kind(ty), TyKind::Nullable(_)) {
+            let dst = self.temp(ir);
+            self.fb.emit(Inst::Null { dst });
+            return dst;
+        }
         match ir {
             Type::Struct(id) => {
                 let def = self.struct_defs[id.0 as usize];
@@ -1138,6 +1187,28 @@ impl Lowerer<'_> {
         if from == to {
             return value;
         }
+        if let Type::Option(option) = to {
+            let value_ty = self.program.option_value(option);
+            if let Type::Option(_) = from {
+                // `S?` to `T?`: null stays null, a value converts.
+                return self.map_present(value, to, |lowerer, present| {
+                    let converted = lowerer.convert(present, value_ty);
+                    let dst = lowerer.temp(to);
+                    lowerer.fb.emit(Inst::Wrap {
+                        dst,
+                        src: converted,
+                    });
+                    dst
+                });
+            }
+            let converted = self.convert(value, value_ty);
+            let dst = self.temp(to);
+            self.fb.emit(Inst::Wrap {
+                dst,
+                src: converted,
+            });
+            return dst;
+        }
         if let (Type::Struct(id), Type::Object) = (from, to) {
             // A struct converted to an interface is copied into a box object (§12.2).
             let class = self.box_class(id);
@@ -1159,6 +1230,92 @@ impl Lowerer<'_> {
     /// A value's `toString()` text. Structs use their declared `toString()` or the
     /// generated one; enums use their constant's name.
     fn stringify(&mut self, value: LocalId) -> LocalId {
+        // Values that may be null print as "null" then.
+        if matches!(
+            self.fb.locals[value.0 as usize].ty,
+            Type::Option(_) | Type::Object | Type::Array(_)
+        ) {
+            let text = self.temp(Type::Str);
+            let is_null = self.temp(Type::Bool);
+            self.fb.emit(Inst::IsNull {
+                dst: is_null,
+                src: value,
+            });
+            let (null, present, join) = (self.fb.block(), self.fb.block(), self.fb.block());
+            self.fb.terminate(Terminator::Branch {
+                cond: is_null,
+                then: null,
+                otherwise: present,
+            });
+            self.fb.switch_to(null);
+            let word = self.string("null");
+            self.fb.emit(Inst::Copy {
+                dst: text,
+                src: word,
+            });
+            self.goto(join);
+            self.fb.switch_to(present);
+            let present_value = self.unwrap(value);
+            let shown = self.stringify_present(present_value);
+            self.fb.emit(Inst::Copy {
+                dst: text,
+                src: shown,
+            });
+            self.goto(join);
+            self.fb.switch_to(join);
+            return text;
+        }
+        self.stringify_present(value)
+    }
+
+    /// The value inside an option, or an object or array as non-null; the caller knows it is
+    /// not null.
+    fn unwrap(&mut self, value: LocalId) -> LocalId {
+        match self.fb.locals[value.0 as usize].ty {
+            Type::Option(id) => {
+                let dst = self.temp(self.program.option_value(id));
+                self.fb.emit(Inst::Unwrap { dst, src: value });
+                dst
+            }
+            _ => value,
+        }
+    }
+
+    /// `result` is null when `value` is, and otherwise `present(unwrapped value)`.
+    fn map_present(
+        &mut self,
+        value: LocalId,
+        result_ty: Type,
+        present: impl FnOnce(&mut Self, LocalId) -> LocalId,
+    ) -> LocalId {
+        let result = self.temp(result_ty);
+        let is_null = self.temp(Type::Bool);
+        self.fb.emit(Inst::IsNull {
+            dst: is_null,
+            src: value,
+        });
+        let (null, some, join) = (self.fb.block(), self.fb.block(), self.fb.block());
+        self.fb.terminate(Terminator::Branch {
+            cond: is_null,
+            then: null,
+            otherwise: some,
+        });
+        self.fb.switch_to(null);
+        self.fb.emit(Inst::Null { dst: result });
+        self.goto(join);
+        self.fb.switch_to(some);
+        let inner = self.unwrap(value);
+        let mapped = present(self, inner);
+        self.fb.emit(Inst::Copy {
+            dst: result,
+            src: mapped,
+        });
+        self.goto(join);
+        self.fb.switch_to(join);
+        result
+    }
+
+    fn stringify_present(&mut self, value: LocalId) -> LocalId {
         let func = match self.fb.locals[value.0 as usize].ty {
             Type::Str => return value,
             Type::Object => {
@@ -1197,6 +1354,60 @@ impl Lowerer<'_> {
     fn expr_raw(&mut self, id: ExprId) -> Option<LocalId> {
         let ast = self.ast;
         Some(match &ast[id].kind {
+            ExprKind::Literal(Literal::Null) => {
+                // `null` takes the nullable type it converts to.
+                let target = self.checked.coercions[&id];
+                let dst = self.temp(self.ir_type(target).expect("nullable type"));
+                self.fb.emit(Inst::Null { dst });
+                dst
+            }
+            ExprKind::Name { .. } => {
+                // A narrowed local reads as its non-null type (Specification §7.3).
+                let value = self.read(id);
+                if matches!(self.fb.locals[value.0 as usize].ty, Type::Option(_))
+                    && !matches!(self.expr_type(id), Type::Option(_))
+                {
+                    self.unwrap(value)
+                } else {
+                    value
+                }
+            }
+            ExprKind::Postfix {
+                op: ast::PostfixOp::NonNull,
+                operand,
+            } => {
+                let value = self.value(*operand);
+                if matches!(
+                    self.fb.locals[value.0 as usize].ty,
+                    Type::Option(_) | Type::Object | Type::Array(_)
+                ) {
+                    self.fb.emit(Inst::CheckNull { src: value });
+                }
+                self.unwrap(value)
+            }
+            ExprKind::Member {
+                object,
+                null_safe: true,
+                ..
+            } => {
+                let object = *object;
+                return self.null_safe(id, object, |lowerer| Some(lowerer.read(id)));
+            }
+            ExprKind::Call { callee, args }
+                if matches!(
+                    &ast[*callee].kind,
+                    ExprKind::Member {
+                        null_safe: true,
+                        ..
+                    }
+                ) =>
+            {
+                let ExprKind::Member { object, .. } = &ast[*callee].kind else {
+                    unreachable!("matched above")
+                };
+                let (object, callee) = (*object, *callee);
+                return self.null_safe(id, object, |lowerer| lowerer.call(id, callee, args));
+            }
             ExprKind::Literal(literal) => {
                 let ty = self.expr_type(id);
                 let value = match literal {
@@ -1215,7 +1426,6 @@ impl Lowerer<'_> {
                 };
                 self.constant(ty, value)
             }
-            ExprKind::Name { .. } => self.read(id),
             ExprKind::Unary { op, operand } => self.unary(*op, *operand, id)?,
             ExprKind::Postfix { op, operand } => {
                 let place = self.place(*operand);
@@ -1329,6 +1539,54 @@ impl Lowerer<'_> {
             ExprKind::Is { expr, ty, binding } => {
                 let object = self.value(*expr);
                 let target = self.checked.resolved_types[ty];
+                if !matches!(
+                    self.fb.locals[object.0 as usize].ty,
+                    Type::Option(_) | Type::Object
+                ) {
+                    // A value that is never null, tested for its own type: always true.
+                    if let Some(binding) = binding {
+                        self.bind_pattern(binding, target, object, None);
+                    }
+                    return Some(self.constant(Type::Bool, Const::Bool(true)));
+                }
+                if let Type::Option(_) = self.fb.locals[object.0 as usize].ty {
+                    // `x is T` on a `T?` tests for null.
+                    let is_null = self.temp(Type::Bool);
+                    self.fb.emit(Inst::IsNull {
+                        dst: is_null,
+                        src: object,
+                    });
+                    let dst = self.temp(Type::Bool);
+                    self.fb.emit(Inst::Unary {
+                        dst,
+                        op: UnOp::Not,
+                        src: is_null,
+                        overflow: Overflow::Wrap,
+                    });
+                    if let Some(binding) = binding {
+                        let (bind, join) = (self.fb.block(), self.fb.block());
+                        self.fb.terminate(Terminator::Branch {
+                            cond: dst,
+                            then: bind,
+                            otherwise: join,
+                        });
+                        self.fb.switch_to(bind);
+                        let value = self.unwrap(object);
+                        let target_ty = self.ir_type(target).expect("checked pattern type");
+                        let value = self.convert(value, target_ty);
+                        let sema_local = self.local_by_span[&binding.span.start];
+                        let slot = *self.locals.entry(sema_local).or_insert_with(|| {
+                            self.fb.local(target_ty, Some(binding.name.clone()))
+                        });
+                        self.fb.emit(Inst::Copy {
+                            dst: slot,
+                            src: value,
+                        });
+                        self.goto(join);
+                        self.fb.switch_to(join);
+                    }
+                    return Some(dst);
+                }
                 let (test, boxed) = self.type_test(target);
                 let dst = self.temp(Type::Bool);
                 self.fb.emit(Inst::InstanceOf { dst, object, test });
@@ -1424,18 +1682,57 @@ impl Lowerer<'_> {
     /// A switch statement, or a switch expression storing its value in `result`. Cases are
     /// compared in order; `default` runs when none matches, wherever it is written.
     fn switch(&mut self, switch: &ast::Switch, result: Option<LocalId>) {
-        let scrutinee = self.value(switch.scrutinee);
-        let ty = self.fb.locals[scrutinee.0 as usize].ty;
+        let mut scrutinee = self.value(switch.scrutinee);
         let exit = self.fb.block();
+        let is_null_pattern = |p: &ast::Pattern| matches!(p, ast::Pattern::Literal(e) if matches!(self.ast[*e].kind, ExprKind::Literal(Literal::Null)));
+        let bodies: Vec<BlockId> = switch.arms.iter().map(|_| self.fb.block()).collect();
+        let nullable = matches!(
+            self.checked
+                .types
+                .kind(self.checked.expr_types[&switch.scrutinee]),
+            TyKind::Nullable(_)
+        );
+        if nullable {
+            // Null goes to `case null`, or throws `NullException` (Specification §16.5).
+            let is_null = self.temp(Type::Bool);
+            self.fb.emit(Inst::IsNull {
+                dst: is_null,
+                src: scrutinee,
+            });
+            let (null, present) = (self.fb.block(), self.fb.block());
+            self.fb.terminate(Terminator::Branch {
+                cond: is_null,
+                then: null,
+                otherwise: present,
+            });
+            self.fb.switch_to(null);
+            match switch
+                .arms
+                .iter()
+                .position(|arm| arm.patterns.iter().any(is_null_pattern))
+            {
+                Some(arm) => self.goto(bodies[arm]),
+                None => {
+                    self.fb.emit(Inst::CheckNull { src: scrutinee });
+                    self.fb.terminate(Terminator::Unreachable);
+                }
+            }
+            self.fb.switch_to(present);
+            scrutinee = self.unwrap(scrutinee);
+        }
+        let ty = self.fb.locals[scrutinee.0 as usize].ty;
         let mut default = None;
-        for arm in &switch.arms {
+        for (arm_index, arm) in switch.arms.iter().enumerate() {
             if arm.patterns.is_empty() {
                 default = Some(arm);
                 continue;
             }
-            let body = self.fb.block();
+            let body = bodies[arm_index];
             let mut binding = None;
             for pattern in &arm.patterns {
+                if is_null_pattern(pattern) {
+                    continue;
+                }
                 if let ast::Pattern::Type {
                     ty: target,
                     binding: name,
@@ -1554,7 +1851,7 @@ impl Lowerer<'_> {
             }
             Resolution::Field(owner, field) => {
                 let src = match &self.ast[place].kind {
-                    ExprKind::Member { object, .. } => self.value(*object),
+                    ExprKind::Member { object, .. } => self.object_value(*object),
                     _ => self.this.expect("checked: fields by name need `this`"),
                 };
                 if self.is_class(owner) {
@@ -1690,6 +1987,77 @@ impl Lowerer<'_> {
 
     fn binary(&mut self, id: ExprId, op: ast::BinaryOp, lhs: ExprId, rhs: ExprId) -> LocalId {
         use ast::BinaryOp as B;
+        if op == B::Coalesce {
+            // `a ?? b`: the value of `a`, or `b` when it is null; `b` runs only then.
+            let left = self.value(lhs);
+            if !matches!(
+                self.fb.locals[left.0 as usize].ty,
+                Type::Option(_) | Type::Object | Type::Array(_)
+            ) {
+                return left; // never null
+            }
+            let result_ty = self.expr_type(id);
+            let result = self.temp(result_ty);
+            let is_null = self.temp(Type::Bool);
+            self.fb.emit(Inst::IsNull {
+                dst: is_null,
+                src: left,
+            });
+            let (null, some, join) = (self.fb.block(), self.fb.block(), self.fb.block());
+            self.fb.terminate(Terminator::Branch {
+                cond: is_null,
+                then: null,
+                otherwise: some,
+            });
+            self.fb.switch_to(some);
+            let present = if result_ty == self.fb.locals[left.0 as usize].ty {
+                left
+            } else {
+                self.unwrap(left)
+            };
+            self.fb.emit(Inst::Copy {
+                dst: result,
+                src: present,
+            });
+            self.goto(join);
+            self.fb.switch_to(null);
+            let right = self.value(rhs);
+            self.fb.emit(Inst::Copy {
+                dst: result,
+                src: right,
+            });
+            self.goto(join);
+            self.fb.switch_to(join);
+            return result;
+        }
+        let is_null_literal =
+            |e: ExprId| matches!(self.ast[e].kind, ExprKind::Literal(Literal::Null));
+        if matches!(op, B::Eq | B::NotEq) && (is_null_literal(lhs) || is_null_literal(rhs)) {
+            let other = if is_null_literal(lhs) { rhs } else { lhs };
+            let value = self.value(other);
+            let is_null = if matches!(
+                self.fb.locals[value.0 as usize].ty,
+                Type::Option(_) | Type::Object | Type::Array(_)
+            ) {
+                let dst = self.temp(Type::Bool);
+                self.fb.emit(Inst::IsNull { dst, src: value });
+                dst
+            } else {
+                // A non-null value is never null.
+                self.constant(Type::Bool, Const::Bool(false))
+            };
+            if op == B::Eq {
+                return is_null;
+            }
+            let dst = self.temp(Type::Bool);
+            self.fb.emit(Inst::Unary {
+                dst,
+                op: UnOp::Not,
+                src: is_null,
+                overflow: Overflow::Wrap,
+            });
+            return dst;
+        }
         if matches!(op, B::And | B::Or) {
             // Short-circuit: the right side runs only when it decides the result.
             let result = self.temp(Type::Bool);
@@ -1741,6 +2109,62 @@ impl Lowerer<'_> {
                 dst,
                 lhs: left,
                 rhs: right,
+            });
+            return dst;
+        }
+        if let Type::Option(_) = self.fb.locals[left.0 as usize].ty {
+            // Equal when both are null, or both hold equal values.
+            let equal = self.temp(Type::Bool);
+            let (left_null, right_null) = (self.temp(Type::Bool), self.temp(Type::Bool));
+            self.fb.emit(Inst::IsNull {
+                dst: left_null,
+                src: left,
+            });
+            self.fb.emit(Inst::IsNull {
+                dst: right_null,
+                src: right,
+            });
+            let either = self.temp(Type::Bool);
+            self.fb.emit(Inst::Binary {
+                dst: either,
+                op: BinOp::BitOr,
+                lhs: left_null,
+                rhs: right_null,
+                overflow: Overflow::Wrap,
+            });
+            let (some_null, values, join) = (self.fb.block(), self.fb.block(), self.fb.block());
+            self.fb.terminate(Terminator::Branch {
+                cond: either,
+                then: some_null,
+                otherwise: values,
+            });
+            self.fb.switch_to(some_null);
+            self.fb.emit(Inst::Binary {
+                dst: equal,
+                op: BinOp::Eq,
+                lhs: left_null,
+                rhs: right_null,
+                overflow: Overflow::Wrap,
+            });
+            self.goto(join);
+            self.fb.switch_to(values);
+            let (a, b) = (self.unwrap(left), self.unwrap(right));
+            let same = self.operate(B::Eq, a, b, Type::Bool);
+            self.fb.emit(Inst::Copy {
+                dst: equal,
+                src: same,
+            });
+            self.goto(join);
+            self.fb.switch_to(join);
+            if op == B::Eq {
+                return equal;
+            }
+            let dst = self.temp(Type::Bool);
+            self.fb.emit(Inst::Unary {
+                dst,
+                op: UnOp::Not,
+                src: equal,
+                overflow: Overflow::Wrap,
             });
             return dst;
         }
@@ -1808,6 +2232,38 @@ impl Lowerer<'_> {
         use ast::AssignOp as A;
         // Left to right: the target's array, index, or object, then the value.
         let place = self.place(target);
+        if op == A::Coalesce {
+            // `a ??= b`: assigns `b` only when `a` is null; the result is `a` afterwards.
+            let old = self.read_place(&place);
+            let ty = self.fb.locals[old.0 as usize].ty;
+            let result = self.temp(ty);
+            self.fb.emit(Inst::Copy {
+                dst: result,
+                src: old,
+            });
+            let is_null = self.temp(Type::Bool);
+            self.fb.emit(Inst::IsNull {
+                dst: is_null,
+                src: old,
+            });
+            let (null, join) = (self.fb.block(), self.fb.block());
+            self.fb.terminate(Terminator::Branch {
+                cond: is_null,
+                then: null,
+                otherwise: join,
+            });
+            self.fb.switch_to(null);
+            let new = self.value(value);
+            let new = self.convert(new, ty);
+            self.write_place(&place, new);
+            self.fb.emit(Inst::Copy {
+                dst: result,
+                src: new,
+            });
+            self.goto(join);
+            self.fb.switch_to(join);
+            return result;
+        }
         let result = if op == A::Assign {
             self.value(value)
         } else {
@@ -1825,11 +2281,63 @@ impl Lowerer<'_> {
                 A::BitXor => ast::BinaryOp::BitXor,
                 A::Shl => ast::BinaryOp::Shl,
                 A::Shr => ast::BinaryOp::Shr,
-                A::Assign | A::Coalesce => unreachable!("handled above or rejected"),
+                A::Assign | A::Coalesce => unreachable!("handled above"),
             };
             self.operate(bin, old, right, ty)
         };
         self.write_place(&place, result);
+        result
+    }
+
+    /// The object of a member access: already evaluated by `?.`, or evaluated now.
+    fn object_value(&mut self, object: ExprId) -> LocalId {
+        match self.receivers.get(&object) {
+            Some(&value) => value,
+            None => self.value(object),
+        }
+    }
+
+    /// `object?.member`: null when the object is, and otherwise `member(object)`, which
+    /// then sees the object as present. Method arguments run only for a present object.
+    fn null_safe(
+        &mut self,
+        id: ExprId,
+        object: ExprId,
+        member: impl FnOnce(&mut Self) -> Option<LocalId>,
+    ) -> Option<LocalId> {
+        let value = self.value(object);
+        let result_ty = self.expr_type(id);
+        let result = (result_ty != Type::Void).then(|| self.temp(result_ty));
+        let is_null = self.temp(Type::Bool);
+        self.fb.emit(Inst::IsNull {
+            dst: is_null,
+            src: value,
+        });
+        let (null, some, join) = (self.fb.block(), self.fb.block(), self.fb.block());
+        self.fb.terminate(Terminator::Branch {
+            cond: is_null,
+            then: null,
+            otherwise: some,
+        });
+        self.fb.switch_to(null);
+        if let Some(result) = result {
+            self.fb.emit(Inst::Null { dst: result });
+        }
+        self.goto(join);
+        self.fb.switch_to(some);
+        let present = self.unwrap(value);
+        self.receivers.insert(object, present);
+        let produced = member(self);
+        self.receivers.remove(&object);
+        if let (Some(result), Some(produced)) = (result, produced) {
+            let produced = self.convert(produced, result_ty);
+            self.fb.emit(Inst::Copy {
+                dst: result,
+                src: produced,
+            });
+        }
+        self.goto(join);
+        self.fb.switch_to(join);
         result
     }
 
@@ -2046,7 +2554,7 @@ impl Lowerer<'_> {
                         interface = Some(self.ir_interface(owner));
                     }
                     let receiver = match &self.ast[callee].kind {
-                        ExprKind::Member { object, .. } => self.value(*object),
+                        ExprKind::Member { object, .. } => self.object_value(*object),
                         _ => {
                             let this = self.this.expect("checked: methods by name need `this`");
                             let copy = self.temp(self.fb.locals[this.0 as usize].ty);
@@ -2099,7 +2607,7 @@ impl Lowerer<'_> {
                 let ExprKind::Member { object, .. } = &self.ast[callee].kind else {
                     unreachable!("methods are called through member expressions")
                 };
-                let receiver = self.value(*object);
+                let receiver = self.object_value(*object);
                 if let Type::Array(_) = self.fb.locals[receiver.0 as usize].ty {
                     if method == BuiltinMethod::Length {
                         let dst = self.temp(Type::I32);
@@ -2288,6 +2796,7 @@ impl Lowerer<'_> {
         self.boxes.insert(id, class);
         let object = self.ir_class(DefId(0));
         let hash_code = FuncId(self.checked.defs[0].vtable[1].0);
+        let equals = FuncId(self.checked.defs[0].vtable[2].0);
         self.program.classes.push(ClassDef {
             name: self.program.structs[id.0 as usize].name.clone(),
             parent: Some(object),
@@ -2311,7 +2820,7 @@ impl Lowerer<'_> {
             }
         }
         let out = &mut self.program.classes[class.0 as usize];
-        out.vtable = vec![Some(to_string), Some(hash_code)];
+        out.vtable = vec![Some(to_string), Some(hash_code), Some(equals)];
         out.itables = itables;
         class
     }

@@ -3,12 +3,12 @@ source: crates/lynx_driver/tests/pipeline.rs
 expression: ir
 ---
 struct Point { x: i32, y: i32 }
-class Counter extends Object { count: i32, label: str, where: Point } vtable [Object.toString, Object.hashCode, Counter.increment, Counter.get]
-class Settings extends Object { verbose: bool, level: i32 } vtable [Object.toString, Object.hashCode]
-abstract class Animal extends Object { name: str, legs: i32 } vtable [Animal.toString, Object.hashCode, abstract, Animal.describe, Animal.getLegs]
-class Dog extends Animal { name: str, legs: i32, tricks: i32 } vtable [Animal.toString, Object.hashCode, Dog.sound, Animal.describe, Animal.getLegs, Dog.learn, Dog.getTricks]
-class Puppy extends Dog { name: str, legs: i32, tricks: i32 } vtable [Animal.toString, Object.hashCode, Puppy.sound, Puppy.describe, Animal.getLegs, Dog.learn, Dog.getTricks]
-class Bird extends Animal { name: str, legs: i32 } vtable [Animal.toString, Object.hashCode, Bird.sound, Animal.describe, Animal.getLegs]
+class Counter extends Object { count: i32, label: str, where: Point } vtable [Object.toString, Object.hashCode, Object.equals, Counter.increment, Counter.get]
+class Settings extends Object { verbose: bool, level: i32 } vtable [Object.toString, Object.hashCode, Object.equals]
+abstract class Animal extends Object { name: str, legs: i32 } vtable [Animal.toString, Object.hashCode, Object.equals, abstract, Animal.describe, Animal.getLegs]
+class Dog extends Animal { name: str, legs: i32, tricks: i32 } vtable [Animal.toString, Object.hashCode, Object.equals, Dog.sound, Animal.describe, Animal.getLegs, Dog.learn, Dog.getTricks]
+class Puppy extends Dog { name: str, legs: i32, tricks: i32 } vtable [Animal.toString, Object.hashCode, Object.equals, Puppy.sound, Puppy.describe, Animal.getLegs, Dog.learn, Dog.getTricks]
+class Bird extends Animal { name: str, legs: i32 } vtable [Animal.toString, Object.hashCode, Object.equals, Bird.sound, Animal.describe, Animal.getLegs]
 
 global Counter.created: i32 = default
 
@@ -28,6 +28,14 @@ bb0:
 bb1:
   unreachable
 
+fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
+bb1:
+  unreachable
+
 fn Object.new(%0: object) -> void [lx_6Object_new__]
 bb0:
   return
@@ -40,7 +48,7 @@ fn feed(%0: object) -> void [lx_feed__C6Animal]
 bb0:
   %1 = const "feeding "
   %2 = %0
-  %3 = call virtual #3(%2)
+  %3 = call virtual #4(%2)
   %4 = concat %1, %3
   println %4
   return
@@ -70,7 +78,7 @@ fn rename(%0: object) -> void [lx_rename__C3Dog]
   %1: object
 bb0:
   %1 = %0
-  call virtual #5(%1)
+  call virtual #6(%1)
   return
 
 fn main() -> void [lx_main__]
@@ -176,30 +184,39 @@ fn main() -> void [lx_main__]
   %99: object
   %100: object
   %101: str
-  %102: str
-  %103: object
+  %102: bool
+  %103: str
   %104: str
   %105: str
-  %106: object (anything)
-  %107: object
-  %108: object
+  %106: object
+  %107: str
+  %108: bool
   %109: str
-  %110: object
-  %111: i32
-  %112: object
-  %113: i32
-  %114: bool
+  %110: str
+  %111: str
+  %112: object (anything)
+  %113: object
+  %114: object
   %115: str
-  %116: object
+  %116: bool
   %117: str
-  %118: object (other)
+  %118: str
   %119: object
-  %120: object
+  %120: i32
   %121: object
-  %122: bool
-  %123: str
-  %124: object
-  %125: str
+  %122: i32
+  %123: bool
+  %124: str
+  %125: object
+  %126: str
+  %127: object (other)
+  %128: object
+  %129: object
+  %130: object
+  %131: bool
+  %132: str
+  %133: object
+  %134: str
 bb0:
   %1 = new Counter
   call Counter.new(%1)
@@ -208,18 +225,18 @@ bb0:
   %4 = call Counter.startingAt(%3)
   %2 = %4
   %5 = %0
-  call virtual #2(%5)
+  call virtual #3(%5)
   %6 = %0
-  call virtual #2(%6)
+  call virtual #3(%6)
   %7 = %2
-  call virtual #2(%7)
+  call virtual #3(%7)
   %8 = %0
-  %9 = call virtual #3(%8)
+  %9 = call virtual #4(%8)
   %10 = const " "
   %11 = to_string %9
   %12 = concat %11, %10
   %13 = %2
-  %14 = call virtual #3(%13)
+  %14 = call virtual #4(%13)
   %15 = to_string %14
   %16 = concat %12, %15
   %17 = const " "
@@ -240,9 +257,9 @@ bb0:
   %31 = %0
   %30 = %31
   %32 = %30
-  call virtual #2(%32)
+  call virtual #3(%32)
   %33 = %0
-  %34 = call virtual #3(%33)
+  %34 = call virtual #4(%33)
   %35 = to_string %34
   println %35
   %37 = %2
@@ -307,11 +324,11 @@ bb0:
   %81 = %71
   call rename(%81)
   %82 = %71
-  %83 = call virtual #3(%82)
+  %83 = call virtual #4(%82)
   %84 = const ", tricks: "
   %85 = concat %83, %84
   %86 = %71
-  %87 = call virtual #6(%86)
+  %87 = call virtual #7(%86)
   %88 = to_string %87
   %89 = concat %85, %88
   println %89
@@ -332,40 +349,88 @@ bb0:
   call Puppy.new(%99)
   call kind(%99)
   %100 = %71
-  %101 = call virtual #0(%100)
+  %102 = is_null %100
+  branch %102, bb1, bb2
+bb1:
+  %103 = const "null"
+  %101 = %103
+  goto bb3
+bb2:
+  %104 = call virtual #0(%100)
+  %101 = %104
+  goto bb3
+bb3:
   println %101
-  %102 = const "I am "
-  %103 = %74
-  %104 = call virtual #0(%103)
-  %105 = concat %102, %104
-  println %105
-  %107 = %60
-  %106 = %107
-  %108 = %106
-  %109 = call virtual #0(%108)
-  println %109
-  %110 = %106
-  %111 = call virtual #1(%110)
-  %112 = %60
-  %113 = call virtual #1(%112)
-  %114 = eq %111, %113
-  %115 = to_string %114
+  %105 = const "I am "
+  %106 = %74
+  %108 = is_null %106
+  branch %108, bb7, bb8
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %109 = const "null"
+  %107 = %109
+  goto bb9
+bb8:
+  %110 = call virtual #0(%106)
+  %107 = %110
+  goto bb9
+bb9:
+  %111 = concat %105, %107
+  println %111
+  %113 = %60
+  %112 = %113
+  %114 = %112
+  %116 = is_null %114
+  branch %116, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %117 = const "null"
+  %115 = %117
+  goto bb15
+bb14:
+  %118 = call virtual #0(%114)
+  %115 = %118
+  goto bb15
+bb15:
   println %115
-  %116 = new Settings
-  call Settings.new(%116)
-  %117 = call virtual #0(%116)
-  println %117
-  %119 = %71
-  %118 = %119
-  %120 = %118
-  %121 = %71
-  %122 = eq %120, %121
-  %123 = to_string %122
-  println %123
-  %124 = %118
-  %125 = call virtual #0(%124)
-  println %125
+  %119 = %112
+  %120 = call virtual #1(%119)
+  %121 = %60
+  %122 = call virtual #1(%121)
+  %123 = eq %120, %122
+  %124 = to_string %123
+  println %124
+  %125 = new Settings
+  call Settings.new(%125)
+  %126 = call virtual #0(%125)
+  println %126
+  %128 = %71
+  %127 = %128
+  %129 = %127
+  %130 = %71
+  %131 = eq %129, %130
+  %132 = to_string %131
+  println %132
+  %133 = %127
+  %134 = call virtual #0(%133)
+  println %134
   return
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
 
 fn Counter.new(%0: object) -> void [lx_7Counter_new__]
   %1: i32
@@ -476,7 +541,7 @@ bb0:
   %12 = const ") sees "
   %13 = concat %11, %12
   %14 = %0
-  %15 = call virtual #3(%14)
+  %15 = call virtual #4(%14)
   %16 = concat %13, %15
   println %16
   return
@@ -503,7 +568,7 @@ bb0:
   %7 = const " legs) says "
   %8 = concat %6, %7
   %9 = %0
-  %10 = call virtual #2(%9)
+  %10 = call virtual #3(%9)
   %11 = concat %8, %10
   return %11
 bb1:

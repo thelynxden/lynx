@@ -25,7 +25,7 @@ bb0:
   %2 = %0
   %3 = const 0
   %4 = eq %2, %3
-  branch %4, bb2, bb3
+  branch %4, bb2, bb5
 bb1:
   return %1
 bb2:
@@ -33,29 +33,29 @@ bb2:
   %1 = %5
   goto bb1
 bb3:
-  %6 = const 1
-  %7 = eq %2, %6
-  branch %7, bb6, bb7
-bb4:
-  unreachable
-bb5:
-  unreachable
-bb6:
   %8 = const 2
   %1 = %8
   goto bb1
-bb7:
-  %9 = const 2
-  %10 = eq %2, %9
-  branch %10, bb10, bb11
-bb8:
-  unreachable
-bb9:
-  unreachable
-bb10:
+bb4:
   %11 = const 0
   %1 = %11
   goto bb1
+bb5:
+  %6 = const 1
+  %7 = eq %2, %6
+  branch %7, bb3, bb8
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %9 = const 2
+  %10 = eq %2, %9
+  branch %10, bb4, bb11
+bb9:
+  unreachable
+bb10:
+  unreachable
 bb11:
   unreachable
 bb12:
@@ -88,60 +88,62 @@ bb0:
   %2 = %0
   %3 = const 0
   %4 = eq %2, %3
-  branch %4, bb2, bb3
+  branch %4, bb3, bb6
 bb1:
   return %1
 bb2:
+  unreachable
+bb3:
   %5 = const "none"
   %1 = %5
   goto bb1
-bb3:
-  %6 = const 1
-  %7 = eq %2, %6
-  branch %7, bb6, bb7
 bb4:
-  unreachable
-bb5:
-  unreachable
-bb6:
   %12 = const "few"
   %1 = %12
   goto bb1
-bb7:
-  %8 = const 2
-  %9 = eq %2, %8
-  branch %9, bb6, bb9
-bb8:
-  unreachable
-bb9:
-  %10 = const 3
-  %11 = eq %2, %10
-  branch %11, bb6, bb11
-bb10:
-  unreachable
-bb11:
-  %13 = const -1
-  %14 = eq %2, %13
-  branch %14, bb14, bb15
-bb12:
-  unreachable
-bb13:
-  unreachable
-bb14:
+bb5:
   %15 = const "negative one"
   %1 = %15
   goto bb1
+bb6:
+  %6 = const 1
+  %7 = eq %2, %6
+  branch %7, bb4, bb9
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %8 = const 2
+  %9 = eq %2, %8
+  branch %9, bb4, bb11
+bb10:
+  unreachable
+bb11:
+  %10 = const 3
+  %11 = eq %2, %10
+  branch %11, bb4, bb13
+bb12:
+  unreachable
+bb13:
+  %13 = const -1
+  %14 = eq %2, %13
+  branch %14, bb5, bb16
+bb14:
+  unreachable
 bb15:
+  unreachable
+bb16:
   %16 = const "many"
   %1 = %16
   goto bb1
-bb16:
-  unreachable
 bb17:
   unreachable
 bb18:
   unreachable
 bb19:
+  unreachable
+bb20:
   unreachable
 
 fn counted(%0: i32) -> i32 [lx_counted__i32]
@@ -448,7 +450,7 @@ bb10:
   %68 = %63
   %69 = const 0
   %70 = eq %68, %69
-  branch %70, bb16, bb17
+  branch %70, bb16, bb18
 bb11:
   %78 = %63
   %79 = call next(%78)
@@ -473,21 +475,21 @@ bb16:
   println %72
   goto bb15
 bb17:
-  %73 = const 1
-  %74 = eq %68, %73
-  branch %74, bb20, bb21
-bb18:
-  unreachable
-bb19:
-  unreachable
-bb20:
   %77 = const "cool"
   println %77
   goto bb15
+bb18:
+  %73 = const 1
+  %74 = eq %68, %73
+  branch %74, bb17, bb21
+bb19:
+  unreachable
+bb20:
+  unreachable
 bb21:
   %75 = const 2
   %76 = eq %68, %75
-  branch %76, bb20, bb23
+  branch %76, bb17, bb23
 bb22:
   unreachable
 bb23:
@@ -513,7 +515,7 @@ bb30:
   %89 = rem.trap %87, %88
   %90 = const 0
   %91 = eq %89, %90
-  branch %91, bb36, bb37
+  branch %91, bb36, bb39
 bb31:
   %106 = %82
   %107 = const 1
@@ -528,7 +530,7 @@ bb32:
   %112 = call counted(%111)
   %113 = const 1
   %114 = eq %112, %113
-  branch %114, bb56, bb57
+  branch %114, bb57, bb59
 bb33:
   unreachable
 bb34:
@@ -543,47 +545,47 @@ bb36:
   %92 = %82
   %93 = const 3
   %94 = eq %92, %93
-  branch %94, bb39, bb40
+  branch %94, bb41, bb42
 bb37:
-  %98 = const 1
-  %99 = eq %89, %98
-  branch %99, bb47, bb48
+  goto bb31
 bb38:
   unreachable
 bb39:
-  goto bb35
+  %98 = const 1
+  %99 = eq %89, %98
+  branch %99, bb37, bb49
 bb40:
-  goto bb41
+  unreachable
 bb41:
+  goto bb35
+bb42:
+  goto bb43
+bb43:
   %95 = %80
   %96 = const 100
   %97 = add.trap %95, %96
   %80 = %97
   goto bb35
-bb42:
-  unreachable
-bb43:
-  goto bb41
 bb44:
   unreachable
 bb45:
-  unreachable
+  goto bb43
 bb46:
   unreachable
 bb47:
-  goto bb31
+  unreachable
 bb48:
+  unreachable
+bb49:
   %100 = %80
   %101 = const 1
   %102 = add.trap %100, %101
   %80 = %102
   goto bb35
-bb49:
-  unreachable
 bb50:
-  goto bb35
-bb51:
   unreachable
+bb51:
+  goto bb35
 bb52:
   unreachable
 bb53:
@@ -591,6 +593,8 @@ bb53:
 bb54:
   unreachable
 bb55:
+  unreachable
+bb56:
   %119 = load calls
   %120 = to_string %119
   println %120
@@ -599,32 +603,32 @@ bb55:
   %124 = %121
   %125 = const "go"
   %126 = eq %124, %125
-  branch %126, bb66, bb67
-bb56:
+  branch %126, bb67, bb70
+bb57:
   %115 = const "one"
   println %115
-  goto bb55
-bb57:
-  %116 = const 2
-  %117 = eq %112, %116
-  branch %117, bb60, bb61
+  goto bb56
 bb58:
-  unreachable
-bb59:
-  unreachable
-bb60:
   %118 = const "two"
   println %118
-  goto bb55
-bb61:
-  goto bb55
-bb62:
+  goto bb56
+bb59:
+  %116 = const 2
+  %117 = eq %112, %116
+  branch %117, bb58, bb62
+bb60:
   unreachable
+bb61:
+  unreachable
+bb62:
+  goto bb56
 bb63:
   unreachable
 bb64:
   unreachable
 bb65:
+  unreachable
+bb66:
   %134 = to_string %123
   println %134
   %136 = const 'b'
@@ -632,97 +636,95 @@ bb65:
   %138 = %135
   %139 = const 'a'
   %140 = eq %138, %139
-  branch %140, bb78, bb79
-bb66:
+  branch %140, bb80, bb83
+bb67:
   %129 = const 1
   %123 = %129
-  goto bb65
-bb67:
+  goto bb66
+bb68:
+  %132 = const 2
+  %123 = %132
+  goto bb66
+bb69:
+  unreachable
+bb70:
   %127 = const "start"
   %128 = eq %124, %127
-  branch %128, bb66, bb69
-bb68:
-  unreachable
-bb69:
-  %130 = const "stop"
-  %131 = eq %124, %130
-  branch %131, bb72, bb73
-bb70:
-  unreachable
+  branch %128, bb67, bb72
 bb71:
   unreachable
 bb72:
-  %132 = const 2
-  %123 = %132
-  goto bb65
+  %130 = const "stop"
+  %131 = eq %124, %130
+  branch %131, bb68, bb75
 bb73:
-  %133 = const 0
-  %123 = %133
-  goto bb65
+  unreachable
 bb74:
   unreachable
 bb75:
-  unreachable
+  %133 = const 0
+  %123 = %133
+  goto bb66
 bb76:
   unreachable
 bb77:
+  unreachable
+bb78:
+  unreachable
+bb79:
   println %137
   %147 = const false
   %146 = %147
   %149 = %146
   %150 = const true
   %151 = eq %149, %150
-  branch %151, bb88, bb89
-bb78:
+  branch %151, bb91, bb93
+bb80:
   %141 = const "A"
   %137 = %141
-  goto bb77
-bb79:
-  %142 = const 'b'
-  %143 = eq %138, %142
-  branch %143, bb82, bb83
-bb80:
-  unreachable
+  goto bb79
 bb81:
-  unreachable
-bb82:
   %144 = const "B"
   %137 = %144
-  goto bb77
+  goto bb79
+bb82:
+  unreachable
 bb83:
-  %145 = const "?"
-  %137 = %145
-  goto bb77
+  %142 = const 'b'
+  %143 = eq %138, %142
+  branch %143, bb81, bb86
 bb84:
   unreachable
 bb85:
   unreachable
 bb86:
-  unreachable
+  %145 = const "?"
+  %137 = %145
+  goto bb79
 bb87:
+  unreachable
+bb88:
+  unreachable
+bb89:
+  unreachable
+bb90:
   println %148
   %158 = %0
   %159 = const 0
   %160 = eq %158, %159
-  branch %160, bb98, bb99
-bb88:
+  branch %160, bb101, bb103
+bb91:
   %152 = const "yes"
   %148 = %152
-  goto bb87
-bb89:
-  %153 = const false
-  %154 = eq %149, %153
-  branch %154, bb92, bb93
-bb90:
-  unreachable
-bb91:
-  unreachable
+  goto bb90
 bb92:
   %155 = const "no"
   %148 = %155
-  goto bb87
+  goto bb90
 bb93:
-  unreachable
+  %153 = const false
+  %154 = eq %149, %153
+  branch %154, bb92, bb96
 bb94:
   unreachable
 bb95:
@@ -730,6 +732,12 @@ bb95:
 bb96:
   unreachable
 bb97:
+  unreachable
+bb98:
+  unreachable
+bb99:
+  unreachable
+bb100:
   %156 = %157
   %163 = %156
   %164 = to_string %163
@@ -739,80 +747,84 @@ bb97:
   %168 = %165
   %169 = const -3
   %170 = eq %168, %169
-  branch %170, bb104, bb105
-bb98:
+  branch %170, bb108, bb110
+bb101:
   %161 = const 1
   %157 = %161
-  goto bb97
-bb99:
-  %162 = const 5000000000
-  %157 = %162
-  goto bb97
-bb100:
-  unreachable
-bb101:
-  unreachable
+  goto bb100
 bb102:
   unreachable
 bb103:
+  %162 = const 5000000000
+  %157 = %162
+  goto bb100
+bb104:
+  unreachable
+bb105:
+  unreachable
+bb106:
+  unreachable
+bb107:
   println %167
   %174 = %0
   %175 = const 0
   %176 = eq %174, %175
-  branch %176, bb110, bb111
-bb104:
+  branch %176, bb115, bb118
+bb108:
   %171 = const "minus three"
   %167 = %171
-  goto bb103
-bb105:
+  goto bb107
+bb109:
+  unreachable
+bb110:
   %172 = const "other"
   %167 = %172
-  goto bb103
-bb106:
-  unreachable
-bb107:
-  unreachable
-bb108:
-  unreachable
-bb109:
-  %184 = %173
-  println %184
-  return
-bb110:
-  %177 = const "r"
-  %173 = %177
-  goto bb109
+  goto bb107
 bb111:
-  %178 = const 1
-  %179 = eq %174, %178
-  branch %179, bb114, bb115
+  unreachable
 bb112:
   unreachable
 bb113:
   unreachable
 bb114:
+  %184 = %173
+  println %184
+  return
+bb115:
+  %177 = const "r"
+  %173 = %177
+  goto bb114
+bb116:
   %180 = const "g"
   %173 = %180
-  goto bb109
-bb115:
-  %181 = const 2
-  %182 = eq %174, %181
-  branch %182, bb118, bb119
-bb116:
-  unreachable
+  goto bb114
 bb117:
-  unreachable
-bb118:
   %183 = const "b"
   %173 = %183
-  goto bb109
+  goto bb114
+bb118:
+  %178 = const 1
+  %179 = eq %174, %178
+  branch %179, bb116, bb121
 bb119:
-  goto bb109
+  unreachable
 bb120:
   unreachable
 bb121:
-  unreachable
+  %181 = const 2
+  %182 = eq %174, %181
+  branch %182, bb117, bb124
 bb122:
+  unreachable
+bb123:
+  unreachable
+bb124:
+  goto bb114
+bb125:
+  unreachable
+bb126:
+  unreachable
+bb127:
   unreachable
 
 fn <init>() -> void [lx__init]

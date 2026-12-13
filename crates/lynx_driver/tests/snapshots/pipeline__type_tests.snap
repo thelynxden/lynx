@@ -3,11 +3,11 @@ source: crates/lynx_driver/tests/pipeline.rs
 expression: ir
 ---
 struct Square { side: f64 }
-class Circle extends Object { radius: f64 } vtable [Object.toString, Object.hashCode, Circle.area]
+class Circle extends Object { radius: f64 } vtable [Object.toString, Object.hashCode, Object.equals, Circle.area]
   implements Shape [Circle.area]
-class Ring extends Circle { radius: f64 } vtable [Object.toString, Object.hashCode, Circle.area]
+class Ring extends Circle { radius: f64 } vtable [Object.toString, Object.hashCode, Object.equals, Circle.area]
   implements Shape [Circle.area]
-class Square extends Object { value: Square } vtable [Square(boxed).toString, Object.hashCode]
+class Square extends Object { value: Square } vtable [Square(boxed).toString, Object.hashCode, Object.equals]
   implements Shape [Square.area(boxed)]
 
 fn Object.toString(%0: object) -> str [lx_6Object_toString__]
@@ -23,6 +23,14 @@ fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
 bb0:
   %1 = object.hash %0
   return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
 bb1:
   unreachable
 
@@ -59,7 +67,7 @@ fn describe(%0: object) -> str [lx_describe__C5Shape]
 bb0:
   %2 = %0
   %3 = %2 is Ring
-  branch %3, bb2, bb3
+  branch %3, bb2, bb6
 bb1:
   return %1
 bb2:
@@ -72,13 +80,6 @@ bb2:
   %1 = %9
   goto bb1
 bb3:
-  %10 = %2 is Circle
-  branch %10, bb6, bb7
-bb4:
-  unreachable
-bb5:
-  unreachable
-bb6:
   %11 = %2
   %12 = const "a circle of radius "
   %13 = %11
@@ -87,14 +88,7 @@ bb6:
   %16 = concat %12, %15
   %1 = %16
   goto bb1
-bb7:
-  %17 = %2 is Square
-  branch %17, bb10, bb11
-bb8:
-  unreachable
-bb9:
-  unreachable
-bb10:
+bb4:
   %19 = %2->value
   %18 = %19
   %20 = const "a square of side "
@@ -104,17 +98,33 @@ bb10:
   %24 = concat %20, %23
   %1 = %24
   goto bb1
+bb5:
+  unreachable
+bb6:
+  %10 = %2 is Circle
+  branch %10, bb3, bb9
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %17 = %2 is Square
+  branch %17, bb4, bb12
+bb10:
+  unreachable
 bb11:
+  unreachable
+bb12:
   %25 = const "something else"
   %1 = %25
   goto bb1
-bb12:
-  unreachable
 bb13:
   unreachable
 bb14:
   unreachable
 bb15:
+  unreachable
+bb16:
   unreachable
 
 fn main() -> void [lx_main__]
@@ -411,7 +421,7 @@ bb41:
   println %84
   %85 = %65
   %86 = %85 is Square
-  branch %86, bb46, bb47
+  branch %86, bb46, bb49
 bb42:
   unreachable
 bb43:
@@ -432,13 +442,6 @@ bb46:
   println %89
   goto bb45
 bb47:
-  %90 = %85 is Shape
-  branch %90, bb50, bb51
-bb48:
-  unreachable
-bb49:
-  unreachable
-bb50:
   %91 = %85
   %92 = const "a shape with area "
   %93 = %91
@@ -447,15 +450,24 @@ bb50:
   %96 = concat %92, %95
   println %96
   goto bb45
+bb48:
+  unreachable
+bb49:
+  %90 = %85 is Shape
+  branch %90, bb47, bb52
+bb50:
+  unreachable
 bb51:
+  unreachable
+bb52:
   %97 = const "not a shape"
   println %97
   goto bb45
-bb52:
-  unreachable
 bb53:
   unreachable
 bb54:
+  unreachable
+bb55:
   unreachable
 
 fn Circle.new(%0: object, %1: f64) -> void [lx_6Circle_new__f64]

@@ -1,0 +1,58 @@
+class Player
+{
+    public string name = "p";
+    public string? nickname;
+}
+
+string? maybe()
+{
+    return null;
+}
+
+void main()
+{
+    string name = null; //~ ERROR E0136 `string` cannot be null
+    string? nickname = maybe();
+    println(nickname.length()); //~ ERROR E0136 may be null
+    string copy = nickname; //~ ERROR E0136 which may be null
+    integer? count = 3;
+    integer? unknown = maybe()?.length();
+    integer total = unknown + 1; //~ ERROR E0104
+    Player player = new Player();
+    println(player.nickname.length()); //~ ERROR E0136 may be null
+    if (player.nickname != null)
+    {
+        // Fields are not narrowed: another method could change them.
+        println(player.nickname.length()); //~ ERROR E0136 may be null
+    }
+    if (nickname != null)
+    {
+        println(nickname.length());
+    }
+    println(nickname.length()); //~ ERROR E0136 may be null
+
+    string? text = "a";
+    integer i = 0;
+    while (i < 3)
+    {
+        println(text.length()); //~ ERROR E0136 may be null
+        text = maybe();
+        i++;
+    }
+    player?.nickname = "n"; //~ ERROR E0117 cannot assign through `?.`
+    Player? someone = null;
+    Player other = someone as Player; //~ ERROR E0136 which may be null
+    switch (name)
+    {
+        case null -> println("none"); //~ ERROR E0136 `case null` on a value that is never null
+        default -> println("some");
+    }
+    integer[]? numbers = null;
+    println(numbers[0]); //~ ERROR E0136 may be null
+    for (integer n : numbers) //~ ERROR E0136 may be null
+    {
+    }
+    var nothing = null; //~ ERROR E0113
+    long? big = null;
+    println(unknown == big); //~ ERROR E0104
+}

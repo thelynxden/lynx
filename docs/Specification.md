@@ -315,7 +315,13 @@ string name = "Steve";      // can never be null
 string? nickname = null;    // may be null
 ```
 
-`null` can only be assigned to a nullable type. A `T` converts implicitly to `T?`, never the reverse.
+`null` can only be assigned to a nullable type. A `T` converts implicitly to `T?`, never the reverse. A value that converts to `T` also converts to `T?` (`Circle` to `Shape?`, `byte` to `integer?`), and so does `S?` when `S` converts to `T`.
+
+- Fields and array elements of a nullable type default to `null` (§4.6), so `new Player?[10]` is valid.
+- A nullable value prints as `null` when it is null, and so does a bare `null`: `println(null)`, `"x" + null`.
+- `a == null` and `a != null` work on any value; on a value that is never null, they are always `false` and `true`.
+- Two nullable values of the same type are equal when both are null, or both hold equal values. `T?` also compares with `T`.
+- `as` does not apply to a value that may be null; test it with `is` or `!= null` first, or use `!!`.
 
 ### 7.2 Working with nullable values
 
@@ -337,6 +343,12 @@ string display = nickname ?? player.getName();
 
 Lynx uses `!!` rather than a single postfix `!` so the assertion stays visible and cannot be confused with `!=`.
 
+- `a?.m(x)` evaluates neither `m` nor its arguments when `a` is null. Its type is the member's type made nullable; a `void` method stays `void`.
+- `a ?? b` evaluates `b` only when `a` is null. Its type is `b`'s type: `T` when `b` is a `T`, so the result is non-null, or `T?` when `b` may be null. On a value that is never null, such as a narrowed local, `a ?? b` is just `a`.
+- `a ??= b` evaluates `b` only when `a` is null, and its value is `a` afterwards.
+- `!!` throws `NullException` with the message `the value is null`.
+- `?.` cannot be the target of an assignment: `a?.b = c` is an error.
+
 ### 7.3 Narrowing
 
 After a check, the compiler treats a nullable local or parameter as non-null wherever the check guarantees it:
@@ -355,6 +367,10 @@ void greet(string? name)
 
 Narrowing applies to locals and parameters that are not reassigned between the check and the use, and are not modified by a lambda. Fields are not narrowed, because another method could change them; copy a field into a local first.
 
+- The checks are `x != null`, `x == null`, `x is T`, and combinations of them with `&&`, `||`, and `!`. A narrowed local is non-null in the `then` branch of an `if`, the `else` branch for negative checks, after the `if` when one branch cannot finish (`if (x == null) return;`), in the body of `while` and `for`, on the right of `&&` and `||`, and in the branches of `? :`.
+- Assigning a local narrows it when the value is non-null, and widens it again when the value may be null. Declaring a nullable local with a non-null value narrows it at once.
+- A local assigned anywhere in a loop is not narrowed when the loop starts, because a later iteration could see the assigned value; check it inside the loop.
+
 ### 7.4 Arrays and generics
 
 - `Player?[]` is an array of nullable players. `Player[]?` is a nullable array of players.
@@ -362,7 +378,7 @@ Narrowing applies to locals and parameters that are not reassigned between the c
 
 ### 7.5 Representation
 
-Nullable references use the null pointer. Nullable value types (`integer?`, `Vector3?`) are stored as the value plus a presence flag; they do not allocate.
+Nullable references (objects and arrays) use the null pointer. Nullable value types (`integer?`, `string?`, `Vector3?`, enums) are stored as the value plus a presence flag; they do not allocate.
 
 ## 8. Operators
 
@@ -589,7 +605,7 @@ class Circle extends Shape
 - Every class implicitly extends `Object`, which provides:
   - `toString()`, which returns the class name, `@`, and `hashCode()` in hexadecimal: `Player@1f`;
   - `hashCode()`, a number fixed when the object is created; the reference implementation numbers objects in creation order, starting at 1;
-  - `equals(Object? other)`, which arrives with nullable types (Phase 10).
+    - `equals(Object? other)`, which compares identity unless a class overrides it; `==` always compares identity.
 - Instance methods are virtual unless they are `final`, `private`, or `static`.
 - A method overrides a superclass method with the same name and parameter types. It must have the same return type, must not be less visible, and the overridden method must not be `final`.
 - A `final` class cannot be extended. A `final` method cannot be overridden.
@@ -875,7 +891,7 @@ string kind = switch (shape)
 - A switch expression must be exhaustive: it covers every enum constant (or both `boolean` values) or has a `default`. A switch statement does not need to be. An exhaustive switch statement counts as covering every path, so a variable assigned in every arm is definitely assigned after it.
 - Inside a switch statement, `break` leaves the switch and `continue` continues the enclosing loop, as in Java and C#.
 - The arms of a switch expression have the expected type when there is one; otherwise they must have the same type, or numeric types with a common type (§8.2).
-- A switch over a nullable value with no `case null` throws `NullException` when the value is `null`.
+- A switch over a nullable value with no `case null` throws `NullException` when the value is `null`. Its other cases match the non-null value. `case null` on a value that is never null is an error.
 
 ## 17. Arrays and collections
 

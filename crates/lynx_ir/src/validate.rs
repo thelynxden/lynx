@@ -112,6 +112,19 @@ impl<'a> FnValidator<'a> {
         }
     }
 
+    /// Options, objects, and arrays can be null.
+    fn nullable(&mut self, local: LocalId, block: usize) {
+        if let Some(ty) = self.ty(local) {
+            if !matches!(ty, Type::Option(_) | Type::Object | Type::Array(_)) {
+                self.error(format!(
+                    "bb{block}: %{} is {}, which cannot be null",
+                    local.0,
+                    ty.name()
+                ));
+            }
+        }
+    }
+
     /// The element type of the array in `local`, or `None` (reported).
     fn array_element(&mut self, local: LocalId, block: usize) -> Option<Type> {
         match self.ty(local)? {
@@ -282,7 +295,7 @@ impl<'a> FnValidator<'a> {
                         }
                         let ordered = matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge);
                         // Structs compare through their generated `==` function.
-                        if matches!(left, Type::Void | Type::Struct(_))
+                        if matches!(left, Type::Void | Type::Struct(_) | Type::Option(_))
                             || (ordered
                                 && matches!(
                                     left,
@@ -342,7 +355,8 @@ impl<'a> FnValidator<'a> {
                     | Type::Struct(_)
                     | Type::Enum(_)
                     | Type::Object
-                    | Type::Array(_)),
+                    | Type::Array(_)
+                    | Type::Option(_)),
                 ) = self.ty(*src)
                 {
                     self.error(format!("bb{block}: to_string of {}", ty.name()));
@@ -531,6 +545,29 @@ impl<'a> FnValidator<'a> {
                 self.array_element(*array, block);
                 self.expect(*dst, Type::I32, "array length");
             }
+            Inst::Null { dst } => self.nullable(*dst, block),
+            Inst::IsNull { dst, src } => {
+                self.nullable(*src, block);
+                self.expect(*dst, Type::Bool, "null test");
+            }
+            Inst::CheckNull { src } => self.nullable(*src, block),
+            Inst::Wrap { dst, src } => match self.ty(*dst) {
+                Some(Type::Option(id)) => {
+                    let value = self.program.option_value(id);
+                    self.expect(*src, value, "wrap");
+                }
+                Some(other) => self.error(format!("bb{block}: wrap into {}", other.name())),
+                None => {}
+            },
+            Inst::Unwrap { dst, src } => match self.ty(*src) {
+                Some(Type::Option(id)) => {
+                    let value = self.program.option_value(id);
+                    self.expect(*dst, value, "unwrap");
+                }
+                Some(ty @ (Type::Object | Type::Array(_))) => self.expect(*dst, ty, "unwrap"),
+                Some(other) => self.error(format!("bb{block}: unwrap of {}", other.name())),
+                None => {}
+            },
         }
     }
 }

@@ -33,6 +33,10 @@ pub enum Type {
     Object,
     /// A reference to an array; `Program::arrays` gives its element type.
     Array(ArrayId),
+    /// A nullable value type (Specification §7.5): the value and a presence flag, without
+    /// allocation. `Program::options` gives the value's type. Nullable objects and arrays
+    /// are `Object` and `Array`, with the null pointer for null.
+    Option(OptionId),
 }
 
 impl Type {
@@ -83,6 +87,7 @@ impl Type {
             Type::Enum(_) => "enum",
             Type::Object => "object",
             Type::Array(_) => "array",
+            Type::Option(_) => "option",
         }
     }
 }
@@ -113,6 +118,9 @@ pub struct InterfaceId(pub u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ArrayId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct OptionId(pub u32);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Const {
@@ -410,6 +418,30 @@ pub enum Inst {
         dst: LocalId,
         array: LocalId,
     },
+    /// Null, for an option, object, or array type.
+    Null {
+        dst: LocalId,
+    },
+    IsNull {
+        dst: LocalId,
+        src: LocalId,
+    },
+    /// A value as a present option: `T` to `T?`.
+    Wrap {
+        dst: LocalId,
+        src: LocalId,
+    },
+    /// The value of an option, or an object or array as non-null, without a check: the
+    /// caller already knows it is not null.
+    Unwrap {
+        dst: LocalId,
+        src: LocalId,
+    },
+    /// Stops with `NullException` when `src` is null (`!!`, and a switch without
+    /// `case null`).
+    CheckNull {
+        src: LocalId,
+    },
     StoreGlobal {
         global: GlobalId,
         src: LocalId,
@@ -531,6 +563,8 @@ pub struct Program {
     pub classes: Vec<ClassDef>,
     /// The element type of each array type.
     pub arrays: Vec<Type>,
+    /// The value type of each option type.
+    pub options: Vec<Type>,
     pub interfaces: Vec<InterfaceDef>,
     pub functions: Vec<Function>,
     pub globals: Vec<Global>,
@@ -545,12 +579,18 @@ impl Program {
         self.arrays[array.0 as usize]
     }
 
+    /// The value type of an option type.
+    pub fn option_value(&self, option: OptionId) -> Type {
+        self.options[option.0 as usize]
+    }
+
     /// The name of a type, with struct and enum names spelled out.
     pub fn type_name(&self, ty: Type) -> String {
         match ty {
             Type::Struct(id) => self.structs[id.0 as usize].name.clone(),
             Type::Enum(id) => self.enums[id.0 as usize].name.clone(),
             Type::Array(id) => format!("{}[]", self.type_name(self.arrays[id.0 as usize])),
+            Type::Option(id) => format!("{}?", self.type_name(self.options[id.0 as usize])),
             other => other.name().to_string(),
         }
     }

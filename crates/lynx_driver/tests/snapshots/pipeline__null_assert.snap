@@ -1,0 +1,55 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn find(%0: bool) -> str? [lx_find__bool]
+  %1: str?
+  %2: bool
+  %3: str
+  %4: str?
+  %5: str?
+bb0:
+  %2 = %0
+  branch %2, bb1, bb2
+bb1:
+  %3 = const "here"
+  %4 = wrap %3
+  %1 = %4
+  goto bb3
+bb2:
+  %5 = null
+  %1 = %5
+  goto bb3
+bb3:
+  return %1
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn main() -> void [lx_main__]
+  %0: bool
+  %1: str?
+  %2: str
+  %3: bool
+  %4: str?
+  %5: str
+  %6: str
+bb0:
+  %0 = const true
+  %1 = call find(%0)
+  check_not_null %1
+  %2 = unwrap %1
+  println %2
+  %3 = const false
+  %4 = call find(%3)
+  check_not_null %4
+  %5 = unwrap %4
+  println %5
+  %6 = const "not reached"
+  println %6
+  return

@@ -59,36 +59,79 @@ pub fn emit(program: &Program) -> String {
 /// cycles). Fields keep their declaration order, so the layout matches the equivalent C
 /// struct (Specification §13.3).
 fn emit_structs(out: &mut String, program: &Program) {
-    let mut done = vec![false; program.structs.len()];
-    fn visit(out: &mut String, program: &Program, id: usize, done: &mut [bool]) {
-        if done[id] {
-            return;
-        }
-        done[id] = true;
-        let def = &program.structs[id];
-        for field in &def.fields {
-            if let Type::Struct(inner) = field.ty {
-                visit(out, program, inner.0 as usize, done);
+    /// Emits a value type's definition after the definitions it contains.
+    struct Emitter<'a> {
+        out: &'a mut String,
+        program: &'a Program,
+        structs: Vec<bool>,
+        options: Vec<bool>,
+    }
+    impl Emitter<'_> {
+        fn needs(&mut self, ty: Type) {
+            match ty {
+                Type::Struct(id) => self.structure(id.0 as usize),
+                Type::Option(id) => self.option(id.0 as usize),
+                _ => {}
             }
         }
-        writeln!(out, "typedef struct lx_struct{id} {{ /* {} */", def.name).unwrap();
-        if def.fields.is_empty() {
-            // C has no empty structs.
-            out.push_str("    uint8_t unused;\n");
-        }
-        for (index, field) in def.fields.iter().enumerate() {
+
+        fn structure(&mut self, id: usize) {
+            if std::mem::replace(&mut self.structs[id], true) {
+                return;
+            }
+            let def = &self.program.structs[id];
+            for field in &def.fields {
+                self.needs(field.ty);
+            }
             writeln!(
-                out,
-                "    {} f{index}; /* {} */",
-                c_type(field.ty),
-                field.name
+                self.out,
+                "typedef struct lx_struct{id} {{ /* {} */",
+                def.name
+            )
+            .unwrap();
+            if def.fields.is_empty() {
+                // C has no empty structs.
+                self.out.push_str("    uint8_t unused;\n");
+            }
+            for (index, field) in def.fields.iter().enumerate() {
+                writeln!(
+                    self.out,
+                    "    {} f{index}; /* {} */",
+                    c_type(field.ty),
+                    field.name
+                )
+                .unwrap();
+            }
+            writeln!(self.out, "}} lx_struct{id};\n").unwrap();
+        }
+
+        /// A nullable value type: the value and whether it is there (Specification §7.5).
+        fn option(&mut self, id: usize) {
+            if std::mem::replace(&mut self.options[id], true) {
+                return;
+            }
+            let value = self.program.options[id];
+            self.needs(value);
+            writeln!(
+                self.out,
+                "typedef struct lx_option{id} {{ /* {} */\n    bool has;\n    {} value;\n}} lx_option{id};\n",
+                self.program.type_name(Type::Option(OptionId(id as u32))),
+                c_type(value)
             )
             .unwrap();
         }
-        writeln!(out, "}} lx_struct{id};\n").unwrap();
     }
+    let mut emitter = Emitter {
+        out,
+        program,
+        structs: vec![false; program.structs.len()],
+        options: vec![false; program.options.len()],
+    };
     for id in 0..program.structs.len() {
-        visit(out, program, id, &mut done);
+        emitter.structure(id);
+    }
+    for id in 0..program.options.len() {
+        emitter.option(id);
     }
 }
 
@@ -192,6 +235,7 @@ fn c_type(ty: Type) -> String {
         Type::Struct(id) => format!("lx_struct{}", id.0),
         Type::Object => "void *".to_string(),
         Type::Array(_) => "lynx_array *".to_string(),
+        Type::Option(id) => format!("lx_option{}", id.0),
         other => c_scalar_type(other).to_string(),
     }
 }
@@ -213,7 +257,9 @@ fn c_scalar_type(ty: Type) -> &'static str {
         Type::Char => "uint32_t",
         Type::Str => "lynx_str",
         Type::Enum(_) => "int32_t",
-        Type::Struct(_) | Type::Object | Type::Array(_) => unreachable!("handled by c_type"),
+        Type::Struct(_) | Type::Object | Type::Array(_) | Type::Option(_) => {
+            unreachable!("handled by c_type")
+        }
     }
 }
 
@@ -246,6 +292,10 @@ fn signature(f: &Function) -> String {
 fn default_value(program: &Program, ty: Type) -> String {
     match ty {
         Type::Object | Type::Array(_) => "NULL".to_string(),
+        Type::Option(id) => format!(
+            "{{false, {}}}",
+            default_value(program, program.option_value(id))
+        ),
         Type::Struct(id) => {
             let fields = &program.structs[id.0 as usize].fields;
             if fields.is_empty() {
@@ -592,6 +642,25 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             src.0
         ),
         Inst::ArrayLength { dst, array } => format!("l{} = l{}->length;", dst.0, array.0),
+        Inst::Null { dst } => match ty(*dst) {
+            Type::Option(_) => format!("l{}.has = false;", dst.0),
+            _ => format!("l{} = NULL;", dst.0),
+        },
+        Inst::IsNull { dst, src } => match ty(*src) {
+            Type::Option(_) => format!("l{} = !l{}.has;", dst.0, src.0),
+            _ => format!("l{} = l{} == NULL;", dst.0, src.0),
+        },
+        Inst::Wrap { dst, src } => {
+            format!("l{}.has = true; l{}.value = l{};", dst.0, dst.0, src.0)
+        }
+        Inst::Unwrap { dst, src } => match ty(*src) {
+            Type::Option(_) => format!("l{} = l{}.value;", dst.0, src.0),
+            _ => format!("l{} = l{};", dst.0, src.0),
+        },
+        Inst::CheckNull { src } => match ty(*src) {
+            Type::Option(_) => format!("if (!l{}.has) lynx_null_exception();", src.0),
+            _ => format!("if (l{} == NULL) lynx_null_exception();", src.0),
+        },
         Inst::InstanceOf { dst, object, test } => match test {
             TypeTest::Class(c) => format!(
                 "l{} = lynx_is_class(l{}, &lx_class{}_info);",

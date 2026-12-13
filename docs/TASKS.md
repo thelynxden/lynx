@@ -201,13 +201,13 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 10 — Null safety and nullable values
 
-- [ ] **T10.1** Nullable types, `null` assignability, and the error for member access on `T?` (§7.1, §7.2). *Test:* error tests.
-- [ ] **T10.2** `?.`, `??`, `??=`, and `!!`, with `!!` failing on null (becomes `NullException` in T11.8). *Test:* run tests.
-- [ ] **T10.3** Flow-sensitive narrowing after `== null`, `!= null`, and `is` checks, for locals and parameters only (§7.3). *Test:* run tests and error tests (narrowing a field must fail).
-- [ ] **T10.4** Nullable value types stored as value plus flag, without allocation (§7.5). *Test:* IR snapshot shows no allocation.
-- [ ] **T10.5** Nullable arrays and arrays of nullable elements. *Test:* run tests.
-- [ ] **T10.6** Examples 02 and 16 pass. *Test:* example tests.
-- [ ] **T10.7** `Object.equals(Object? other)` (identity by default, overridable), which needs a nullable parameter (§11.4). *Test:* run test.
+- [x] **T10.1** Nullable types, `null` assignability, and the error for member access on `T?` (§7.1, §7.2). *Test:* error tests.
+- [x] **T10.2** `?.`, `??`, `??=`, and `!!`, with `!!` failing on null (becomes `NullException` in T11.8). *Test:* run tests.
+- [x] **T10.3** Flow-sensitive narrowing after `== null`, `!= null`, and `is` checks, for locals and parameters only (§7.3). *Test:* run tests and error tests (narrowing a field must fail).
+- [x] **T10.4** Nullable value types stored as value plus flag, without allocation (§7.5). *Test:* IR snapshot shows no allocation.
+- [x] **T10.5** Nullable arrays and arrays of nullable elements. *Test:* run tests.
+- [x] **T10.6** Examples 02 and 16 pass. *Test:* example tests.
+- [x] **T10.7** `Object.equals(Object? other)` (identity by default, overridable), which needs a nullable parameter (§11.4). *Test:* run test.
 
 ## Phase 11 — Exceptions
 

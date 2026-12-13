@@ -4,6 +4,11 @@ annotation Player //~ ERROR E0014
 
 void main()
 {
-    string? name = null; //~ ERROR E0014
-    println("x"?.length()); //~ ERROR E0014
+    try //~ ERROR E0014
+    {
+    }
+    finally
+    {
+    }
+    println(await 5); //~ ERROR E0014
 }

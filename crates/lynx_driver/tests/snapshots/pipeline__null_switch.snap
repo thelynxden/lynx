@@ -1,0 +1,63 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn show(%0: i32?) -> void [lx_show__Ni32]
+  %1: i32?
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: str
+  %7: str
+bb0:
+  %1 = %0
+  %2 = is_null %1
+  branch %2, bb4, bb5
+bb1:
+  return
+bb2:
+  %6 = const "one"
+  println %6
+  goto bb1
+bb3:
+  unreachable
+bb4:
+  check_not_null %1
+  unreachable
+bb5:
+  %3 = unwrap %1
+  %4 = const 1
+  %5 = eq %3, %4
+  branch %5, bb2, bb8
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %7 = const "other"
+  println %7
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+
+fn main() -> void [lx_main__]
+  %0: i32
+  %1: i32?
+  %2: i32
+  %3: i32?
+  %4: i32?
+bb0:
+  %0 = const 1
+  %1 = wrap %0
+  call show(%1)
+  %2 = const 7
+  %3 = wrap %2
+  call show(%3)
+  %4 = null
+  call show(%4)
+  return

@@ -29,8 +29,8 @@ impl Checker<'_> {
         }
     }
 
-    /// Declares `Object`, the root of every class, with `toString()` and `hashCode()`.
-    /// shortcut: `equals(Object? other)` needs nullable types, so it arrives in Phase 10.
+    /// Declares `Object`, the root of every class, with `toString()`, `hashCode()`, and
+    /// `equals(Object? other)`.
     pub(super) fn declare_object(&mut self, file: lynx_diagnostics::FileId) {
         let span = Span::new(file, 0, 0);
         let ty = self.out.types.intern(TyKind::Class {
@@ -56,14 +56,18 @@ impl Checker<'_> {
         });
         let string = self.prim(P::String);
         let integer = self.prim(P::Integer);
-        for (slot, (name, ret)) in [("toString", string), ("hashCode", integer)]
-            .into_iter()
-            .enumerate()
-        {
+        let boolean = self.prim(P::Boolean);
+        let object_or_null = self.out.types.nullable(ty);
+        let methods = [
+            ("toString", vec![], string),
+            ("hashCode", vec![], integer),
+            ("equals", vec![object_or_null], boolean),
+        ];
+        for (slot, (name, params, ret)) in methods.into_iter().enumerate() {
             let fid = FnId(self.out.functions.len() as u32);
             self.out.functions.push(FnSig {
                 name: name.to_string(),
-                params: Vec::new(),
+                params,
                 ret,
                 span,
                 kind: FnKind::Method,

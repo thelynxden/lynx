@@ -31,6 +31,8 @@ typedef struct lynx_str {
 LYNX_NORETURN void lynx_overflow(void);
 LYNX_NORETURN void lynx_division_by_zero(void);
 LYNX_NORETURN void lynx_unreachable(void);
+/* `!!` on null, and a switch on null without `case null`. */
+LYNX_NORETURN void lynx_null_exception(void);
 
 /* Zeroed, garbage-collected memory for objects and boxed values. */
 void *lynx_alloc_object(size_t size);
