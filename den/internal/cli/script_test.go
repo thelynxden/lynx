@@ -52,10 +52,17 @@ func TestScripts(t *testing.T) {
 			for _, v := range os.Environ() {
 				name, _, _ := strings.Cut(v, "=")
 				upper := strings.ToUpper(name)
-				if name == "" || set[upper] || strings.HasPrefix(upper, "LYNX_") || upper == "HOME" || upper == "USERPROFILE" {
+				if name == "" || set[upper] || strings.HasPrefix(upper, "LYNX_") {
 					continue
 				}
 				env.Vars = append(env.Vars, v)
+			}
+			// lynxc caches its compiled runtime under the home directory, which testscript
+			// replaces with /no-home; Den's own storage stays in LYNX_HOME below.
+			for _, name := range []string{"HOME", "USERPROFILE"} {
+				if value := os.Getenv(name); value != "" {
+					env.Setenv(name, value)
+				}
 			}
 			if compiler != "" {
 				env.Setenv("PATH", filepath.Dir(compiler)+string(os.PathListSeparator)+env.Getenv("PATH"))
