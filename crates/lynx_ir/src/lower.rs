@@ -1165,11 +1165,45 @@ impl Lowerer<'_> {
             ExprKind::As { expr, .. } => {
                 let value = self.value(*expr);
                 let to = self.expr_type(id);
-                self.convert(value, to)
+                if matches!(self.fb.locals[value.0 as usize].ty, Type::Object) {
+                    // A checked downcast; a struct target is unboxed.
+                    let (test, boxed) = self.type_test(self.checked.expr_types[&id]);
+                    self.fb.emit(Inst::CheckCast {
+                        object: value,
+                        test,
+                    });
+                    match boxed {
+                        Some(s) => self.unbox(value, s),
+                        None => value,
+                    }
+                } else {
+                    self.convert(value, to)
+                }
             }
             ExprKind::Call { callee, args } => return self.call(*callee, args),
             // `super` as a receiver is `this`, seen as its superclass.
             ExprKind::This | ExprKind::Super => self.read(id),
+            ExprKind::Is { expr, ty, binding } => {
+                let object = self.value(*expr);
+                let target = self.checked.resolved_types[ty];
+                let (test, boxed) = self.type_test(target);
+                let dst = self.temp(Type::Bool);
+                self.fb.emit(Inst::InstanceOf { dst, object, test });
+                if let Some(binding) = binding {
+                    // The variable gets the value only when the test succeeds.
+                    let (bind, join) = (self.fb.block(), self.fb.block());
+                    self.fb.terminate(Terminator::Branch {
+                        cond: dst,
+                        then: bind,
+                        otherwise: join,
+                    });
+                    self.fb.switch_to(bind);
+                    self.bind_pattern(binding, target, object, boxed);
+                    self.goto(join);
+                    self.fb.switch_to(join);
+                }
+                dst
+            }
             ExprKind::Member { .. } => self.read(id),
             ExprKind::Struct { fields, .. } => self.struct_literal(id, fields),
             ExprKind::New { args, .. } => {
@@ -1257,7 +1291,31 @@ impl Lowerer<'_> {
                 continue;
             }
             let body = self.fb.block();
+            let mut binding = None;
             for pattern in &arm.patterns {
+                if let ast::Pattern::Type {
+                    ty: target,
+                    binding: name,
+                } = pattern
+                {
+                    let target = self.checked.resolved_types[target];
+                    let (test, boxed) = self.type_test(target);
+                    let matches = self.temp(Type::Bool);
+                    self.fb.emit(Inst::InstanceOf {
+                        dst: matches,
+                        object: scrutinee,
+                        test,
+                    });
+                    binding = Some((name, target, boxed));
+                    let next = self.fb.block();
+                    self.fb.terminate(Terminator::Branch {
+                        cond: matches,
+                        then: body,
+                        otherwise: next,
+                    });
+                    self.fb.switch_to(next);
+                    continue;
+                }
                 let value = match pattern {
                     ast::Pattern::Literal(expr) => self.value(*expr),
                     ast::Pattern::Name(name) => {
@@ -1291,6 +1349,9 @@ impl Lowerer<'_> {
             }
             let no_match = self.fb.current;
             self.fb.switch_to(body);
+            if let Some((name, target, boxed)) = binding {
+                self.bind_pattern(name, target, scrutinee, boxed);
+            }
             self.arm(&arm.body, result, exit);
             self.fb.switch_to(BlockId(no_match as u32));
         }
@@ -1836,6 +1897,60 @@ impl Lowerer<'_> {
         self.generated.insert(which, id);
         self.pending.push((which, id));
         id
+    }
+
+    /// The runtime test for a type, and the struct to unbox for a struct type (whose values
+    /// are boxes when they are seen as objects).
+    fn type_test(&mut self, target: Ty) -> (TypeTest, Option<StructId>) {
+        match self.checked.types.kind(target) {
+            TyKind::Class { id, .. } => (TypeTest::Class(self.ir_class(DefId(*id))), None),
+            TyKind::Interface { id, .. } => {
+                (TypeTest::Interface(self.ir_interface(DefId(*id))), None)
+            }
+            TyKind::Struct { id, .. } => {
+                let s = self.ir_struct(DefId(*id));
+                (TypeTest::Class(self.box_class(s)), Some(s))
+            }
+            other => unreachable!(
+                "checked: type tests are on classes, interfaces, and structs, not {other:?}"
+            ),
+        }
+    }
+
+    fn unbox(&mut self, object: LocalId, id: StructId) -> LocalId {
+        let class = self.box_class(id);
+        let dst = self.temp(Type::Struct(id));
+        self.fb.emit(Inst::GetField {
+            dst,
+            object,
+            class,
+            field: 0,
+        });
+        dst
+    }
+
+    /// Gives a pattern's variable the matched object, unboxed for a struct.
+    fn bind_pattern(
+        &mut self,
+        name: &ast::Ident,
+        target: Ty,
+        object: LocalId,
+        boxed: Option<StructId>,
+    ) {
+        let sema_local = self.local_by_span[&name.span.start];
+        let ty = self.ir_type(target).expect("checked pattern type");
+        let slot = *self
+            .locals
+            .entry(sema_local)
+            .or_insert_with(|| self.fb.local(ty, Some(name.name.clone())));
+        let value = match boxed {
+            Some(s) => self.unbox(object, s),
+            None => object,
+        };
+        self.fb.emit(Inst::Copy {
+            dst: slot,
+            src: value,
+        });
     }
 
     /// The class of boxed values of a struct: one field holding the value, `toString()`

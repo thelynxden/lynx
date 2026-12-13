@@ -188,7 +188,7 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 - [x] **T8.7** The `@Override` rule as a compiler-known annotation (generalized in Phase 15). *Test:* error tests for a missing and a misplaced `@Override`.
 - [x] **T8.8** Interfaces: abstract methods, `default` and `static` methods, interfaces extending interfaces, and default-method conflicts. Choose and document the interface dispatch strategy (per-class interface tables found by interface ID; Architecture §4.1). *Test:* run and error tests.
 - [x] **T8.9** Structs implementing interfaces, with boxing on conversion. *Test:* run test; IR snapshot shows the allocation.
-- [ ] **T8.10** `is` (with binding), `as` downcasts, and type patterns in `switch`. A failed cast stops the program (becomes `CastException` in T11.8). *Test:* run tests.
+- [x] **T8.10** `is` (with binding), `as` downcasts, and type patterns in `switch`. A failed cast stops the program (becomes `CastException` in T11.8). *Test:* run tests.
 - [x] **T8.11** Example 04 passes. *Test:* example test.
 
 ## Phase 9 — Arrays

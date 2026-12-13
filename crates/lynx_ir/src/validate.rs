@@ -112,6 +112,16 @@ impl<'a> FnValidator<'a> {
         }
     }
 
+    fn type_test(&mut self, test: TypeTest, block: usize) {
+        let exists = match test {
+            TypeTest::Class(c) => (c.0 as usize) < self.program.classes.len(),
+            TypeTest::Interface(i) => (i.0 as usize) < self.program.interfaces.len(),
+        };
+        if !exists {
+            self.error(format!("bb{block}: type test of a missing type"));
+        }
+    }
+
     fn object_field(&mut self, class: ClassId, field: u32, block: usize) -> Option<Type> {
         let Some(def) = self.program.classes.get(class.0 as usize) else {
             self.error(format!("bb{block}: missing class {}", class.0));
@@ -461,6 +471,15 @@ impl<'a> FnValidator<'a> {
             Inst::IdentityHash { dst, object } => {
                 self.expect(*object, Type::Object, "object hash");
                 self.expect(*dst, Type::I32, "object hash");
+            }
+            Inst::InstanceOf { dst, object, test } => {
+                self.expect(*object, Type::Object, "type test");
+                self.expect(*dst, Type::Bool, "type test");
+                self.type_test(*test, block);
+            }
+            Inst::CheckCast { object, test } => {
+                self.expect(*object, Type::Object, "cast");
+                self.type_test(*test, block);
             }
         }
     }

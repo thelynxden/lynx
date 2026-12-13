@@ -233,6 +233,15 @@ impl StrOp {
     }
 }
 
+/// The runtime type an object is tested against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TypeTest {
+    /// The class or one of its subclasses.
+    Class(ClassId),
+    /// Any class implementing the interface.
+    Interface(InterfaceId),
+}
+
 /// What integer arithmetic does when the result does not fit (Specification §4.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overflow {
@@ -362,6 +371,17 @@ pub enum Inst {
     IdentityHash {
         dst: LocalId,
         object: LocalId,
+    },
+    /// `object is T`.
+    InstanceOf {
+        dst: LocalId,
+        object: LocalId,
+        test: TypeTest,
+    },
+    /// `object as T`: stops with `CastException` unless the object is a `T`.
+    CheckCast {
+        object: LocalId,
+        test: TypeTest,
     },
     StoreGlobal {
         global: GlobalId,

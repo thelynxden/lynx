@@ -406,7 +406,10 @@ From highest to lowest:
 - `++` and `--` apply to integer variables, fields, and array elements.
 - Assignment is an expression whose value is the assigned value.
 - `x is T` tests the runtime type. `x is T name` also binds `name` as a `T` when the test succeeds.
-- `x as T` converts a numeric value (§4.2) or downcasts a reference, throwing `CastException` if the object is not a `T`.
+  - `x` must be a class or interface value. `T` is a class, an interface, or a struct, which matches a boxed struct (§12.2) and binds an unboxed copy.
+  - A test that can never succeed is an error, such as two unrelated classes.
+  - The binding has a value only where the test is known to be true: the `then` branch of an `if`, the body of a `while`, the right side of `&&`, and the true branch of `? :`. Its scope is the enclosing `if` or `while` statement, so two tests in a row may reuse the name.
+- `x as T` converts a numeric value (§4.2) or downcasts a reference. If the object is not a `T`, it throws `CastException` with a message such as `Square cannot be cast to Circle`. Casting to a struct type unboxes a copy.
 
 Casts use `as` instead of Java's `(Type) value`, which is ambiguous with a parenthesized expression.
 
@@ -864,7 +867,8 @@ string kind = switch (shape)
 };
 ```
 
-- A switch works on integers, characters, strings, booleans, and enums (and, with type patterns, on references).
+- A switch works on integers, characters, strings, booleans, and enums, and with type patterns on class and interface values. A switch on a class or interface value matches only type patterns (and, from Phase 10, `null`).
+- A type pattern (`case Circle c`) is its own case: it cannot share the case with other patterns. Its variable is in scope in that arm only. Cases are tried in order, so a superclass pattern before a subclass pattern catches the subclass too. With no sealed types yet, a switch expression over objects needs a `default`.
 - A case matches constants, enum constants (written without the enum name), `null`, or a type pattern (`Circle c`) that binds the value when it matches. A value may appear in only one case, and a switch has at most one `default`, which runs when no case matches wherever it is written.
 - The value is computed once, and cases are tried in order.
 - An arm is an expression, a block, or `throw`. In a switch expression, an arm must produce a value, so it is an expression or `throw`.

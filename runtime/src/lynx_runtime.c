@@ -474,6 +474,37 @@ lynx_str lynx_str_substring(lynx_str s, int32_t start, int32_t end) {
     return lynx_str_lit(s.data + start, (int64_t)end - start);
 }
 
+bool lynx_is_class(void *object, const lynx_class *klass) {
+    for (const lynx_class *c = ((const lynx_object *)object)->klass; c != NULL; c = c->parent) {
+        if (c == klass) return true;
+    }
+    return false;
+}
+
+bool lynx_is_interface(void *object, int32_t interface) {
+    const lynx_class *klass = ((const lynx_object *)object)->klass;
+    for (int32_t i = 0; i < klass->itable_count; i++) {
+        if (klass->itables[i].interface == interface) return true;
+    }
+    return false;
+}
+
+LYNX_NORETURN static void lynx_cast_failed(void *object, lynx_str target) {
+    lynx_str name = ((const lynx_object *)object)->klass->name;
+    char message[512];
+    snprintf(message, sizeof message, "Uncaught CastException: %.*s cannot be cast to %.*s",
+             (int)name.len, name.data, (int)target.len, target.data);
+    lynx_fatal(message);
+}
+
+void lynx_cast_class(void *object, const lynx_class *klass) {
+    if (!lynx_is_class(object, klass)) lynx_cast_failed(object, klass->name);
+}
+
+void lynx_cast_interface(void *object, int32_t interface, lynx_str target) {
+    if (!lynx_is_interface(object, interface)) lynx_cast_failed(object, target);
+}
+
 lynx_str lynx_object_to_string(void *object) {
     const lynx_object *header = (const lynx_object *)object;
     char hash[16];

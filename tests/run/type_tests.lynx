@@ -1,0 +1,101 @@
+// exit-code: 1
+// stderr-contains: CastException: Square cannot be cast to Circle
+// T8.10: `is` with and without a binding, `as` downcasts, and type patterns in `switch`.
+interface Shape
+{
+    double area();
+}
+
+class Circle implements Shape
+{
+    public double radius;
+
+    public Circle(double radius)
+    {
+        this.radius = radius;
+    }
+
+    @Override
+    public double area()
+    {
+        return 3.0 * radius * radius;
+    }
+}
+
+class Ring extends Circle
+{
+    public Ring()
+    {
+        super(5.0);
+    }
+}
+
+struct Square implements Shape
+{
+    double side;
+
+    @Override
+    public double area()
+    {
+        return side * side;
+    }
+}
+
+string describe(Shape shape)
+{
+    return switch (shape)
+    {
+        case Ring r -> "a ring of radius " + r.radius;
+        case Circle c -> "a circle of radius " + c.radius;
+        case Square s -> "a square of side " + s.side;
+        default -> "something else";
+    };
+}
+
+void main()
+{
+    Shape circle = new Circle(1.0);
+    Shape ring = new Ring();
+    Shape square = Square { side: 2.0 };
+
+    println(circle is Circle);
+    println(circle is Ring);
+    println(ring is Circle);
+    println(square is Circle);
+    println(square is Square);
+
+    if (circle is Circle c)
+    {
+        println("radius " + c.radius);
+    }
+    if (square is Square c)
+    {
+        println("side " + c.side);
+    }
+    if (ring is Circle r && r.radius > 2.0)
+    {
+        println("big ring");
+    }
+    println(circle is Circle small ? small.radius : -1.0);
+
+    println(describe(circle));
+    println(describe(ring));
+    println(describe(square));
+
+    Object any = ring;
+    Circle back = any as Circle;
+    println(back.radius);
+    Square unboxed = square as Square;
+    unboxed.side = 9.0;
+    println(unboxed.area() + " " + square.area());
+
+    switch (any)
+    {
+        case Square s -> println("square");
+        case Shape s -> println("a shape with area " + s.area());
+        default -> println("not a shape");
+    }
+
+    Circle wrong = square as Circle;
+    println("not reached");
+}

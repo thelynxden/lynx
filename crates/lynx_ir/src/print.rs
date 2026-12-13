@@ -291,6 +291,22 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             format!("%{} = object.to_string %{}", dst.0, object.0)
         }
         Inst::IdentityHash { dst, object } => format!("%{} = object.hash %{}", dst.0, object.0),
+        Inst::InstanceOf { dst, object, test } => format!(
+            "%{} = %{} is {}",
+            dst.0,
+            object.0,
+            test_name(program, *test)
+        ),
+        Inst::CheckCast { object, test } => {
+            format!("check %{} is {}", object.0, test_name(program, *test))
+        }
+    }
+}
+
+fn test_name(program: &Program, test: TypeTest) -> &str {
+    match test {
+        TypeTest::Class(c) => &program.classes[c.0 as usize].name,
+        TypeTest::Interface(i) => &program.interfaces[i.0 as usize].name,
     }
 }
 

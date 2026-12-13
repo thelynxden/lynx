@@ -49,6 +49,8 @@ enum Trap {
     Overflow,
     DivisionByZero,
     IndexOutOfBounds(String),
+    /// A failed `as`: the object's class and the type it was cast to.
+    Cast(String, String),
     StackOverflow,
 }
 
@@ -60,6 +62,9 @@ impl Trap {
             Trap::DivisionByZero => "Uncaught ArithmeticException: division by zero".to_string(),
             Trap::IndexOutOfBounds(message) => {
                 format!("Uncaught IndexOutOfBoundsException: {message}")
+            }
+            Trap::Cast(class, target) => {
+                format!("Uncaught CastException: {class} cannot be cast to {target}")
             }
             Trap::StackOverflow => "Fatal error: stack overflow".to_string(),
         }
@@ -169,6 +174,27 @@ fn fits(value: i128, bits: u32, signed: bool) -> bool {
 }
 
 impl Machine<'_> {
+    /// Whether objects of `class` are a `test`: the class or a subclass of it, or a class
+    /// implementing the interface.
+    fn instance_of(&self, class: ClassId, test: TypeTest) -> bool {
+        match test {
+            TypeTest::Interface(interface) => self.program.classes[class.0 as usize]
+                .itables
+                .iter()
+                .any(|(i, _)| *i == interface),
+            TypeTest::Class(target) => {
+                let mut current = Some(class);
+                while let Some(c) = current {
+                    if c == target {
+                        return true;
+                    }
+                    current = self.program.classes[c.0 as usize].parent;
+                }
+                false
+            }
+        }
+    }
+
     fn call(&mut self, func: FuncId, args: Vec<Value>) -> Result<Value, Trap> {
         if self.depth >= MAX_CALL_DEPTH {
             return Err(Trap::StackOverflow);
@@ -381,6 +407,21 @@ impl Machine<'_> {
             Inst::IdentityHash { dst, object } => {
                 let hash = expect_object(&locals[object.0 as usize]).hash;
                 locals[dst.0 as usize] = Value::Int(i128::from(hash));
+            }
+            Inst::InstanceOf { dst, object, test } => {
+                let class = expect_object(&locals[object.0 as usize]).class;
+                locals[dst.0 as usize] = Value::Bool(self.instance_of(class, *test));
+            }
+            Inst::CheckCast { object, test } => {
+                let class = expect_object(&locals[object.0 as usize]).class;
+                if !self.instance_of(class, *test) {
+                    let target = match test {
+                        TypeTest::Class(c) => &self.program.classes[c.0 as usize].name,
+                        TypeTest::Interface(i) => &self.program.interfaces[i.0 as usize].name,
+                    };
+                    let class = &self.program.classes[class.0 as usize].name;
+                    return Err(Trap::Cast(class.clone(), target.clone()));
+                }
             }
         }
         Ok(())

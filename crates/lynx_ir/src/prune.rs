@@ -32,9 +32,15 @@ pub fn prune(mut program: Program) -> Program {
                         Inst::Call { func, .. } => work.push(*func),
                         Inst::New { class, .. }
                         | Inst::GetField { class, .. }
-                        | Inst::PutField { class, .. } => {
-                            mark_class(*class, &mut classes, &program)
+                        | Inst::PutField { class, .. }
+                        | Inst::InstanceOf {
+                            test: TypeTest::Class(class),
+                            ..
                         }
+                        | Inst::CheckCast {
+                            test: TypeTest::Class(class),
+                            ..
+                        } => mark_class(*class, &mut classes, &program),
                         _ => {}
                     }
                 }
@@ -89,7 +95,15 @@ pub fn prune(mut program: Program) -> Program {
                     Inst::Call { func: f, .. } => *f = func(*f),
                     Inst::New { class: c, .. }
                     | Inst::GetField { class: c, .. }
-                    | Inst::PutField { class: c, .. } => *c = class(*c),
+                    | Inst::PutField { class: c, .. }
+                    | Inst::InstanceOf {
+                        test: TypeTest::Class(c),
+                        ..
+                    }
+                    | Inst::CheckCast {
+                        test: TypeTest::Class(c),
+                        ..
+                    } => *c = class(*c),
                     _ => {}
                 }
             }

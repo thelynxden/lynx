@@ -58,7 +58,7 @@ void main()
     };
     string kind = switch (n)
     {
-        case Light l -> "light"; //~ ERROR E0014
+        case Light l -> "light"; //~ ERROR E0120 needs a class or interface value
         default -> "other";
     };
     continue; //~ ERROR E0110

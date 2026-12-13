@@ -7,6 +7,8 @@ struct Coverage {
     exhaustive: bool,
     /// Enum constants with no case, for the "not exhaustive" help.
     missing: Vec<String>,
+    /// For each arm, the variable its type pattern binds (`case Circle c`).
+    bindings: Vec<Option<(Ident, Ty)>>,
 }
 
 /// A case label's value, for finding duplicates.
@@ -14,6 +16,7 @@ struct Coverage {
 enum Key {
     Const(Const),
     Ordinal(usize),
+    Type(Ty),
 }
 
 impl Checker<'_> {
@@ -24,7 +27,9 @@ impl Checker<'_> {
             TyKind::Enum { id, .. } => Some(EnumId(*id)),
             _ => None,
         };
+        let is_reference = self.is_reference(ty);
         let valid = enum_info.is_some()
+            || is_reference
             || self.is_error(ty)
             || self.out.types.primitive(ty).is_some_and(|p| {
                 is_integer(p) || matches!(p, P::Character | P::String | P::Boolean)
@@ -37,13 +42,15 @@ impl Checker<'_> {
                 ))
                 .with_code(codes::E0129)
                 .with_primary(self.ast[switch.scrutinee].span, "unsupported type")
-                .with_note("switch works on integers, characters, strings, booleans, and enums"),
+                .with_note("switch works on integers, characters, strings, booleans, enums, and (with type patterns) classes and interfaces"),
             );
         }
 
         let mut seen: Vec<(Key, Span)> = Vec::new();
         let mut default: Option<Span> = None;
+        let mut bindings = Vec::new();
         for arm in &switch.arms {
+            bindings.push(None);
             if arm.patterns.is_empty() {
                 if let Some(first) = default {
                     self.push(
@@ -62,6 +69,11 @@ impl Checker<'_> {
                         let span = self.ast[*expr].span;
                         if matches!(self.ast[*expr].kind, ExprKind::Literal(Literal::Null)) {
                             self.unsupported(span, "`case null`", "Phase 10");
+                            continue;
+                        }
+                        if is_reference {
+                            self.check_expr(*expr, None);
+                            self.only_type_patterns(span);
                             continue;
                         }
                         if let Some(e) = enum_info {
@@ -83,6 +95,10 @@ impl Checker<'_> {
                             Some(value) => (Key::Const(value), span),
                             None => continue,
                         }
+                    }
+                    Pattern::Name(name) if is_reference => {
+                        self.only_type_patterns(name.span);
+                        continue;
                     }
                     Pattern::Name(name) => {
                         let Some(e) = enum_info else {
@@ -122,9 +138,38 @@ impl Checker<'_> {
                             }
                         }
                     }
-                    Pattern::Type { ty, .. } => {
-                        self.unsupported(self.ast[*ty].span, "type patterns", "Phase 8");
-                        continue;
+                    Pattern::Type {
+                        ty: target,
+                        binding,
+                    } => {
+                        let span = Span::new(
+                            self.ast[*target].span.file,
+                            self.ast[*target].span.start,
+                            binding.span.end,
+                        );
+                        let to = self.resolve_type(*target);
+                        if !self.type_test(ty, to, span, "this case") {
+                            continue;
+                        }
+                        let first_type_pattern = arm
+                            .patterns
+                            .iter()
+                            .find(|p| matches!(p, Pattern::Type { .. }));
+                        if arm.patterns.len() > 1 {
+                            // Once per arm.
+                            if first_type_pattern.is_some_and(|p| std::ptr::eq(p, pattern)) {
+                                self.error(
+                                    codes::E0129,
+                                    span,
+                                    "a case with a type pattern cannot list other patterns",
+                                    "write it as its own case",
+                                );
+                            }
+                        } else {
+                            *bindings.last_mut().expect("one per arm") =
+                                Some((binding.clone(), to));
+                        }
+                        (Key::Type(to), span)
                     }
                 };
                 if let Some((_, first)) = seen.iter().find(|(k, _)| *k == key) {
@@ -156,12 +201,33 @@ impl Checker<'_> {
                 .iter()
                 .all(|b| seen.iter().any(|(k, _)| *k == Key::Const(Const::Bool(*b))));
         Coverage {
+            bindings,
             exhaustive: default.is_some()
                 || (enum_info.is_some() && missing.is_empty())
                 || all_booleans
                 || self.is_error(ty)
                 || !valid,
             missing,
+        }
+    }
+
+    fn only_type_patterns(&mut self, span: Span) {
+        self.error(
+            codes::E0129,
+            span,
+            "a switch on a class or interface value matches only type patterns",
+            "write a type pattern such as `case Circle c`",
+        );
+    }
+
+    /// Opens an arm's scope, with its type pattern's variable when it has one.
+    fn begin_arm(&mut self, binding: Option<&(Ident, Ty)>) {
+        self.scopes.push(Vec::new());
+        if let Some((name, ty)) = binding {
+            if let Some(local) = self.declare_local(name, *ty, false, false) {
+                Flow::set(&mut self.flow.assigned, local);
+                Flow::set(&mut self.flow.maybe, local);
+            }
         }
     }
 
@@ -174,8 +240,9 @@ impl Checker<'_> {
             is_switch: true,
             ..LoopContext::default()
         });
-        for arm in &switch.arms {
+        for (index, arm) in switch.arms.iter().enumerate() {
             self.flow = before.clone();
+            self.begin_arm(coverage.bindings[index].as_ref());
             match &arm.body {
                 ArmBody::Expr(expr) => {
                     self.check_expr(*expr, None);
@@ -186,6 +253,7 @@ impl Checker<'_> {
                     self.check_expr(*expr, None);
                 }
             }
+            self.scopes.pop();
             merge_into(&mut after, &self.flow);
         }
         let context = self.loops.pop().expect("switch context");
@@ -211,8 +279,9 @@ impl Checker<'_> {
         let mut after: Option<Flow> = None;
         let mut values: Vec<(ExprId, Ty)> = Vec::new();
         let mut failed = false;
-        for arm in &switch.arms {
+        for (index, arm) in switch.arms.iter().enumerate() {
             self.flow = before.clone();
+            self.begin_arm(coverage.bindings[index].as_ref());
             match &arm.body {
                 ArmBody::Expr(expr) => {
                     // Later arms are typed toward the first one, like `? :`.
@@ -243,6 +312,7 @@ impl Checker<'_> {
                     failed = true;
                 }
             }
+            self.scopes.pop();
             merge_into(&mut after, &self.flow);
         }
         self.flow = after.unwrap_or_else(|| before.dead());

@@ -57,7 +57,8 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 5: C backend and runtime: `lynxc build` and `lynxc run` produce native executables
 - [x] Phase 6: every primitive type, string methods, `toString()`, exact float formatting
 - [x] Phase 7: structs, enums, and `switch`
-- [ ] Phase 8: classes, interfaces, and inheritance
+- [x] Phase 8: classes, interfaces, inheritance, and the garbage collector
+- [ ] Phase 9: arrays
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 

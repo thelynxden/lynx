@@ -1,0 +1,50 @@
+class Animal
+{
+}
+
+class Dog extends Animal
+{
+    public void bark()
+    {
+    }
+}
+
+class Car
+{
+}
+
+void main()
+{
+    Animal animal = new Dog();
+    integer number = 5;
+    println(number is Dog); //~ ERROR E0120 needs a class or interface value
+    Car car = new Car();
+    println(car is Dog); //~ ERROR E0120 can never be `Dog`
+    Dog dog = car as Dog; //~ ERROR E0120 can never be `Dog`
+
+    if (animal is Dog d)
+    {
+        d.bark();
+    }
+    else
+    {
+        d.bark(); //~ ERROR E0111 used before it is assigned
+    }
+    d.bark(); //~ ERROR E0100 cannot find `d`
+    boolean either = animal is Dog e || e == animal; //~ ERROR E0111 used before it is assigned
+
+    switch (animal)
+    {
+        case 1 -> println("one"); //~ ERROR E0129 matches only type patterns
+        case Dog z -> println("dog");
+        case Dog w -> println("again"); //~ ERROR E0129 duplicate case
+    }
+    switch (animal)
+    {
+        case Dog x, Animal y -> println("two"); //~ ERROR E0129 cannot list other patterns
+    }
+    string name = switch (animal) //~ ERROR E0128 does not handle every value
+    {
+        case Dog x -> "dog";
+    };
+}

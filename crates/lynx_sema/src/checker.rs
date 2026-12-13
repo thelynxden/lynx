@@ -4,6 +4,7 @@
 
 mod classes;
 mod interfaces;
+mod patterns;
 mod structs;
 mod switch;
 
@@ -259,6 +260,8 @@ pub struct Options {
 #[derive(Debug, Default)]
 pub struct Checked {
     pub types: Types,
+    /// The type each written type (`TypeId`) resolved to.
+    pub resolved_types: HashMap<TypeId, Ty>,
     pub expr_types: HashMap<ExprId, Ty>,
     /// Implicit conversions: the expression's value is converted to this type.
     pub coercions: HashMap<ExprId, Ty>,
@@ -289,6 +292,7 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         context: None,
         override_marks: HashMap::new(),
         reported_reads: HashSet::new(),
+        is_bindings: HashMap::new(),
         scopes: Vec::new(),
         flow: Flow::default(),
         loops: Vec::new(),
@@ -455,6 +459,8 @@ struct Checker<'a> {
     override_marks: HashMap<FnId, Span>,
     /// Constructor fields already reported as read before assignment.
     reported_reads: HashSet<LocalId>,
+    /// The local each `x is T name` binds.
+    is_bindings: HashMap<ExprId, LocalId>,
     /// Locals of the current function, one list per block scope.
     scopes: Vec<Vec<LocalId>>,
     flow: Flow,
@@ -935,6 +941,12 @@ impl Checker<'_> {
     // ===== types =================================================================
 
     fn resolve_type(&mut self, id: TypeId) -> Ty {
+        let ty = self.resolve_type_uncached(id);
+        self.out.resolved_types.insert(id, ty);
+        ty
+    }
+
+    fn resolve_type_uncached(&mut self, id: TypeId) -> Ty {
         let ast = self.ast;
         match &ast[id].kind {
             TypeKind::Primitive(p) => self.prim(*p),
@@ -1165,23 +1177,31 @@ impl Checker<'_> {
                 then,
                 otherwise,
             } => {
+                // `is` bindings in the condition live in the statement's own scope, and have
+                // a value only where the condition is true.
+                self.scopes.push(Vec::new());
                 self.condition(*cond);
                 let before = self.flow.clone();
+                self.assume_true(*cond);
                 self.body(*then);
                 let after_then = std::mem::replace(&mut self.flow, before);
                 if let Some(otherwise) = otherwise {
                     self.body(*otherwise);
                 }
                 self.flow = Flow::merge(&after_then, &self.flow);
+                self.scopes.pop();
             }
             StmtKind::While { cond, body } => {
+                self.scopes.push(Vec::new());
                 let infinite = self.is_true(*cond);
                 self.condition(*cond);
                 let exit = self.flow.clone();
+                self.assume_true(*cond);
                 self.loops.push(LoopContext::default());
                 self.body(*body);
                 let context = self.loops.pop().expect("loop context");
                 self.flow = self.loop_exit(infinite, &exit, context.breaks);
+                self.scopes.pop();
             }
             StmtKind::DoWhile { body, cond } => {
                 self.loops.push(LoopContext::default());
@@ -1541,10 +1561,7 @@ impl Checker<'_> {
                 then,
                 otherwise,
             } => self.conditional(*cond, *then, *otherwise, expected),
-            ExprKind::Is { .. } => {
-                self.unsupported(span, "`is` tests", "Phase 8");
-                self.error_ty()
-            }
+            ExprKind::Is { expr, ty, binding } => self.is_test(id, *expr, *ty, binding.as_ref()),
             ExprKind::As { expr, ty } => self.cast(*expr, *ty),
             ExprKind::Call { callee, args } => self.call(*callee, args, span),
             ExprKind::Member {
@@ -1805,7 +1822,12 @@ impl Checker<'_> {
         match op {
             BinaryOp::And | BinaryOp::Or => {
                 let left = self.check_expr(lhs, Some(boolean));
+                let saved = self.flow.clone();
+                if op == BinaryOp::And {
+                    self.assume_true(lhs);
+                }
                 let right = self.check_expr(rhs, Some(boolean));
+                self.forget_bindings(lhs, &saved);
                 if self.is_error(left) || self.is_error(right) {
                     return self.error_ty();
                 }
@@ -2186,8 +2208,11 @@ impl Checker<'_> {
         expected: Option<Ty>,
     ) -> Ty {
         self.condition(cond);
+        let saved = self.flow.clone();
+        self.assume_true(cond);
         if let Some(expected) = expected {
             self.check_expr(then, Some(expected));
+            self.forget_bindings(cond, &saved);
             self.check_expr(otherwise, Some(expected));
             let then_ok = self.coerce(then, expected, "the expected type");
             let otherwise_ok = self.coerce(otherwise, expected, "the expected type");
@@ -2198,6 +2223,7 @@ impl Checker<'_> {
             };
         }
         let then_ty = self.check_expr(then, None);
+        self.forget_bindings(cond, &saved);
         let hint = self.numeric(then_ty).map(|_| then_ty);
         let otherwise_ty = self.check_expr(otherwise, hint);
         if self.is_error(then_ty) || self.is_error(otherwise_ty) {
@@ -2248,6 +2274,18 @@ impl Checker<'_> {
         let to = self.resolve_type(target);
         if self.is_error(from) || self.is_error(to) {
             return self.error_ty();
+        }
+        if self.def_of(from).is_some() || self.def_of(to).is_some() {
+            let span = Span::new(
+                self.ast[expr].span.file,
+                self.ast[expr].span.start,
+                self.ast[target].span.end,
+            );
+            return if self.type_test(from, to, span, "`as`") {
+                to
+            } else {
+                self.error_ty()
+            };
         }
         let allowed = self
             .out

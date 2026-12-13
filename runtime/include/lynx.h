@@ -72,6 +72,12 @@ lynx_str lynx_object_to_string(void *object);
 int32_t lynx_identity_hash(void *object);
 /* The method in `slot` of the object's table for `interface` (Specification 12). */
 lynx_fn lynx_interface_method(void *object, int32_t interface, int32_t slot);
+/* `object is T` for a class (or its subclasses) and for an interface. */
+bool lynx_is_class(void *object, const lynx_class *klass);
+bool lynx_is_interface(void *object, int32_t interface);
+/* `object as T`: stops with CastException unless the object is a `T` named `target`. */
+void lynx_cast_class(void *object, const lynx_class *klass);
+void lynx_cast_interface(void *object, int32_t interface, lynx_str target);
 /* The collector's heap size in bytes, for tests that check memory stays bounded. */
 int64_t lynx_heap_size(void);
 

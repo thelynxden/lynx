@@ -563,6 +563,30 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
         Inst::IdentityHash { dst, object } => {
             format!("l{} = lynx_identity_hash(l{});", dst.0, object.0)
         }
+        Inst::InstanceOf { dst, object, test } => match test {
+            TypeTest::Class(c) => format!(
+                "l{} = lynx_is_class(l{}, &lx_class{}_info);",
+                dst.0, object.0, c.0
+            ),
+            TypeTest::Interface(i) => {
+                format!("l{} = lynx_is_interface(l{}, {});", dst.0, object.0, i.0)
+            }
+        },
+        Inst::CheckCast { object, test } => match test {
+            TypeTest::Class(c) => {
+                format!("lynx_cast_class(l{}, &lx_class{}_info);", object.0, c.0)
+            }
+            TypeTest::Interface(i) => {
+                let name = &program.interfaces[i.0 as usize].name;
+                format!(
+                    "lynx_cast_interface(l{}, {}, lynx_str_lit({}, {}));",
+                    object.0,
+                    i.0,
+                    c_string(name),
+                    name.len()
+                )
+            }
+        },
     }
 }
 

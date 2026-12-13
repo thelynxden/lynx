@@ -1,0 +1,549 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+struct Square { side: f64 }
+class Circle extends Object { radius: f64 } vtable [Object.toString, Object.hashCode, Circle.area]
+  implements Shape [Circle.area]
+class Ring extends Circle { radius: f64 } vtable [Object.toString, Object.hashCode, Circle.area]
+  implements Shape [Circle.area]
+class Square extends Object { value: Square } vtable [Square(boxed).toString, Object.hashCode]
+  implements Shape [Square.area(boxed)]
+
+fn Object.toString(%0: object) -> str [lx_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lx_6Object_new__]
+bb0:
+  return
+
+fn describe(%0: object) -> str [lx_describe__C5Shape]
+  %1: str
+  %2: object
+  %3: bool
+  %4: object (r)
+  %5: str
+  %6: object
+  %7: f64
+  %8: str
+  %9: str
+  %10: bool
+  %11: object (c)
+  %12: str
+  %13: object
+  %14: f64
+  %15: str
+  %16: str
+  %17: bool
+  %18: Square (s)
+  %19: Square
+  %20: str
+  %21: Square
+  %22: f64
+  %23: str
+  %24: str
+  %25: str
+bb0:
+  %2 = %0
+  %3 = %2 is Ring
+  branch %3, bb2, bb3
+bb1:
+  return %1
+bb2:
+  %4 = %2
+  %5 = const "a ring of radius "
+  %6 = %4
+  %7 = %6->radius
+  %8 = to_string %7
+  %9 = concat %5, %8
+  %1 = %9
+  goto bb1
+bb3:
+  %10 = %2 is Circle
+  branch %10, bb6, bb7
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %11 = %2
+  %12 = const "a circle of radius "
+  %13 = %11
+  %14 = %13->radius
+  %15 = to_string %14
+  %16 = concat %12, %15
+  %1 = %16
+  goto bb1
+bb7:
+  %17 = %2 is Square
+  branch %17, bb10, bb11
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  %19 = %2->value
+  %18 = %19
+  %20 = const "a square of side "
+  %21 = %18
+  %22 = %21.side
+  %23 = to_string %22
+  %24 = concat %20, %23
+  %1 = %24
+  goto bb1
+bb11:
+  %25 = const "something else"
+  %1 = %25
+  goto bb1
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn main() -> void [lx_main__]
+  %0: object (circle)
+  %1: f64
+  %2: object
+  %3: object (ring)
+  %4: object
+  %5: object (square)
+  %6: f64
+  %7: Square
+  %8: object
+  %9: object
+  %10: bool
+  %11: str
+  %12: object
+  %13: bool
+  %14: str
+  %15: object
+  %16: bool
+  %17: str
+  %18: object
+  %19: bool
+  %20: str
+  %21: object
+  %22: bool
+  %23: str
+  %24: object
+  %25: bool
+  %26: object (c)
+  %27: str
+  %28: object
+  %29: f64
+  %30: str
+  %31: str
+  %32: object
+  %33: bool
+  %34: Square (c)
+  %35: Square
+  %36: str
+  %37: Square
+  %38: f64
+  %39: str
+  %40: str
+  %41: bool
+  %42: object
+  %43: bool
+  %44: object (r)
+  %45: object
+  %46: f64
+  %47: f64
+  %48: bool
+  %49: str
+  %50: f64
+  %51: object
+  %52: bool
+  %53: object (small)
+  %54: object
+  %55: f64
+  %56: f64
+  %57: f64
+  %58: str
+  %59: object
+  %60: str
+  %61: object
+  %62: str
+  %63: object
+  %64: str
+  %65: object (any)
+  %66: object
+  %67: object (back)
+  %68: object
+  %69: object
+  %70: f64
+  %71: str
+  %72: Square (unboxed)
+  %73: object
+  %74: Square
+  %75: f64
+  %76: Square
+  %77: f64
+  %78: str
+  %79: str
+  %80: str
+  %81: object
+  %82: f64
+  %83: str
+  %84: str
+  %85: object
+  %86: bool
+  %87: Square (s)
+  %88: Square
+  %89: str
+  %90: bool
+  %91: object (s)
+  %92: str
+  %93: object
+  %94: f64
+  %95: str
+  %96: str
+  %97: str
+  %98: object (wrong)
+  %99: object
+  %100: str
+bb0:
+  %1 = const 1.0
+  %2 = new Circle
+  call Circle.new(%2, %1)
+  %0 = %2
+  %4 = new Ring
+  call Ring.new(%4)
+  %3 = %4
+  %6 = const 2.0
+  %7 = Square { %6 }
+  %8 = new Square
+  %8->value = %7
+  %5 = %8
+  %9 = %0
+  %10 = %9 is Circle
+  %11 = to_string %10
+  println %11
+  %12 = %0
+  %13 = %12 is Ring
+  %14 = to_string %13
+  println %14
+  %15 = %3
+  %16 = %15 is Circle
+  %17 = to_string %16
+  println %17
+  %18 = %5
+  %19 = %18 is Circle
+  %20 = to_string %19
+  println %20
+  %21 = %5
+  %22 = %21 is Square
+  %23 = to_string %22
+  println %23
+  %24 = %0
+  %25 = %24 is Circle
+  branch %25, bb1, bb2
+bb1:
+  %26 = %24
+  goto bb2
+bb2:
+  branch %25, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %27 = const "radius "
+  %28 = %26
+  %29 = %28->radius
+  %30 = to_string %29
+  %31 = concat %27, %30
+  println %31
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  %32 = %5
+  %33 = %32 is Square
+  branch %33, bb11, bb12
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  %35 = %32->value
+  %34 = %35
+  goto bb12
+bb12:
+  branch %33, bb15, bb16
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  %36 = const "side "
+  %37 = %34
+  %38 = %37.side
+  %39 = to_string %38
+  %40 = concat %36, %39
+  println %40
+  goto bb17
+bb16:
+  goto bb17
+bb17:
+  %42 = %3
+  %43 = %42 is Circle
+  branch %43, bb21, bb22
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  %44 = %42
+  goto bb22
+bb22:
+  %41 = %43
+  branch %43, bb25, bb26
+bb23:
+  unreachable
+bb24:
+  unreachable
+bb25:
+  %45 = %44
+  %46 = %45->radius
+  %47 = const 2.0
+  %48 = gt %46, %47
+  %41 = %48
+  goto bb26
+bb26:
+  branch %41, bb29, bb30
+bb27:
+  unreachable
+bb28:
+  unreachable
+bb29:
+  %49 = const "big ring"
+  println %49
+  goto bb31
+bb30:
+  goto bb31
+bb31:
+  %51 = %0
+  %52 = %51 is Circle
+  branch %52, bb35, bb36
+bb32:
+  unreachable
+bb33:
+  unreachable
+bb34:
+  unreachable
+bb35:
+  %53 = %51
+  goto bb36
+bb36:
+  branch %52, bb39, bb40
+bb37:
+  unreachable
+bb38:
+  unreachable
+bb39:
+  %54 = %53
+  %55 = %54->radius
+  %50 = %55
+  goto bb41
+bb40:
+  %56 = const 1.0
+  %57 = neg %56
+  %50 = %57
+  goto bb41
+bb41:
+  %58 = to_string %50
+  println %58
+  %59 = %0
+  %60 = call describe(%59)
+  println %60
+  %61 = %3
+  %62 = call describe(%61)
+  println %62
+  %63 = %5
+  %64 = call describe(%63)
+  println %64
+  %66 = %3
+  %65 = %66
+  %68 = %65
+  check %68 is Circle
+  %67 = %68
+  %69 = %67
+  %70 = %69->radius
+  %71 = to_string %70
+  println %71
+  %73 = %5
+  check %73 is Square
+  %74 = %73->value
+  %72 = %74
+  %75 = const 9.0
+  %72.side = %75
+  %76 = %72
+  %77 = call Square.area(%76)
+  %78 = const " "
+  %79 = to_string %77
+  %80 = concat %79, %78
+  %81 = %5
+  %82 = call Shape#0(%81)
+  %83 = to_string %82
+  %84 = concat %80, %83
+  println %84
+  %85 = %65
+  %86 = %85 is Square
+  branch %86, bb46, bb47
+bb42:
+  unreachable
+bb43:
+  unreachable
+bb44:
+  unreachable
+bb45:
+  %99 = %5
+  check %99 is Circle
+  %98 = %99
+  %100 = const "not reached"
+  println %100
+  return
+bb46:
+  %88 = %85->value
+  %87 = %88
+  %89 = const "square"
+  println %89
+  goto bb45
+bb47:
+  %90 = %85 is Shape
+  branch %90, bb50, bb51
+bb48:
+  unreachable
+bb49:
+  unreachable
+bb50:
+  %91 = %85
+  %92 = const "a shape with area "
+  %93 = %91
+  %94 = call Shape#0(%93)
+  %95 = to_string %94
+  %96 = concat %92, %95
+  println %96
+  goto bb45
+bb51:
+  %97 = const "not a shape"
+  println %97
+  goto bb45
+bb52:
+  unreachable
+bb53:
+  unreachable
+bb54:
+  unreachable
+
+fn Circle.new(%0: object, %1: f64) -> void [lx_6Circle_new__f64]
+  %2: f64
+  %3: f64
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0.0
+  %0->radius = %2
+  %3 = %1
+  %4 = %0
+  %4->radius = %3
+  return
+
+fn Circle.area(%0: object) -> f64 [lx_6Circle_area__]
+  %1: f64
+  %2: f64
+  %3: f64
+  %4: f64
+  %5: f64
+bb0:
+  %1 = const 3.0
+  %2 = %0->radius
+  %3 = mul %1, %2
+  %4 = %0->radius
+  %5 = mul %3, %4
+  return %5
+bb1:
+  unreachable
+
+fn Ring.new(%0: object) -> void [lx_4Ring_new__]
+  %1: f64
+bb0:
+  %1 = const 5.0
+  call Circle.new(%0, %1)
+  return
+
+fn Square.area(%0: Square) -> f64 [lx_6Square_area__]
+  %1: f64
+  %2: f64
+  %3: f64
+bb0:
+  %1 = %0.side
+  %2 = %0.side
+  %3 = mul %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn Square(boxed).toString(%0: object) -> str [lx__boxstr_S0]
+  %1: Square
+  %2: str
+bb0:
+  %1 = %0->value
+  %2 = call Square.toString(%1)
+  return %2
+bb1:
+  unreachable
+
+fn Square.area(boxed)(%0: object) -> f64 [lx__box_S0_lx_6Square_area__]
+  %1: Square
+  %2: f64
+bb0:
+  %1 = %0->value
+  %2 = call Square.area(%1)
+  return %2
+bb1:
+  unreachable
+
+fn Square.toString(%0: Square) -> str [lx__str_S0]
+  %1: str
+  %2: str
+  %3: str
+  %4: f64
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+bb0:
+  %1 = const "Square { "
+  %2 = const "side: "
+  %3 = concat %1, %2
+  %4 = %0.side
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %7 = const " }"
+  %8 = concat %6, %7
+  return %8
+bb1:
+  unreachable
