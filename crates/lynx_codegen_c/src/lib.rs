@@ -286,6 +286,11 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             };
             format!("l{} = {call};", dst.0)
         }
+        Inst::StrOp { dst, op, args } => {
+            // Runtime functions are named after the operation: lynx_str_substring, ...
+            let args: Vec<String> = args.iter().map(|a| format!("l{}", a.0)).collect();
+            format!("l{} = lynx_str_{}({});", dst.0, op.name(), args.join(", "))
+        }
         Inst::Concat { dst, lhs, rhs } => {
             format!("l{} = lynx_str_concat(l{}, l{});", dst.0, lhs.0, rhs.0)
         }

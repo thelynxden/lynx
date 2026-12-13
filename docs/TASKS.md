@@ -156,16 +156,16 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 - [x] **T5.5** Commands `lynxc build <file> -o <out>` and `lynxc run <file> [args]`. *Test:* run tests use `lynxc run`.
 - [x] **T5.6** Build-plan input (`--plan <file>`) and JSON diagnostics (`--message-format json`), with JSON Schema files in `schemas/` (Architecture §2.2). *Test:* schema validation of produced JSON; a plan-based build test.
 - [x] **T5.7** Debug and Release modes: optimization flags for the C compiler, overflow checks on or off. *Test:* the same program in both modes, including one that overflows.
-- [ ] **T5.8** Turn on the run-test harness in CI for all three platforms. *Test:* examples 01 and 03 pass everywhere.
+- [x] **T5.8** Turn on the run-test harness in CI for all three platforms. *Test:* examples 01 and 03 pass everywhere.
 
 ## Phase 6 — Primitives, strings, and operators
 
-- [ ] **T6.1** All integer types including unsigned, `isize`, and `usize`; `float`, `double`, `character`. *Test:* run tests printing limits and arithmetic for each type.
-- [ ] **T6.2** Bitwise operators and shifts: arithmetic for signed, logical for unsigned, count masked to width (§8.2). *Test:* table-driven run tests.
-- [ ] **T6.3** `toString()` for every primitive. Floating-point uses shortest round-trip formatting implemented in the runtime, because C's `printf` formats differently on each platform and would break golden tests. *Test:* run tests with tricky values (`0.1`, `1e21`, NaN, infinities, `-0.0`).
-- [ ] **T6.4** Strings: concatenation with automatic `toString()`, content `==`, `length()`, and core methods (`trim`, `toUpperCase`, `toLowerCase`, `contains`, `startsWith`, `substring`). *Test:* run tests, including non-ASCII text.
-- [ ] **T6.5** `print` and `println` accepting any type, as a compiler intrinsic until generics exist (T13.8). *Test:* run tests for each type.
-- [ ] **T6.6** Overflow and division by zero stop the program with a clear message (they become exceptions in T11.8). *Test:* run tests with `exit-code` and `stderr-contains`.
+- [x] **T6.1** All integer types including unsigned, `isize`, and `usize`; `float`, `double`, `character`. *Test:* run tests printing limits and arithmetic for each type.
+- [x] **T6.2** Bitwise operators and shifts: arithmetic for signed, logical for unsigned, count masked to width (§8.2). *Test:* table-driven run tests.
+- [x] **T6.3** `toString()` for every primitive. Floating-point uses shortest round-trip formatting implemented in the runtime, because C's `printf` formats differently on each platform and would break golden tests. *Test:* run tests with tricky values (`0.1`, `1e21`, NaN, infinities, `-0.0`).
+- [x] **T6.4** Strings: concatenation with automatic `toString()`, content `==`, `length()`, and core methods (`trim`, `toUpperCase`, `toLowerCase`, `contains`, `startsWith`, `substring`). *Test:* run tests, including non-ASCII text.
+- [x] **T6.5** `print` and `println` accepting any type, as a compiler intrinsic until generics exist (T13.8). *Test:* run tests for each type.
+- [x] **T6.6** Overflow and division by zero stop the program with a clear message (they become exceptions in T11.8). *Test:* run tests with `exit-code` and `stderr-contains`.
 
 ## Phase 7 — Structs, enums, and switch
 

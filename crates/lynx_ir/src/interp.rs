@@ -17,20 +17,24 @@ enum Value {
 }
 
 /// Why a program stopped early.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Trap {
     Overflow,
     DivisionByZero,
+    IndexOutOfBounds(String),
     StackOverflow,
 }
 
 impl Trap {
     /// The same text the C runtime prints (runtime/src/lynx_runtime.c).
-    fn message(self) -> &'static str {
+    fn message(&self) -> String {
         match self {
-            Trap::Overflow => "Uncaught OverflowException: integer overflow",
-            Trap::DivisionByZero => "Uncaught ArithmeticException: division by zero",
-            Trap::StackOverflow => "Fatal error: stack overflow",
+            Trap::Overflow => "Uncaught OverflowException: integer overflow".to_string(),
+            Trap::DivisionByZero => "Uncaught ArithmeticException: division by zero".to_string(),
+            Trap::IndexOutOfBounds(message) => {
+                format!("Uncaught IndexOutOfBoundsException: {message}")
+            }
+            Trap::StackOverflow => "Fatal error: stack overflow".to_string(),
         }
     }
 }
@@ -218,6 +222,13 @@ impl Machine<'_> {
                 };
                 locals[dst.0 as usize] = Value::Str(Rc::from(format!("{a}{b}")));
             }
+            Inst::StrOp { dst, op, args } => {
+                let result = string_op(
+                    *op,
+                    &args.iter().map(|&a| get(locals, a)).collect::<Vec<_>>(),
+                )?;
+                locals[dst.0 as usize] = result;
+            }
             Inst::Print { src, newline } => {
                 if let Some(src) = src {
                     let Value::Str(text) = get(locals, *src) else {
@@ -245,6 +256,51 @@ impl Machine<'_> {
         }
         Ok(())
     }
+}
+
+/// ASCII whitespace, the characters `trim()` removes (Specification §4.3).
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r' | '\u{0B}' | '\u{0C}')
+}
+
+fn string_op(op: StrOp, args: &[Value]) -> Result<Value, Trap> {
+    let text = |i: usize| match &args[i] {
+        Value::Str(s) => s.clone(),
+        other => unreachable!("validated: string argument, found {other:?}"),
+    };
+    let int = |i: usize| match &args[i] {
+        Value::Int(v) => *v,
+        other => unreachable!("validated: integer argument, found {other:?}"),
+    };
+    let s = text(0);
+    let str_value = |s: &str| Value::Str(Rc::from(s));
+    Ok(match op {
+        StrOp::Length => Value::Int(s.len() as i128),
+        StrOp::IsEmpty => Value::Bool(s.is_empty()),
+        StrOp::Trim => str_value(s.trim_matches(is_space)),
+        StrOp::ToUpperCase => str_value(&s.to_ascii_uppercase()),
+        StrOp::ToLowerCase => str_value(&s.to_ascii_lowercase()),
+        StrOp::Contains => Value::Bool(s.contains(&*text(1))),
+        StrOp::StartsWith => Value::Bool(s.starts_with(&*text(1))),
+        StrOp::EndsWith => Value::Bool(s.ends_with(&*text(1))),
+        StrOp::IndexOf => Value::Int(s.find(&*text(1)).map_or(-1, |i| i as i128)),
+        StrOp::Substring => {
+            let (start, end) = (int(1), int(2));
+            if start < 0 || end > s.len() as i128 || start > end {
+                return Err(Trap::IndexOutOfBounds(format!(
+                    "substring({start}, {end}) is out of range for a string of length {}",
+                    s.len()
+                )));
+            }
+            let (start, end) = (start as usize, end as usize);
+            if !s.is_char_boundary(start) || !s.is_char_boundary(end) {
+                return Err(Trap::IndexOutOfBounds(format!(
+                    "substring({start}, {end}) does not start and end at character boundaries"
+                )));
+            }
+            str_value(&s[start..end])
+        }
+    })
 }
 
 /// Rounds a float result to the precision of its type.
@@ -421,11 +477,12 @@ fn to_string(value: &Value, ty: Type) -> String {
     }
 }
 
-/// The text of a floating-point number: the shortest `%g` form that reads back as the same
-/// value, with `.0` added to whole numbers, and `NaN`/`Infinity` spelled out. The C runtime
-/// implements the same rules (`lynx_str_from_f64`).
+/// The text of a floating-point number (Specification §4.3): the shortest digits that read
+/// back as the same value, as plain decimal for 1e-7 <= |value| < 1e21 and in scientific
+/// notation otherwise, with `.0` on whole numbers and `NaN`/`Infinity` spelled out.
 ///
-/// shortcut: these are the provisional rules from Phase 4; T6.3 settles the final format.
+/// Rust's `{:e}` produces the shortest digits; the C runtime computes the same digits with
+/// exact big-integer arithmetic (`lynx_str_from_f64` in runtime/src/lynx_runtime.c).
 pub fn format_float(value: f64, single: bool) -> String {
     if value.is_nan() {
         return "NaN".to_string();
@@ -433,53 +490,53 @@ pub fn format_float(value: f64, single: bool) -> String {
     if value.is_infinite() {
         return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
     }
-    let max_precision = if single { 9 } else { 17 };
-    let mut text = format_g(value, max_precision);
-    for precision in 1..=max_precision {
-        let candidate = format_g(value, precision);
-        let round_trips = if single {
-            candidate
-                .parse::<f32>()
-                .is_ok_and(|v| f64::from(v) == value)
-        } else {
-            candidate.parse::<f64>().is_ok_and(|v| v == value)
-        };
-        if round_trips {
-            text = candidate;
-            break;
-        }
-    }
-    if !text.contains(['.', 'e']) {
-        text.push_str(".0");
-    }
-    text
-}
-
-/// C's `printf("%.*g", precision, value)`.
-pub fn format_g(value: f64, precision: usize) -> String {
-    let precision = precision.max(1);
     if value == 0.0 {
-        return if value.is_sign_negative() { "-0" } else { "0" }.to_string();
+        return if value.is_sign_negative() {
+            "-0.0"
+        } else {
+            "0.0"
+        }
+        .to_string();
     }
-    let scientific = format!("{:.*e}", precision - 1, value);
-    let (mantissa, exponent) = scientific.split_once('e').expect("Rust exponent format");
-    let exponent: i32 = exponent.parse().expect("exponent digits");
-    if exponent < -4 || exponent >= precision as i32 {
-        let mantissa = strip_zeros(mantissa);
-        let sign = if exponent < 0 { '-' } else { '+' };
-        format!("{mantissa}e{sign}{:02}", exponent.abs())
+    let scientific = if single {
+        format!("{:e}", (value as f32).abs())
     } else {
-        let decimals = (precision as i32 - 1 - exponent).max(0) as usize;
-        strip_zeros(&format!("{value:.decimals$}")).to_string()
-    }
+        format!("{:e}", value.abs())
+    };
+    let (mantissa, exponent) = scientific.split_once('e').expect("Rust exponent format");
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let point: i32 = exponent.parse().expect("exponent digits");
+    layout_float(value < 0.0, &digits, point)
 }
 
-fn strip_zeros(text: &str) -> &str {
-    if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.')
-    } else {
-        text
+/// `digits` with the first digit at 10^`point`.
+fn layout_float(negative: bool, digits: &str, point: i32) -> String {
+    let mut out = String::new();
+    if negative {
+        out.push('-');
     }
+    if (-7..21).contains(&point) {
+        let before = point + 1;
+        if before <= 0 {
+            out.push_str("0.");
+            out.push_str(&"0".repeat((-before) as usize));
+            out.push_str(digits);
+        } else if before as usize >= digits.len() {
+            out.push_str(digits);
+            out.push_str(&"0".repeat(before as usize - digits.len()));
+            out.push_str(".0");
+        } else {
+            out.push_str(&digits[..before as usize]);
+            out.push('.');
+            out.push_str(&digits[before as usize..]);
+        }
+    } else {
+        out.push_str(&digits[..1]);
+        out.push('.');
+        out.push_str(if digits.len() == 1 { "0" } else { &digits[1..] });
+        out.push_str(&format!("e{point}"));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -643,15 +700,20 @@ mod tests {
     fn float_text() {
         assert_eq!(format_float(3.0, false), "3.0");
         assert_eq!(format_float(0.1, false), "0.1");
-        assert_eq!(format_float(3.5, false), "3.5");
+        assert_eq!(format_float(0.1 + 0.2, false), "0.30000000000000004");
         assert_eq!(format_float(1.0 / 3.0, false), "0.3333333333333333");
-        assert_eq!(format_float(1e21, false), "1e+21");
-        assert_eq!(format_float(1.5e-7, false), "1.5e-07");
+        assert_eq!(format_float(1e20, false), "100000000000000000000.0");
+        assert_eq!(format_float(1e21, false), "1.0e21");
+        assert_eq!(format_float(1.5e-7, false), "0.00000015");
+        assert_eq!(format_float(1e-8, false), "1.0e-8");
+        assert_eq!(format_float(-2.5e-10, false), "-2.5e-10");
         assert_eq!(format_float(123456.0, false), "123456.0");
         assert_eq!(format_float(-0.0, false), "-0.0");
         assert_eq!(format_float(f64::NAN, false), "NaN");
         assert_eq!(format_float(f64::NEG_INFINITY, false), "-Infinity");
+        assert_eq!(format_float(f64::MAX, false), "1.7976931348623157e308");
+        assert_eq!(format_float(5e-324, false), "5.0e-324");
         assert_eq!(format_float(f64::from(0.1f32), true), "0.1");
-        assert_eq!(format_float(100000000000000000.0, false), "1e+17");
+        assert_eq!(format_float(f64::from(f32::MAX), true), "3.4028235e38");
     }
 }

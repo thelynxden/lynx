@@ -95,6 +95,8 @@ Contextual (a keyword only in one position): `from`, in imports and re-exports.
 
 An integer literal without a suffix takes its target's type when the value fits: `byte b = 10;` and `long n = 10;` are valid, `byte b = 300;` is a compile error. Without a target type (for example with `var`), it is `integer`. A suffixed literal always has its suffix's type. Constant expressions built from unsuffixed literals follow the same rule (§4.2).
 
+A `-` directly in front of an integer literal is part of the literal, so the smallest value of each type can be written: `integer min = -2147483648;` and `long low = -9223372036854775808L;` are valid even though `2147483648` alone does not fit in an `integer`.
+
 Escape sequences: `\n`, `\r`, `\t`, `\0`, `\\`, `\'`, `\"`, and `\u{XXXX}` (1 to 6 hex digits).
 
 **Open:** string interpolation and multi-line string literals.
@@ -168,8 +170,25 @@ There are no implicit conversions to or from `boolean`.
 - `string` is an immutable sequence of UTF-8 bytes, managed by the garbage collector.
 - `==` on strings compares contents.
 - `+` concatenates. If either operand of `+` is a `string`, the other operand is converted with `toString()`.
-- `length()` returns the length in bytes. `chars()` iterates characters. Strings cannot be indexed with `[]`, because byte positions and character positions differ.
+- `length()` returns the length in bytes, as an `integer`. `chars()` iterates characters. Strings cannot be indexed with `[]`, because byte positions and character positions differ.
 - `character` holds one Unicode scalar value, not a UTF-16 code unit.
+
+String methods (more arrive with `lynx:strings`):
+
+| Method | Result |
+|---|---|
+| `length()` | Length in bytes (`integer`) |
+| `isEmpty()` | `true` when the length is 0 |
+| `trim()` | Without leading and trailing ASCII whitespace (space, tab, line feed, carriage return, vertical tab, form feed) |
+| `toUpperCase()`, `toLowerCase()` | ASCII letters converted; all other characters unchanged |
+| `contains(string)`, `startsWith(string)`, `endsWith(string)` | Substring tests (`boolean`); the empty string is contained everywhere |
+| `indexOf(string)` | Byte offset of the first occurrence, or `-1`; `0` for the empty string |
+| `substring(integer start, integer end)` | The bytes from `start` up to, not including, `end` |
+| `toString()` | The string itself |
+
+`substring` throws `IndexOutOfBoundsException` when `start` is negative, `end` is past the end, `start` is after `end`, or either offset falls inside a multi-byte character.
+
+**Open:** Unicode-aware case conversion and whitespace, which need the Unicode character tables of `lynx:strings`.
 
 ### 4.4 `void`
 
@@ -177,7 +196,14 @@ There are no implicit conversions to or from `boolean`.
 
 ### 4.5 Methods on built-in types
 
-Built-in types have methods (`name.trim()`, `age.toString()`). Their method sets are declared in `lynx:core` and implemented with compiler intrinsics. User code cannot add methods to built-in types.
+Built-in types have methods (`name.trim()`, `age.toString()`). Their method sets are declared in `lynx:core` and implemented with compiler intrinsics. User code cannot add methods to built-in types. Every primitive type except `void` has `toString()`; strings have the methods in §4.3.
+
+`toString()` produces:
+
+- Integers: decimal digits with a leading `-` when negative.
+- `boolean`: `true` or `false`.
+- `character`: the character itself.
+- `float` and `double`: the shortest decimal digits that read back as exactly the same value, written as a plain decimal number when 10^-7 <= |value| < 10^21 and in scientific notation otherwise. Whole numbers end in `.0`. Examples: `3.0`, `0.1`, `0.30000000000000004`, `100000000000000000000.0`, `1.0e21`, `0.00000015`, `1.0e-8`, `-0.0`. The special values are `NaN`, `Infinity`, and `-Infinity`. A `float` uses the digits that identify it as a `float`: `0.1f` prints as `0.1`.
 
 **Open:** extension methods.
 

@@ -1,0 +1,37 @@
+void main()
+{
+    string text = "  Hello, Lynx!  ";
+    println("[" + text.trim() + "]");
+    println(text.length());
+    println(text.trim().length());
+    println(text.isEmpty());
+    println("".isEmpty());
+    println("Lynx".toUpperCase());
+    println("LYNX".toLowerCase());
+    println("Ünïcödé stays: é".toUpperCase());
+    println("hello world".contains("o w"));
+    println("hello world".contains("xyz"));
+    println("hello world".contains(""));
+    println("hello".startsWith("he"));
+    println("hello".endsWith("lo"));
+    println("hello".startsWith("lo"));
+    println("banana".indexOf("an"));
+    println("banana".indexOf("x"));
+    println("banana".indexOf(""));
+    println("hello world".substring(6, 11));
+    println("hello".substring(0, 0).isEmpty());
+    string accents = "café";
+    println(accents.length());
+    println(accents.substring(3, 5));
+    println("\t trimmed both sides \n".trim() + "|");
+
+    println(42.toString());
+    println((-7).toString().length());
+    println(3.5.toString());
+    println(true.toString());
+    println('z'.toString());
+    println(255u.toString());
+    println("already a string".toString());
+    integer count = 3;
+    println("items: " + count.toString().length());
+}

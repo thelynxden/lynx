@@ -40,6 +40,18 @@ lynx_str lynx_str_from_f64(double value);
 lynx_str lynx_str_from_f32(float value);
 lynx_str lynx_str_from_bool(bool value);
 lynx_str lynx_str_from_char(uint32_t value);
+/* String methods (Specification 4.3). Lengths and indexes are byte offsets. */
+int32_t lynx_str_length(lynx_str s);
+bool lynx_str_is_empty(lynx_str s);
+lynx_str lynx_str_trim(lynx_str s);
+lynx_str lynx_str_to_upper(lynx_str s);
+lynx_str lynx_str_to_lower(lynx_str s);
+bool lynx_str_contains(lynx_str s, lynx_str needle);
+bool lynx_str_starts_with(lynx_str s, lynx_str prefix);
+bool lynx_str_ends_with(lynx_str s, lynx_str suffix);
+int32_t lynx_str_index_of(lynx_str s, lynx_str needle);
+lynx_str lynx_str_substring(lynx_str s, int32_t start, int32_t end);
+
 void lynx_print(lynx_str text);
 void lynx_println(lynx_str text);
 void lynx_println_empty(void);

@@ -36,6 +36,51 @@ pub enum Resolution {
     Global(GlobalId),
     Function(FnId),
     Intrinsic(Intrinsic),
+    /// A method of a built-in type; recorded on the callee of a method call.
+    Method(BuiltinMethod),
+}
+
+/// Methods of the built-in types (Specification §4.3, §4.5). Their implementations are
+/// compiler intrinsics until `lynx:core` exists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuiltinMethod {
+    /// `toString()` on every primitive type.
+    ToString,
+    Length,
+    IsEmpty,
+    Trim,
+    ToUpperCase,
+    ToLowerCase,
+    Contains,
+    StartsWith,
+    EndsWith,
+    IndexOf,
+    Substring,
+}
+
+impl BuiltinMethod {
+    const STRING: [(&'static str, BuiltinMethod); 11] = [
+        ("toString", BuiltinMethod::ToString),
+        ("length", BuiltinMethod::Length),
+        ("isEmpty", BuiltinMethod::IsEmpty),
+        ("trim", BuiltinMethod::Trim),
+        ("toUpperCase", BuiltinMethod::ToUpperCase),
+        ("toLowerCase", BuiltinMethod::ToLowerCase),
+        ("contains", BuiltinMethod::Contains),
+        ("startsWith", BuiltinMethod::StartsWith),
+        ("endsWith", BuiltinMethod::EndsWith),
+        ("indexOf", BuiltinMethod::IndexOf),
+        ("substring", BuiltinMethod::Substring),
+    ];
+
+    /// The methods of a primitive type, by name.
+    fn of(receiver: P) -> &'static [(&'static str, BuiltinMethod)] {
+        match receiver {
+            P::Void => &[],
+            P::String => &Self::STRING,
+            _ => &Self::STRING[..1],
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -1156,14 +1201,12 @@ impl Checker<'_> {
             }
             ExprKind::As { expr, ty } => self.cast(*expr, *ty),
             ExprKind::Call { callee, args } => self.call(*callee, args, span),
-            ExprKind::Member { .. } => {
-                self.unsupported(
-                    span,
-                    "member access",
-                    "Phase 6 (strings) and Phase 8 (classes)",
-                );
-                self.error_ty()
-            }
+            ExprKind::Member {
+                object,
+                name,
+                null_safe,
+                ..
+            } => self.member_value(*object, name, *null_safe, span),
             ExprKind::Index { .. } | ExprKind::NewArray { .. } | ExprKind::Array(_) => {
                 self.unsupported(span, "arrays", "Phase 9");
                 self.error_ty()
@@ -1192,25 +1235,7 @@ impl Checker<'_> {
         let span = self.ast[id].span;
         match literal {
             Literal::Int { value, suffix } => {
-                let value = *value as i128;
-                let typed = match suffix {
-                    lynx_syntax::IntSuffix::None => None,
-                    lynx_syntax::IntSuffix::Long => Some(P::Long),
-                    lynx_syntax::IntSuffix::Unsigned => Some(P::Uinteger),
-                    lynx_syntax::IntSuffix::UnsignedLong => Some(P::Ulong),
-                };
-                if let Some(p) = typed {
-                    return self.fitting_literal(value, p, span);
-                }
-                // An unsuffixed literal takes its target's type when the value fits.
-                if let Some(target) = expected.and_then(|ty| self.out.types.primitive(ty)) {
-                    if int_info(target).is_some_and(|info| info.contains(value))
-                        || exact_in_float(value, target)
-                    {
-                        return self.prim(target);
-                    }
-                }
-                self.fitting_literal(value, P::Integer, span)
+                self.int_literal(*value as i128, *suffix, expected, span)
             }
             Literal::Float { text, suffix } => {
                 let p = if *suffix == lynx_syntax::FloatSuffix::Float {
@@ -1240,6 +1265,34 @@ impl Checker<'_> {
                 self.error_ty()
             }
         }
+    }
+
+    /// The type of an integer literal with the given value (negative for `-literal`).
+    fn int_literal(
+        &mut self,
+        value: i128,
+        suffix: lynx_syntax::IntSuffix,
+        expected: Option<Ty>,
+        span: Span,
+    ) -> Ty {
+        let typed = match suffix {
+            lynx_syntax::IntSuffix::None => None,
+            lynx_syntax::IntSuffix::Long => Some(P::Long),
+            lynx_syntax::IntSuffix::Unsigned => Some(P::Uinteger),
+            lynx_syntax::IntSuffix::UnsignedLong => Some(P::Ulong),
+        };
+        if let Some(p) = typed {
+            return self.fitting_literal(value, p, span);
+        }
+        // An unsuffixed literal takes its target's type when the value fits.
+        if let Some(target) = expected.and_then(|ty| self.out.types.primitive(ty)) {
+            if int_info(target).is_some_and(|info| info.contains(value))
+                || exact_in_float(value, target)
+            {
+                return self.prim(target);
+            }
+        }
+        self.fitting_literal(value, P::Integer, span)
     }
 
     fn fitting_literal(&mut self, value: i128, p: P, span: Span) -> Ty {
@@ -1284,7 +1337,7 @@ impl Checker<'_> {
                 ty
             }
             Resolution::Global(global) => self.out.globals[global.0 as usize].ty,
-            Resolution::Function(_) | Resolution::Intrinsic(_) => {
+            Resolution::Function(_) | Resolution::Intrinsic(_) | Resolution::Method(_) => {
                 self.push(
                     Diagnostic::error(format!("`{}` is a function, not a value", name.name))
                         .with_code(codes::E0118)
@@ -1297,6 +1350,15 @@ impl Checker<'_> {
     }
 
     fn unary(&mut self, op: UnaryOp, operand: ExprId, span: Span, expected: Option<Ty>) -> Ty {
+        // `-` directly before an integer literal is part of the literal, so the most negative
+        // value of each type can be written: `-2147483648`, `-9223372036854775808L`.
+        if op == UnaryOp::Neg {
+            if let ExprKind::Literal(Literal::Int { value, suffix }) = &self.ast[operand].kind {
+                let ty = self.int_literal(-(*value as i128), *suffix, expected, span);
+                self.out.expr_types.insert(operand, ty);
+                return ty;
+            }
+        }
         match op {
             UnaryOp::Neg | UnaryOp::Plus => {
                 // Pass the hint down: `long x = -3000000000;` types the literal as `long`.
@@ -1677,7 +1739,7 @@ impl Checker<'_> {
                 }
                 ty
             }
-            Resolution::Function(_) | Resolution::Intrinsic(_) => {
+            Resolution::Function(_) | Resolution::Intrinsic(_) | Resolution::Method(_) => {
                 self.error(
                     codes::E0117,
                     name.span,
@@ -1848,13 +1910,17 @@ impl Checker<'_> {
                 self.unsupported(span, "generic calls", "Phase 13");
                 return self.error_ty();
             }
-            ExprKind::Member { .. } => {
-                self.unsupported(
-                    ast[callee].span,
-                    "method calls",
-                    "Phase 6 (strings) and Phase 8 (classes)",
-                );
-                return self.error_ty();
+            ExprKind::Member {
+                object,
+                name,
+                type_args,
+                null_safe,
+            } => {
+                if !type_args.is_empty() {
+                    self.unsupported(span, "generic calls", "Phase 13");
+                    return self.error_ty();
+                }
+                return self.method_call(callee, *object, name, *null_safe, args, span);
             }
             _ => {
                 self.check_expr(callee, None);
@@ -1888,6 +1954,7 @@ impl Checker<'_> {
                 self.out.resolutions.insert(callee, resolution);
                 self.intrinsic_call(intrinsic, name, args, span)
             }
+            Resolution::Method(_) => unreachable!("plain names never resolve to methods"),
             Resolution::Function(_) => {
                 let Some(TopLevel::Functions(overloads)) = self.names.get(&name.name).cloned()
                 else {
@@ -1896,6 +1963,142 @@ impl Checker<'_> {
                 self.overloaded_call(callee, name, &overloads, args, span)
             }
         }
+    }
+
+    /// The receiver's primitive type for a member access, or `None` after reporting.
+    fn receiver(&mut self, object: ExprId, null_safe: bool, span: Span) -> Option<P> {
+        if null_safe {
+            self.unsupported(span, "`?.`", "Phase 10");
+            return None;
+        }
+        let ty = self.check_expr(object, None);
+        if self.is_error(ty) {
+            return None;
+        }
+        match self.out.types.primitive(ty) {
+            Some(p) => Some(p),
+            None => {
+                self.unsupported(
+                    span,
+                    "methods on arrays and nullable values",
+                    "Phases 9 and 10",
+                );
+                None
+            }
+        }
+    }
+
+    fn unknown_method(&mut self, receiver: P, name: &Ident) {
+        let methods = BuiltinMethod::of(receiver);
+        let mut diagnostic = Diagnostic::error(format!(
+            "`{}` has no method `{}`",
+            receiver.as_str(),
+            name.name
+        ))
+        .with_code(codes::E0124)
+        .with_primary(name.span, "unknown method");
+        if let Some(suggestion) = suggest(&name.name, methods.iter().map(|(n, _)| *n)) {
+            diagnostic = diagnostic.with_help(format!("did you mean `{suggestion}`?"));
+        } else if receiver == P::String {
+            diagnostic = diagnostic.with_note(
+                "string methods: length, isEmpty, trim, toUpperCase, toLowerCase, contains, startsWith, \
+                 endsWith, indexOf, substring, toString",
+            );
+        }
+        self.push(diagnostic);
+    }
+
+    /// `value.name` outside a call: built-in types have methods, not fields.
+    fn member_value(&mut self, object: ExprId, name: &Ident, null_safe: bool, span: Span) -> Ty {
+        let Some(receiver) = self.receiver(object, null_safe, span) else {
+            return self.error_ty();
+        };
+        if BuiltinMethod::of(receiver)
+            .iter()
+            .any(|(n, _)| *n == name.name)
+        {
+            self.push(
+                Diagnostic::error(format!("`{}` is a method, not a field", name.name))
+                    .with_code(codes::E0118)
+                    .with_primary(name.span, "methods must be called")
+                    .with_help(format!("call it: `{}()`", name.name)),
+            );
+        } else {
+            self.unknown_method(receiver, name);
+        }
+        self.error_ty()
+    }
+
+    fn method_call(
+        &mut self,
+        callee: ExprId,
+        object: ExprId,
+        name: &Ident,
+        null_safe: bool,
+        args: &[ExprId],
+        span: Span,
+    ) -> Ty {
+        let Some(receiver) = self.receiver(object, null_safe, span) else {
+            for &arg in args {
+                self.check_expr(arg, None);
+            }
+            return self.error_ty();
+        };
+        let Some(&(_, method)) = BuiltinMethod::of(receiver)
+            .iter()
+            .find(|(n, _)| *n == name.name)
+        else {
+            self.unknown_method(receiver, name);
+            for &arg in args {
+                self.check_expr(arg, None);
+            }
+            return self.error_ty();
+        };
+        let (string, integer, boolean) = (
+            self.prim(P::String),
+            self.prim(P::Integer),
+            self.prim(P::Boolean),
+        );
+        let (params, ret): (Vec<Ty>, Ty) = match method {
+            BuiltinMethod::ToString
+            | BuiltinMethod::Trim
+            | BuiltinMethod::ToUpperCase
+            | BuiltinMethod::ToLowerCase => (vec![], string),
+            BuiltinMethod::Length => (vec![], integer),
+            BuiltinMethod::IsEmpty => (vec![], boolean),
+            BuiltinMethod::Contains | BuiltinMethod::StartsWith | BuiltinMethod::EndsWith => {
+                (vec![string], boolean)
+            }
+            BuiltinMethod::IndexOf => (vec![string], integer),
+            BuiltinMethod::Substring => (vec![integer, integer], string),
+        };
+        if args.len() != params.len() {
+            self.error(
+                codes::E0106,
+                span,
+                format!(
+                    "`{}` takes {} argument{}, but {} {} given",
+                    name.name,
+                    params.len(),
+                    if params.len() == 1 { "" } else { "s" },
+                    args.len(),
+                    if args.len() == 1 { "was" } else { "were" }
+                ),
+                "wrong number of arguments",
+            );
+            for &arg in args {
+                self.check_expr(arg, None);
+            }
+            return self.error_ty();
+        }
+        for (&arg, &param) in args.iter().zip(&params) {
+            self.check_expr(arg, Some(param));
+            self.coerce(arg, param, "the parameter's type");
+        }
+        self.out
+            .resolutions
+            .insert(callee, Resolution::Method(method));
+        ret
     }
 
     fn intrinsic_call(

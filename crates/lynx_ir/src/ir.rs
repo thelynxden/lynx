@@ -154,6 +154,62 @@ impl BinOp {
     }
 }
 
+/// String methods (Specification §4.3). The receiver is the first argument.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StrOp {
+    /// Length in bytes.
+    Length,
+    IsEmpty,
+    /// Removes ASCII whitespace from both ends.
+    Trim,
+    /// ASCII letters only.
+    ToUpperCase,
+    /// ASCII letters only.
+    ToLowerCase,
+    Contains,
+    StartsWith,
+    EndsWith,
+    /// Byte index of the first occurrence, or -1.
+    IndexOf,
+    /// Bytes `start..end`; stops with `IndexOutOfBoundsException` when out of range or not
+    /// on character boundaries.
+    Substring,
+}
+
+impl StrOp {
+    pub fn name(self) -> &'static str {
+        match self {
+            StrOp::Length => "length",
+            StrOp::IsEmpty => "is_empty",
+            StrOp::Trim => "trim",
+            StrOp::ToUpperCase => "to_upper",
+            StrOp::ToLowerCase => "to_lower",
+            StrOp::Contains => "contains",
+            StrOp::StartsWith => "starts_with",
+            StrOp::EndsWith => "ends_with",
+            StrOp::IndexOf => "index_of",
+            StrOp::Substring => "substring",
+        }
+    }
+
+    /// Argument types after the receiver.
+    pub fn params(self) -> &'static [Type] {
+        match self {
+            StrOp::Contains | StrOp::StartsWith | StrOp::EndsWith | StrOp::IndexOf => &[Type::Str],
+            StrOp::Substring => &[Type::I32, Type::I32],
+            _ => &[],
+        }
+    }
+
+    pub fn result(self) -> Type {
+        match self {
+            StrOp::Length | StrOp::IndexOf => Type::I32,
+            StrOp::IsEmpty | StrOp::Contains | StrOp::StartsWith | StrOp::EndsWith => Type::Bool,
+            StrOp::Trim | StrOp::ToUpperCase | StrOp::ToLowerCase | StrOp::Substring => Type::Str,
+        }
+    }
+}
+
 /// What integer arithmetic does when the result does not fit (Specification §4.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Overflow {
@@ -203,6 +259,12 @@ pub enum Inst {
         dst: LocalId,
         lhs: LocalId,
         rhs: LocalId,
+    },
+    /// A string method; `args[0]` is the receiver.
+    StrOp {
+        dst: LocalId,
+        op: StrOp,
+        args: Vec<LocalId>,
     },
     /// `print`/`println` of a string; `println()` has no `src`.
     Print {

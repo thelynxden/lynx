@@ -111,6 +111,10 @@ fn instruction(program: &Program, inst: &Inst) -> String {
         Inst::Convert { dst, src } => format!("%{} = convert %{}", dst.0, src.0),
         Inst::ToString { dst, src } => format!("%{} = to_string %{}", dst.0, src.0),
         Inst::Concat { dst, lhs, rhs } => format!("%{} = concat %{}, %{}", dst.0, lhs.0, rhs.0),
+        Inst::StrOp { dst, op, args } => {
+            let args: Vec<String> = args.iter().map(|a| format!("%{}", a.0)).collect();
+            format!("%{} = str.{} {}", dst.0, op.name(), args.join(", "))
+        }
         Inst::Print { src, newline } => {
             let name = if *newline { "println" } else { "print" };
             match src {

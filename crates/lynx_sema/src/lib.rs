@@ -14,8 +14,8 @@ use lynx_diagnostics::SourceMap;
 use lynx_syntax::ast::Module;
 
 pub use checker::{
-    Checked, FnId, FnSig, GlobalId, GlobalVar, Intrinsic, Local, LocalId, Options, Resolution,
-    check_module,
+    BuiltinMethod, Checked, FnId, FnSig, GlobalId, GlobalVar, Intrinsic, Local, LocalId, Options,
+    Resolution, check_module,
 };
 
 /// The type of every expression, one per line in source order (outer expressions first):

@@ -82,31 +82,251 @@ lynx_str lynx_str_from_u64(uint64_t value) {
 }
 
 /*
- * Shortest "%g" text that reads back as the same value, ".0" added to whole numbers.
- * shortcut: provisional rules from Phase 4; T6.3 settles the final format.
+ * ----- Text of floating-point numbers (Specification 4.3) -----
+ *
+ * The shortest decimal digits that read back as the same value, computed exactly with
+ * big integers (the "free-format" algorithm of Burger and Dybvig) instead of printf,
+ * whose output differs between C libraries. The interpreter gets the same digits from
+ * Rust's shortest formatting (crates/lynx_ir/src/interp.rs, format_float).
  */
-static lynx_str lynx_format_float(double value, int max_precision, bool single) {
-    char buffer[64];
-    if (value != value) return lynx_str_lit("NaN", 3);
-    if (value == INFINITY) return lynx_str_lit("Infinity", 8);
-    if (value == -INFINITY) return lynx_str_lit("-Infinity", 9);
-    int len = 0;
-    for (int precision = 1; precision <= max_precision; precision++) {
-        len = snprintf(buffer, sizeof buffer, "%.*g", precision, value);
-        bool round_trips = single ? (double)strtof(buffer, NULL) == value : strtod(buffer, NULL) == value;
-        if (round_trips) break;
+
+#define LYNX_BIG_WORDS 80 /* 2560 bits: more than the 1140 bits any double needs */
+
+typedef struct {
+    uint32_t w[LYNX_BIG_WORDS]; /* little-endian 32-bit words */
+    int n;                      /* words in use; the top word is non-zero */
+} lynx_big;
+
+static void big_trim(lynx_big *b) {
+    while (b->n > 0 && b->w[b->n - 1] == 0) b->n--;
+}
+
+static void big_set(lynx_big *b, uint64_t value) {
+    b->w[0] = (uint32_t)value;
+    b->w[1] = (uint32_t)(value >> 32);
+    b->n = 2;
+    big_trim(b);
+}
+
+static void big_mul_small(lynx_big *b, uint32_t factor) {
+    uint64_t carry = 0;
+    for (int i = 0; i < b->n; i++) {
+        uint64_t t = (uint64_t)b->w[i] * factor + carry;
+        b->w[i] = (uint32_t)t;
+        carry = t >> 32;
     }
-    if (strchr(buffer, '.') == NULL && strchr(buffer, 'e') == NULL) {
+    if (carry != 0) b->w[b->n++] = (uint32_t)carry;
+}
+
+static void big_mul_pow10(lynx_big *b, int power) {
+    for (; power >= 9; power -= 9) big_mul_small(b, 1000000000u);
+    for (; power > 0; power--) big_mul_small(b, 10u);
+}
+
+static void big_shl(lynx_big *b, int bits) {
+    if (b->n == 0) return;
+    int words = bits / 32;
+    int rest = bits % 32;
+    if (words > 0) {
+        for (int i = b->n - 1; i >= 0; i--) b->w[i + words] = b->w[i];
+        for (int i = 0; i < words; i++) b->w[i] = 0;
+        b->n += words;
+    }
+    if (rest > 0) {
+        uint32_t carry = 0;
+        for (int i = 0; i < b->n; i++) {
+            uint32_t next = b->w[i] >> (32 - rest);
+            b->w[i] = (b->w[i] << rest) | carry;
+            carry = next;
+        }
+        if (carry != 0) b->w[b->n++] = carry;
+    }
+}
+
+static int big_cmp(const lynx_big *a, const lynx_big *b) {
+    if (a->n != b->n) return a->n < b->n ? -1 : 1;
+    for (int i = a->n - 1; i >= 0; i--) {
+        if (a->w[i] != b->w[i]) return a->w[i] < b->w[i] ? -1 : 1;
+    }
+    return 0;
+}
+
+static void big_add(lynx_big *result, const lynx_big *a, const lynx_big *b) {
+    int n = a->n > b->n ? a->n : b->n;
+    uint64_t carry = 0;
+    for (int i = 0; i < n; i++) {
+        uint64_t t = carry;
+        if (i < a->n) t += a->w[i];
+        if (i < b->n) t += b->w[i];
+        result->w[i] = (uint32_t)t;
+        carry = t >> 32;
+    }
+    result->n = n;
+    if (carry != 0) result->w[result->n++] = (uint32_t)carry;
+}
+
+/* a -= b, where a >= b. */
+static void big_sub(lynx_big *a, const lynx_big *b) {
+    int64_t borrow = 0;
+    for (int i = 0; i < a->n; i++) {
+        int64_t t = (int64_t)a->w[i] - borrow - (i < b->n ? (int64_t)b->w[i] : 0);
+        borrow = t < 0;
+        a->w[i] = (uint32_t)(t + (borrow ? ((int64_t)1 << 32) : 0));
+    }
+    big_trim(a);
+}
+
+/*
+ * Shortest digits for value = mantissa * 2^exponent (> 0). Writes the digits and returns
+ * their count; *point is the scientific exponent of the first digit (1.5e3 has point 3).
+ * hidden is the implicit leading mantissa bit and min_exponent the subnormal exponent.
+ */
+static int lynx_shortest_digits(uint64_t mantissa, int exponent, uint64_t hidden, int min_exponent, double approx,
+                                char *digits, int *point) {
+    lynx_big r, s, plus, minus, high;
+    bool even = (mantissa & 1u) == 0; /* round-to-even makes the boundaries inclusive */
+    bool unequal_gaps = mantissa == hidden && exponent > min_exponent;
+    if (exponent >= 0) {
+        big_set(&r, mantissa);
+        big_shl(&r, exponent + (unequal_gaps ? 2 : 1));
+        big_set(&s, unequal_gaps ? 4u : 2u);
+        big_set(&plus, 1u);
+        big_shl(&plus, exponent + (unequal_gaps ? 1 : 0));
+        big_set(&minus, 1u);
+        big_shl(&minus, exponent);
+    } else {
+        big_set(&r, mantissa);
+        big_shl(&r, unequal_gaps ? 2 : 1);
+        big_set(&s, 1u);
+        big_shl(&s, (unequal_gaps ? 2 : 1) - exponent);
+        big_set(&plus, unequal_gaps ? 2u : 1u);
+        big_set(&minus, 1u);
+    }
+
+    /* Scale by 10^k so the digits start right after the decimal point. The estimate is
+       one below the true k at most, and the loop below corrects it upward. */
+    int k = (int)ceil(log10(approx)) - 1;
+    if (k >= 0) {
+        big_mul_pow10(&s, k);
+    } else {
+        big_mul_pow10(&r, -k);
+        big_mul_pow10(&plus, -k);
+        big_mul_pow10(&minus, -k);
+    }
+    for (;;) {
+        big_add(&high, &r, &plus);
+        int c = big_cmp(&high, &s);
+        if (even ? c < 0 : c <= 0) break;
+        big_mul_small(&s, 10u);
+        k++;
+    }
+
+    int count = 0;
+    for (;;) {
+        big_mul_small(&r, 10u);
+        big_mul_small(&plus, 10u);
+        big_mul_small(&minus, 10u);
+        big_trim(&r);
+        int digit = 0;
+        while (big_cmp(&r, &s) >= 0) {
+            big_sub(&r, &s);
+            digit++;
+        }
+        int low_cmp = big_cmp(&r, &minus);
+        big_add(&high, &r, &plus);
+        int high_cmp = big_cmp(&high, &s);
+        bool low = even ? low_cmp <= 0 : low_cmp < 0;
+        bool up = even ? high_cmp >= 0 : high_cmp > 0;
+        if (!low && !up) {
+            digits[count++] = (char)('0' + digit);
+            continue;
+        }
+        if (low && up) {
+            lynx_big twice = r;
+            big_mul_small(&twice, 2u);
+            up = big_cmp(&twice, &s) >= 0; /* the closer of digit and digit + 1 */
+        }
+        digits[count++] = (char)('0' + digit + (up ? 1 : 0));
+        break;
+    }
+    *point = k - 1;
+    return count;
+}
+
+/* Plain decimal for 1e-7 <= |value| < 1e21, scientific otherwise; ".0" on whole numbers. */
+static lynx_str lynx_layout_float(bool negative, const char *digits, int count, int point) {
+    char buffer[64];
+    int len = 0;
+    if (negative) buffer[len++] = '-';
+    if (point >= -7 && point < 21) {
+        int before = point + 1; /* digits before the decimal point */
+        if (before <= 0) {
+            buffer[len++] = '0';
+            buffer[len++] = '.';
+            for (int i = 0; i < -before; i++) buffer[len++] = '0';
+            for (int i = 0; i < count; i++) buffer[len++] = digits[i];
+        } else if (before >= count) {
+            for (int i = 0; i < count; i++) buffer[len++] = digits[i];
+            for (int i = count; i < before; i++) buffer[len++] = '0';
+            buffer[len++] = '.';
+            buffer[len++] = '0';
+        } else {
+            for (int i = 0; i < before; i++) buffer[len++] = digits[i];
+            buffer[len++] = '.';
+            for (int i = before; i < count; i++) buffer[len++] = digits[i];
+        }
+    } else {
+        buffer[len++] = digits[0];
         buffer[len++] = '.';
-        buffer[len++] = '0';
-        buffer[len] = '\0';
+        if (count == 1) buffer[len++] = '0';
+        for (int i = 1; i < count; i++) buffer[len++] = digits[i];
+        len += snprintf(buffer + len, sizeof buffer - (size_t)len, "e%d", point);
     }
     return lynx_str_copy(buffer, (size_t)len);
 }
 
-lynx_str lynx_str_from_f64(double value) { return lynx_format_float(value, 17, false); }
+static lynx_str lynx_format_special(double value, bool negative) {
+    if (value != value) return lynx_str_lit("NaN", 3);
+    if (value == INFINITY || value == -INFINITY) {
+        return negative ? lynx_str_lit("-Infinity", 9) : lynx_str_lit("Infinity", 8);
+    }
+    return negative ? lynx_str_lit("-0.0", 4) : lynx_str_lit("0.0", 3);
+}
 
-lynx_str lynx_str_from_f32(float value) { return lynx_format_float((double)value, 9, true); }
+lynx_str lynx_str_from_f64(double value) {
+    uint64_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    bool negative = (bits >> 63) != 0;
+    if (value != value || value == 0.0 || value == INFINITY || value == -INFINITY) {
+        return lynx_format_special(value, negative);
+    }
+    int biased = (int)((bits >> 52) & 0x7FF);
+    uint64_t fraction = bits & ((UINT64_C(1) << 52) - 1);
+    uint64_t mantissa = biased == 0 ? fraction : fraction | (UINT64_C(1) << 52);
+    int exponent = (biased == 0 ? 1 : biased) - 1075;
+    char digits[32];
+    int point;
+    int count = lynx_shortest_digits(mantissa, exponent, UINT64_C(1) << 52, -1074, fabs(value), digits, &point);
+    return lynx_layout_float(negative, digits, count, point);
+}
+
+lynx_str lynx_str_from_f32(float value) {
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    bool negative = (bits >> 31) != 0;
+    double wide = (double)value;
+    if (wide != wide || wide == 0.0 || wide == INFINITY || wide == -INFINITY) {
+        return lynx_format_special(wide, negative);
+    }
+    int biased = (int)((bits >> 23) & 0xFF);
+    uint32_t fraction = bits & ((1u << 23) - 1);
+    uint64_t mantissa = biased == 0 ? fraction : fraction | (1u << 23);
+    int exponent = (biased == 0 ? 1 : biased) - 150;
+    char digits[16];
+    int point;
+    int count = lynx_shortest_digits(mantissa, exponent, 1u << 23, -149, fabs(wide), digits, &point);
+    return lynx_layout_float(negative, digits, count, point);
+}
 
 lynx_str lynx_str_from_bool(bool value) {
     return value ? lynx_str_lit("true", 4) : lynx_str_lit("false", 5);
@@ -140,6 +360,82 @@ lynx_str lynx_str_from_char(uint32_t c) {
 uint32_t lynx_char_from_i64(int64_t value) {
     bool valid = value >= 0 && value <= 0x10FFFF && !(value >= 0xD800 && value <= 0xDFFF);
     return valid ? (uint32_t)value : 0xFFFDu;
+}
+
+/* ----- String methods: same behaviour as string_op in crates/lynx_ir/src/interp.rs ----- */
+
+int32_t lynx_str_length(lynx_str s) { return (int32_t)s.len; }
+
+bool lynx_str_is_empty(lynx_str s) { return s.len == 0; }
+
+static bool lynx_is_space(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
+}
+
+lynx_str lynx_str_trim(lynx_str s) {
+    int64_t start = 0;
+    int64_t end = s.len;
+    while (start < end && lynx_is_space(s.data[start])) start++;
+    while (end > start && lynx_is_space(s.data[end - 1])) end--;
+    return lynx_str_lit(s.data + start, end - start);
+}
+
+static lynx_str lynx_str_map_ascii(lynx_str s, bool upper) {
+    char *memory = lynx_alloc((size_t)s.len);
+    for (int64_t i = 0; i < s.len; i++) {
+        char c = s.data[i];
+        if (upper && c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        if (!upper && c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        memory[i] = c;
+    }
+    return lynx_str_lit(memory, s.len);
+}
+
+lynx_str lynx_str_to_upper(lynx_str s) { return lynx_str_map_ascii(s, true); }
+
+lynx_str lynx_str_to_lower(lynx_str s) { return lynx_str_map_ascii(s, false); }
+
+int32_t lynx_str_index_of(lynx_str s, lynx_str needle) {
+    if (needle.len == 0) return 0;
+    for (int64_t i = 0; i + needle.len <= s.len; i++) {
+        if (memcmp(s.data + i, needle.data, (size_t)needle.len) == 0) return (int32_t)i;
+    }
+    return -1;
+}
+
+bool lynx_str_contains(lynx_str s, lynx_str needle) { return lynx_str_index_of(s, needle) >= 0; }
+
+bool lynx_str_starts_with(lynx_str s, lynx_str prefix) {
+    return prefix.len <= s.len && (prefix.len == 0 || memcmp(s.data, prefix.data, (size_t)prefix.len) == 0);
+}
+
+bool lynx_str_ends_with(lynx_str s, lynx_str suffix) {
+    return suffix.len <= s.len &&
+           (suffix.len == 0 || memcmp(s.data + s.len - suffix.len, suffix.data, (size_t)suffix.len) == 0);
+}
+
+/* A byte offset that does not split a UTF-8 sequence. */
+static bool lynx_is_boundary(lynx_str s, int64_t index) {
+    return index == s.len || (((unsigned char)s.data[index]) & 0xC0) != 0x80;
+}
+
+lynx_str lynx_str_substring(lynx_str s, int32_t start, int32_t end) {
+    char message[160];
+    if (start < 0 || end > s.len || start > end) {
+        snprintf(message, sizeof message,
+                 "Uncaught IndexOutOfBoundsException: substring(%" PRId32 ", %" PRId32
+                 ") is out of range for a string of length %" PRId64,
+                 start, end, s.len);
+        lynx_fatal(message);
+    }
+    if (!lynx_is_boundary(s, start) || !lynx_is_boundary(s, end)) {
+        snprintf(message, sizeof message,
+                 "Uncaught IndexOutOfBoundsException: substring(%" PRId32 ", %" PRId32
+                 ") does not start and end at character boundaries",
+                 start, end);
+        lynx_fatal(message);
+    }
+    return lynx_str_lit(s.data + start, (int64_t)end - start);
 }
 
 void lynx_print(lynx_str text) {

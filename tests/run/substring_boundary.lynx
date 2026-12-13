@@ -1,0 +1,7 @@
+// exit-code: 1
+// stderr-contains: IndexOutOfBoundsException: substring(0, 4) does not start and end at character boundaries
+void main()
+{
+    println("café".substring(0, 3));
+    println("café".substring(0, 4));
+}

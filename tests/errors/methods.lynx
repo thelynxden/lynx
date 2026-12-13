@@ -1,0 +1,16 @@
+void nothing()
+{
+}
+
+void main()
+{
+    string text = "hello";
+    println(text.lenght()); //~ ERROR E0124 has no method `lenght`
+    println(text.length); //~ ERROR E0118 is a method, not a field
+    println(text.substring(1)); //~ ERROR E0106 takes 2 arguments
+    println(text.contains(5)); //~ ERROR E0103
+    println(5.length()); //~ ERROR E0124
+    println(nothing().toString()); //~ ERROR E0124
+    integer n = text.indexOf("l");
+    string s = 5.toString();
+}

@@ -2,6 +2,8 @@ void main()
 {
     byte small = 300; //~ ERROR E0114
     integer big = 3000000000; //~ ERROR E0114
+    integer under = -2147483649; //~ ERROR E0114
+    integer lowest = -2147483648;
     integer overflow = 2147483647 + 1; //~ ERROR E0114 overflows
     integer zero = 10 / 0; //~ ERROR E0115
     integer x = 1.5; //~ ERROR E0103

@@ -73,7 +73,7 @@ fn headers_are_read_from_leading_comments() {
 
 #[test]
 fn ordinary_leading_comments_are_not_headers() {
-    let source = "// The entry point is a top-level function.\n// Example module: utils.lynx\nvoid main() {}\n";
+    let source = "// The entry point is a top-level function.\n// Example module: utils.lynx\n// T6.2: shifts\nvoid main() {}\n";
     assert_eq!(parse_headers(source).unwrap(), Headers::default());
 }
 

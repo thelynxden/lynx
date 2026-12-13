@@ -20,8 +20,8 @@ expression: dump
 21:14 b + 1 : byte
 21:14 b : byte
 21:18 1 : byte
-22:14 -128 : integer -> byte
-22:15 128 : integer
+22:14 -128 : byte
+22:15 128 : byte
 23:15 b : byte -> short
 24:17 add(1, 2) : integer
 24:21 1 : integer

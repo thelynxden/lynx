@@ -1,0 +1,55 @@
+// T6.1: every integer type, its limits, and arithmetic in it.
+void main()
+{
+    byte b1 = -128;
+    byte b2 = 127;
+    println(b1);
+    println(b2);
+    println(b2 - 27);
+
+    short s1 = -32768;
+    short s2 = 32767;
+    println(s1);
+    println(s2 / 7);
+
+    integer i1 = -2147483648;
+    integer i2 = 2147483647;
+    println(i1);
+    println(i2 % 1000);
+
+    long l1 = -9223372036854775807L - 1L;
+    long l2 = 9223372036854775807L;
+    println(l1);
+    println(l2);
+    println(l2 / 3L);
+    println(-9223372036854775808L);
+
+    ubyte ub = 255;
+    ushort us = 65535;
+    uinteger ui = 4294967295u;
+    ulong ul = 18446744073709551615uL;
+    println(ub);
+    println(us);
+    println(ui);
+    println(ul);
+    println(ul / 2uL);
+    println(ub - 5);
+    println(us * 1);
+
+    isize signedSize = -5000000000L as isize;
+    usize size = 5000000000uL as usize;
+    println(signedSize);
+    println(size);
+    println(size + 1);
+
+    float f = 3.25f;
+    double d = 2.5;
+    println(f * 2.0f);
+    println(d * d);
+    println(f + d);
+
+    character c = 'λ';
+    println(c);
+    println(c as integer);
+    println(1 as character == '\u{1}');
+}

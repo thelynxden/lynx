@@ -1,0 +1,66 @@
+// Float-to-text: the C runtime's big-integer algorithm must match the interpreter exactly.
+void main()
+{
+    println(0.1);
+    println(0.2);
+    println(0.1 + 0.2);
+    println(1.0 / 3.0);
+    println(2.0 / 3.0);
+    println(100.0);
+    println(1e20);
+    println(1e21);
+    println(1e22);
+    println(1e23);
+    println(1.5e-7);
+    println(1e-7);
+    println(9.5e-8);
+    println(1.7976931348623157e308);
+    println(2.2250738585072014e-308);
+    println(2.225073858507201e-308);
+    println(4.9e-324);
+    println(9007199254740993.0);
+    println(123456789012345678901.0);
+    println(0.000001);
+    println(5.0e-5);
+    println(-273.15);
+    println(299792458.0);
+    println(6.02214076e23);
+    println(1.602176634e-19);
+    println(0.5);
+    println(0.25);
+    println(1024.0);
+    println(4503599627370496.0);
+    println(4503599627370497.0);
+
+    println(0.1f);
+    println(3.14159f);
+    println(1e10f);
+    println(16777217.0f);
+    println(3.4028235e38f);
+    println(1.4e-45f);
+    println(1.0f / 3.0f);
+    println(1.17549435e-38f);
+
+    // Hundreds of computed values exercise the digit generation broadly.
+    double x = 1.0;
+    double y = 1.0;
+    float z = 1.0f;
+    for (integer i = 0; i < 120; i++)
+    {
+        x = x * 1.37 + 0.01;
+        y = y / 3.1 - 0.0001;
+        z = z * 1.9f + 0.3f;
+        println(x);
+        println(y);
+        println(z);
+    }
+
+    // Powers of two cross the boundary where the gap below a value is half the gap above it.
+    double power = 1.0;
+    for (integer i = 0; i < 70; i++)
+    {
+        power = power * 2.0;
+        println(power);
+        println(1.0 / power);
+    }
+}

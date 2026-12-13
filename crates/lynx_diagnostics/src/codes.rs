@@ -72,6 +72,7 @@ error_codes! {
     E0121: "unreachable code",
     E0122: "modifier not allowed here",
     E0123: "missing function body",
+    E0124: "unknown method",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

@@ -262,6 +262,21 @@ impl FnValidator<'_> {
                 self.expect(*rhs, Type::Str, "concat operand");
                 self.expect(*dst, Type::Str, "concat result");
             }
+            Inst::StrOp { dst, op, args } => {
+                if args.len() != op.params().len() + 1 {
+                    self.error(format!(
+                        "bb{block}: str.{} takes {} arguments",
+                        op.name(),
+                        op.params().len() + 1
+                    ));
+                    return;
+                }
+                self.expect(args[0], Type::Str, "string method receiver");
+                for (&arg, &ty) in args[1..].iter().zip(op.params()) {
+                    self.expect(arg, ty, "string method argument");
+                }
+                self.expect(*dst, op.result(), "string method result");
+            }
             Inst::Print { src, .. } => {
                 if let Some(src) = src {
                     self.expect(*src, Type::Str, "print operand");

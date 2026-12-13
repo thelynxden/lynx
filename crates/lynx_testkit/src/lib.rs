@@ -156,8 +156,9 @@ pub fn parse_headers(source: &str) -> Result<Headers, String> {
             }
             "stderr-contains" => headers.stderr_contains.push(value.to_string()),
             "ignore" => headers.ignore = Some(value.to_string()),
-            // Ordinary comments such as `// Example module: utils.lynx` are not headers.
-            _ if key.contains(' ') => continue,
+            // Header keys are lowercase words joined by hyphens. Anything else, such as
+            // `// Example module: utils.lynx` or `// T6.2: shifts`, is an ordinary comment.
+            _ if !key.chars().all(|c| c.is_ascii_lowercase() || c == '-') => continue,
             _ => return Err(format!("unknown test header `{key}`")),
         }
     }

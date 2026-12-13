@@ -1,0 +1,41 @@
+// T6.2: bitwise operators and shifts: arithmetic shifts for signed types, logical for
+// unsigned ones, and shift counts masked to the operand's width.
+void main()
+{
+    integer a = 0b1100;
+    integer b = 0b1010;
+    println(a & b);
+    println(a | b);
+    println(a ^ b);
+    println(~a);
+
+    integer negative = -64;
+    println(negative >> 3);
+    uinteger unsigned = 0xFFFFFFC0u;
+    println(unsigned >> 3);
+
+    integer one = 1;
+    println(one << 31);
+    println(one << 32);
+    println(one << 35);
+    long wide = 1L;
+    println(wide << 63);
+    println(wide << 64);
+
+    byte small = -128;
+    println(small >> 7);
+    ubyte bits = 0x80;
+    println(bits >> 7);
+    println(bits << 1);
+    println(~bits);
+
+    ulong mask = 0xFFFF_0000_FFFF_0000uL;
+    println(mask & 0x0000_FFFF_FFFF_0000uL);
+    println(mask ^ mask);
+
+    boolean yes = true;
+    boolean no = false;
+    println(yes & no);
+    println(yes | no);
+    println(yes ^ no);
+}

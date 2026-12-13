@@ -6,7 +6,9 @@
 use std::collections::HashMap;
 
 use lynx_diagnostics::{Diagnostic, Span, codes};
-use lynx_sema::{Checked, FnId, Intrinsic, Resolution, consts::Const as SemaConst, types::Ty};
+use lynx_sema::{
+    BuiltinMethod, Checked, FnId, Intrinsic, Resolution, consts::Const as SemaConst, types::Ty,
+};
 use lynx_syntax::ast::{
     self as ast, ExprId, ExprKind, Literal, PrimitiveType as P, StmtId, StmtKind,
 };
@@ -650,7 +652,7 @@ impl Lowerer<'_> {
                 });
                 dst
             }
-            Resolution::Function(_) | Resolution::Intrinsic(_) => {
+            Resolution::Function(_) | Resolution::Intrinsic(_) | Resolution::Method(_) => {
                 unreachable!("functions are not values")
             }
         }
@@ -669,7 +671,7 @@ impl Lowerer<'_> {
                 global: GlobalId(global.0),
                 src: value,
             }),
-            Resolution::Function(_) | Resolution::Intrinsic(_) => {
+            Resolution::Function(_) | Resolution::Intrinsic(_) | Resolution::Method(_) => {
                 unreachable!("checked assignment target")
             }
         }
@@ -678,7 +680,20 @@ impl Lowerer<'_> {
     fn unary(&mut self, op: ast::UnaryOp, operand: ExprId, id: ExprId) -> Option<LocalId> {
         let (ir_op, overflow) = match op {
             ast::UnaryOp::Plus => return Some(self.value(operand)),
-            ast::UnaryOp::Neg => (UnOp::Neg, self.overflow()),
+            ast::UnaryOp::Neg => {
+                // A negative integer literal is one constant (it may not fit without the sign).
+                if let ExprKind::Literal(Literal::Int { value, .. }) = &self.ast[operand].kind {
+                    let ty = self.expr_type(id);
+                    let value = -(*value as i128);
+                    let constant = if ty.is_float() {
+                        Const::Float(value as f64)
+                    } else {
+                        Const::Int(value)
+                    };
+                    return Some(self.constant(ty, constant));
+                }
+                (UnOp::Neg, self.overflow())
+            }
             ast::UnaryOp::Not => (UnOp::Not, Overflow::Wrap),
             ast::UnaryOp::BitNot => (UnOp::BitNot, Overflow::Wrap),
             ast::UnaryOp::PreIncrement | ast::UnaryOp::PreDecrement => {
@@ -866,6 +881,34 @@ impl Lowerer<'_> {
                     args,
                 });
                 dst
+            }
+            Resolution::Method(method) => {
+                let ExprKind::Member { object, .. } = &self.ast[callee].kind else {
+                    unreachable!("methods are called through member expressions")
+                };
+                let receiver = self.value(*object);
+                let op = match method {
+                    BuiltinMethod::ToString => return Some(self.stringify(receiver)),
+                    BuiltinMethod::Length => StrOp::Length,
+                    BuiltinMethod::IsEmpty => StrOp::IsEmpty,
+                    BuiltinMethod::Trim => StrOp::Trim,
+                    BuiltinMethod::ToUpperCase => StrOp::ToUpperCase,
+                    BuiltinMethod::ToLowerCase => StrOp::ToLowerCase,
+                    BuiltinMethod::Contains => StrOp::Contains,
+                    BuiltinMethod::StartsWith => StrOp::StartsWith,
+                    BuiltinMethod::EndsWith => StrOp::EndsWith,
+                    BuiltinMethod::IndexOf => StrOp::IndexOf,
+                    BuiltinMethod::Substring => StrOp::Substring,
+                };
+                let mut operands = vec![receiver];
+                operands.extend(args.iter().map(|&arg| self.value(arg)));
+                let dst = self.temp(op.result());
+                self.fb.emit(Inst::StrOp {
+                    dst,
+                    op,
+                    args: operands,
+                });
+                Some(dst)
             }
             Resolution::Local(_) | Resolution::Global(_) => {
                 unreachable!("checked: only functions are called")

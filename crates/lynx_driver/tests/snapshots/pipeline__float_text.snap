@@ -1,0 +1,366 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn main() -> void [lx_main__]
+  %0: f64
+  %1: str
+  %2: f64
+  %3: str
+  %4: f64
+  %5: f64
+  %6: f64
+  %7: str
+  %8: f64
+  %9: f64
+  %10: f64
+  %11: str
+  %12: f64
+  %13: f64
+  %14: f64
+  %15: str
+  %16: f64
+  %17: str
+  %18: f64
+  %19: str
+  %20: f64
+  %21: str
+  %22: f64
+  %23: str
+  %24: f64
+  %25: str
+  %26: f64
+  %27: str
+  %28: f64
+  %29: str
+  %30: f64
+  %31: str
+  %32: f64
+  %33: str
+  %34: f64
+  %35: str
+  %36: f64
+  %37: str
+  %38: f64
+  %39: str
+  %40: f64
+  %41: str
+  %42: f64
+  %43: str
+  %44: f64
+  %45: str
+  %46: f64
+  %47: str
+  %48: f64
+  %49: f64
+  %50: str
+  %51: f64
+  %52: str
+  %53: f64
+  %54: str
+  %55: f64
+  %56: str
+  %57: f64
+  %58: str
+  %59: f64
+  %60: str
+  %61: f64
+  %62: str
+  %63: f64
+  %64: str
+  %65: f64
+  %66: str
+  %67: f32
+  %68: str
+  %69: f32
+  %70: str
+  %71: f32
+  %72: str
+  %73: f32
+  %74: str
+  %75: f32
+  %76: str
+  %77: f32
+  %78: str
+  %79: f32
+  %80: f32
+  %81: f32
+  %82: str
+  %83: f32
+  %84: str
+  %85: f64 (x)
+  %86: f64
+  %87: f64 (y)
+  %88: f64
+  %89: f32 (z)
+  %90: f32
+  %91: i32 (i)
+  %92: i32
+  %93: i32
+  %94: i32
+  %95: bool
+  %96: f64
+  %97: f64
+  %98: f64
+  %99: f64
+  %100: f64
+  %101: f64
+  %102: f64
+  %103: f64
+  %104: f64
+  %105: f64
+  %106: f32
+  %107: f32
+  %108: f32
+  %109: f32
+  %110: f32
+  %111: f64
+  %112: str
+  %113: f64
+  %114: str
+  %115: f32
+  %116: str
+  %117: i32
+  %118: i32
+  %119: i32
+  %120: f64 (power)
+  %121: f64
+  %122: i32 (i)
+  %123: i32
+  %124: i32
+  %125: i32
+  %126: bool
+  %127: f64
+  %128: f64
+  %129: f64
+  %130: f64
+  %131: str
+  %132: f64
+  %133: f64
+  %134: f64
+  %135: str
+  %136: i32
+  %137: i32
+  %138: i32
+bb0:
+  %0 = const 0.1
+  %1 = to_string %0
+  println %1
+  %2 = const 0.2
+  %3 = to_string %2
+  println %3
+  %4 = const 0.1
+  %5 = const 0.2
+  %6 = add %4, %5
+  %7 = to_string %6
+  println %7
+  %8 = const 1.0
+  %9 = const 3.0
+  %10 = div %8, %9
+  %11 = to_string %10
+  println %11
+  %12 = const 2.0
+  %13 = const 3.0
+  %14 = div %12, %13
+  %15 = to_string %14
+  println %15
+  %16 = const 100.0
+  %17 = to_string %16
+  println %17
+  %18 = const 1e20
+  %19 = to_string %18
+  println %19
+  %20 = const 1e21
+  %21 = to_string %20
+  println %21
+  %22 = const 1e22
+  %23 = to_string %22
+  println %23
+  %24 = const 1e23
+  %25 = to_string %24
+  println %25
+  %26 = const 1.5e-7
+  %27 = to_string %26
+  println %27
+  %28 = const 1e-7
+  %29 = to_string %28
+  println %29
+  %30 = const 9.5e-8
+  %31 = to_string %30
+  println %31
+  %32 = const 1.7976931348623157e308
+  %33 = to_string %32
+  println %33
+  %34 = const 2.2250738585072014e-308
+  %35 = to_string %34
+  println %35
+  %36 = const 2.225073858507201e-308
+  %37 = to_string %36
+  println %37
+  %38 = const 5e-324
+  %39 = to_string %38
+  println %39
+  %40 = const 9007199254740992.0
+  %41 = to_string %40
+  println %41
+  %42 = const 1.2345678901234568e20
+  %43 = to_string %42
+  println %43
+  %44 = const 1e-6
+  %45 = to_string %44
+  println %45
+  %46 = const 5e-5
+  %47 = to_string %46
+  println %47
+  %48 = const 273.15
+  %49 = neg %48
+  %50 = to_string %49
+  println %50
+  %51 = const 299792458.0
+  %52 = to_string %51
+  println %52
+  %53 = const 6.02214076e23
+  %54 = to_string %53
+  println %54
+  %55 = const 1.602176634e-19
+  %56 = to_string %55
+  println %56
+  %57 = const 0.5
+  %58 = to_string %57
+  println %58
+  %59 = const 0.25
+  %60 = to_string %59
+  println %60
+  %61 = const 1024.0
+  %62 = to_string %61
+  println %62
+  %63 = const 4503599627370496.0
+  %64 = to_string %63
+  println %64
+  %65 = const 4503599627370497.0
+  %66 = to_string %65
+  println %66
+  %67 = const 0.10000000149011612
+  %68 = to_string %67
+  println %68
+  %69 = const 3.141590118408203
+  %70 = to_string %69
+  println %70
+  %71 = const 10000000000.0
+  %72 = to_string %71
+  println %72
+  %73 = const 16777216.0
+  %74 = to_string %73
+  println %74
+  %75 = const 3.4028234663852886e38
+  %76 = to_string %75
+  println %76
+  %77 = const 1.401298464324817e-45
+  %78 = to_string %77
+  println %78
+  %79 = const 1.0
+  %80 = const 3.0
+  %81 = div %79, %80
+  %82 = to_string %81
+  println %82
+  %83 = const 1.1754943508222875e-38
+  %84 = to_string %83
+  println %84
+  %86 = const 1.0
+  %85 = %86
+  %88 = const 1.0
+  %87 = %88
+  %90 = const 1.0
+  %89 = %90
+  %92 = const 0
+  %91 = %92
+  goto bb1
+bb1:
+  %93 = %91
+  %94 = const 120
+  %95 = lt %93, %94
+  branch %95, bb2, bb4
+bb2:
+  %96 = %85
+  %97 = const 1.37
+  %98 = mul %96, %97
+  %99 = const 0.01
+  %100 = add %98, %99
+  %85 = %100
+  %101 = %87
+  %102 = const 3.1
+  %103 = div %101, %102
+  %104 = const 0.0001
+  %105 = sub %103, %104
+  %87 = %105
+  %106 = %89
+  %107 = const 1.899999976158142
+  %108 = mul %106, %107
+  %109 = const 0.30000001192092896
+  %110 = add %108, %109
+  %89 = %110
+  %111 = %85
+  %112 = to_string %111
+  println %112
+  %113 = %87
+  %114 = to_string %113
+  println %114
+  %115 = %89
+  %116 = to_string %115
+  println %116
+  goto bb3
+bb3:
+  %117 = %91
+  %118 = const 1
+  %119 = add.trap %117, %118
+  %91 = %119
+  goto bb1
+bb4:
+  %121 = const 1.0
+  %120 = %121
+  %123 = const 0
+  %122 = %123
+  goto bb9
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %124 = %122
+  %125 = const 70
+  %126 = lt %124, %125
+  branch %126, bb10, bb12
+bb10:
+  %127 = %120
+  %128 = const 2.0
+  %129 = mul %127, %128
+  %120 = %129
+  %130 = %120
+  %131 = to_string %130
+  println %131
+  %132 = const 1.0
+  %133 = %120
+  %134 = div %132, %133
+  %135 = to_string %134
+  println %135
+  goto bb11
+bb11:
+  %136 = %122
+  %137 = const 1
+  %138 = add.trap %136, %137
+  %122 = %138
+  goto bb9
+bb12:
+  return
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
