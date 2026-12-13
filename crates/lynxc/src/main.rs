@@ -1,7 +1,7 @@
 //! `lynxc`, the Lynx compiler command-line tool.
 //!
 //! Exit codes (Architecture §2.2): 0 success, 1 errors in the program, 2 internal error.
-//! More subcommands (`build`, `run`, ...) arrive with their phases in docs/TASKS.md.
+//! `build` and `run` compile through the C backend (or run the IR interpreter).
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -9,6 +9,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use lynx_diagnostics::{Diagnostic, FileId, SourceMap, render_human, render_json};
+use lynx_driver::{BuildError, Mode};
+use lynx_ir::ir::Program;
 
 #[derive(Parser)]
 #[command(
@@ -24,6 +26,47 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Compile a program to a native executable
+    #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan"]))]
+    Build {
+        /// The `.lynx` file with `main`
+        file: Option<PathBuf>,
+        /// A build plan written by Den (Architecture §2.2), instead of a file
+        #[arg(long, conflicts_with_all = ["output", "release"])]
+        plan: Option<PathBuf>,
+        /// Where to write the executable (default: next to the source file)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Optimize, and wrap on integer overflow instead of stopping
+        #[arg(long)]
+        release: bool,
+        /// Also write the generated C to this file
+        #[arg(long, value_name = "PATH")]
+        emit_c: Option<PathBuf>,
+        /// Print the IR (for debugging the compiler)
+        #[arg(long)]
+        dump_ir: bool,
+        /// How to print diagnostics
+        #[arg(long, value_enum, default_value_t = MessageFormat::Human)]
+        message_format: MessageFormat,
+    },
+    /// Compile and run a program
+    Run {
+        /// The `.lynx` file with `main`
+        file: PathBuf,
+        /// Optimize, and wrap on integer overflow instead of stopping
+        #[arg(long)]
+        release: bool,
+        /// How to run the program
+        #[arg(long, value_enum, default_value_t = Backend::C)]
+        backend: Backend,
+        /// How to print diagnostics
+        #[arg(long, value_enum, default_value_t = MessageFormat::Human)]
+        message_format: MessageFormat,
+        /// Arguments for the program
+        #[arg(last = true)]
+        args: Vec<String>,
+    },
     /// Check a program for errors without building it
     Check {
         /// The `.lynx` file to check
@@ -51,6 +94,14 @@ enum Command {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum Backend {
+    /// Compile to C and run the native executable
+    C,
+    /// Run the IR interpreter (the reference semantics)
+    Interp,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum MessageFormat {
     Human,
     /// One JSON object per diagnostic, one per line, on standard output
@@ -75,6 +126,55 @@ fn main() -> ExitCode {
 
 fn run(command: Command) -> ExitCode {
     match command {
+        Command::Build {
+            file,
+            plan,
+            output,
+            release,
+            emit_c,
+            dump_ir,
+            message_format,
+        } => {
+            let (entry, output, mode) = match plan {
+                Some(plan) => match lynx_driver::BuildPlan::load(&plan) {
+                    Ok(plan) => (plan.entry, plan.output, plan.mode),
+                    Err(message) => {
+                        eprintln!("error: {message}");
+                        return ExitCode::from(1);
+                    }
+                },
+                None => {
+                    let file = file.expect("clap requires a file or a plan");
+                    let output = output.unwrap_or_else(|| lynx_driver::default_output(&file));
+                    (
+                        file,
+                        output,
+                        if release { Mode::Release } else { Mode::Debug },
+                    )
+                }
+            };
+            build(
+                &entry,
+                &output,
+                mode,
+                emit_c.as_deref(),
+                dump_ir,
+                message_format,
+            )
+        }
+        Command::Run {
+            file,
+            release,
+            backend,
+            message_format,
+            args,
+        } => run_program(
+            &file,
+            if release { Mode::Release } else { Mode::Debug },
+            backend,
+            message_format,
+            &args,
+        ),
         Command::Lex { file } => lex(&file),
         Command::Parse { file, dump_ast } => parse(&file, dump_ast),
         Command::Check {
@@ -126,6 +226,111 @@ fn parse(path: &Path, dump_ast: bool) -> ExitCode {
     }
     report(&parsed.diagnostics, &sources, MessageFormat::Human);
     exit_code(&parsed.diagnostics)
+}
+
+/// The front end, with diagnostics printed. `None` when the program has errors.
+fn compile(path: &Path, mode: Mode, format: MessageFormat) -> Result<Program, ExitCode> {
+    let compiled = match lynx_driver::front_end(path, mode) {
+        Ok(compiled) => compiled,
+        Err(error) => {
+            eprintln!("error: cannot read {}: {error}", path.display());
+            return Err(ExitCode::from(1));
+        }
+    };
+    report(&compiled.diagnostics, &compiled.sources, format);
+    compiled.program.ok_or(ExitCode::from(1))
+}
+
+fn build(
+    entry: &Path,
+    output: &Path,
+    mode: Mode,
+    emit_c: Option<&Path>,
+    dump_ir: bool,
+    format: MessageFormat,
+) -> ExitCode {
+    let program = match compile(entry, mode, format) {
+        Ok(program) => program,
+        Err(code) => return code,
+    };
+    if dump_ir {
+        print!("{}", lynx_ir::print_program(&program));
+    }
+    if let Some(path) = emit_c {
+        if let Err(error) = std::fs::write(path, lynx_codegen_c::emit(&program)) {
+            eprintln!("error: cannot write {}: {error}", path.display());
+            return ExitCode::from(1);
+        }
+    }
+    native_build(&program, mode, output)
+}
+
+fn native_build(program: &Program, mode: Mode, output: &Path) -> ExitCode {
+    match lynx_driver::build_executable(program, mode, output) {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(error @ BuildError::CCompilerFailed { .. }) => {
+            eprintln!("error: internal compiler error: {error}");
+            ExitCode::from(2)
+        }
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn run_program(
+    path: &Path,
+    mode: Mode,
+    backend: Backend,
+    format: MessageFormat,
+    args: &[String],
+) -> ExitCode {
+    let program = match compile(path, mode, format) {
+        Ok(program) => program,
+        Err(code) => return code,
+    };
+    match backend {
+        Backend::Interp => {
+            if program.functions.iter().any(|f| f.native) {
+                eprintln!(
+                    "error: the interpreter cannot call `native` functions; use `--backend c`"
+                );
+                return ExitCode::from(1);
+            }
+            let stdout = std::io::stdout();
+            let code = lynx_ir::interp::run(&program, &mut stdout.lock(), &mut std::io::stderr());
+            exit_code_of(code)
+        }
+        Backend::C => {
+            let dir = match lynx_driver::TempDir::new("run") {
+                Ok(dir) => dir,
+                Err(error) => {
+                    eprintln!("error: cannot create a temporary directory: {error}");
+                    return ExitCode::from(1);
+                }
+            };
+            let executable = dir
+                .path()
+                .join(format!("program{}", std::env::consts::EXE_SUFFIX));
+            let built = native_build(&program, mode, &executable);
+            if built != ExitCode::SUCCESS {
+                return built;
+            }
+            match std::process::Command::new(&executable).args(args).status() {
+                Ok(status) => exit_code_of(status.code().unwrap_or(1)),
+                Err(error) => {
+                    eprintln!("error: cannot run the program: {error}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+    }
+}
+
+/// A program's exit status as this process's exit code (0 to 255).
+fn exit_code_of(code: i32) -> ExitCode {
+    ExitCode::from(code as u8)
 }
 
 fn check(path: &Path, format: MessageFormat, dump_types: bool) -> ExitCode {

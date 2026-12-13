@@ -1,0 +1,156 @@
+//! Text form of the IR, for `lynxc build --dump-ir` and snapshot tests (T4.5).
+
+use std::fmt::{self, Write as _};
+
+use crate::ir::*;
+
+pub fn print_program(program: &Program) -> String {
+    let mut out = String::new();
+    for global in &program.globals {
+        let init = global
+            .init
+            .as_ref()
+            .map_or_else(|| "default".to_string(), constant);
+        writeln!(out, "global {}: {} = {init}", global.name, global.ty.name()).unwrap();
+    }
+    if !program.globals.is_empty() {
+        out.push('\n');
+    }
+    for (index, function) in program.functions.iter().enumerate() {
+        if index > 0 {
+            out.push('\n');
+        }
+        print_function(&mut out, program, function).unwrap();
+    }
+    out
+}
+
+fn print_function(out: &mut String, program: &Program, f: &Function) -> fmt::Result {
+    let params: Vec<String> = f
+        .params
+        .iter()
+        .map(|&p| format!("%{}: {}", p.0, f.local_type(p).name()))
+        .collect();
+    let kind = if f.native { "native fn" } else { "fn" };
+    writeln!(
+        out,
+        "{kind} {}({}) -> {} [{}]",
+        f.name,
+        params.join(", "),
+        f.ret.name(),
+        f.symbol
+    )?;
+    for (index, local) in f.locals.iter().enumerate() {
+        let id = LocalId(index as u32);
+        if f.params.contains(&id) {
+            continue;
+        }
+        match &local.name {
+            Some(name) => writeln!(out, "  %{index}: {} ({name})", local.ty.name())?,
+            None => writeln!(out, "  %{index}: {}", local.ty.name())?,
+        }
+    }
+    for (index, block) in f.blocks.iter().enumerate() {
+        writeln!(out, "bb{index}:")?;
+        for inst in &block.insts {
+            writeln!(out, "  {}", instruction(program, inst))?;
+        }
+        writeln!(out, "  {}", terminator(&block.terminator))?;
+    }
+    Ok(())
+}
+
+fn constant(value: &Const) -> String {
+    match value {
+        Const::Int(v) => v.to_string(),
+        Const::Float(v) => format!("{v:?}"),
+        Const::Bool(v) => v.to_string(),
+        Const::Char(c) => format!("{c:?}"),
+        Const::Str(s) => format!("{s:?}"),
+    }
+}
+
+fn checked(overflow: Overflow) -> &'static str {
+    match overflow {
+        Overflow::Trap => ".trap",
+        Overflow::Wrap => "",
+    }
+}
+
+fn instruction(program: &Program, inst: &Inst) -> String {
+    match inst {
+        Inst::Const { dst, value } => format!("%{} = const {}", dst.0, constant(value)),
+        Inst::Copy { dst, src } => format!("%{} = %{}", dst.0, src.0),
+        Inst::Unary {
+            dst,
+            op,
+            src,
+            overflow,
+        } => {
+            let name = match op {
+                UnOp::Neg => "neg",
+                UnOp::Not => "not",
+                UnOp::BitNot => "bitnot",
+            };
+            format!("%{} = {name}{} %{}", dst.0, checked(*overflow), src.0)
+        }
+        Inst::Binary {
+            dst,
+            op,
+            lhs,
+            rhs,
+            overflow,
+        } => format!(
+            "%{} = {}{} %{}, %{}",
+            dst.0,
+            op.name(),
+            checked(*overflow),
+            lhs.0,
+            rhs.0
+        ),
+        Inst::Convert { dst, src } => format!("%{} = convert %{}", dst.0, src.0),
+        Inst::ToString { dst, src } => format!("%{} = to_string %{}", dst.0, src.0),
+        Inst::Concat { dst, lhs, rhs } => format!("%{} = concat %{}, %{}", dst.0, lhs.0, rhs.0),
+        Inst::Print { src, newline } => {
+            let name = if *newline { "println" } else { "print" };
+            match src {
+                Some(src) => format!("{name} %{}", src.0),
+                None => name.to_string(),
+            }
+        }
+        Inst::Call { dst, func, args } => {
+            let args: Vec<String> = args.iter().map(|a| format!("%{}", a.0)).collect();
+            let name = &program.functions[func.0 as usize].name;
+            match dst {
+                Some(dst) => format!("%{} = call {name}({})", dst.0, args.join(", ")),
+                None => format!("call {name}({})", args.join(", ")),
+            }
+        }
+        Inst::LoadGlobal { dst, global } => {
+            format!(
+                "%{} = load {}",
+                dst.0, program.globals[global.0 as usize].name
+            )
+        }
+        Inst::StoreGlobal { global, src } => {
+            format!(
+                "store {}, %{}",
+                program.globals[global.0 as usize].name, src.0
+            )
+        }
+    }
+}
+
+fn terminator(terminator: &Terminator) -> String {
+    match terminator {
+        Terminator::Goto(target) => format!("goto bb{}", target.0),
+        Terminator::Branch {
+            cond,
+            then,
+            otherwise,
+        } => format!("branch %{}, bb{}, bb{}", cond.0, then.0, otherwise.0),
+        Terminator::Return(Some(value)) => format!("return %{}", value.0),
+        Terminator::Return(None) => "return".to_string(),
+        Terminator::Unreachable => "unreachable".to_string(),
+    }
+}

@@ -1,0 +1,34 @@
+void main()
+{
+    println(1 + 2 * 3 - 4);
+    println(7 / 2);
+    println(-7 / 2);
+    println(7 % 3);
+    println(-7 % 3);
+    println(1 << 10);
+    println(-16 >> 2);
+    println(0xF0 & 0x3C);
+    println(0xF0 | 0x0F);
+    println(0xFF ^ 0x0F);
+    println(~0);
+    integer i = 41;
+    i++;
+    println(i);
+    i += 8;
+    i *= 2;
+    i -= 1;
+    println(i);
+    byte b = 100;
+    byte c = b + 27;
+    println(c);
+    uinteger big = 4000000000u;
+    println(big);
+    long mixed = 3 + big;
+    println(mixed);
+    ulong huge = 18446744073709551615uL;
+    println(huge);
+    integer one = 1;
+    println(one << 33);
+    ubyte shifted = 0x81;
+    println(shifted >> 1);
+}

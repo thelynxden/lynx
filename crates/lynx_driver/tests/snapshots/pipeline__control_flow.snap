@@ -1,0 +1,407 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn noisy(%0: str, %1: bool) -> bool [lx_noisy__str_bool]
+  %2: str
+  %3: str
+  %4: str
+  %5: bool
+bb0:
+  %2 = const "evaluated "
+  %3 = %0
+  %4 = concat %2, %3
+  println %4
+  %5 = %1
+  return %5
+bb1:
+  unreachable
+
+fn main() -> void [lx_main__]
+  %0: i32 (i)
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: i32
+  %11: i32
+  %12: bool
+  %13: i32
+  %14: str
+  %15: str
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32 (n)
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: bool
+  %24: str
+  %25: i32
+  %26: str
+  %27: str
+  %28: i32
+  %29: i32
+  %30: i32
+  %31: i32 (m)
+  %32: i32
+  %33: str
+  %34: i32
+  %35: i32
+  %36: bool
+  %37: i32 (row)
+  %38: i32
+  %39: i32
+  %40: i32
+  %41: bool
+  %42: str (line)
+  %43: str
+  %44: i32 (col)
+  %45: i32
+  %46: i32
+  %47: i32
+  %48: bool
+  %49: str
+  %50: str
+  %51: str
+  %52: i32
+  %53: i32
+  %54: i32
+  %55: str
+  %56: i32
+  %57: i32
+  %58: i32
+  %59: i32 (grade)
+  %60: i32
+  %61: i32
+  %62: i32
+  %63: bool
+  %64: str
+  %65: i32
+  %66: i32
+  %67: bool
+  %68: str
+  %69: i32
+  %70: i32
+  %71: bool
+  %72: str
+  %73: str
+  %74: bool (a)
+  %75: bool
+  %76: str
+  %77: bool
+  %78: bool
+  %79: str
+  %80: bool
+  %81: bool
+  %82: bool
+  %83: str
+  %84: bool (b)
+  %85: bool
+  %86: str
+  %87: bool
+  %88: bool
+  %89: str
+  %90: bool
+  %91: bool
+  %92: bool
+  %93: str
+  %94: str
+  %95: i32
+  %96: i32
+  %97: bool
+  %98: str
+  %99: str
+bb0:
+  %1 = const 0
+  %0 = %1
+  goto bb1
+bb1:
+  %2 = %0
+  %3 = const 10
+  %4 = lt %2, %3
+  branch %4, bb2, bb4
+bb2:
+  %5 = %0
+  %6 = const 2
+  %7 = rem.trap %5, %6
+  %8 = const 0
+  %9 = eq %7, %8
+  branch %9, bb7, bb8
+bb3:
+  %16 = %0
+  %17 = const 1
+  %18 = add.trap %16, %17
+  %0 = %18
+  goto bb1
+bb4:
+  println
+  %20 = const 3
+  %19 = %20
+  goto bb23
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  goto bb3
+bb8:
+  goto bb9
+bb9:
+  %10 = %0
+  %11 = const 7
+  %12 = gt %10, %11
+  branch %12, bb14, bb15
+bb10:
+  unreachable
+bb11:
+  goto bb9
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  goto bb4
+bb15:
+  goto bb16
+bb16:
+  %13 = %0
+  %14 = to_string %13
+  print %14
+  %15 = const " "
+  print %15
+  goto bb3
+bb17:
+  unreachable
+bb18:
+  goto bb16
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+bb23:
+  %21 = %19
+  %22 = const 0
+  %23 = gt %21, %22
+  branch %23, bb24, bb25
+bb24:
+  %24 = const "while "
+  %25 = %19
+  %26 = to_string %25
+  %27 = concat %24, %26
+  println %27
+  %28 = %19
+  %29 = const 1
+  %30 = sub.trap %28, %29
+  %19 = %30
+  goto bb23
+bb25:
+  %32 = const 0
+  %31 = %32
+  goto bb29
+bb26:
+  unreachable
+bb27:
+  unreachable
+bb28:
+  unreachable
+bb29:
+  %33 = const "do runs once"
+  println %33
+  goto bb30
+bb30:
+  %34 = %31
+  %35 = const 0
+  %36 = gt %34, %35
+  branch %36, bb29, bb31
+bb31:
+  %38 = const 1
+  %37 = %38
+  goto bb35
+bb32:
+  unreachable
+bb33:
+  unreachable
+bb34:
+  unreachable
+bb35:
+  %39 = %37
+  %40 = const 3
+  %41 = le %39, %40
+  branch %41, bb36, bb38
+bb36:
+  %43 = const ""
+  %42 = %43
+  %45 = const 1
+  %44 = %45
+  goto bb41
+bb37:
+  %56 = %37
+  %57 = const 1
+  %58 = add.trap %56, %57
+  %37 = %58
+  goto bb35
+bb38:
+  %60 = const 72
+  %59 = %60
+  %61 = %59
+  %62 = const 90
+  %63 = ge %61, %62
+  branch %63, bb51, bb52
+bb39:
+  unreachable
+bb40:
+  unreachable
+bb41:
+  %46 = %44
+  %47 = %37
+  %48 = le %46, %47
+  branch %48, bb42, bb44
+bb42:
+  %49 = %42
+  %50 = const "*"
+  %51 = concat %49, %50
+  %42 = %51
+  goto bb43
+bb43:
+  %52 = %44
+  %53 = const 1
+  %54 = add.trap %52, %53
+  %44 = %54
+  goto bb41
+bb44:
+  %55 = %42
+  println %55
+  goto bb37
+bb45:
+  unreachable
+bb46:
+  unreachable
+bb47:
+  unreachable
+bb48:
+  unreachable
+bb49:
+  unreachable
+bb50:
+  unreachable
+bb51:
+  %64 = const "A"
+  println %64
+  goto bb53
+bb52:
+  %65 = %59
+  %66 = const 80
+  %67 = ge %65, %66
+  branch %67, bb56, bb57
+bb53:
+  %76 = const "left"
+  %77 = const false
+  %78 = call noisy(%76, %77)
+  %75 = %78
+  branch %78, bb69, bb70
+bb54:
+  unreachable
+bb55:
+  unreachable
+bb56:
+  %68 = const "B"
+  println %68
+  goto bb58
+bb57:
+  %69 = %59
+  %70 = const 70
+  %71 = ge %69, %70
+  branch %71, bb61, bb62
+bb58:
+  goto bb53
+bb59:
+  unreachable
+bb60:
+  unreachable
+bb61:
+  %72 = const "C"
+  println %72
+  goto bb63
+bb62:
+  %73 = const "F"
+  println %73
+  goto bb63
+bb63:
+  goto bb58
+bb64:
+  unreachable
+bb65:
+  unreachable
+bb66:
+  unreachable
+bb67:
+  unreachable
+bb68:
+  unreachable
+bb69:
+  %79 = const "right"
+  %80 = const true
+  %81 = call noisy(%79, %80)
+  %75 = %81
+  goto bb70
+bb70:
+  %74 = %75
+  %82 = %74
+  %83 = to_string %82
+  println %83
+  %86 = const "left"
+  %87 = const true
+  %88 = call noisy(%86, %87)
+  %85 = %88
+  branch %88, bb74, bb73
+bb71:
+  unreachable
+bb72:
+  unreachable
+bb73:
+  %89 = const "right"
+  %90 = const false
+  %91 = call noisy(%89, %90)
+  %85 = %91
+  goto bb74
+bb74:
+  %84 = %85
+  %92 = %84
+  %93 = to_string %92
+  println %93
+  %95 = %59
+  %96 = const 70
+  %97 = gt %95, %96
+  branch %97, bb77, bb78
+bb75:
+  unreachable
+bb76:
+  unreachable
+bb77:
+  %98 = const "pass"
+  %94 = %98
+  goto bb79
+bb78:
+  %99 = const "fail"
+  %94 = %99
+  goto bb79
+bb79:
+  println %94
+  return
+bb80:
+  unreachable
+bb81:
+  unreachable
+bb82:
+  unreachable

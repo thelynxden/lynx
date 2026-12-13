@@ -1,6 +1,6 @@
 [package]
 name = "lynx_runtime_build"
-description = "Builds the Lynx C runtime and garbage collector"
+description = "The Lynx C runtime sources, embedded for the compiler driver"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,4 +11,5 @@ repository.workspace = true
 [lints]
 workspace = true
 
-[dependencies]
+[build-dependencies]
+cc = "1"

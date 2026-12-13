@@ -1,0 +1,22 @@
+void main()
+{
+    string name = "Lynx";
+    println("Hello, " + name + "!");
+    println("count: " + 3 + ", ok: " + true + ", letter: " + 'x');
+    println(1 + 2 + " is three, not " + 1 + 2);
+    string greeting = "Hello";
+    greeting += ", world";
+    println(greeting);
+    println(name == "Lynx");
+    println(name != "Lynx");
+    println("tab:\tend");
+    println("quote: \" backslash: \\");
+    println("unicode: é ü 日本 😀");
+    println('é');
+    println('\u{1F600}');
+    print("no newline, ");
+    println("then newline");
+    println("");
+    println();
+    println("done");
+}

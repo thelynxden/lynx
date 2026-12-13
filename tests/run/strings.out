@@ -1,0 +1,15 @@
+Hello, Lynx!
+count: 3, ok: true, letter: x
+3 is three, not 12
+Hello, world
+true
+false
+tab:	end
+quote: " backslash: \
+unicode: é ü 日本 😀
+é
+😀
+no newline, then newline
+
+
+done

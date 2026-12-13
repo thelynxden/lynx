@@ -1,0 +1,25 @@
+void main()
+{
+    println(9.99 as integer);
+    println(-9.99 as integer);
+    println(1e20 as integer);
+    println(-1e20 as long);
+    println(300 as ubyte);
+    println(-1 as ubyte);
+    println(-1 as ulong);
+    println(65 as character);
+    println('A' as integer);
+    println('é' as integer);
+    println(255 as byte);
+    println(3000000000L as integer);
+    println(7 as double);
+    println(16777217 as float);
+    println(0.1f as double);
+    byte small = -5;
+    integer widened = small;
+    println(widened);
+    double half = 1 / 2;
+    println(half);
+    double exact = 1.0 / 2;
+    println(exact);
+}

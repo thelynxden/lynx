@@ -1,0 +1,63 @@
+boolean noisy(string label, boolean value)
+{
+    println("evaluated " + label);
+    return value;
+}
+
+void main()
+{
+    for (integer i = 0; i < 10; i++)
+    {
+        if (i % 2 == 0)
+        {
+            continue;
+        }
+        if (i > 7)
+        {
+            break;
+        }
+        print(i);
+        print(" ");
+    }
+    println();
+
+    integer n = 3;
+    while (n > 0)
+    {
+        println("while " + n);
+        n--;
+    }
+
+    integer m = 0;
+    do
+    {
+        println("do runs once");
+    }
+    while (m > 0);
+
+    for (integer row = 1; row <= 3; row++)
+    {
+        string line = "";
+        for (integer col = 1; col <= row; col++)
+        {
+            line = line + "*";
+        }
+        println(line);
+    }
+
+    integer grade = 72;
+    if (grade >= 90)
+        println("A");
+    else if (grade >= 80)
+        println("B");
+    else if (grade >= 70)
+        println("C");
+    else
+        println("F");
+
+    boolean a = noisy("left", false) && noisy("right", true);
+    println(a);
+    boolean b = noisy("left", true) || noisy("right", false);
+    println(b);
+    println(grade > 70 ? "pass" : "fail");
+}

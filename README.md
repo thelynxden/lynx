@@ -45,7 +45,7 @@ void main()
 
 ## Status
 
-**Early development. Lynx cannot compile programs yet.**
+**Early development.** Lynx compiles programs that use functions, primitive types, strings, and control flow to native executables. Classes, arrays, null safety, and the rest of the language arrive in later phases.
 
 The language design is written down, and the compiler is being built one tested phase at a time:
 
@@ -53,7 +53,9 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 1: lexer (`lynxc lex <file>`)
 - [x] Phase 2: parser (`lynxc parse --dump-ast <file>`, `lynxc check <file>`)
 - [x] Phase 3: type checking (`lynxc check <file>`, `--dump-types`)
-- [ ] Phases 4–5: IR and a C backend, ending with the first native "Hello, Lynx!"
+- [x] Phase 4: intermediate representation and its reference interpreter
+- [x] Phase 5: C backend and runtime: `lynxc build` and `lynxc run` produce native executables
+- [ ] Phase 6: the rest of the primitive types, strings, and operators
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 
@@ -80,12 +82,13 @@ The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.m
 
 ## Building from source
 
-You need Rust (stable), Go, and a C toolchain. [docs/CODE.md](docs/CODE.md) lists everything for Windows, macOS, and Linux.
+You need Rust (stable), Go, and a C compiler (Clang, GCC, or MSVC). [docs/CODE.md](docs/CODE.md) lists everything for Windows, macOS, and Linux.
 
 ```sh
 cargo build
-cargo xtask test-all                       # all Rust and Go tests
-cargo run -p lynxc -- lex docs/examples/01-hello-world.lynx
+cargo xtask test-all                                         # all Rust and Go tests
+cargo run -p lynxc -- run docs/examples/01-hello-world.lynx  # prints Hello, Lynx!
+cargo run -p lynxc -- build docs/examples/03-functions.lynx  # writes a native executable
 ```
 
 ## Built with AI

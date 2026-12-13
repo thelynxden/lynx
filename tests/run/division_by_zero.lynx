@@ -1,0 +1,13 @@
+// mode: release
+// exit-code: 1
+// stderr-contains: ArithmeticException: division by zero
+integer divide(integer a, integer b)
+{
+    return a / b;
+}
+
+void main()
+{
+    println(divide(10, 3));
+    println(divide(1, 0));
+}

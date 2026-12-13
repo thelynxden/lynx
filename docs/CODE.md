@@ -153,7 +153,8 @@ inkwell = { version = "0.11", default-features = false, features = ["llvm23-1", 
 | `clap` | `lynxc` command line |
 | `serde`, `serde_json` | Build plan input, JSON diagnostics output |
 | `ariadne` (or `codespan-reporting`) | Human-readable diagnostics with source snippets |
-| `cc`, `cmake` | Building the C runtime and Boehm GC from `build.rs` |
+| `cc` | Checks that the C runtime compiles without warnings (`build.rs`); finds MSVC on Windows at run time |
+| `jsonschema` | Tests: build plans and JSON diagnostics match `schemas/` |
 | `insta` | Snapshot tests for tokens, AST, types, and IR |
 | `libtest-mimic` | Custom test harness that turns each `.lynx` test file into a test |
 | `tempfile` | Temporary output directories in tests |
@@ -193,8 +194,9 @@ lynx/
 │   ├── lynx_codegen_llvm/       # stage 2 backend (Phase 18)
 │   ├── lynx_driver/             # build plans, pipeline orchestration, invoking the C compiler and linker
 │   ├── lynxc/                   # compiler executable
-│   └── lynx_runtime_build/      # builds runtime/ and bdwgc into static libraries
+│   └── lynx_runtime_build/      # embeds runtime/ for the driver; checks it compiles cleanly
 ├── runtime/
+│   ├── include/lynx.h           # header included by generated C
 │   ├── src/                     # C runtime
 │   └── third_party/bdwgc/       # git submodule
 ├── stdlib/                      # lynx:core, lynx:collections, ... as .lynx sources
@@ -231,6 +233,11 @@ lynx/
 | `go test ./...` (in `den/`) | All Den tests |
 | `cargo xtask test-all` | Rust tests, Den tests, then the example programs end to end |
 | `cargo xtask dist` | Release build of `lynxc`, runtime, and Den, staged into `dist/lynx-<version>-<target>/` |
+| `cargo run -p lynxc -- run file.lynx` | Compile and run a program (`--backend interp` for the IR interpreter, `--release` for release mode) |
+
+### 6.1 Which C compiler `lynxc` uses
+
+`lynxc build` and `lynxc run` compile the generated C with, in order: the compiler named by the `LYNX_CC` environment variable, `clang`, MSVC's `cl.exe` (Windows, found through the Visual Studio installation), then `gcc` or `cc`. The runtime (`runtime/`) is embedded in `lynxc` and compiled together with each program, so no library paths need to be configured.
 
 ## 7. What to do now
 

@@ -1,0 +1,14 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn main() -> i32 [lx_main__]
+  %0: str
+  %1: i32
+bb0:
+  %0 = const "exiting with 3"
+  println %0
+  %1 = const 3
+  return %1
+bb1:
+  unreachable

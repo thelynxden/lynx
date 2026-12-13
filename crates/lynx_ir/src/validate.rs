@@ -1,0 +1,465 @@
+//! IR validator (T4.2): every operand exists and every instruction is type-consistent.
+//! Lowering bugs show up here as messages instead of as broken generated code.
+
+use crate::ir::*;
+
+/// Returns one message per problem; empty when the program is valid.
+pub fn validate(program: &Program) -> Vec<String> {
+    let mut errors = Vec::new();
+    for function in &program.functions {
+        let mut v = FnValidator {
+            program,
+            f: function,
+            errors: &mut errors,
+        };
+        v.function();
+    }
+    for global in &program.globals {
+        if let Some(init) = &global.init {
+            if !const_fits(init, global.ty) {
+                errors.push(format!(
+                    "global {}: initial value does not fit {}",
+                    global.name,
+                    global.ty.name()
+                ));
+            }
+        }
+    }
+    if let Some(entry) = &program.entry {
+        match program.functions.get(entry.func.0 as usize) {
+            Some(main) if !main.params.is_empty() => {
+                errors.push("entry function takes parameters".to_string())
+            }
+            Some(main) if entry.returns_exit_code != (main.ret == Type::I32) => errors
+                .push("entry function's return type does not match returns_exit_code".to_string()),
+            Some(_) => {}
+            None => errors.push("entry function does not exist".to_string()),
+        }
+    }
+    errors
+}
+
+fn const_fits(value: &Const, ty: Type) -> bool {
+    match (value, ty) {
+        (Const::Int(v), _) => ty.int().is_some_and(|(bits, signed)| {
+            let (min, max) = if signed {
+                (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1)
+            } else {
+                (0, (1i128 << bits) - 1)
+            };
+            (min..=max).contains(v)
+        }),
+        (Const::Float(_), t) => t.is_float(),
+        (Const::Bool(_), Type::Bool)
+        | (Const::Char(_), Type::Char)
+        | (Const::Str(_), Type::Str) => true,
+        _ => false,
+    }
+}
+
+struct FnValidator<'a> {
+    program: &'a Program,
+    f: &'a Function,
+    errors: &'a mut Vec<String>,
+}
+
+impl FnValidator<'_> {
+    fn error(&mut self, message: String) {
+        self.errors.push(format!("{}: {message}", self.f.name));
+    }
+
+    /// The type of a local, or `None` (reported) when it does not exist.
+    fn ty(&mut self, local: LocalId) -> Option<Type> {
+        let ty = self.f.locals.get(local.0 as usize).map(|l| l.ty);
+        if ty.is_none() {
+            self.error(format!("uses undefined local %{}", local.0));
+        }
+        ty
+    }
+
+    fn expect(&mut self, local: LocalId, expected: Type, what: &str) {
+        if let Some(actual) = self.ty(local) {
+            if actual != expected {
+                self.error(format!(
+                    "{what}: %{} is {}, expected {}",
+                    local.0,
+                    actual.name(),
+                    expected.name()
+                ));
+            }
+        }
+    }
+
+    fn function(&mut self) {
+        for &param in &self.f.params {
+            if self.ty(param) == Some(Type::Void) {
+                self.error(format!("parameter %{} has type void", param.0));
+            }
+        }
+        if self.f.native {
+            if !self.f.blocks.is_empty() {
+                self.error("native function has a body".to_string());
+            }
+            return;
+        }
+        if self.f.blocks.is_empty() {
+            self.error("function has no blocks".to_string());
+        }
+        for (index, block) in self.f.blocks.iter().enumerate() {
+            for inst in &block.insts {
+                self.inst(index, inst);
+            }
+            self.terminator(index, &block.terminator);
+        }
+    }
+
+    fn block_exists(&mut self, from: usize, target: BlockId) {
+        if target.0 as usize >= self.f.blocks.len() {
+            self.error(format!("bb{from} jumps to missing bb{}", target.0));
+        }
+    }
+
+    fn terminator(&mut self, index: usize, terminator: &Terminator) {
+        match terminator {
+            Terminator::Goto(target) => self.block_exists(index, *target),
+            Terminator::Branch {
+                cond,
+                then,
+                otherwise,
+            } => {
+                self.expect(*cond, Type::Bool, "branch condition");
+                self.block_exists(index, *then);
+                self.block_exists(index, *otherwise);
+            }
+            Terminator::Return(Some(value)) => {
+                let ret = self.f.ret;
+                if ret == Type::Void {
+                    self.error(format!("bb{index}: void function returns a value"));
+                } else {
+                    self.expect(*value, ret, "return value");
+                }
+            }
+            Terminator::Return(None) => {
+                if self.f.ret != Type::Void {
+                    self.error(format!(
+                        "bb{index}: returns no value from a {} function",
+                        self.f.ret.name()
+                    ));
+                }
+            }
+            Terminator::Unreachable => {}
+        }
+    }
+
+    fn inst(&mut self, block: usize, inst: &Inst) {
+        match inst {
+            Inst::Const { dst, value } => {
+                if let Some(ty) = self.ty(*dst) {
+                    if !const_fits(value, ty) {
+                        self.error(format!(
+                            "bb{block}: constant does not fit %{}: {}",
+                            dst.0,
+                            ty.name()
+                        ));
+                    }
+                }
+            }
+            Inst::Copy { dst, src } => {
+                if let Some(ty) = self.ty(*src) {
+                    self.expect(*dst, ty, "copy");
+                }
+            }
+            Inst::Unary { dst, op, src, .. } => {
+                let Some(ty) = self.ty(*src) else { return };
+                self.expect(*dst, ty, "unary result");
+                let ok = match op {
+                    UnOp::Neg => ty.is_numeric(),
+                    UnOp::Not => ty == Type::Bool,
+                    UnOp::BitNot => ty.is_int(),
+                };
+                if !ok {
+                    self.error(format!("bb{block}: unary operator on {}", ty.name()));
+                }
+            }
+            Inst::Binary {
+                dst, op, lhs, rhs, ..
+            } => {
+                let (Some(left), Some(right)) = (self.ty(*lhs), self.ty(*rhs)) else {
+                    return;
+                };
+                match op {
+                    BinOp::Shl | BinOp::Shr => {
+                        if !left.is_int() || !right.is_int() {
+                            self.error(format!(
+                                "bb{block}: shift of {} by {}",
+                                left.name(),
+                                right.name()
+                            ));
+                        }
+                        self.expect(*dst, left, "shift result");
+                    }
+                    op if op.is_comparison() => {
+                        if left != right {
+                            self.error(format!(
+                                "bb{block}: compares {} with {}",
+                                left.name(),
+                                right.name()
+                            ));
+                        }
+                        let ordered = matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge);
+                        if left == Type::Void || (ordered && matches!(left, Type::Bool | Type::Str))
+                        {
+                            self.error(format!(
+                                "bb{block}: {} cannot be compared with {}",
+                                left.name(),
+                                op.name()
+                            ));
+                        }
+                        self.expect(*dst, Type::Bool, "comparison result");
+                    }
+                    _ => {
+                        if left != right {
+                            self.error(format!(
+                                "bb{block}: {} of {} and {}",
+                                op.name(),
+                                left.name(),
+                                right.name()
+                            ));
+                        }
+                        let bitwise = matches!(op, BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor);
+                        let ok = left.is_numeric() && !(bitwise && left.is_float())
+                            || (bitwise && left == Type::Bool);
+                        if !ok {
+                            self.error(format!("bb{block}: {} on {}", op.name(), left.name()));
+                        }
+                        self.expect(*dst, left, "arithmetic result");
+                    }
+                }
+            }
+            Inst::Convert { dst, src } => {
+                let (Some(from), Some(to)) = (self.ty(*src), self.ty(*dst)) else {
+                    return;
+                };
+                let ok = (from.is_numeric() && to.is_numeric())
+                    || (from == Type::Char && to.is_int())
+                    || (from.is_int() && to == Type::Char);
+                if !ok {
+                    self.error(format!(
+                        "bb{block}: cannot convert {} to {}",
+                        from.name(),
+                        to.name()
+                    ));
+                }
+            }
+            Inst::ToString { dst, src } => {
+                if self.ty(*src) == Some(Type::Void) {
+                    self.error(format!("bb{block}: to_string of void"));
+                }
+                self.expect(*dst, Type::Str, "to_string result");
+            }
+            Inst::Concat { dst, lhs, rhs } => {
+                self.expect(*lhs, Type::Str, "concat operand");
+                self.expect(*rhs, Type::Str, "concat operand");
+                self.expect(*dst, Type::Str, "concat result");
+            }
+            Inst::Print { src, .. } => {
+                if let Some(src) = src {
+                    self.expect(*src, Type::Str, "print operand");
+                }
+            }
+            Inst::Call { dst, func, args } => {
+                let Some(callee) = self.program.functions.get(func.0 as usize) else {
+                    self.error(format!("bb{block}: calls missing function {}", func.0));
+                    return;
+                };
+                if args.len() != callee.params.len() {
+                    self.error(format!(
+                        "bb{block}: {} takes {} arguments, got {}",
+                        callee.name,
+                        callee.params.len(),
+                        args.len()
+                    ));
+                    return;
+                }
+                let param_types: Vec<Type> = callee
+                    .params
+                    .iter()
+                    .map(|&p| callee.local_type(p))
+                    .collect();
+                for (&arg, ty) in args.iter().zip(param_types) {
+                    self.expect(arg, ty, "argument");
+                }
+                match (dst, callee.ret) {
+                    (None, Type::Void) => {}
+                    (Some(dst), ret) if ret != Type::Void => self.expect(*dst, ret, "call result"),
+                    _ => self.error(format!(
+                        "bb{block}: call result does not match {} returning {}",
+                        callee.name,
+                        callee.ret.name()
+                    )),
+                }
+            }
+            Inst::LoadGlobal { dst, global } | Inst::StoreGlobal { global, src: dst } => {
+                match self.program.globals.get(global.0 as usize) {
+                    Some(g) => {
+                        let ty = g.ty;
+                        self.expect(*dst, ty, "global access");
+                    }
+                    None => self.error(format!("bb{block}: uses missing global {}", global.0)),
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn function(locals: &[Type], insts: Vec<Inst>, terminator: Terminator, ret: Type) -> Program {
+        Program {
+            functions: vec![Function {
+                name: "f".into(),
+                symbol: "lx_f__".into(),
+                params: Vec::new(),
+                ret,
+                locals: locals
+                    .iter()
+                    .map(|&ty| LocalDecl { ty, name: None })
+                    .collect(),
+                blocks: vec![Block { insts, terminator }],
+                native: false,
+            }],
+            ..Program::default()
+        }
+    }
+
+    fn l(n: u32) -> LocalId {
+        LocalId(n)
+    }
+
+    #[test]
+    fn a_valid_function_has_no_errors() {
+        let program = function(
+            &[Type::I32, Type::I32, Type::I32],
+            vec![
+                Inst::Const {
+                    dst: l(0),
+                    value: Const::Int(2),
+                },
+                Inst::Const {
+                    dst: l(1),
+                    value: Const::Int(3),
+                },
+                Inst::Binary {
+                    dst: l(2),
+                    op: BinOp::Add,
+                    lhs: l(0),
+                    rhs: l(1),
+                    overflow: Overflow::Trap,
+                },
+            ],
+            Terminator::Return(Some(l(2))),
+            Type::I32,
+        );
+        assert_eq!(validate(&program), Vec::<String>::new());
+    }
+
+    #[test]
+    fn broken_functions_are_reported() {
+        let cases: Vec<(Program, &str)> = vec![
+            (
+                function(
+                    &[Type::I32],
+                    vec![Inst::Copy {
+                        dst: l(0),
+                        src: l(7),
+                    }],
+                    Terminator::Return(None),
+                    Type::Void,
+                ),
+                "undefined local %7",
+            ),
+            (
+                function(
+                    &[Type::I8],
+                    vec![Inst::Const {
+                        dst: l(0),
+                        value: Const::Int(300),
+                    }],
+                    Terminator::Return(None),
+                    Type::Void,
+                ),
+                "constant does not fit",
+            ),
+            (
+                function(
+                    &[Type::I32, Type::I64, Type::I32],
+                    vec![Inst::Binary {
+                        dst: l(2),
+                        op: BinOp::Add,
+                        lhs: l(0),
+                        rhs: l(1),
+                        overflow: Overflow::Wrap,
+                    }],
+                    Terminator::Return(None),
+                    Type::Void,
+                ),
+                "add of i32 and i64",
+            ),
+            (
+                function(
+                    &[Type::I32],
+                    vec![],
+                    Terminator::Branch {
+                        cond: l(0),
+                        then: BlockId(0),
+                        otherwise: BlockId(0),
+                    },
+                    Type::Void,
+                ),
+                "branch condition",
+            ),
+            (
+                function(&[], vec![], Terminator::Goto(BlockId(5)), Type::Void),
+                "missing bb5",
+            ),
+            (
+                function(&[], vec![], Terminator::Return(None), Type::I32),
+                "returns no value",
+            ),
+            (
+                function(
+                    &[Type::Str, Type::Str],
+                    vec![Inst::Convert {
+                        dst: l(1),
+                        src: l(0),
+                    }],
+                    Terminator::Return(None),
+                    Type::Void,
+                ),
+                "cannot convert str",
+            ),
+            (
+                function(
+                    &[Type::Bool],
+                    vec![Inst::Call {
+                        dst: None,
+                        func: FuncId(9),
+                        args: vec![],
+                    }],
+                    Terminator::Return(None),
+                    Type::Void,
+                ),
+                "missing function",
+            ),
+        ];
+        for (program, expected) in cases {
+            let errors = validate(&program);
+            assert!(
+                errors.iter().any(|e| e.contains(expected)),
+                "expected `{expected}` in {errors:?}"
+            );
+        }
+    }
+}

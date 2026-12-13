@@ -12,3 +12,18 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+lynx_codegen_c.workspace = true
+lynx_diagnostics.workspace = true
+lynx_ir.workspace = true
+lynx_runtime_build = { path = "../lynx_runtime_build" }
+lynx_sema.workspace = true
+lynx_syntax.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+cc = "1"
+
+[dev-dependencies]
+insta.workspace = true
+jsonschema = { version = "0.66", default-features = false }

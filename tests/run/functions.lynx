@@ -1,0 +1,49 @@
+long factorial(integer n)
+{
+    if (n <= 1)
+    {
+        return 1L;
+    }
+    return n * factorial(n - 1);
+}
+
+integer fibonacci(integer n)
+{
+    return n < 2 ? n : fibonacci(n - 1) + fibonacci(n - 2);
+}
+
+string describe(integer value)
+{
+    return "integer " + value;
+}
+
+string describe(double value)
+{
+    return "double " + value;
+}
+
+string describe(string value)
+{
+    return "string " + value;
+}
+
+integer gcd(integer a, integer b)
+{
+    while (b != 0)
+    {
+        integer t = b;
+        b = a % b;
+        a = t;
+    }
+    return a;
+}
+
+void main()
+{
+    println(factorial(20));
+    println(fibonacci(20));
+    println(describe(42));
+    println(describe(2.5));
+    println(describe("text"));
+    println(gcd(1071, 462));
+}

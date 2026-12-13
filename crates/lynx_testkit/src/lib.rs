@@ -471,12 +471,16 @@ fn stem(path: &Path) -> String {
         .into_owned()
 }
 
-/// Turns test cases into libtest-mimic trials.
-pub fn trials(cases: Vec<TestCase>, compiler: Arc<dyn Compiler>) -> Vec<Trial> {
+/// Turns test cases into libtest-mimic trials. A non-empty `variant` (such as the backend)
+/// is appended to each name: `run::hello@c`.
+pub fn trials(cases: Vec<TestCase>, compiler: Arc<dyn Compiler>, variant: &str) -> Vec<Trial> {
     cases
         .into_iter()
         .map(|case| {
-            let name = format!("{}::{}", case.kind.prefix(), case.name);
+            let mut name = format!("{}::{}", case.kind.prefix(), case.name);
+            if !variant.is_empty() {
+                name = format!("{name}@{variant}");
+            }
             let ignored = fs::read_to_string(case.headers_file.as_ref().unwrap_or(&case.source))
                 .ok()
                 .and_then(|text| parse_headers(&text).ok())

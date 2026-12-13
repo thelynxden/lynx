@@ -1,0 +1,236 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn main() -> void [lx_main__]
+  %0: i32
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: str
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: str
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: str
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: str
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: str
+  %26: i32
+  %27: i32
+  %28: i32
+  %29: str
+  %30: i32
+  %31: i32
+  %32: i32
+  %33: i32
+  %34: str
+  %35: i32
+  %36: i32
+  %37: i32
+  %38: str
+  %39: i32
+  %40: i32
+  %41: i32
+  %42: str
+  %43: i32
+  %44: i32
+  %45: i32
+  %46: str
+  %47: i32
+  %48: i32
+  %49: str
+  %50: i32 (i)
+  %51: i32
+  %52: i32
+  %53: i32
+  %54: i32
+  %55: i32
+  %56: str
+  %57: i32
+  %58: i32
+  %59: i32
+  %60: i32
+  %61: i32
+  %62: i32
+  %63: i32
+  %64: i32
+  %65: i32
+  %66: i32
+  %67: str
+  %68: i8 (b)
+  %69: i8
+  %70: i8 (c)
+  %71: i8
+  %72: i8
+  %73: i8
+  %74: i8
+  %75: str
+  %76: u32 (big)
+  %77: u32
+  %78: u32
+  %79: str
+  %80: i64 (mixed)
+  %81: u32
+  %82: u32
+  %83: u32
+  %84: i64
+  %85: i64
+  %86: str
+  %87: u64 (huge)
+  %88: u64
+  %89: u64
+  %90: str
+  %91: i32 (one)
+  %92: i32
+  %93: i32
+  %94: i32
+  %95: i32
+  %96: str
+  %97: u8 (shifted)
+  %98: u8
+  %99: u8
+  %100: u8
+  %101: u8
+  %102: str
+bb0:
+  %0 = const 1
+  %1 = const 2
+  %2 = const 3
+  %3 = mul.trap %1, %2
+  %4 = add.trap %0, %3
+  %5 = const 4
+  %6 = sub.trap %4, %5
+  %7 = to_string %6
+  println %7
+  %8 = const 7
+  %9 = const 2
+  %10 = div.trap %8, %9
+  %11 = to_string %10
+  println %11
+  %12 = const 7
+  %13 = neg.trap %12
+  %14 = const 2
+  %15 = div.trap %13, %14
+  %16 = to_string %15
+  println %16
+  %17 = const 7
+  %18 = const 3
+  %19 = rem.trap %17, %18
+  %20 = to_string %19
+  println %20
+  %21 = const 7
+  %22 = neg.trap %21
+  %23 = const 3
+  %24 = rem.trap %22, %23
+  %25 = to_string %24
+  println %25
+  %26 = const 1
+  %27 = const 10
+  %28 = shl %26, %27
+  %29 = to_string %28
+  println %29
+  %30 = const 16
+  %31 = neg.trap %30
+  %32 = const 2
+  %33 = shr %31, %32
+  %34 = to_string %33
+  println %34
+  %35 = const 240
+  %36 = const 60
+  %37 = and %35, %36
+  %38 = to_string %37
+  println %38
+  %39 = const 240
+  %40 = const 15
+  %41 = or %39, %40
+  %42 = to_string %41
+  println %42
+  %43 = const 255
+  %44 = const 15
+  %45 = xor %43, %44
+  %46 = to_string %45
+  println %46
+  %47 = const 0
+  %48 = bitnot %47
+  %49 = to_string %48
+  println %49
+  %51 = const 41
+  %50 = %51
+  %52 = %50
+  %53 = const 1
+  %54 = add.trap %52, %53
+  %50 = %54
+  %55 = %50
+  %56 = to_string %55
+  println %56
+  %57 = %50
+  %58 = const 8
+  %59 = add.trap %57, %58
+  %50 = %59
+  %60 = %50
+  %61 = const 2
+  %62 = mul.trap %60, %61
+  %50 = %62
+  %63 = %50
+  %64 = const 1
+  %65 = sub.trap %63, %64
+  %50 = %65
+  %66 = %50
+  %67 = to_string %66
+  println %67
+  %69 = const 100
+  %68 = %69
+  %71 = %68
+  %72 = const 27
+  %73 = add.trap %71, %72
+  %70 = %73
+  %74 = %70
+  %75 = to_string %74
+  println %75
+  %77 = const 4000000000
+  %76 = %77
+  %78 = %76
+  %79 = to_string %78
+  println %79
+  %81 = const 3
+  %82 = %76
+  %83 = add.trap %81, %82
+  %84 = convert %83
+  %80 = %84
+  %85 = %80
+  %86 = to_string %85
+  println %86
+  %88 = const 18446744073709551615
+  %87 = %88
+  %89 = %87
+  %90 = to_string %89
+  println %90
+  %92 = const 1
+  %91 = %92
+  %93 = %91
+  %94 = const 33
+  %95 = shl %93, %94
+  %96 = to_string %95
+  println %96
+  %98 = const 129
+  %97 = %98
+  %99 = %97
+  %100 = const 1
+  %101 = shr %99, %100
+  %102 = to_string %101
+  println %102
+  return

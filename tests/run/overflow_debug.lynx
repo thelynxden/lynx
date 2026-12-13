@@ -1,0 +1,9 @@
+// exit-code: 1
+// stderr-contains: OverflowException
+void main()
+{
+    integer max = 2147483647;
+    println("before");
+    integer next = max + 1;
+    println(next);
+}

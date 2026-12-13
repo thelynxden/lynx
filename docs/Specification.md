@@ -159,7 +159,7 @@ integer cents = (price * 100) as integer;   // truncates toward zero
 ubyte low = 300 as ubyte;                   // keeps the low 8 bits: 44
 ```
 
-Floating-point to integer conversion truncates toward zero and saturates at the target's range; NaN converts to `0`. Integer narrowing keeps the low bits. `as` also converts `character` to and from the integer types (`'A' as integer` is `65`).
+Floating-point to integer conversion truncates toward zero and saturates at the target's range; NaN converts to `0`. Integer narrowing keeps the low bits. `as` also converts `character` to and from the integer types (`'A' as integer` is `65`); an integer that is not a Unicode scalar value (a surrogate, a negative number, or more than `0x10FFFF`) converts to U+FFFD, the replacement character.
 
 There are no implicit conversions to or from `boolean`.
 
@@ -218,7 +218,7 @@ async Task<integer> main(string[] args)
 
 - `args` holds the command-line arguments, excluding the program name.
 - An `integer` result is the process exit code. Otherwise the exit code is `0`.
-- An uncaught exception prints its type, message, and stack trace to standard error and exits with code `1`.
+- An uncaught exception prints its type, message, and stack trace to standard error and exits with code `1`, for example `Uncaught OverflowException: integer overflow`. (Stack traces arrive with exceptions in Phase 11.)
 - Module initialization (§19.6) completes before `main` runs.
 
 ### 5.3 Prelude

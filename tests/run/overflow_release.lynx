@@ -1,0 +1,14 @@
+// mode: release
+void main()
+{
+    integer max = 2147483647;
+    println(max + 1);
+    byte b = 127;
+    b++;
+    println(b);
+    ulong zero = 0uL;
+    println(zero - 1uL);
+    long min = -9223372036854775807L - 1L;
+    println(-min);
+    println(min / -1L);
+}

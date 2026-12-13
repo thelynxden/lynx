@@ -1,0 +1,296 @@
+//! The Lynx intermediate representation (docs/TASKS.md T4.1).
+//!
+//! Typed and non-SSA: every value lives in a function-local slot (`%n`), and functions are
+//! lists of basic blocks that end in a terminator. This is easy to emit as C and to give to
+//! LLVM later, whose `mem2reg` pass builds SSA form.
+
+/// Value types. `isize`/`usize` are lowered to 64-bit integers (every target is 64-bit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Type {
+    Void,
+    Bool,
+    I8,
+    I16,
+    I32,
+    I64,
+    U8,
+    U16,
+    U32,
+    U64,
+    F32,
+    F64,
+    /// A Unicode scalar value.
+    Char,
+    /// An immutable UTF-8 string.
+    Str,
+}
+
+impl Type {
+    /// Bit width and signedness of an integer type.
+    pub fn int(self) -> Option<(u32, bool)> {
+        Some(match self {
+            Type::I8 => (8, true),
+            Type::I16 => (16, true),
+            Type::I32 => (32, true),
+            Type::I64 => (64, true),
+            Type::U8 => (8, false),
+            Type::U16 => (16, false),
+            Type::U32 => (32, false),
+            Type::U64 => (64, false),
+            _ => return None,
+        })
+    }
+
+    pub fn is_int(self) -> bool {
+        self.int().is_some()
+    }
+
+    pub fn is_float(self) -> bool {
+        matches!(self, Type::F32 | Type::F64)
+    }
+
+    pub fn is_numeric(self) -> bool {
+        self.is_int() || self.is_float()
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Type::Void => "void",
+            Type::Bool => "bool",
+            Type::I8 => "i8",
+            Type::I16 => "i16",
+            Type::I32 => "i32",
+            Type::I64 => "i64",
+            Type::U8 => "u8",
+            Type::U16 => "u16",
+            Type::U32 => "u32",
+            Type::U64 => "u64",
+            Type::F32 => "f32",
+            Type::F64 => "f64",
+            Type::Char => "char",
+            Type::Str => "str",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LocalId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct BlockId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FuncId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GlobalId(pub u32);
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Const {
+    /// An integer value that fits the destination's type.
+    Int(i128),
+    Float(f64),
+    Bool(bool),
+    Char(char),
+    Str(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnOp {
+    Neg,
+    Not,
+    BitNot,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BinOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    BitAnd,
+    BitOr,
+    BitXor,
+    /// The shift count is masked to the operand's bit width (Specification §8.2).
+    Shl,
+    /// Arithmetic for signed operands, logical for unsigned ones.
+    Shr,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+impl BinOp {
+    pub fn is_comparison(self) -> bool {
+        matches!(
+            self,
+            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge
+        )
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BinOp::Add => "add",
+            BinOp::Sub => "sub",
+            BinOp::Mul => "mul",
+            BinOp::Div => "div",
+            BinOp::Rem => "rem",
+            BinOp::BitAnd => "and",
+            BinOp::BitOr => "or",
+            BinOp::BitXor => "xor",
+            BinOp::Shl => "shl",
+            BinOp::Shr => "shr",
+            BinOp::Eq => "eq",
+            BinOp::Ne => "ne",
+            BinOp::Lt => "lt",
+            BinOp::Le => "le",
+            BinOp::Gt => "gt",
+            BinOp::Ge => "ge",
+        }
+    }
+}
+
+/// What integer arithmetic does when the result does not fit (Specification §4.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Overflow {
+    /// Release builds: keep the low bits.
+    Wrap,
+    /// Debug builds: stop with `OverflowException`.
+    Trap,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Inst {
+    Const {
+        dst: LocalId,
+        value: Const,
+    },
+    Copy {
+        dst: LocalId,
+        src: LocalId,
+    },
+    Unary {
+        dst: LocalId,
+        op: UnOp,
+        src: LocalId,
+        overflow: Overflow,
+    },
+    /// Arithmetic and bitwise operations have operands and result of one type (shifts:
+    /// the count may be any integer type). Comparisons produce `bool`. Integer division
+    /// by zero always stops with `ArithmeticException`.
+    Binary {
+        dst: LocalId,
+        op: BinOp,
+        lhs: LocalId,
+        rhs: LocalId,
+        overflow: Overflow,
+    },
+    /// Numeric and character conversion to the destination's type (Specification §4.2).
+    Convert {
+        dst: LocalId,
+        src: LocalId,
+    },
+    /// Any value to its `toString()` text.
+    ToString {
+        dst: LocalId,
+        src: LocalId,
+    },
+    Concat {
+        dst: LocalId,
+        lhs: LocalId,
+        rhs: LocalId,
+    },
+    /// `print`/`println` of a string; `println()` has no `src`.
+    Print {
+        src: Option<LocalId>,
+        newline: bool,
+    },
+    Call {
+        dst: Option<LocalId>,
+        func: FuncId,
+        args: Vec<LocalId>,
+    },
+    LoadGlobal {
+        dst: LocalId,
+        global: GlobalId,
+    },
+    StoreGlobal {
+        global: GlobalId,
+        src: LocalId,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Terminator {
+    Goto(BlockId),
+    Branch {
+        cond: LocalId,
+        then: BlockId,
+        otherwise: BlockId,
+    },
+    Return(Option<LocalId>),
+    /// The end of a block that control can never reach.
+    Unreachable,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    pub insts: Vec<Inst>,
+    pub terminator: Terminator,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalDecl {
+    pub ty: Type,
+    /// The source name, for locals that are Lynx variables or parameters.
+    pub name: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Function {
+    /// The Lynx name, for diagnostics and dumps.
+    pub name: String,
+    /// The linker symbol: mangled for Lynx functions, the plain name for `native` ones.
+    pub symbol: String,
+    pub params: Vec<LocalId>,
+    pub ret: Type,
+    pub locals: Vec<LocalDecl>,
+    /// Empty for `native` functions. Block 0 is the entry.
+    pub blocks: Vec<Block>,
+    pub native: bool,
+}
+
+impl Function {
+    pub fn local_type(&self, local: LocalId) -> Type {
+        self.locals[local.0 as usize].ty
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Global {
+    pub name: String,
+    pub symbol: String,
+    pub ty: Type,
+    /// The value before module initialization runs; the type's default when `None`.
+    pub init: Option<Const>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub func: FuncId,
+    /// `integer main()`: its result is the process exit code.
+    pub returns_exit_code: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Program {
+    pub functions: Vec<Function>,
+    pub globals: Vec<Global>,
+    /// Runs the top-level variable initializers that are not constants, before `main`.
+    pub init: Option<FuncId>,
+    pub entry: Option<Entry>,
+}

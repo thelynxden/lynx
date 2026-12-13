@@ -129,3 +129,178 @@ fn check_reports_type_errors() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stdout).contains("\"code\":\"E0103\""));
 }
+
+/// A fresh directory for one test, removed afterwards.
+struct Scratch(std::path::PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("lynxc_cli_{}_{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Scratch(dir)
+    }
+    fn file(&self, name: &str, contents: &str) -> std::path::PathBuf {
+        let path = self.0.join(name);
+        std::fs::write(&path, contents).unwrap();
+        path
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn exe(path: std::path::PathBuf) -> std::path::PathBuf {
+    let mut name = path.file_name().unwrap().to_os_string();
+    name.push(std::env::consts::EXE_SUFFIX);
+    path.with_file_name(name)
+}
+
+#[test]
+fn build_writes_a_native_executable() {
+    let dir = Scratch::new("build");
+    let source = dir.file(
+        "hello.lynx",
+        "void main()\n{\n    println(\"Hello, native!\");\n}\n",
+    );
+    let output = lynxc(&["build", source.to_str().unwrap()]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let program = exe(dir.0.join("hello"));
+    let run = Command::new(&program)
+        .output()
+        .expect("the built program runs");
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "Hello, native!\n");
+}
+
+#[test]
+fn build_from_a_plan() {
+    let dir = Scratch::new("plan");
+    dir.file(
+        "main.lynx",
+        "integer main()\n{\n    println(\"from plan\");\n    return 4;\n}\n",
+    );
+    let plan = dir.file(
+        "build-plan.json",
+        r#"{"version": 1, "entry": "main.lynx", "output": "out/app", "mode": "release"}"#,
+    );
+    let output = lynxc(&["build", "--plan", plan.to_str().unwrap()]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let run = Command::new(exe(dir.0.join("out/app"))).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "from plan\n");
+    assert_eq!(run.status.code(), Some(4));
+}
+
+#[test]
+fn bad_plans_are_rejected() {
+    let dir = Scratch::new("bad_plan");
+    let plan = dir.file(
+        "plan.json",
+        r#"{"version": 9, "entry": "a.lynx", "output": "a", "mode": "debug"}"#,
+    );
+    let output = lynxc(&["build", "--plan", plan.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("version 9"));
+}
+
+#[test]
+fn run_forwards_the_exit_code_and_modes() {
+    let dir = Scratch::new("modes");
+    let source = dir.file(
+        "wrap.lynx",
+        "integer main()\n{\n    integer max = 2147483647;\n    println(max + 1);\n    return 7;\n}\n",
+    );
+    for backend in ["c", "interp"] {
+        let release = lynxc(&[
+            "run",
+            "--release",
+            "--backend",
+            backend,
+            source.to_str().unwrap(),
+        ]);
+        assert_eq!(
+            String::from_utf8_lossy(&release.stdout),
+            "-2147483648\n",
+            "{backend}"
+        );
+        assert_eq!(release.status.code(), Some(7), "{backend}");
+
+        let debug = lynxc(&["run", "--backend", backend, source.to_str().unwrap()]);
+        assert_eq!(debug.status.code(), Some(1), "{backend}");
+        assert!(
+            String::from_utf8_lossy(&debug.stderr).contains("OverflowException"),
+            "{backend}"
+        );
+    }
+}
+
+#[test]
+fn compile_errors_stop_build_and_run() {
+    let dir = Scratch::new("errors");
+    let source = dir.file("bad.lynx", "void main()\n{\n    integer x = \"no\";\n}\n");
+    for args in [vec!["build"], vec!["run"]] {
+        let mut args = args.clone();
+        args.push(source.to_str().unwrap());
+        let output = lynxc(&args);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("E0103"));
+    }
+}
+
+#[test]
+fn the_interpreter_refuses_native_functions() {
+    let dir = Scratch::new("native");
+    let source = dir.file(
+        "native.lynx",
+        "native integer abs(integer value);\n\nvoid main()\n{\n    println(abs(-5));\n}\n",
+    );
+    let interp = lynxc(&["run", "--backend", "interp", source.to_str().unwrap()]);
+    assert_eq!(interp.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&interp.stderr).contains("native"));
+    // The C backend links it against the C library's `abs`.
+    let native = lynxc(&["run", source.to_str().unwrap()]);
+    assert_eq!(
+        String::from_utf8_lossy(&native.stdout),
+        "5\n",
+        "{}",
+        String::from_utf8_lossy(&native.stderr)
+    );
+}
+
+#[test]
+fn build_can_emit_c_and_dump_ir() {
+    let dir = Scratch::new("emit");
+    let source = dir.file("add.lynx", "integer add(integer a, integer b)\n{\n    return a + b;\n}\n\nvoid main()\n{\n    println(add(1, 2));\n}\n");
+    let c_file = dir.0.join("add.c");
+    let output = lynxc(&[
+        "build",
+        "--dump-ir",
+        "--emit-c",
+        c_file.to_str().unwrap(),
+        source.to_str().unwrap(),
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout)
+            .contains("fn add(%0: i32, %1: i32) -> i32 [lx_add__i32_i32]")
+    );
+    assert!(
+        std::fs::read_to_string(&c_file)
+            .unwrap()
+            .contains("static int32_t lx_add__i32_i32(int32_t l0, int32_t l1)")
+    );
+}

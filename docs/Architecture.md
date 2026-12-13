@@ -175,7 +175,7 @@ Allocation, write barriers, and stack walking are emitted directly by the compil
 | Standard library | Strings, collections, filesystem, networking, HTTP, JSON, higher-level concurrency |
 | External packages | Reusable functionality outside the standard library |
 
-The runtime is a small C library (later possibly Lynx) linked into every program. Its startup sequence:
+The runtime is a small C library (later possibly Lynx) linked into every program. Until the garbage collector arrives (Phase 8), its source is embedded in `lynxc` and compiled together with each program; after that it becomes a prebuilt static library shipped in `lib/runtime`. Its startup sequence:
 
 1. Initialize the garbage collector and the executor.
 2. Run module initializers in dependency order (Specification §19.6).

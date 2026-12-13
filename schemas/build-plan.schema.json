@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/thelynxden/lynx/blob/main/schemas/build-plan.schema.json",
+  "title": "Lynx build plan",
+  "description": "Written by Den and read by `lynxc build --plan` (Architecture §2.2). Relative paths are relative to the directory of the plan file.",
+  "type": "object",
+  "required": ["version", "entry", "output", "mode"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "description": "Format version. Increased on any incompatible change.",
+      "const": 1
+    },
+    "entry": {
+      "description": "The .lynx file that contains `main`.",
+      "type": "string",
+      "minLength": 1
+    },
+    "output": {
+      "description": "Path of the executable to write.",
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "description": "`debug` checks integer overflow; `release` optimizes and wraps.",
+      "enum": ["debug", "release"]
+    }
+  }
+}

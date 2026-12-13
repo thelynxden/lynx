@@ -138,24 +138,24 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 4 — Lynx IR and lowering
 
-- [ ] **T4.1** Define Lynx IR: typed, non-SSA, with explicit locals and basic blocks. Simple to emit as C and to give to LLVM, whose `mem2reg` pass builds SSA. *Test:* unit tests constructing IR by hand.
-- [ ] **T4.2** IR validator: type-consistent instructions, every block terminated, no use of undefined locals. *Test:* unit tests with deliberately broken IR.
-- [ ] **T4.3** Lower expressions and statements: short-circuit operators, `? :`, all loops, `break`/`continue`. *Test:* IR snapshots.
-- [ ] **T4.4** Insert overflow checks in Debug mode and division-by-zero checks in all modes (§4.1). *Test:* IR snapshots in both modes.
-- [ ] **T4.5** `lynxc build --dump-ir`. *Test:* snapshots for every run test.
-- [ ] **T4.6** IR interpreter, used as the reference for semantics. *Test:* all run tests produce the expected output under the interpreter.
+- [x] **T4.1** Define Lynx IR: typed, non-SSA, with explicit locals and basic blocks. Simple to emit as C and to give to LLVM, whose `mem2reg` pass builds SSA. *Test:* unit tests constructing IR by hand.
+- [x] **T4.2** IR validator: type-consistent instructions, every block terminated, no use of undefined locals. *Test:* unit tests with deliberately broken IR.
+- [x] **T4.3** Lower expressions and statements: short-circuit operators, `? :`, all loops, `break`/`continue`. *Test:* IR snapshots.
+- [x] **T4.4** Insert overflow checks in Debug mode and division-by-zero checks in all modes (§4.1). *Test:* IR snapshots in both modes.
+- [x] **T4.5** `lynxc build --dump-ir`. *Test:* snapshots for every run test.
+- [x] **T4.6** IR interpreter, used as the reference for semantics. *Test:* all run tests produce the expected output under the interpreter.
 
 ## Phase 5 — C backend, runtime, and driver
 
 **Milestone 1:** `01-hello-world.lynx` becomes a native executable on Windows, macOS, and Linux.
 
-- [ ] **T5.1** C emitter: map types to `<stdint.h>` types, functions, locals, blocks as labels and `goto`. Define the name-mangling scheme (module path, name, parameter types). *Test:* snapshots of generated C; the generated C compiles warning-free with Clang, GCC, and MSVC.
-- [ ] **T5.2** Runtime v0 in C: process entry, calling Lynx `main`, exit codes, `println` for primitives and strings, string representation (pointer and byte length, UTF-8), and a fatal-error path. *Test:* C unit tests built by CMake.
-- [ ] **T5.3** `lynx_runtime_build`: builds the runtime as a static library for the current target from `build.rs`. *Test:* builds in CI on all three platforms.
-- [ ] **T5.4** Driver: find a C compiler (Clang first; on Windows fall back to MSVC through the Visual Studio installation), compile the generated C, link with the runtime, and produce an executable. Clear errors when no C compiler or linker is found. *Test:* integration test builds and runs hello world.
-- [ ] **T5.5** Commands `lynxc build <file> -o <out>` and `lynxc run <file> [args]`. *Test:* run tests use `lynxc run`.
-- [ ] **T5.6** Build-plan input (`--plan <file>`) and JSON diagnostics (`--message-format json`), with JSON Schema files in `schemas/` (Architecture §2.2). *Test:* schema validation of produced JSON; a plan-based build test.
-- [ ] **T5.7** Debug and Release modes: optimization flags for the C compiler, overflow checks on or off. *Test:* the same program in both modes, including one that overflows.
+- [x] **T5.1** C emitter: map types to `<stdint.h>` types, functions, locals, blocks as labels and `goto`. Define the name-mangling scheme (module path, name, parameter types). *Test:* snapshots of generated C; the generated C compiles warning-free with Clang, GCC, and MSVC.
+- [x] **T5.2** Runtime v0 in C: process entry, calling Lynx `main`, exit codes, `println` for primitives and strings, string representation (pointer and byte length, UTF-8), and a fatal-error path. *Test:* C unit tests built by CMake.
+- [x] **T5.3** `lynx_runtime_build`: builds the runtime as a static library for the current target from `build.rs`. *Test:* builds in CI on all three platforms.
+- [x] **T5.4** Driver: find a C compiler (Clang first; on Windows fall back to MSVC through the Visual Studio installation), compile the generated C, link with the runtime, and produce an executable. Clear errors when no C compiler or linker is found. *Test:* integration test builds and runs hello world.
+- [x] **T5.5** Commands `lynxc build <file> -o <out>` and `lynxc run <file> [args]`. *Test:* run tests use `lynxc run`.
+- [x] **T5.6** Build-plan input (`--plan <file>`) and JSON diagnostics (`--message-format json`), with JSON Schema files in `schemas/` (Architecture §2.2). *Test:* schema validation of produced JSON; a plan-based build test.
+- [x] **T5.7** Debug and Release modes: optimization flags for the C compiler, overflow checks on or off. *Test:* the same program in both modes, including one that overflows.
 - [ ] **T5.8** Turn on the run-test harness in CI for all three platforms. *Test:* examples 01 and 03 pass everywhere.
 
 ## Phase 6 — Primitives, strings, and operators

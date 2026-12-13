@@ -1,0 +1,77 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn main() -> void [lx_main__]
+  %0: i32 (max)
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: str
+  %6: i8 (b)
+  %7: i8
+  %8: i8
+  %9: i8
+  %10: i8
+  %11: i8
+  %12: str
+  %13: u64 (zero)
+  %14: u64
+  %15: u64
+  %16: u64
+  %17: u64
+  %18: str
+  %19: i64 (min)
+  %20: i64
+  %21: i64
+  %22: i64
+  %23: i64
+  %24: i64
+  %25: i64
+  %26: str
+  %27: i64
+  %28: i64
+  %29: i64
+  %30: i64
+  %31: str
+bb0:
+  %1 = const 2147483647
+  %0 = %1
+  %2 = %0
+  %3 = const 1
+  %4 = add.trap %2, %3
+  %5 = to_string %4
+  println %5
+  %7 = const 127
+  %6 = %7
+  %8 = %6
+  %9 = const 1
+  %10 = add.trap %8, %9
+  %6 = %10
+  %11 = %6
+  %12 = to_string %11
+  println %12
+  %14 = const 0
+  %13 = %14
+  %15 = %13
+  %16 = const 1
+  %17 = sub.trap %15, %16
+  %18 = to_string %17
+  println %18
+  %20 = const 9223372036854775807
+  %21 = neg.trap %20
+  %22 = const 1
+  %23 = sub.trap %21, %22
+  %19 = %23
+  %24 = %19
+  %25 = neg.trap %24
+  %26 = to_string %25
+  println %26
+  %27 = %19
+  %28 = const 1
+  %29 = neg.trap %28
+  %30 = div.trap %27, %29
+  %31 = to_string %30
+  println %31
+  return

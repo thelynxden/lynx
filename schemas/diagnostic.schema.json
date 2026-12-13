@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/thelynxden/lynx/blob/main/schemas/diagnostic.schema.json",
+  "title": "Lynx diagnostic",
+  "description": "One line of `lynxc --message-format json` output (Architecture §2.2).",
+  "type": "object",
+  "required": ["version", "severity", "code", "message", "labels", "notes", "help"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "description": "Format version. Increased on any incompatible change.",
+      "const": 1
+    },
+    "severity": { "enum": ["error", "warning", "note"] },
+    "code": {
+      "description": "Stable diagnostic code, or null for diagnostics without one.",
+      "oneOf": [
+        { "type": "string", "pattern": "^E[0-9]{4}$" },
+        { "type": "null" }
+      ]
+    },
+    "message": { "type": "string" },
+    "labels": {
+      "description": "Source locations. Empty for diagnostics without a location.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/label" }
+    },
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "help": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "label": {
+      "type": "object",
+      "required": ["file", "start", "end", "line", "column", "end_line", "end_column", "message", "primary"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string" },
+        "start": { "description": "Byte offset, inclusive.", "type": "integer", "minimum": 0 },
+        "end": { "description": "Byte offset, exclusive.", "type": "integer", "minimum": 0 },
+        "line": { "description": "1-based.", "type": "integer", "minimum": 1 },
+        "column": { "description": "1-based, in characters.", "type": "integer", "minimum": 1 },
+        "end_line": { "type": "integer", "minimum": 1 },
+        "end_column": { "type": "integer", "minimum": 1 },
+        "message": { "type": "string" },
+        "primary": { "type": "boolean" }
+      }
+    }
+  }
+}

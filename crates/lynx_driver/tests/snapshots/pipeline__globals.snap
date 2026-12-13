@@ -1,0 +1,82 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+global LIMIT: i32 = 64
+global counter: i32 = default
+global computed: i32 = default
+global label: str = default
+
+fn square(%0: i32) -> i32 [lx_square__i32]
+  %1: i32
+  %2: i32
+  %3: i32
+bb0:
+  %1 = %0
+  %2 = %0
+  %3 = mul.trap %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn bump() -> void [lx_bump__]
+  %0: i32
+  %1: i32
+  %2: i32
+bb0:
+  %0 = load counter
+  %1 = const 1
+  %2 = add.trap %0, %1
+  store counter, %2
+  return
+
+fn main() -> void [lx_main__]
+  %0: i32
+  %1: str
+  %2: i32
+  %3: str
+  %4: str
+  %5: i32
+  %6: str
+  %7: str
+  %8: i32
+  %9: i32
+  %10: str
+bb0:
+  %0 = load LIMIT
+  %1 = to_string %0
+  println %1
+  %2 = load computed
+  %3 = to_string %2
+  println %3
+  call bump()
+  call bump()
+  call bump()
+  %4 = load label
+  %5 = load counter
+  %6 = to_string %5
+  %7 = concat %4, %6
+  println %7
+  %8 = const 100
+  store counter, %8
+  call bump()
+  %9 = load counter
+  %10 = to_string %9
+  println %10
+  return
+
+fn <init>() -> void [lx__init]
+  %0: i32
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: str
+bb0:
+  %0 = const 7
+  %1 = call square(%0)
+  %2 = const 1
+  %3 = add.trap %1, %2
+  store computed, %3
+  %4 = const "count: "
+  store label, %4
+  return

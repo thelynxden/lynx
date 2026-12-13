@@ -1,0 +1,140 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn main() -> void [lx_main__]
+  %0: str (name)
+  %1: str
+  %2: str
+  %3: str
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+  %13: bool
+  %14: str
+  %15: str
+  %16: str
+  %17: str
+  %18: char
+  %19: str
+  %20: str
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: str
+  %25: str
+  %26: str
+  %27: i32
+  %28: str
+  %29: str
+  %30: i32
+  %31: str
+  %32: str
+  %33: str (greeting)
+  %34: str
+  %35: str
+  %36: str
+  %37: str
+  %38: str
+  %39: str
+  %40: str
+  %41: bool
+  %42: str
+  %43: str
+  %44: str
+  %45: bool
+  %46: str
+  %47: str
+  %48: str
+  %49: str
+  %50: char
+  %51: str
+  %52: char
+  %53: str
+  %54: str
+  %55: str
+  %56: str
+  %57: str
+bb0:
+  %1 = const "Lynx"
+  %0 = %1
+  %2 = const "Hello, "
+  %3 = %0
+  %4 = concat %2, %3
+  %5 = const "!"
+  %6 = concat %4, %5
+  println %6
+  %7 = const "count: "
+  %8 = const 3
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = const ", ok: "
+  %12 = concat %10, %11
+  %13 = const true
+  %14 = to_string %13
+  %15 = concat %12, %14
+  %16 = const ", letter: "
+  %17 = concat %15, %16
+  %18 = const 'x'
+  %19 = to_string %18
+  %20 = concat %17, %19
+  println %20
+  %21 = const 1
+  %22 = const 2
+  %23 = add.trap %21, %22
+  %24 = const " is three, not "
+  %25 = to_string %23
+  %26 = concat %25, %24
+  %27 = const 1
+  %28 = to_string %27
+  %29 = concat %26, %28
+  %30 = const 2
+  %31 = to_string %30
+  %32 = concat %29, %31
+  println %32
+  %34 = const "Hello"
+  %33 = %34
+  %35 = %33
+  %36 = const ", world"
+  %37 = concat %35, %36
+  %33 = %37
+  %38 = %33
+  println %38
+  %39 = %0
+  %40 = const "Lynx"
+  %41 = eq %39, %40
+  %42 = to_string %41
+  println %42
+  %43 = %0
+  %44 = const "Lynx"
+  %45 = ne %43, %44
+  %46 = to_string %45
+  println %46
+  %47 = const "tab:\tend"
+  println %47
+  %48 = const "quote: \" backslash: \\"
+  println %48
+  %49 = const "unicode: é ü 日本 😀"
+  println %49
+  %50 = const 'é'
+  %51 = to_string %50
+  println %51
+  %52 = const '😀'
+  %53 = to_string %52
+  println %53
+  %54 = const "no newline, "
+  print %54
+  %55 = const "then newline"
+  println %55
+  %56 = const ""
+  println %56
+  println
+  %57 = const "done"
+  println %57
+  return

@@ -1,6 +1,6 @@
 [package]
 name = "lynx_ir"
-description = "Lynx intermediate representation and lowering"
+description = "Lynx intermediate representation, lowering, validation, and interpreter"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,3 +12,9 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+lynx_diagnostics.workspace = true
+lynx_sema.workspace = true
+lynx_syntax.workspace = true
+
+[dev-dependencies]
+insta.workspace = true

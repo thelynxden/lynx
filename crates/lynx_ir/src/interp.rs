@@ -1,0 +1,657 @@
+//! IR interpreter (T4.6): the reference semantics. Every run test executes both here and
+//! through the C backend, and the two must agree.
+
+use std::io::Write;
+use std::rc::Rc;
+
+use crate::ir::*;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Value {
+    Int(i128),
+    Float(f64),
+    Bool(bool),
+    Char(char),
+    Str(Rc<str>),
+    Void,
+}
+
+/// Why a program stopped early.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Trap {
+    Overflow,
+    DivisionByZero,
+    StackOverflow,
+}
+
+impl Trap {
+    /// The same text the C runtime prints (runtime/src/lynx_runtime.c).
+    fn message(self) -> &'static str {
+        match self {
+            Trap::Overflow => "Uncaught OverflowException: integer overflow",
+            Trap::DivisionByZero => "Uncaught ArithmeticException: division by zero",
+            Trap::StackOverflow => "Fatal error: stack overflow",
+        }
+    }
+}
+
+/// Deepest call nesting before the interpreter reports a stack overflow.
+const MAX_CALL_DEPTH: u32 = 20_000;
+
+/// Runs a program and returns its exit code. Output goes to `stdout`; uncaught errors are
+/// reported on `stderr` with exit code 1.
+pub fn run(program: &Program, stdout: &mut dyn Write, stderr: &mut dyn Write) -> i32 {
+    let mut machine = Machine {
+        program,
+        globals: program
+            .globals
+            .iter()
+            .map(|g| {
+                g.init
+                    .as_ref()
+                    .map_or_else(|| default_value(g.ty), |c| const_value(c, g.ty))
+            })
+            .collect(),
+        stdout,
+        depth: 0,
+    };
+    let result: Result<i32, Trap> = (|| {
+        if let Some(init) = program.init {
+            machine.call(init, Vec::new())?;
+        }
+        let Some(entry) = &program.entry else {
+            return Ok(0);
+        };
+        let value = machine.call(entry.func, Vec::new())?;
+        Ok(match value {
+            Value::Int(code) if entry.returns_exit_code => code as i32,
+            _ => 0,
+        })
+    })();
+    let _ = machine.stdout.flush();
+    match result {
+        Ok(code) => code,
+        Err(trap) => {
+            let _ = writeln!(stderr, "{}", trap.message());
+            1
+        }
+    }
+}
+
+struct Machine<'a> {
+    program: &'a Program,
+    globals: Vec<Value>,
+    stdout: &'a mut dyn Write,
+    depth: u32,
+}
+
+fn default_value(ty: Type) -> Value {
+    match ty {
+        Type::Void => Value::Void,
+        Type::Bool => Value::Bool(false),
+        Type::F32 | Type::F64 => Value::Float(0.0),
+        Type::Char => Value::Char('\0'),
+        Type::Str => Value::Str(Rc::from("")),
+        _ => Value::Int(0),
+    }
+}
+
+fn const_value(value: &Const, ty: Type) -> Value {
+    match value {
+        Const::Int(v) => Value::Int(*v),
+        Const::Float(v) if ty == Type::F32 => Value::Float(f64::from(*v as f32)),
+        Const::Float(v) => Value::Float(*v),
+        Const::Bool(v) => Value::Bool(*v),
+        Const::Char(c) => Value::Char(*c),
+        Const::Str(s) => Value::Str(Rc::from(s.as_str())),
+    }
+}
+
+/// Keeps the low `bits` bits of `value`, as a signed or unsigned number.
+fn wrap(value: i128, bits: u32, signed: bool) -> i128 {
+    let mask = if bits == 128 {
+        u128::MAX
+    } else {
+        (1u128 << bits) - 1
+    };
+    let low = (value as u128) & mask;
+    if signed && bits < 128 && low >> (bits - 1) == 1 {
+        (low | !mask) as i128
+    } else {
+        low as i128
+    }
+}
+
+fn fits(value: i128, bits: u32, signed: bool) -> bool {
+    wrap(value, bits, signed) == value
+}
+
+impl Machine<'_> {
+    fn call(&mut self, func: FuncId, args: Vec<Value>) -> Result<Value, Trap> {
+        if self.depth >= MAX_CALL_DEPTH {
+            return Err(Trap::StackOverflow);
+        }
+        self.depth += 1;
+        let result = self.execute(func, args);
+        self.depth -= 1;
+        result
+    }
+
+    fn execute(&mut self, func: FuncId, args: Vec<Value>) -> Result<Value, Trap> {
+        let f = &self.program.functions[func.0 as usize];
+        assert!(
+            !f.native,
+            "native function `{}` cannot be interpreted",
+            f.name
+        );
+        let mut locals: Vec<Value> = f.locals.iter().map(|l| default_value(l.ty)).collect();
+        for (&param, arg) in f.params.iter().zip(args) {
+            locals[param.0 as usize] = arg;
+        }
+        let mut block = 0usize;
+        loop {
+            let current = &f.blocks[block];
+            for inst in &current.insts {
+                self.inst(f, &mut locals, inst)?;
+            }
+            match &current.terminator {
+                Terminator::Goto(target) => block = target.0 as usize,
+                Terminator::Branch {
+                    cond,
+                    then,
+                    otherwise,
+                } => {
+                    let Value::Bool(c) = locals[cond.0 as usize] else {
+                        unreachable!("validated: branch on bool")
+                    };
+                    block = if c { then.0 } else { otherwise.0 } as usize;
+                }
+                Terminator::Return(value) => {
+                    return Ok(value.map_or(Value::Void, |v| locals[v.0 as usize].clone()));
+                }
+                Terminator::Unreachable => {
+                    unreachable!("reached an unreachable block in `{}`", f.name)
+                }
+            }
+        }
+    }
+
+    fn inst(&mut self, f: &Function, locals: &mut [Value], inst: &Inst) -> Result<(), Trap> {
+        let get = |locals: &[Value], id: LocalId| locals[id.0 as usize].clone();
+        match inst {
+            Inst::Const { dst, value } => {
+                locals[dst.0 as usize] = const_value(value, f.local_type(*dst))
+            }
+            Inst::Copy { dst, src } => locals[dst.0 as usize] = get(locals, *src),
+            Inst::Unary {
+                dst,
+                op,
+                src,
+                overflow,
+            } => {
+                let ty = f.local_type(*src);
+                let result = unary(*op, get(locals, *src), ty, *overflow)?;
+                locals[dst.0 as usize] = result;
+            }
+            Inst::Binary {
+                dst,
+                op,
+                lhs,
+                rhs,
+                overflow,
+            } => {
+                let ty = f.local_type(*lhs);
+                let result = binary(*op, get(locals, *lhs), get(locals, *rhs), ty, *overflow)?;
+                locals[dst.0 as usize] = result;
+            }
+            Inst::Convert { dst, src } => {
+                let result = convert(get(locals, *src), f.local_type(*src), f.local_type(*dst));
+                locals[dst.0 as usize] = result;
+            }
+            Inst::ToString { dst, src } => {
+                let text = to_string(&get(locals, *src), f.local_type(*src));
+                locals[dst.0 as usize] = Value::Str(Rc::from(text));
+            }
+            Inst::Concat { dst, lhs, rhs } => {
+                let (Value::Str(a), Value::Str(b)) = (get(locals, *lhs), get(locals, *rhs)) else {
+                    unreachable!("validated: concat of strings")
+                };
+                locals[dst.0 as usize] = Value::Str(Rc::from(format!("{a}{b}")));
+            }
+            Inst::Print { src, newline } => {
+                if let Some(src) = src {
+                    let Value::Str(text) = get(locals, *src) else {
+                        unreachable!("validated: print of a string")
+                    };
+                    let _ = self.stdout.write_all(text.as_bytes());
+                }
+                if *newline {
+                    let _ = self.stdout.write_all(b"\n");
+                }
+            }
+            Inst::Call { dst, func, args } => {
+                let args = args.iter().map(|&a| get(locals, a)).collect();
+                let result = self.call(*func, args)?;
+                if let Some(dst) = dst {
+                    locals[dst.0 as usize] = result;
+                }
+            }
+            Inst::LoadGlobal { dst, global } => {
+                locals[dst.0 as usize] = self.globals[global.0 as usize].clone()
+            }
+            Inst::StoreGlobal { global, src } => {
+                self.globals[global.0 as usize] = get(locals, *src)
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Rounds a float result to the precision of its type.
+fn float(value: f64, ty: Type) -> Value {
+    Value::Float(if ty == Type::F32 {
+        f64::from(value as f32)
+    } else {
+        value
+    })
+}
+
+fn unary(op: UnOp, value: Value, ty: Type, overflow: Overflow) -> Result<Value, Trap> {
+    Ok(match (op, value) {
+        (UnOp::Neg, Value::Int(v)) => {
+            let (bits, signed) = ty.int().expect("integer type");
+            let result = -v;
+            if overflow == Overflow::Trap && !fits(result, bits, signed) {
+                return Err(Trap::Overflow);
+            }
+            Value::Int(wrap(result, bits, signed))
+        }
+        (UnOp::Neg, Value::Float(v)) => float(-v, ty),
+        (UnOp::Not, Value::Bool(b)) => Value::Bool(!b),
+        (UnOp::BitNot, Value::Int(v)) => {
+            let (bits, signed) = ty.int().expect("integer type");
+            Value::Int(wrap(!v, bits, signed))
+        }
+        (op, value) => unreachable!("validated: {op:?} on {value:?}"),
+    })
+}
+
+fn binary(
+    op: BinOp,
+    left: Value,
+    right: Value,
+    ty: Type,
+    overflow: Overflow,
+) -> Result<Value, Trap> {
+    use BinOp as B;
+    Ok(match (left, right) {
+        (Value::Int(a), Value::Int(b)) => {
+            let (bits, signed) = ty.int().expect("integer operands");
+            let checked = |result: Option<i128>| -> Result<Value, Trap> {
+                match result {
+                    Some(r) if fits(r, bits, signed) => Ok(Value::Int(r)),
+                    _ if overflow == Overflow::Trap => Err(Trap::Overflow),
+                    // Wrapping: compute modulo 2^128 and keep the low bits.
+                    _ => Ok(Value::Int(wrap(wrapping(op, a, b), bits, signed))),
+                }
+            };
+            match op {
+                B::Add => checked(a.checked_add(b))?,
+                B::Sub => checked(a.checked_sub(b))?,
+                B::Mul => checked(a.checked_mul(b))?,
+                B::Div | B::Rem if b == 0 => return Err(Trap::DivisionByZero),
+                // MIN / -1 overflows; MIN % -1 is 0 (Java and C# agree).
+                B::Div => checked(a.checked_div(b))?,
+                B::Rem => Value::Int(a % b),
+                B::BitAnd => Value::Int(wrap(a & b, bits, signed)),
+                B::BitOr => Value::Int(wrap(a | b, bits, signed)),
+                B::BitXor => Value::Int(wrap(a ^ b, bits, signed)),
+                B::Shl => {
+                    let count = (b as u128 as u32) & (bits - 1);
+                    Value::Int(wrap(((a as u128) << count) as i128, bits, signed))
+                }
+                B::Shr => {
+                    let count = (b as u128 as u32) & (bits - 1);
+                    Value::Int(a >> count) // arithmetic for signed; unsigned values are non-negative
+                }
+                B::Eq => Value::Bool(a == b),
+                B::Ne => Value::Bool(a != b),
+                B::Lt => Value::Bool(a < b),
+                B::Le => Value::Bool(a <= b),
+                B::Gt => Value::Bool(a > b),
+                B::Ge => Value::Bool(a >= b),
+            }
+        }
+        (Value::Float(a), Value::Float(b)) => match op {
+            B::Add => float(a + b, ty),
+            B::Sub => float(a - b, ty),
+            B::Mul => float(a * b, ty),
+            B::Div => float(a / b, ty),
+            B::Rem => float(a % b, ty), // fmod semantics, like C
+            B::Eq => Value::Bool(a == b),
+            B::Ne => Value::Bool(a != b),
+            B::Lt => Value::Bool(a < b),
+            B::Le => Value::Bool(a <= b),
+            B::Gt => Value::Bool(a > b),
+            B::Ge => Value::Bool(a >= b),
+            _ => unreachable!("validated: {op:?} on floats"),
+        },
+        (Value::Bool(a), Value::Bool(b)) => Value::Bool(match op {
+            B::BitAnd => a & b,
+            B::BitOr => a | b,
+            B::BitXor | B::Ne => a != b,
+            B::Eq => a == b,
+            _ => unreachable!("validated: {op:?} on booleans"),
+        }),
+        (Value::Char(a), Value::Char(b)) => Value::Bool(match op {
+            B::Eq => a == b,
+            B::Ne => a != b,
+            B::Lt => a < b,
+            B::Le => a <= b,
+            B::Gt => a > b,
+            B::Ge => a >= b,
+            _ => unreachable!("validated: {op:?} on characters"),
+        }),
+        (Value::Str(a), Value::Str(b)) => Value::Bool(match op {
+            B::Eq => a == b,
+            B::Ne => a != b,
+            _ => unreachable!("validated: {op:?} on strings"),
+        }),
+        (a, b) => unreachable!("validated: {op:?} on {a:?} and {b:?}"),
+    })
+}
+
+/// Two's-complement result of an arithmetic operation, modulo 2^128.
+fn wrapping(op: BinOp, a: i128, b: i128) -> i128 {
+    match op {
+        BinOp::Add => a.wrapping_add(b),
+        BinOp::Sub => a.wrapping_sub(b),
+        BinOp::Mul => a.wrapping_mul(b),
+        BinOp::Div => a.wrapping_div(b),
+        _ => unreachable!("only arithmetic can overflow"),
+    }
+}
+
+/// Specification §4.2: integers wrap to the target's width, floats truncate toward zero and
+/// saturate (NaN becomes 0), and invalid code points become U+FFFD.
+fn convert(value: Value, from: Type, to: Type) -> Value {
+    match (value, to) {
+        (Value::Int(v), to) if to.is_int() => {
+            let (bits, signed) = to.int().expect("integer");
+            Value::Int(wrap(v, bits, signed))
+        }
+        (Value::Int(v), to) if to.is_float() => float(v as f64, to),
+        (Value::Int(v), Type::Char) => Value::Char(
+            u32::try_from(v)
+                .ok()
+                .and_then(char::from_u32)
+                .unwrap_or('\u{FFFD}'),
+        ),
+        (Value::Float(v), to) if to.is_float() => float(v, to),
+        (Value::Float(v), to) if to.is_int() => {
+            let (bits, signed) = to.int().expect("integer");
+            let (min, max) = if signed {
+                (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1)
+            } else {
+                (0, (1i128 << bits) - 1)
+            };
+            // `as i128` truncates toward zero, saturates, and maps NaN to 0.
+            Value::Int((v as i128).clamp(min, max))
+        }
+        (Value::Char(c), to) if to.is_int() => {
+            let (bits, signed) = to.int().expect("integer");
+            Value::Int(wrap(c as i128, bits, signed))
+        }
+        (value, to) => unreachable!(
+            "validated: convert {value:?} from {} to {}",
+            from.name(),
+            to.name()
+        ),
+    }
+}
+
+fn to_string(value: &Value, ty: Type) -> String {
+    match value {
+        Value::Int(v) => v.to_string(),
+        Value::Float(v) => format_float(*v, ty == Type::F32),
+        Value::Bool(b) => b.to_string(),
+        Value::Char(c) => c.to_string(),
+        Value::Str(s) => s.to_string(),
+        Value::Void => "void".to_string(),
+    }
+}
+
+/// The text of a floating-point number: the shortest `%g` form that reads back as the same
+/// value, with `.0` added to whole numbers, and `NaN`/`Infinity` spelled out. The C runtime
+/// implements the same rules (`lynx_str_from_f64`).
+///
+/// shortcut: these are the provisional rules from Phase 4; T6.3 settles the final format.
+pub fn format_float(value: f64, single: bool) -> String {
+    if value.is_nan() {
+        return "NaN".to_string();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
+    }
+    let max_precision = if single { 9 } else { 17 };
+    let mut text = format_g(value, max_precision);
+    for precision in 1..=max_precision {
+        let candidate = format_g(value, precision);
+        let round_trips = if single {
+            candidate
+                .parse::<f32>()
+                .is_ok_and(|v| f64::from(v) == value)
+        } else {
+            candidate.parse::<f64>().is_ok_and(|v| v == value)
+        };
+        if round_trips {
+            text = candidate;
+            break;
+        }
+    }
+    if !text.contains(['.', 'e']) {
+        text.push_str(".0");
+    }
+    text
+}
+
+/// C's `printf("%.*g", precision, value)`.
+pub fn format_g(value: f64, precision: usize) -> String {
+    let precision = precision.max(1);
+    if value == 0.0 {
+        return if value.is_sign_negative() { "-0" } else { "0" }.to_string();
+    }
+    let scientific = format!("{:.*e}", precision - 1, value);
+    let (mantissa, exponent) = scientific.split_once('e').expect("Rust exponent format");
+    let exponent: i32 = exponent.parse().expect("exponent digits");
+    if exponent < -4 || exponent >= precision as i32 {
+        let mantissa = strip_zeros(mantissa);
+        let sign = if exponent < 0 { '-' } else { '+' };
+        format!("{mantissa}e{sign}{:02}", exponent.abs())
+    } else {
+        let decimals = (precision as i32 - 1 - exponent).max(0) as usize;
+        strip_zeros(&format!("{value:.decimals$}")).to_string()
+    }
+}
+
+fn strip_zeros(text: &str) -> &str {
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrapping_keeps_low_bits() {
+        assert_eq!(wrap(128, 8, true), -128);
+        assert_eq!(wrap(-1, 8, false), 255);
+        assert_eq!(wrap(300, 8, false), 44);
+        assert_eq!(wrap(i64::MAX as i128 + 1, 64, true), i64::MIN as i128);
+    }
+
+    #[test]
+    fn integer_arithmetic_traps_or_wraps() {
+        let max = Value::Int(i32::MAX as i128);
+        let one = Value::Int(1);
+        assert_eq!(
+            binary(
+                BinOp::Add,
+                max.clone(),
+                one.clone(),
+                Type::I32,
+                Overflow::Trap
+            ),
+            Err(Trap::Overflow)
+        );
+        assert_eq!(
+            binary(BinOp::Add, max, one, Type::I32, Overflow::Wrap),
+            Ok(Value::Int(i32::MIN as i128))
+        );
+        let min = Value::Int(i32::MIN as i128);
+        let minus_one = Value::Int(-1);
+        assert_eq!(
+            binary(
+                BinOp::Div,
+                min.clone(),
+                minus_one.clone(),
+                Type::I32,
+                Overflow::Trap
+            ),
+            Err(Trap::Overflow)
+        );
+        assert_eq!(
+            binary(
+                BinOp::Div,
+                min.clone(),
+                minus_one.clone(),
+                Type::I32,
+                Overflow::Wrap
+            ),
+            Ok(Value::Int(i32::MIN as i128))
+        );
+        assert_eq!(
+            binary(BinOp::Rem, min, minus_one, Type::I32, Overflow::Trap),
+            Ok(Value::Int(0))
+        );
+        assert_eq!(
+            binary(
+                BinOp::Div,
+                Value::Int(1),
+                Value::Int(0),
+                Type::I32,
+                Overflow::Wrap
+            ),
+            Err(Trap::DivisionByZero)
+        );
+        let big = Value::Int(u64::MAX as i128);
+        assert_eq!(
+            binary(
+                BinOp::Mul,
+                big.clone(),
+                big.clone(),
+                Type::U64,
+                Overflow::Wrap
+            ),
+            Ok(Value::Int(1))
+        );
+        assert_eq!(
+            binary(BinOp::Mul, big.clone(), big, Type::U64, Overflow::Trap),
+            Err(Trap::Overflow)
+        );
+    }
+
+    #[test]
+    fn shifts_mask_their_count() {
+        assert_eq!(
+            binary(
+                BinOp::Shl,
+                Value::Int(1),
+                Value::Int(33),
+                Type::I32,
+                Overflow::Wrap
+            ),
+            Ok(Value::Int(2))
+        );
+        assert_eq!(
+            binary(
+                BinOp::Shr,
+                Value::Int(-8),
+                Value::Int(1),
+                Type::I32,
+                Overflow::Wrap
+            ),
+            Ok(Value::Int(-4))
+        );
+        assert_eq!(
+            binary(
+                BinOp::Shl,
+                Value::Int(1),
+                Value::Int(31),
+                Type::I32,
+                Overflow::Wrap
+            ),
+            Ok(Value::Int(i32::MIN as i128))
+        );
+    }
+
+    #[test]
+    fn conversions_follow_the_specification() {
+        assert_eq!(
+            convert(Value::Float(9.99), Type::F64, Type::I32),
+            Value::Int(9)
+        );
+        assert_eq!(
+            convert(Value::Float(-9.99), Type::F64, Type::I32),
+            Value::Int(-9)
+        );
+        assert_eq!(
+            convert(Value::Float(1e20), Type::F64, Type::I32),
+            Value::Int(i32::MAX as i128)
+        );
+        assert_eq!(
+            convert(Value::Float(f64::NAN), Type::F64, Type::I32),
+            Value::Int(0)
+        );
+        assert_eq!(
+            convert(Value::Float(-5.0), Type::F64, Type::U8),
+            Value::Int(0)
+        );
+        assert_eq!(
+            convert(Value::Int(300), Type::I32, Type::U8),
+            Value::Int(44)
+        );
+        assert_eq!(
+            convert(Value::Int(65), Type::I32, Type::Char),
+            Value::Char('A')
+        );
+        assert_eq!(
+            convert(Value::Int(0xD800), Type::I32, Type::Char),
+            Value::Char('\u{FFFD}')
+        );
+        assert_eq!(
+            convert(Value::Char('é'), Type::Char, Type::I32),
+            Value::Int(233)
+        );
+    }
+
+    #[test]
+    fn float_text() {
+        assert_eq!(format_float(3.0, false), "3.0");
+        assert_eq!(format_float(0.1, false), "0.1");
+        assert_eq!(format_float(3.5, false), "3.5");
+        assert_eq!(format_float(1.0 / 3.0, false), "0.3333333333333333");
+        assert_eq!(format_float(1e21, false), "1e+21");
+        assert_eq!(format_float(1.5e-7, false), "1.5e-07");
+        assert_eq!(format_float(123456.0, false), "123456.0");
+        assert_eq!(format_float(-0.0, false), "-0.0");
+        assert_eq!(format_float(f64::NAN, false), "NaN");
+        assert_eq!(format_float(f64::NEG_INFINITY, false), "-Infinity");
+        assert_eq!(format_float(f64::from(0.1f32), true), "0.1");
+        assert_eq!(format_float(100000000000000000.0, false), "1e+17");
+    }
+}

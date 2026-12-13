@@ -12,3 +12,4 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+lynx_ir.workspace = true

@@ -1,0 +1,165 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn main() -> void [lx_main__]
+  %0: f64
+  %1: i32
+  %2: str
+  %3: f64
+  %4: f64
+  %5: i32
+  %6: str
+  %7: f64
+  %8: i32
+  %9: str
+  %10: f64
+  %11: f64
+  %12: i64
+  %13: str
+  %14: i32
+  %15: u8
+  %16: str
+  %17: i32
+  %18: i32
+  %19: u8
+  %20: str
+  %21: i32
+  %22: i32
+  %23: u64
+  %24: str
+  %25: i32
+  %26: char
+  %27: str
+  %28: char
+  %29: i32
+  %30: str
+  %31: char
+  %32: i32
+  %33: str
+  %34: i32
+  %35: i8
+  %36: str
+  %37: i64
+  %38: i32
+  %39: str
+  %40: i32
+  %41: f64
+  %42: str
+  %43: i32
+  %44: f32
+  %45: str
+  %46: f32
+  %47: f64
+  %48: str
+  %49: i8 (small)
+  %50: i8
+  %51: i8
+  %52: i32 (widened)
+  %53: i8
+  %54: i32
+  %55: i32
+  %56: str
+  %57: f64 (half)
+  %58: i32
+  %59: i32
+  %60: i32
+  %61: f64
+  %62: f64
+  %63: str
+  %64: f64 (exact)
+  %65: f64
+  %66: f64
+  %67: f64
+  %68: f64
+  %69: str
+bb0:
+  %0 = const 9.99
+  %1 = convert %0
+  %2 = to_string %1
+  println %2
+  %3 = const 9.99
+  %4 = neg %3
+  %5 = convert %4
+  %6 = to_string %5
+  println %6
+  %7 = const 1e20
+  %8 = convert %7
+  %9 = to_string %8
+  println %9
+  %10 = const 1e20
+  %11 = neg %10
+  %12 = convert %11
+  %13 = to_string %12
+  println %13
+  %14 = const 300
+  %15 = convert %14
+  %16 = to_string %15
+  println %16
+  %17 = const 1
+  %18 = neg.trap %17
+  %19 = convert %18
+  %20 = to_string %19
+  println %20
+  %21 = const 1
+  %22 = neg.trap %21
+  %23 = convert %22
+  %24 = to_string %23
+  println %24
+  %25 = const 65
+  %26 = convert %25
+  %27 = to_string %26
+  println %27
+  %28 = const 'A'
+  %29 = convert %28
+  %30 = to_string %29
+  println %30
+  %31 = const 'é'
+  %32 = convert %31
+  %33 = to_string %32
+  println %33
+  %34 = const 255
+  %35 = convert %34
+  %36 = to_string %35
+  println %36
+  %37 = const 3000000000
+  %38 = convert %37
+  %39 = to_string %38
+  println %39
+  %40 = const 7
+  %41 = convert %40
+  %42 = to_string %41
+  println %42
+  %43 = const 16777217
+  %44 = convert %43
+  %45 = to_string %44
+  println %45
+  %46 = const 0.10000000149011612
+  %47 = convert %46
+  %48 = to_string %47
+  println %48
+  %50 = const 5
+  %51 = neg.trap %50
+  %49 = %51
+  %53 = %49
+  %54 = convert %53
+  %52 = %54
+  %55 = %52
+  %56 = to_string %55
+  println %56
+  %58 = const 1
+  %59 = const 2
+  %60 = div.trap %58, %59
+  %61 = convert %60
+  %57 = %61
+  %62 = %57
+  %63 = to_string %62
+  println %63
+  %65 = const 1.0
+  %66 = const 2.0
+  %67 = div %65, %66
+  %64 = %67
+  %68 = %64
+  %69 = to_string %68
+  println %69
+  return

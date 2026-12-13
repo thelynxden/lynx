@@ -1,0 +1,27 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+fn main() -> void [lx_main__]
+  %0: i32 (max)
+  %1: i32
+  %2: str
+  %3: i32 (next)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: str
+bb0:
+  %1 = const 2147483647
+  %0 = %1
+  %2 = const "before"
+  println %2
+  %4 = %0
+  %5 = const 1
+  %6 = add.trap %4, %5
+  %3 = %6
+  %7 = %3
+  %8 = to_string %7
+  println %8
+  return

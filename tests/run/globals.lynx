@@ -1,0 +1,27 @@
+final integer LIMIT = 10 * 6 + 4;
+integer counter;
+integer computed = square(7) + 1;
+string label = "count: ";
+
+integer square(integer x)
+{
+    return x * x;
+}
+
+void bump()
+{
+    counter++;
+}
+
+void main()
+{
+    println(LIMIT);
+    println(computed);
+    bump();
+    bump();
+    bump();
+    println(label + counter);
+    counter = 100;
+    bump();
+    println(counter);
+}
