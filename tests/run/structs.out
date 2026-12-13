@@ -1,0 +1,26 @@
+Point { x: 1, y: 2 }
+Point { x: 4, y: 6 }
+7
+Point { x: 0, y: 0 }
+1 50
+1 101
+Line { from: Point { x: 6, y: 3 }, to: Point { x: 1, y: 99 }, label: line }
+1 -1
+Card { suit: SPADES, rank: 1, faceUp: false }
+true
+true
+false
+true
+true
+Empty {}
+5 20 2
+20 10 4
+7
+0 of 3
+21.5 C
+It is 21.5 C today
+Reading { temperature: 21.5 C, place: Oslo }
+6
+Line { from: Point { x: 0, y: 0 }, to: Point { x: 1, y: 1 }, label: line }
+Point { x: 7, y: 80 }
+Point { x: 1, y: 2 }

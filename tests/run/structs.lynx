@@ -1,0 +1,179 @@
+// T7.1 to T7.4: struct literals, defaults, value semantics, methods, constructors, static
+// members, and the generated == and toString().
+enum Suit
+{
+    HEARTS,
+    SPADES
+}
+
+struct Point
+{
+    integer x;
+    integer y;
+
+    Point plus(Point other)
+    {
+        return Point { x: x + other.x, y: y + other.y };
+    }
+
+    // Members can be used without `this.`, and methods can call each other.
+    integer manhattan()
+    {
+        return abs(x) + abs(this.y);
+    }
+
+    integer abs(integer value)
+    {
+        return value < 0 ? -value : value;
+    }
+
+    static Point origin()
+    {
+        return Point { x: 0, y: 0 };
+    }
+}
+
+struct Line
+{
+    Point from;
+    Point to = Point { x: 1, y: 1 };
+    string label = "line";
+}
+
+struct Card
+{
+    Suit suit;
+    integer rank = 1;
+    boolean faceUp;
+}
+
+struct Counter
+{
+    static integer created = 0;
+    static final integer LIMIT = 3;
+    private integer value;
+
+    Counter(integer start)
+    {
+        value = start;
+        created++;
+    }
+
+    // Overloaded constructor; `return;` ends it early with the fields set so far.
+    Counter()
+    {
+        this.value = 10;
+        created += 1;
+        if (created > LIMIT)
+        {
+            return;
+        }
+        this.value = this.value * 2;
+    }
+
+    integer get()
+    {
+        return value;
+    }
+
+    Counter incremented()
+    {
+        return new Counter(value + 1);
+    }
+}
+
+struct Celsius
+{
+    double degrees;
+
+    string toString()
+    {
+        return degrees + " C";
+    }
+}
+
+struct Reading
+{
+    Celsius temperature;
+    string place;
+}
+
+struct Empty
+{
+}
+
+Point shift(Point p)
+{
+    // Parameters are copies: this does not change the caller's value.
+    p.x = p.x + 100;
+    return p;
+}
+
+Line globalLine;
+Point corner = Point { x: 7, y: 8 };
+
+void main()
+{
+    Point a = Point { x: 1, y: 2 };
+    Point b = Point { y: 4, x: 3 };
+    println(a);
+    println(a.plus(b));
+    println(Point { x: -3, y: 4 }.manhattan());
+    println(Point.origin());
+
+    // Assignment, arguments, and return values copy.
+    Point c = a;
+    c.x = 50;
+    println(a.x + " " + c.x);
+    Point shifted = shift(a);
+    println(a.x + " " + shifted.x);
+
+    // Nested fields can be assigned in place.
+    Line line = Line { from: a };
+    line.to.y = 99;
+    line.from.x += 5;
+    line.from.y++;
+    println(line);
+    Line other = line;
+    other.to.x = -1;
+    println(line.to.x + " " + other.to.x);
+
+    // Omitted fields use their initializer or their type's default.
+    Card card = Card { suit: Suit.SPADES };
+    println(card);
+
+    // Equality is field by field.
+    println(a == Point { x: 1, y: 2 });
+    println(a != b);
+    println(line == other);
+    Line same = line;
+    println(line == same);
+    println(Empty {} == Empty {});
+    println(Empty {});
+
+    // Constructors and static members.
+    Counter first = new Counter(5);
+    Counter second = new Counter();
+    println(first.get() + " " + second.get() + " " + Counter.created);
+    Counter third = new Counter();
+    Counter fourth = new Counter();
+    println(third.get() + " " + fourth.get() + " " + Counter.created);
+    println(first.incremented().incremented().get());
+    Counter.created = 0;
+    println(Counter.created + " of " + Counter.LIMIT);
+
+    // A declared toString() replaces the generated one, also inside other structs.
+    Celsius warm = Celsius { degrees: 21.5 };
+    println(warm);
+    println("It is " + warm + " today");
+    println(Reading { temperature: warm, place: "Oslo" });
+    println(warm.toString().length());
+
+    // Globals without an initializer run the fields' initializers.
+    println(globalLine);
+    corner.y = 80;
+    println(corner);
+
+    var inferred = true ? a : b;
+    println(inferred.toString());
+}

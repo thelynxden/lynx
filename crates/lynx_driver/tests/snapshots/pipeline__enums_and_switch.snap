@@ -1,0 +1,940 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+struct Pixel { color: Color, brightness: i32 }
+enum Color { RED, GREEN, BLUE }
+enum Empty {  }
+
+global favorite: Color = default
+global calls: i32 = default
+
+fn next(%0: Color) -> Color [lx_next__E5Color]
+  %1: Color
+  %2: Color
+  %3: Color
+  %4: bool
+  %5: Color
+  %6: Color
+  %7: bool
+  %8: Color
+  %9: Color
+  %10: bool
+  %11: Color
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = eq %2, %3
+  branch %4, bb2, bb3
+bb1:
+  return %1
+bb2:
+  %5 = const 1
+  %1 = %5
+  goto bb1
+bb3:
+  %6 = const 1
+  %7 = eq %2, %6
+  branch %7, bb6, bb7
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %8 = const 2
+  %1 = %8
+  goto bb1
+bb7:
+  %9 = const 2
+  %10 = eq %2, %9
+  branch %10, bb10, bb11
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  %11 = const 0
+  %1 = %11
+  goto bb1
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn size(%0: i32) -> str [lx_size__i32]
+  %1: str
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: str
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: bool
+  %10: i32
+  %11: bool
+  %12: str
+  %13: i32
+  %14: bool
+  %15: str
+  %16: str
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = eq %2, %3
+  branch %4, bb2, bb3
+bb1:
+  return %1
+bb2:
+  %5 = const "none"
+  %1 = %5
+  goto bb1
+bb3:
+  %6 = const 1
+  %7 = eq %2, %6
+  branch %7, bb6, bb7
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = const "few"
+  %1 = %12
+  goto bb1
+bb7:
+  %8 = const 2
+  %9 = eq %2, %8
+  branch %9, bb6, bb9
+bb8:
+  unreachable
+bb9:
+  %10 = const 3
+  %11 = eq %2, %10
+  branch %11, bb6, bb11
+bb10:
+  unreachable
+bb11:
+  %13 = const -1
+  %14 = eq %2, %13
+  branch %14, bb14, bb15
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  %15 = const "negative one"
+  %1 = %15
+  goto bb1
+bb15:
+  %16 = const "many"
+  %1 = %16
+  goto bb1
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+
+fn counted(%0: i32) -> i32 [lx_counted__i32]
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: i32
+bb0:
+  %1 = load calls
+  %2 = const 1
+  %3 = add.trap %1, %2
+  store calls, %3
+  %4 = %0
+  return %4
+bb1:
+  unreachable
+
+fn main() -> void [lx_main__]
+  %0: Color (c)
+  %1: Color
+  %2: Color
+  %3: str
+  %4: Color
+  %5: str
+  %6: str
+  %7: str
+  %8: Color
+  %9: i32
+  %10: str
+  %11: str
+  %12: str
+  %13: str
+  %14: Color
+  %15: str
+  %16: str
+  %17: Color
+  %18: i32
+  %19: str
+  %20: Color
+  %21: Color
+  %22: bool
+  %23: str
+  %24: Color
+  %25: Color
+  %26: bool
+  %27: str
+  %28: Color
+  %29: Color
+  %30: Color
+  %31: Color
+  %32: bool
+  %33: str
+  %34: Color
+  %35: str
+  %36: Color
+  %37: i32
+  %38: Pixel
+  %39: str
+  %40: Color
+  %41: i32
+  %42: Pixel
+  %43: Color
+  %44: i32
+  %45: Pixel
+  %46: bool
+  %47: str
+  %48: i32 (i)
+  %49: i32
+  %50: i32
+  %51: i32
+  %52: bool
+  %53: i32
+  %54: str
+  %55: str
+  %56: str
+  %57: i32
+  %58: str
+  %59: str
+  %60: i32
+  %61: i32
+  %62: i32
+  %63: Color (color)
+  %64: Color
+  %65: Color
+  %66: Color
+  %67: bool
+  %68: Color
+  %69: Color
+  %70: bool
+  %71: str
+  %72: str
+  %73: Color
+  %74: bool
+  %75: Color
+  %76: bool
+  %77: str
+  %78: Color
+  %79: Color
+  %80: i32 (total)
+  %81: i32
+  %82: i32 (i)
+  %83: i32
+  %84: i32
+  %85: i32
+  %86: bool
+  %87: i32
+  %88: i32
+  %89: i32
+  %90: i32
+  %91: bool
+  %92: i32
+  %93: i32
+  %94: bool
+  %95: i32
+  %96: i32
+  %97: i32
+  %98: i32
+  %99: bool
+  %100: i32
+  %101: i32
+  %102: i32
+  %103: i32
+  %104: i32
+  %105: i32
+  %106: i32
+  %107: i32
+  %108: i32
+  %109: i32
+  %110: str
+  %111: i32
+  %112: i32
+  %113: i32
+  %114: bool
+  %115: str
+  %116: i32
+  %117: bool
+  %118: str
+  %119: i32
+  %120: str
+  %121: str (command)
+  %122: str
+  %123: i32
+  %124: str
+  %125: str
+  %126: bool
+  %127: str
+  %128: bool
+  %129: i32
+  %130: str
+  %131: bool
+  %132: i32
+  %133: i32
+  %134: str
+  %135: char (letter)
+  %136: char
+  %137: str
+  %138: char
+  %139: char
+  %140: bool
+  %141: str
+  %142: char
+  %143: bool
+  %144: str
+  %145: str
+  %146: bool (flag)
+  %147: bool
+  %148: str
+  %149: bool
+  %150: bool
+  %151: bool
+  %152: str
+  %153: bool
+  %154: bool
+  %155: str
+  %156: i64 (big)
+  %157: i64
+  %158: Color
+  %159: Color
+  %160: bool
+  %161: i64
+  %162: i64
+  %163: i64
+  %164: str
+  %165: i8 (small)
+  %166: i8
+  %167: str
+  %168: i8
+  %169: i8
+  %170: bool
+  %171: str
+  %172: str
+  %173: str (word)
+  %174: Color
+  %175: Color
+  %176: bool
+  %177: str
+  %178: Color
+  %179: bool
+  %180: str
+  %181: Color
+  %182: bool
+  %183: str
+  %184: str
+bb0:
+  %1 = const 0
+  %0 = %1
+  %2 = %0
+  %3 = call Color.name(%2)
+  println %3
+  %4 = %0
+  %5 = call Color.name(%4)
+  %6 = const " "
+  %7 = concat %5, %6
+  %8 = %0
+  %9 = convert %8
+  %10 = to_string %9
+  %11 = concat %7, %10
+  %12 = const " "
+  %13 = concat %11, %12
+  %14 = %0
+  %15 = call Color.name(%14)
+  %16 = concat %13, %15
+  println %16
+  %17 = const 2
+  %18 = convert %17
+  %19 = to_string %18
+  println %19
+  %20 = %0
+  %21 = const 0
+  %22 = eq %20, %21
+  %23 = to_string %22
+  println %23
+  %24 = %0
+  %25 = const 0
+  %26 = ne %24, %25
+  %27 = to_string %26
+  println %27
+  %28 = %0
+  %29 = call next(%28)
+  %30 = call next(%29)
+  %31 = const 2
+  %32 = eq %30, %31
+  %33 = to_string %32
+  println %33
+  %34 = load favorite
+  %35 = call Color.name(%34)
+  println %35
+  %36 = const 2
+  %37 = const 100
+  %38 = Pixel { %36, %37 }
+  %39 = call Pixel.toString(%38)
+  println %39
+  %40 = const 0
+  %41 = const 100
+  %42 = Pixel { %40, %41 }
+  %43 = const 0
+  %44 = const 100
+  %45 = Pixel { %43, %44 }
+  %46 = call Pixel.==(%42, %45)
+  %47 = to_string %46
+  println %47
+  %49 = const -2
+  %48 = %49
+  goto bb1
+bb1:
+  %50 = %48
+  %51 = const 5
+  %52 = le %50, %51
+  branch %52, bb2, bb4
+bb2:
+  %53 = %48
+  %54 = const ": "
+  %55 = to_string %53
+  %56 = concat %55, %54
+  %57 = %48
+  %58 = call size(%57)
+  %59 = concat %56, %58
+  println %59
+  goto bb3
+bb3:
+  %60 = %48
+  %61 = const 1
+  %62 = add.trap %60, %61
+  %48 = %62
+  goto bb1
+bb4:
+  %64 = const 0
+  %63 = %64
+  goto bb9
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %65 = %63
+  %66 = const 2
+  %67 = ne %65, %66
+  branch %67, bb10, bb12
+bb10:
+  %68 = %63
+  %69 = const 0
+  %70 = eq %68, %69
+  branch %70, bb16, bb17
+bb11:
+  %78 = %63
+  %79 = call next(%78)
+  %63 = %79
+  goto bb9
+bb12:
+  %81 = const 0
+  %80 = %81
+  %83 = const 0
+  %82 = %83
+  goto bb29
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  goto bb11
+bb16:
+  %71 = const "warm"
+  println %71
+  %72 = const "still red"
+  println %72
+  goto bb15
+bb17:
+  %73 = const 1
+  %74 = eq %68, %73
+  branch %74, bb20, bb21
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  %77 = const "cool"
+  println %77
+  goto bb15
+bb21:
+  %75 = const 2
+  %76 = eq %68, %75
+  branch %76, bb20, bb23
+bb22:
+  unreachable
+bb23:
+  goto bb15
+bb24:
+  unreachable
+bb25:
+  unreachable
+bb26:
+  unreachable
+bb27:
+  unreachable
+bb28:
+  unreachable
+bb29:
+  %84 = %82
+  %85 = const 6
+  %86 = lt %84, %85
+  branch %86, bb30, bb32
+bb30:
+  %87 = %82
+  %88 = const 3
+  %89 = rem.trap %87, %88
+  %90 = const 0
+  %91 = eq %89, %90
+  branch %91, bb36, bb37
+bb31:
+  %106 = %82
+  %107 = const 1
+  %108 = add.trap %106, %107
+  %82 = %108
+  goto bb29
+bb32:
+  %109 = %80
+  %110 = to_string %109
+  println %110
+  %111 = const 7
+  %112 = call counted(%111)
+  %113 = const 1
+  %114 = eq %112, %113
+  branch %114, bb56, bb57
+bb33:
+  unreachable
+bb34:
+  unreachable
+bb35:
+  %103 = %80
+  %104 = const 10
+  %105 = add.trap %103, %104
+  %80 = %105
+  goto bb31
+bb36:
+  %92 = %82
+  %93 = const 3
+  %94 = eq %92, %93
+  branch %94, bb39, bb40
+bb37:
+  %98 = const 1
+  %99 = eq %89, %98
+  branch %99, bb47, bb48
+bb38:
+  unreachable
+bb39:
+  goto bb35
+bb40:
+  goto bb41
+bb41:
+  %95 = %80
+  %96 = const 100
+  %97 = add.trap %95, %96
+  %80 = %97
+  goto bb35
+bb42:
+  unreachable
+bb43:
+  goto bb41
+bb44:
+  unreachable
+bb45:
+  unreachable
+bb46:
+  unreachable
+bb47:
+  goto bb31
+bb48:
+  %100 = %80
+  %101 = const 1
+  %102 = add.trap %100, %101
+  %80 = %102
+  goto bb35
+bb49:
+  unreachable
+bb50:
+  goto bb35
+bb51:
+  unreachable
+bb52:
+  unreachable
+bb53:
+  unreachable
+bb54:
+  unreachable
+bb55:
+  %119 = load calls
+  %120 = to_string %119
+  println %120
+  %122 = const "stop"
+  %121 = %122
+  %124 = %121
+  %125 = const "go"
+  %126 = eq %124, %125
+  branch %126, bb66, bb67
+bb56:
+  %115 = const "one"
+  println %115
+  goto bb55
+bb57:
+  %116 = const 2
+  %117 = eq %112, %116
+  branch %117, bb60, bb61
+bb58:
+  unreachable
+bb59:
+  unreachable
+bb60:
+  %118 = const "two"
+  println %118
+  goto bb55
+bb61:
+  goto bb55
+bb62:
+  unreachable
+bb63:
+  unreachable
+bb64:
+  unreachable
+bb65:
+  %134 = to_string %123
+  println %134
+  %136 = const 'b'
+  %135 = %136
+  %138 = %135
+  %139 = const 'a'
+  %140 = eq %138, %139
+  branch %140, bb78, bb79
+bb66:
+  %129 = const 1
+  %123 = %129
+  goto bb65
+bb67:
+  %127 = const "start"
+  %128 = eq %124, %127
+  branch %128, bb66, bb69
+bb68:
+  unreachable
+bb69:
+  %130 = const "stop"
+  %131 = eq %124, %130
+  branch %131, bb72, bb73
+bb70:
+  unreachable
+bb71:
+  unreachable
+bb72:
+  %132 = const 2
+  %123 = %132
+  goto bb65
+bb73:
+  %133 = const 0
+  %123 = %133
+  goto bb65
+bb74:
+  unreachable
+bb75:
+  unreachable
+bb76:
+  unreachable
+bb77:
+  println %137
+  %147 = const false
+  %146 = %147
+  %149 = %146
+  %150 = const true
+  %151 = eq %149, %150
+  branch %151, bb88, bb89
+bb78:
+  %141 = const "A"
+  %137 = %141
+  goto bb77
+bb79:
+  %142 = const 'b'
+  %143 = eq %138, %142
+  branch %143, bb82, bb83
+bb80:
+  unreachable
+bb81:
+  unreachable
+bb82:
+  %144 = const "B"
+  %137 = %144
+  goto bb77
+bb83:
+  %145 = const "?"
+  %137 = %145
+  goto bb77
+bb84:
+  unreachable
+bb85:
+  unreachable
+bb86:
+  unreachable
+bb87:
+  println %148
+  %158 = %0
+  %159 = const 0
+  %160 = eq %158, %159
+  branch %160, bb98, bb99
+bb88:
+  %152 = const "yes"
+  %148 = %152
+  goto bb87
+bb89:
+  %153 = const false
+  %154 = eq %149, %153
+  branch %154, bb92, bb93
+bb90:
+  unreachable
+bb91:
+  unreachable
+bb92:
+  %155 = const "no"
+  %148 = %155
+  goto bb87
+bb93:
+  unreachable
+bb94:
+  unreachable
+bb95:
+  unreachable
+bb96:
+  unreachable
+bb97:
+  %156 = %157
+  %163 = %156
+  %164 = to_string %163
+  println %164
+  %166 = const -3
+  %165 = %166
+  %168 = %165
+  %169 = const -3
+  %170 = eq %168, %169
+  branch %170, bb104, bb105
+bb98:
+  %161 = const 1
+  %157 = %161
+  goto bb97
+bb99:
+  %162 = const 5000000000
+  %157 = %162
+  goto bb97
+bb100:
+  unreachable
+bb101:
+  unreachable
+bb102:
+  unreachable
+bb103:
+  println %167
+  %174 = %0
+  %175 = const 0
+  %176 = eq %174, %175
+  branch %176, bb110, bb111
+bb104:
+  %171 = const "minus three"
+  %167 = %171
+  goto bb103
+bb105:
+  %172 = const "other"
+  %167 = %172
+  goto bb103
+bb106:
+  unreachable
+bb107:
+  unreachable
+bb108:
+  unreachable
+bb109:
+  %184 = %173
+  println %184
+  return
+bb110:
+  %177 = const "r"
+  %173 = %177
+  goto bb109
+bb111:
+  %178 = const 1
+  %179 = eq %174, %178
+  branch %179, bb114, bb115
+bb112:
+  unreachable
+bb113:
+  unreachable
+bb114:
+  %180 = const "g"
+  %173 = %180
+  goto bb109
+bb115:
+  %181 = const 2
+  %182 = eq %174, %181
+  branch %182, bb118, bb119
+bb116:
+  unreachable
+bb117:
+  unreachable
+bb118:
+  %183 = const "b"
+  %173 = %183
+  goto bb109
+bb119:
+  goto bb109
+bb120:
+  unreachable
+bb121:
+  unreachable
+bb122:
+  unreachable
+
+fn <init>() -> void [lx__init]
+  %0: Color
+  %1: i32
+bb0:
+  %0 = const 1
+  store favorite, %0
+  %1 = const 0
+  store calls, %1
+  return
+
+fn Color.name(%0: Color) -> str [lx__name_E0]
+  %1: Color
+  %2: bool
+  %3: str
+  %4: Color
+  %5: bool
+  %6: str
+  %7: Color
+  %8: bool
+  %9: str
+bb0:
+  %1 = const 0
+  %2 = eq %0, %1
+  branch %2, bb1, bb2
+bb1:
+  %3 = const "RED"
+  return %3
+bb2:
+  %4 = const 1
+  %5 = eq %0, %4
+  branch %5, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %6 = const "GREEN"
+  return %6
+bb6:
+  %7 = const 2
+  %8 = eq %0, %7
+  branch %8, bb9, bb10
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %9 = const "BLUE"
+  return %9
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn Pixel.toString(%0: Pixel) -> str [lx__str_S0]
+  %1: str
+  %2: str
+  %3: str
+  %4: Color
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: i32
+  %10: str
+  %11: str
+  %12: str
+  %13: str
+bb0:
+  %1 = const "Pixel { "
+  %2 = const "color: "
+  %3 = concat %1, %2
+  %4 = %0.color
+  %5 = call Color.name(%4)
+  %6 = concat %3, %5
+  %7 = const ", brightness: "
+  %8 = concat %6, %7
+  %9 = %0.brightness
+  %10 = to_string %9
+  %11 = concat %8, %10
+  %12 = const " }"
+  %13 = concat %11, %12
+  return %13
+bb1:
+  unreachable
+
+fn Pixel.==(%0: Pixel, %1: Pixel) -> bool [lx__eq_S0]
+  %2: Color
+  %3: Color
+  %4: bool
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: bool
+  %9: bool
+bb0:
+  %2 = %0.color
+  %3 = %1.color
+  %4 = eq %2, %3
+  branch %4, bb2, bb1
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  %5 = %0.brightness
+  %6 = %1.brightness
+  %7 = eq %5, %6
+  branch %7, bb4, bb1
+bb3:
+  unreachable
+bb4:
+  %8 = const true
+  return %8
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable

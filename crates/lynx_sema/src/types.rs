@@ -13,6 +13,16 @@ pub enum TyKind {
     Primitive(P),
     Nullable(Ty),
     Array(Ty),
+    /// A struct, by its index in `Checked::structs`.
+    Struct {
+        id: u32,
+        name: String,
+    },
+    /// An enum, by its index in `Checked::enums`.
+    Enum {
+        id: u32,
+        name: String,
+    },
     /// The type of the `null` literal before it meets a target.
     Null,
     /// A type that failed to check. Operations on it report nothing, which stops one
@@ -98,6 +108,7 @@ impl Types {
             TyKind::Primitive(p) => p.as_str().to_string(),
             TyKind::Nullable(inner) => format!("{}?", self.display(*inner)),
             TyKind::Array(element) => format!("{}[]", self.display(*element)),
+            TyKind::Struct { name, .. } | TyKind::Enum { name, .. } => name.clone(),
             TyKind::Null => "null".to_string(),
             TyKind::Error => "{error}".to_string(),
         }

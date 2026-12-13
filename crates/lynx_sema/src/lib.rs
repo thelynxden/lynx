@@ -1,7 +1,7 @@
 //! Lynx semantic analysis: name resolution and type checking.
 //!
-//! Phase 3 of docs/TASKS.md: a single module with top-level functions and variables,
-//! primitive types, and statements. Constructs from later phases are reported as not
+//! Phases 3 to 7 of docs/TASKS.md: a single module with top-level functions and variables,
+//! structs, enums, primitive types, and statements. Constructs from later phases are reported as not
 //! supported yet (E0014).
 
 mod checker;
@@ -14,8 +14,8 @@ use lynx_diagnostics::SourceMap;
 use lynx_syntax::ast::Module;
 
 pub use checker::{
-    BuiltinMethod, Checked, FnId, FnSig, GlobalId, GlobalVar, Intrinsic, Local, LocalId, Options,
-    Resolution, check_module,
+    BuiltinMethod, Checked, EnumId, EnumInfo, Field, FnId, FnKind, FnSig, GlobalId, GlobalVar,
+    Intrinsic, Local, LocalId, Options, Resolution, StructId, StructInfo, check_module,
 };
 
 /// The type of every expression, one per line in source order (outer expressions first):

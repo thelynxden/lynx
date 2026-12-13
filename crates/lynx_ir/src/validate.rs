@@ -41,6 +41,7 @@ pub fn validate(program: &Program) -> Vec<String> {
 
 fn const_fits(value: &Const, ty: Type) -> bool {
     match (value, ty) {
+        (Const::Int(v), Type::Enum(_)) => (0..=i32::MAX as i128).contains(v),
         (Const::Int(v), _) => ty.int().is_some_and(|(bits, signed)| {
             let (min, max) = if signed {
                 (-(1i128 << (bits - 1)), (1i128 << (bits - 1)) - 1)
@@ -63,7 +64,7 @@ struct FnValidator<'a> {
     errors: &'a mut Vec<String>,
 }
 
-impl FnValidator<'_> {
+impl<'a> FnValidator<'a> {
     fn error(&mut self, message: String) {
         self.errors.push(format!("{}: {message}", self.f.name));
     }
@@ -83,11 +84,41 @@ impl FnValidator<'_> {
                 self.error(format!(
                     "{what}: %{} is {}, expected {}",
                     local.0,
-                    actual.name(),
-                    expected.name()
+                    self.program.type_name(actual),
+                    self.program.type_name(expected)
                 ));
             }
         }
+    }
+
+    /// The definition of the struct in `local`, or `None` (reported).
+    fn struct_def(&mut self, local: LocalId, what: &str) -> Option<&'a StructDef> {
+        match self.ty(local)? {
+            Type::Struct(id) => {
+                let def = self.program.structs.get(id.0 as usize);
+                if def.is_none() {
+                    self.error(format!("{what}: missing struct {}", id.0));
+                }
+                def
+            }
+            other => {
+                self.error(format!(
+                    "{what}: %{} is {}, not a struct",
+                    local.0,
+                    other.name()
+                ));
+                None
+            }
+        }
+    }
+
+    fn field_type(&mut self, local: LocalId, field: u32, what: &str) -> Option<Type> {
+        let def = self.struct_def(local, what)?;
+        let ty = def.fields.get(field as usize).map(|f| f.ty);
+        if ty.is_none() {
+            self.error(format!("{what}: {} has no field #{field}", def.name));
+        }
+        ty
     }
 
     fn function(&mut self) {
@@ -207,7 +238,9 @@ impl FnValidator<'_> {
                             ));
                         }
                         let ordered = matches!(op, BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge);
-                        if left == Type::Void || (ordered && matches!(left, Type::Bool | Type::Str))
+                        // Structs compare through their generated `==` function.
+                        if matches!(left, Type::Void | Type::Struct(_))
+                            || (ordered && matches!(left, Type::Bool | Type::Str | Type::Enum(_)))
                         {
                             self.error(format!(
                                 "bb{block}: {} cannot be compared with {}",
@@ -242,7 +275,8 @@ impl FnValidator<'_> {
                 };
                 let ok = (from.is_numeric() && to.is_numeric())
                     || (from == Type::Char && to.is_int())
-                    || (from.is_int() && to == Type::Char);
+                    || (from.is_int() && to == Type::Char)
+                    || (matches!(from, Type::Enum(_)) && to == Type::I32);
                 if !ok {
                     self.error(format!(
                         "bb{block}: cannot convert {} to {}",
@@ -252,8 +286,8 @@ impl FnValidator<'_> {
                 }
             }
             Inst::ToString { dst, src } => {
-                if self.ty(*src) == Some(Type::Void) {
-                    self.error(format!("bb{block}: to_string of void"));
+                if let Some(ty @ (Type::Void | Type::Struct(_) | Type::Enum(_))) = self.ty(*src) {
+                    self.error(format!("bb{block}: to_string of {}", ty.name()));
                 }
                 self.expect(*dst, Type::Str, "to_string result");
             }
@@ -321,6 +355,33 @@ impl FnValidator<'_> {
                         self.expect(*dst, ty, "global access");
                     }
                     None => self.error(format!("bb{block}: uses missing global {}", global.0)),
+                }
+            }
+            Inst::Struct { dst, fields } => {
+                let Some(def) = self.struct_def(*dst, "struct value") else {
+                    return;
+                };
+                if fields.len() != def.fields.len() {
+                    self.error(format!(
+                        "bb{block}: {} has {} fields, got {}",
+                        def.name,
+                        def.fields.len(),
+                        fields.len()
+                    ));
+                    return;
+                }
+                for (&value, field) in fields.iter().zip(&def.fields) {
+                    self.expect(value, field.ty, "struct field");
+                }
+            }
+            Inst::Field { dst, src, field } => {
+                if let Some(ty) = self.field_type(*src, *field, "field read") {
+                    self.expect(*dst, ty, "field read");
+                }
+            }
+            Inst::SetField { dst, field, src } => {
+                if let Some(ty) = self.field_type(*dst, *field, "field write") {
+                    self.expect(*src, ty, "field write");
                 }
             }
         }

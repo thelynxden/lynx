@@ -1,0 +1,1004 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+struct Point { x: i32, y: i32 }
+struct Line { from: Point, to: Point, label: str }
+struct Card { suit: Suit, rank: i32, faceUp: bool }
+struct Counter { value: i32 }
+struct Celsius { degrees: f64 }
+struct Reading { temperature: Celsius, place: str }
+struct Empty {}
+enum Suit { HEARTS, SPADES }
+
+global globalLine: Line = default
+global corner: Point = default
+global Counter.created: i32 = default
+global Counter.LIMIT: i32 = 3
+
+fn shift(%0: Point) -> Point [lx_shift__S5Point]
+  %1: Point
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: Point
+bb0:
+  %1 = %0
+  %2 = %1.x
+  %3 = const 100
+  %4 = add.trap %2, %3
+  %0.x = %4
+  %5 = %0
+  return %5
+bb1:
+  unreachable
+
+fn main() -> void [lx_main__]
+  %0: Point (a)
+  %1: i32
+  %2: i32
+  %3: Point
+  %4: Point (b)
+  %5: i32
+  %6: i32
+  %7: Point
+  %8: Point
+  %9: str
+  %10: Point
+  %11: Point
+  %12: Point
+  %13: str
+  %14: i32
+  %15: i32
+  %16: Point
+  %17: i32
+  %18: str
+  %19: Point
+  %20: str
+  %21: Point (c)
+  %22: Point
+  %23: i32
+  %24: Point
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+  %29: Point
+  %30: i32
+  %31: str
+  %32: str
+  %33: Point (shifted)
+  %34: Point
+  %35: Point
+  %36: Point
+  %37: i32
+  %38: str
+  %39: str
+  %40: str
+  %41: Point
+  %42: i32
+  %43: str
+  %44: str
+  %45: Line (line)
+  %46: Point
+  %47: i32
+  %48: i32
+  %49: Point
+  %50: str
+  %51: Line
+  %52: i32
+  %53: Line
+  %54: Point
+  %55: Line
+  %56: Point
+  %57: i32
+  %58: i32
+  %59: i32
+  %60: Line
+  %61: Point
+  %62: Line
+  %63: Point
+  %64: i32
+  %65: i32
+  %66: i32
+  %67: Line
+  %68: Point
+  %69: Line
+  %70: str
+  %71: Line (other)
+  %72: Line
+  %73: i32
+  %74: Line
+  %75: Point
+  %76: Line
+  %77: Point
+  %78: i32
+  %79: str
+  %80: str
+  %81: str
+  %82: Line
+  %83: Point
+  %84: i32
+  %85: str
+  %86: str
+  %87: Card (card)
+  %88: Suit
+  %89: i32
+  %90: bool
+  %91: Card
+  %92: Card
+  %93: str
+  %94: Point
+  %95: i32
+  %96: i32
+  %97: Point
+  %98: bool
+  %99: str
+  %100: Point
+  %101: Point
+  %102: bool
+  %103: bool
+  %104: str
+  %105: Line
+  %106: Line
+  %107: bool
+  %108: str
+  %109: Line (same)
+  %110: Line
+  %111: Line
+  %112: Line
+  %113: bool
+  %114: str
+  %115: Empty
+  %116: Empty
+  %117: bool
+  %118: str
+  %119: Empty
+  %120: str
+  %121: Counter (first)
+  %122: i32
+  %123: Counter
+  %124: Counter (second)
+  %125: Counter
+  %126: Counter
+  %127: i32
+  %128: str
+  %129: str
+  %130: str
+  %131: Counter
+  %132: i32
+  %133: str
+  %134: str
+  %135: str
+  %136: str
+  %137: i32
+  %138: str
+  %139: str
+  %140: Counter (third)
+  %141: Counter
+  %142: Counter (fourth)
+  %143: Counter
+  %144: Counter
+  %145: i32
+  %146: str
+  %147: str
+  %148: str
+  %149: Counter
+  %150: i32
+  %151: str
+  %152: str
+  %153: str
+  %154: str
+  %155: i32
+  %156: str
+  %157: str
+  %158: Counter
+  %159: Counter
+  %160: Counter
+  %161: i32
+  %162: str
+  %163: i32
+  %164: i32
+  %165: str
+  %166: str
+  %167: str
+  %168: i32
+  %169: str
+  %170: str
+  %171: Celsius (warm)
+  %172: f64
+  %173: Celsius
+  %174: Celsius
+  %175: str
+  %176: str
+  %177: Celsius
+  %178: str
+  %179: str
+  %180: str
+  %181: str
+  %182: Celsius
+  %183: str
+  %184: Reading
+  %185: str
+  %186: Celsius
+  %187: str
+  %188: i32
+  %189: str
+  %190: Line
+  %191: str
+  %192: i32
+  %193: Point
+  %194: Point
+  %195: str
+  %196: Point (inferred)
+  %197: Point
+  %198: bool
+  %199: Point
+  %200: Point
+  %201: Point
+  %202: str
+bb0:
+  %1 = const 1
+  %2 = const 2
+  %3 = Point { %1, %2 }
+  %0 = %3
+  %5 = const 4
+  %6 = const 3
+  %7 = Point { %6, %5 }
+  %4 = %7
+  %8 = %0
+  %9 = call Point.toString(%8)
+  println %9
+  %10 = %0
+  %11 = %4
+  %12 = call Point.plus(%10, %11)
+  %13 = call Point.toString(%12)
+  println %13
+  %14 = const -3
+  %15 = const 4
+  %16 = Point { %14, %15 }
+  %17 = call Point.manhattan(%16)
+  %18 = to_string %17
+  println %18
+  %19 = call Point.origin()
+  %20 = call Point.toString(%19)
+  println %20
+  %22 = %0
+  %21 = %22
+  %23 = const 50
+  %21.x = %23
+  %24 = %0
+  %25 = %24.x
+  %26 = const " "
+  %27 = to_string %25
+  %28 = concat %27, %26
+  %29 = %21
+  %30 = %29.x
+  %31 = to_string %30
+  %32 = concat %28, %31
+  println %32
+  %34 = %0
+  %35 = call shift(%34)
+  %33 = %35
+  %36 = %0
+  %37 = %36.x
+  %38 = const " "
+  %39 = to_string %37
+  %40 = concat %39, %38
+  %41 = %33
+  %42 = %41.x
+  %43 = to_string %42
+  %44 = concat %40, %43
+  println %44
+  %46 = %0
+  %47 = const 1
+  %48 = const 1
+  %49 = Point { %47, %48 }
+  %50 = const "line"
+  %51 = Line { %46, %49, %50 }
+  %45 = %51
+  %52 = const 99
+  %53 = %45
+  %54 = %53.to
+  %54.y = %52
+  %45.to = %54
+  %55 = %45
+  %56 = %55.from
+  %57 = %56.x
+  %58 = const 5
+  %59 = add.trap %57, %58
+  %60 = %45
+  %61 = %60.from
+  %61.x = %59
+  %45.from = %61
+  %62 = %45
+  %63 = %62.from
+  %64 = %63.y
+  %65 = const 1
+  %66 = add.trap %64, %65
+  %67 = %45
+  %68 = %67.from
+  %68.y = %66
+  %45.from = %68
+  %69 = %45
+  %70 = call Line.toString(%69)
+  println %70
+  %72 = %45
+  %71 = %72
+  %73 = const -1
+  %74 = %71
+  %75 = %74.to
+  %75.x = %73
+  %71.to = %75
+  %76 = %45
+  %77 = %76.to
+  %78 = %77.x
+  %79 = const " "
+  %80 = to_string %78
+  %81 = concat %80, %79
+  %82 = %71
+  %83 = %82.to
+  %84 = %83.x
+  %85 = to_string %84
+  %86 = concat %81, %85
+  println %86
+  %88 = const 1
+  %89 = const 1
+  %90 = const false
+  %91 = Card { %88, %89, %90 }
+  %87 = %91
+  %92 = %87
+  %93 = call Card.toString(%92)
+  println %93
+  %94 = %0
+  %95 = const 1
+  %96 = const 2
+  %97 = Point { %95, %96 }
+  %98 = call Point.==(%94, %97)
+  %99 = to_string %98
+  println %99
+  %100 = %0
+  %101 = %4
+  %102 = call Point.==(%100, %101)
+  %103 = not %102
+  %104 = to_string %103
+  println %104
+  %105 = %45
+  %106 = %71
+  %107 = call Line.==(%105, %106)
+  %108 = to_string %107
+  println %108
+  %110 = %45
+  %109 = %110
+  %111 = %45
+  %112 = %109
+  %113 = call Line.==(%111, %112)
+  %114 = to_string %113
+  println %114
+  %115 = Empty {  }
+  %116 = Empty {  }
+  %117 = call Empty.==(%115, %116)
+  %118 = to_string %117
+  println %118
+  %119 = Empty {  }
+  %120 = call Empty.toString(%119)
+  println %120
+  %122 = const 5
+  %123 = call Counter.new(%122)
+  %121 = %123
+  %125 = call Counter.new()
+  %124 = %125
+  %126 = %121
+  %127 = call Counter.get(%126)
+  %128 = const " "
+  %129 = to_string %127
+  %130 = concat %129, %128
+  %131 = %124
+  %132 = call Counter.get(%131)
+  %133 = to_string %132
+  %134 = concat %130, %133
+  %135 = const " "
+  %136 = concat %134, %135
+  %137 = load Counter.created
+  %138 = to_string %137
+  %139 = concat %136, %138
+  println %139
+  %141 = call Counter.new()
+  %140 = %141
+  %143 = call Counter.new()
+  %142 = %143
+  %144 = %140
+  %145 = call Counter.get(%144)
+  %146 = const " "
+  %147 = to_string %145
+  %148 = concat %147, %146
+  %149 = %142
+  %150 = call Counter.get(%149)
+  %151 = to_string %150
+  %152 = concat %148, %151
+  %153 = const " "
+  %154 = concat %152, %153
+  %155 = load Counter.created
+  %156 = to_string %155
+  %157 = concat %154, %156
+  println %157
+  %158 = %121
+  %159 = call Counter.incremented(%158)
+  %160 = call Counter.incremented(%159)
+  %161 = call Counter.get(%160)
+  %162 = to_string %161
+  println %162
+  %163 = const 0
+  store Counter.created, %163
+  %164 = load Counter.created
+  %165 = const " of "
+  %166 = to_string %164
+  %167 = concat %166, %165
+  %168 = load Counter.LIMIT
+  %169 = to_string %168
+  %170 = concat %167, %169
+  println %170
+  %172 = const 21.5
+  %173 = Celsius { %172 }
+  %171 = %173
+  %174 = %171
+  %175 = call Celsius.toString(%174)
+  println %175
+  %176 = const "It is "
+  %177 = %171
+  %178 = call Celsius.toString(%177)
+  %179 = concat %176, %178
+  %180 = const " today"
+  %181 = concat %179, %180
+  println %181
+  %182 = %171
+  %183 = const "Oslo"
+  %184 = Reading { %182, %183 }
+  %185 = call Reading.toString(%184)
+  println %185
+  %186 = %171
+  %187 = call Celsius.toString(%186)
+  %188 = str.length %187
+  %189 = to_string %188
+  println %189
+  %190 = load globalLine
+  %191 = call Line.toString(%190)
+  println %191
+  %192 = const 80
+  %193 = load corner
+  %193.y = %192
+  store corner, %193
+  %194 = load corner
+  %195 = call Point.toString(%194)
+  println %195
+  %198 = const true
+  branch %198, bb1, bb2
+bb1:
+  %199 = %0
+  %197 = %199
+  goto bb3
+bb2:
+  %200 = %4
+  %197 = %200
+  goto bb3
+bb3:
+  %196 = %197
+  %201 = %196
+  %202 = call Point.toString(%201)
+  println %202
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn Point.plus(%0: Point, %1: Point) -> Point [lx_5Point_plus__S5Point]
+  %2: i32
+  %3: Point
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: Point
+  %8: i32
+  %9: i32
+  %10: Point
+bb0:
+  %2 = %0.x
+  %3 = %1
+  %4 = %3.x
+  %5 = add.trap %2, %4
+  %6 = %0.y
+  %7 = %1
+  %8 = %7.y
+  %9 = add.trap %6, %8
+  %10 = Point { %5, %9 }
+  return %10
+bb1:
+  unreachable
+
+fn Point.manhattan(%0: Point) -> i32 [lx_5Point_manhattan__]
+  %1: Point
+  %2: i32
+  %3: i32
+  %4: Point
+  %5: Point
+  %6: i32
+  %7: i32
+  %8: i32
+bb0:
+  %1 = %0
+  %2 = %0.x
+  %3 = call Point.abs(%1, %2)
+  %4 = %0
+  %5 = %0
+  %6 = %5.y
+  %7 = call Point.abs(%4, %6)
+  %8 = add.trap %3, %7
+  return %8
+bb1:
+  unreachable
+
+fn Point.abs(%0: Point, %1: i32) -> i32 [lx_5Point_abs__i32]
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: i32
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %1
+  %7 = neg.trap %6
+  %2 = %7
+  goto bb3
+bb2:
+  %8 = %1
+  %2 = %8
+  goto bb3
+bb3:
+  return %2
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Point.origin() -> Point [lx_5Point_origin__]
+  %0: i32
+  %1: i32
+  %2: Point
+bb0:
+  %0 = const 0
+  %1 = const 0
+  %2 = Point { %0, %1 }
+  return %2
+bb1:
+  unreachable
+
+fn Counter.new(%0: i32) -> Counter [lx_7Counter_new__i32]
+  %1: Counter (this)
+  %2: i32
+  %3: Counter
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: i32
+bb0:
+  %2 = const 0
+  %3 = Counter { %2 }
+  %1 = %3
+  %4 = %0
+  %1.value = %4
+  %5 = load Counter.created
+  %6 = const 1
+  %7 = add.trap %5, %6
+  store Counter.created, %7
+  return %1
+
+fn Counter.new() -> Counter [lx_7Counter_new__]
+  %0: Counter (this)
+  %1: i32
+  %2: Counter
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: Counter
+  %11: i32
+  %12: i32
+  %13: i32
+bb0:
+  %1 = const 0
+  %2 = Counter { %1 }
+  %0 = %2
+  %3 = const 10
+  %0.value = %3
+  %4 = load Counter.created
+  %5 = const 1
+  %6 = add.trap %4, %5
+  store Counter.created, %6
+  %7 = load Counter.created
+  %8 = load Counter.LIMIT
+  %9 = gt %7, %8
+  branch %9, bb1, bb2
+bb1:
+  return %0
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %10.value
+  %12 = const 2
+  %13 = mul.trap %11, %12
+  %0.value = %13
+  return %0
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Counter.get(%0: Counter) -> i32 [lx_7Counter_get__]
+  %1: i32
+bb0:
+  %1 = %0.value
+  return %1
+bb1:
+  unreachable
+
+fn Counter.incremented(%0: Counter) -> Counter [lx_7Counter_incremented__]
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: Counter
+bb0:
+  %1 = %0.value
+  %2 = const 1
+  %3 = add.trap %1, %2
+  %4 = call Counter.new(%3)
+  return %4
+bb1:
+  unreachable
+
+fn Celsius.toString(%0: Celsius) -> str [lx_7Celsius_toString__]
+  %1: f64
+  %2: str
+  %3: str
+  %4: str
+bb0:
+  %1 = %0.degrees
+  %2 = const " C"
+  %3 = to_string %1
+  %4 = concat %3, %2
+  return %4
+bb1:
+  unreachable
+
+fn <init>() -> void [lx__init]
+  %0: i32
+  %1: i32
+  %2: Point
+  %3: i32
+  %4: i32
+  %5: Point
+  %6: str
+  %7: Line
+  %8: i32
+  %9: i32
+  %10: Point
+  %11: i32
+bb0:
+  %0 = const 0
+  %1 = const 0
+  %2 = Point { %0, %1 }
+  %3 = const 1
+  %4 = const 1
+  %5 = Point { %3, %4 }
+  %6 = const "line"
+  %7 = Line { %2, %5, %6 }
+  store globalLine, %7
+  %8 = const 7
+  %9 = const 8
+  %10 = Point { %8, %9 }
+  store corner, %10
+  %11 = const 0
+  store Counter.created, %11
+  return
+
+fn Point.toString(%0: Point) -> str [lx__str_S0]
+  %1: str
+  %2: str
+  %3: str
+  %4: i32
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: i32
+  %10: str
+  %11: str
+  %12: str
+  %13: str
+bb0:
+  %1 = const "Point { "
+  %2 = const "x: "
+  %3 = concat %1, %2
+  %4 = %0.x
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %7 = const ", y: "
+  %8 = concat %6, %7
+  %9 = %0.y
+  %10 = to_string %9
+  %11 = concat %8, %10
+  %12 = const " }"
+  %13 = concat %11, %12
+  return %13
+bb1:
+  unreachable
+
+fn Line.toString(%0: Line) -> str [lx__str_S1]
+  %1: str
+  %2: str
+  %3: str
+  %4: Point
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: Point
+  %10: str
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: str
+  %16: str
+  %17: str
+bb0:
+  %1 = const "Line { "
+  %2 = const "from: "
+  %3 = concat %1, %2
+  %4 = %0.from
+  %5 = call Point.toString(%4)
+  %6 = concat %3, %5
+  %7 = const ", to: "
+  %8 = concat %6, %7
+  %9 = %0.to
+  %10 = call Point.toString(%9)
+  %11 = concat %8, %10
+  %12 = const ", label: "
+  %13 = concat %11, %12
+  %14 = %0.label
+  %15 = concat %13, %14
+  %16 = const " }"
+  %17 = concat %15, %16
+  return %17
+bb1:
+  unreachable
+
+fn Card.toString(%0: Card) -> str [lx__str_S2]
+  %1: str
+  %2: str
+  %3: str
+  %4: Suit
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: i32
+  %10: str
+  %11: str
+  %12: str
+  %13: str
+  %14: bool
+  %15: str
+  %16: str
+  %17: str
+  %18: str
+bb0:
+  %1 = const "Card { "
+  %2 = const "suit: "
+  %3 = concat %1, %2
+  %4 = %0.suit
+  %5 = call Suit.name(%4)
+  %6 = concat %3, %5
+  %7 = const ", rank: "
+  %8 = concat %6, %7
+  %9 = %0.rank
+  %10 = to_string %9
+  %11 = concat %8, %10
+  %12 = const ", faceUp: "
+  %13 = concat %11, %12
+  %14 = %0.faceUp
+  %15 = to_string %14
+  %16 = concat %13, %15
+  %17 = const " }"
+  %18 = concat %16, %17
+  return %18
+bb1:
+  unreachable
+
+fn Point.==(%0: Point, %1: Point) -> bool [lx__eq_S0]
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: bool
+  %9: bool
+bb0:
+  %2 = %0.x
+  %3 = %1.x
+  %4 = eq %2, %3
+  branch %4, bb2, bb1
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  %5 = %0.y
+  %6 = %1.y
+  %7 = eq %5, %6
+  branch %7, bb4, bb1
+bb3:
+  unreachable
+bb4:
+  %8 = const true
+  return %8
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Line.==(%0: Line, %1: Line) -> bool [lx__eq_S1]
+  %2: Point
+  %3: Point
+  %4: bool
+  %5: Point
+  %6: Point
+  %7: bool
+  %8: str
+  %9: str
+  %10: bool
+  %11: bool
+  %12: bool
+bb0:
+  %2 = %0.from
+  %3 = %1.from
+  %4 = call Point.==(%2, %3)
+  branch %4, bb2, bb1
+bb1:
+  %12 = const false
+  return %12
+bb2:
+  %5 = %0.to
+  %6 = %1.to
+  %7 = call Point.==(%5, %6)
+  branch %7, bb4, bb1
+bb3:
+  unreachable
+bb4:
+  %8 = %0.label
+  %9 = %1.label
+  %10 = eq %8, %9
+  branch %10, bb6, bb1
+bb5:
+  unreachable
+bb6:
+  %11 = const true
+  return %11
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn Empty.==(%0: Empty, %1: Empty) -> bool [lx__eq_S6]
+  %2: bool
+  %3: bool
+bb0:
+  %2 = const true
+  return %2
+bb1:
+  %3 = const false
+  return %3
+bb2:
+  unreachable
+bb3:
+  unreachable
+
+fn Empty.toString(%0: Empty) -> str [lx__str_S6]
+  %1: str
+  %2: str
+  %3: str
+bb0:
+  %1 = const "Empty {"
+  %2 = const "}"
+  %3 = concat %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn Reading.toString(%0: Reading) -> str [lx__str_S5]
+  %1: str
+  %2: str
+  %3: str
+  %4: Celsius
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+bb0:
+  %1 = const "Reading { "
+  %2 = const "temperature: "
+  %3 = concat %1, %2
+  %4 = %0.temperature
+  %5 = call Celsius.toString(%4)
+  %6 = concat %3, %5
+  %7 = const ", place: "
+  %8 = concat %6, %7
+  %9 = %0.place
+  %10 = concat %8, %9
+  %11 = const " }"
+  %12 = concat %10, %11
+  return %12
+bb1:
+  unreachable
+
+fn Suit.name(%0: Suit) -> str [lx__name_E0]
+  %1: Suit
+  %2: bool
+  %3: str
+  %4: Suit
+  %5: bool
+  %6: str
+bb0:
+  %1 = const 0
+  %2 = eq %0, %1
+  branch %2, bb1, bb2
+bb1:
+  %3 = const "HEARTS"
+  return %3
+bb2:
+  %4 = const 1
+  %5 = eq %0, %4
+  branch %5, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %6 = const "SPADES"
+  return %6
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable

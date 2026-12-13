@@ -13,6 +13,8 @@ enum Value {
     Bool(bool),
     Char(char),
     Str(Rc<str>),
+    /// Fields in declaration order. Shared until changed, so copies are cheap.
+    Struct(Rc<Vec<Value>>),
     Void,
 }
 
@@ -53,7 +55,7 @@ pub fn run(program: &Program, stdout: &mut dyn Write, stderr: &mut dyn Write) ->
             .map(|g| {
                 g.init
                     .as_ref()
-                    .map_or_else(|| default_value(g.ty), |c| const_value(c, g.ty))
+                    .map_or_else(|| default_value(program, g.ty), |c| const_value(c, g.ty))
             })
             .collect(),
         stdout,
@@ -89,8 +91,15 @@ struct Machine<'a> {
     depth: u32,
 }
 
-fn default_value(ty: Type) -> Value {
+fn default_value(program: &Program, ty: Type) -> Value {
     match ty {
+        Type::Struct(id) => Value::Struct(Rc::new(
+            program.structs[id.0 as usize]
+                .fields
+                .iter()
+                .map(|f| default_value(program, f.ty))
+                .collect(),
+        )),
         Type::Void => Value::Void,
         Type::Bool => Value::Bool(false),
         Type::F32 | Type::F64 => Value::Float(0.0),
@@ -148,7 +157,11 @@ impl Machine<'_> {
             "native function `{}` cannot be interpreted",
             f.name
         );
-        let mut locals: Vec<Value> = f.locals.iter().map(|l| default_value(l.ty)).collect();
+        let mut locals: Vec<Value> = f
+            .locals
+            .iter()
+            .map(|l| default_value(self.program, l.ty))
+            .collect();
         for (&param, arg) in f.params.iter().zip(args) {
             locals[param.0 as usize] = arg;
         }
@@ -253,6 +266,24 @@ impl Machine<'_> {
             Inst::StoreGlobal { global, src } => {
                 self.globals[global.0 as usize] = get(locals, *src)
             }
+            Inst::Struct { dst, fields } => {
+                let values = fields.iter().map(|&f| get(locals, f)).collect();
+                locals[dst.0 as usize] = Value::Struct(Rc::new(values));
+            }
+            Inst::Field { dst, src, field } => {
+                let Value::Struct(fields) = &locals[src.0 as usize] else {
+                    unreachable!("validated: field of a struct")
+                };
+                locals[dst.0 as usize] = fields[*field as usize].clone();
+            }
+            Inst::SetField { dst, field, src } => {
+                let value = get(locals, *src);
+                let Value::Struct(fields) = &mut locals[dst.0 as usize] else {
+                    unreachable!("validated: field of a struct")
+                };
+                // Copies made earlier keep the old value: structs are values.
+                Rc::make_mut(fields)[*field as usize] = value;
+            }
         }
         Ok(())
     }
@@ -341,6 +372,12 @@ fn binary(
 ) -> Result<Value, Trap> {
     use BinOp as B;
     Ok(match (left, right) {
+        // Enum ordinals only compare for equality.
+        (Value::Int(a), Value::Int(b)) if matches!(ty, Type::Enum(_)) => Value::Bool(match op {
+            B::Eq => a == b,
+            B::Ne => a != b,
+            _ => unreachable!("validated: {op:?} on enums"),
+        }),
         (Value::Int(a), Value::Int(b)) => {
             let (bits, signed) = ty.int().expect("integer operands");
             let checked = |result: Option<i128>| -> Result<Value, Trap> {
@@ -473,6 +510,7 @@ fn to_string(value: &Value, ty: Type) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Char(c) => c.to_string(),
         Value::Str(s) => s.to_string(),
+        Value::Struct(_) => unreachable!("validated: structs use generated toString functions"),
         Value::Void => "void".to_string(),
     }
 }

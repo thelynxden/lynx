@@ -665,18 +665,24 @@ Vector3 position = Vector3 { x: 10.0, y: 20.0, z: 30.0 };
 Vector3 flat = Vector3 { x: 1.0, y: 2.0 };   // z uses its default
 ```
 
-- A struct literal names the struct and initializes fields by name. Every field without a default must be given.
-- Struct members are `public` by default, while class members are `private` by default. A struct with `private` fields is created through a constructor or a static method.
-- Structs may declare methods, constructors, and static members.
+- A struct literal names the struct and initializes fields by name, in any order. A field that is not given takes its initializer, or else its type's default value (§4.6). A field with neither, such as an enum field without an initializer, must be given. Giving a field twice is an error.
+- Struct members are `public` by default, while class members are `private` by default. A struct with `private` fields is created through a constructor or a static method: outside the struct, it cannot be written as a literal.
+- Structs may declare methods, constructors, and static members. Inside the struct, members can be used without `this.` (§11.1).
+- A constructor is called with `new`: `new Counter(5)`. A struct without constructors is created only with literals. Overloaded constructors follow §10.3.
+- A constructor starts with every field set to its initializer or default value. A field that has neither must be assigned on every path through every constructor before the constructor finishes or uses `this` as a whole (passing it, returning it, or calling a method on it).
+- Field initializers run each time a value is created without that field, so they cannot use `this` or other fields.
+- A method receives a copy of the struct as `this` and cannot assign its fields; to change a value, return a changed copy. Constructors can assign fields of `this`.
+- Static fields are shared by the whole program, like top-level variables, and are used through the struct's name: `Counter.created`. Static methods have no `this`.
 
 ### 13.2 Semantics
 
 - Structs are value types: assignment, argument passing, and returning all copy the value (§9.1).
 - Structs cannot extend or be extended. They may implement interfaces (§12.2).
-- `==` compares structs field by field when every field supports `==`.
-- The default `toString()` prints the fields: `Vector3 { x: 10.0, y: 20.0, z: 30.0 }`.
+- `==` compares structs field by field when every field supports `==`. `!=` is its negation.
+- The default `toString()` prints the fields in declaration order, each with its own `toString()`: `Vector3 { x: 10.0, y: 20.0, z: 30.0 }`. Strings are not quoted, and a struct without fields prints as `Empty {}`. A struct that declares `string toString()` uses that instead, everywhere: in `println`, in string concatenation, and inside the text of other structs.
 - A struct cannot contain itself by value, directly or indirectly.
-- Fields of a `final` struct variable cannot be assigned.
+- Fields of a `final` struct variable cannot be assigned, and neither can `final` fields outside constructors.
+- Only a variable can have its fields changed: `p.x = 1` and `line.start.x = 1` change the variable's value, while `makePoint().x = 1` is an error because the change would be lost.
 
 ### 13.3 Layout
 
@@ -700,9 +706,9 @@ println(heading.name());      // NORTH
 println(heading.ordinal());   // 0
 ```
 
-- Enums are value types.
-- Each enum has `name()`, `ordinal()`, and a static `values()` method.
-- Enums compare with `==` and work with `switch` (§16.5).
+- Enums are value types. They have no default value (§4.6).
+- Each enum has `name()`, `ordinal()`, and a static `values()` method. `toString()` returns the name. `values()` returns an array, so it arrives with arrays (Phase 9).
+- Enums compare with `==` and `!=`, but not with `<` or `>`, and work with `switch` (§16.5).
 
 **Open:** enums with fields and methods, tagged unions (data-carrying variants), sealed class hierarchies, and full pattern matching.
 
@@ -842,8 +848,13 @@ string kind = switch (shape)
 };
 ```
 
-- A case matches constants, enum constants (written without the enum name), `null`, or a type pattern (`Circle c`) that binds the value when it matches.
-- A switch expression must be exhaustive: it covers every enum constant or has a `default`. A switch statement does not need to be.
+- A switch works on integers, characters, strings, booleans, and enums (and, with type patterns, on references).
+- A case matches constants, enum constants (written without the enum name), `null`, or a type pattern (`Circle c`) that binds the value when it matches. A value may appear in only one case, and a switch has at most one `default`, which runs when no case matches wherever it is written.
+- The value is computed once, and cases are tried in order.
+- An arm is an expression, a block, or `throw`. In a switch expression, an arm must produce a value, so it is an expression or `throw`.
+- A switch expression must be exhaustive: it covers every enum constant (or both `boolean` values) or has a `default`. A switch statement does not need to be. An exhaustive switch statement counts as covering every path, so a variable assigned in every arm is definitely assigned after it.
+- Inside a switch statement, `break` leaves the switch and `continue` continues the enclosing loop, as in Java and C#.
+- The arms of a switch expression have the expected type when there is one; otherwise they must have the same type, or numeric types with a common type (§8.2).
 - A switch over a nullable value with no `case null` throws `NullException` when the value is `null`.
 
 ## 17. Arrays and collections
@@ -1299,6 +1310,7 @@ These must be designed before the specification is stable:
 - Properties (get/set accessors).
 - Extension methods.
 - Labeled `break` and `continue`.
+- How a block arm of a switch expression produces its value (Java's `yield`, or the block's last expression).
 - Threads, the data-race memory model, task cancellation, and structured concurrency.
 - Weak references and finalization.
 - Reflection, `RUNTIME` annotation retention, and annotation processors.

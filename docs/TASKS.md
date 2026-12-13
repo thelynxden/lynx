@@ -169,13 +169,13 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 7 — Structs, enums, and switch
 
-- [ ] **T7.1** Struct declarations, literals with named fields, field defaults, and the "missing field" error. *Test:* run and error tests.
-- [ ] **T7.2** Value semantics: copies on assignment, argument passing, and return; `final` struct variables reject field assignment. *Test:* run test proving copies are independent.
-- [ ] **T7.3** Struct methods, constructors, and static members; `public`-by-default fields. *Test:* run tests.
-- [ ] **T7.4** Generated `==` and `toString()` for structs (§13.2). *Test:* run tests.
-- [ ] **T7.5** C-compatible layout (§13.3) and the error for structs that contain themselves. *Test:* a C test checks `sizeof` and field offsets match an equivalent C struct.
-- [ ] **T7.6** Enums: declarations, `name()`, `ordinal()`, `values()`, `==`. *Test:* run tests.
-- [ ] **T7.7** Switch statements and expressions: constants, enum constants, several labels per case, `default`, no fallthrough, exhaustiveness checking. *Test:* example 18; error tests for non-exhaustive switch expressions.
+- [x] **T7.1** Struct declarations, literals with named fields, field defaults, and the "missing field" error. *Test:* run and error tests.
+- [x] **T7.2** Value semantics: copies on assignment, argument passing, and return; `final` struct variables reject field assignment. *Test:* run test proving copies are independent.
+- [x] **T7.3** Struct methods, constructors, and static members; `public`-by-default fields. *Test:* run tests.
+- [x] **T7.4** Generated `==` and `toString()` for structs (§13.2). *Test:* run tests.
+- [x] **T7.5** C-compatible layout (§13.3) and the error for structs that contain themselves. *Test:* a C test checks `sizeof` and field offsets match an equivalent C struct.
+- [x] **T7.6** Enums: declarations, `name()`, `ordinal()`, `==`. *Test:* run tests. (`values()` returns an array, so it moved to T9.4.)
+- [x] **T7.7** Switch statements and expressions: constants, enum constants, several labels per case, `default`, no fallthrough, exhaustiveness checking. *Test:* example 18; error tests for non-exhaustive switch expressions.
 
 ## Phase 8 — Classes, interfaces, and inheritance
 
@@ -196,6 +196,7 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 - [ ] **T9.1** Array types, array literals with target typing, `new T[n]` with the default-value rule (§17.1). *Test:* run tests; error test for `new Player[10]`.
 - [ ] **T9.2** Indexing with bounds checks, `length()`, multi-dimensional arrays, array invariance. *Test:* run tests; out-of-bounds test with expected exit code.
 - [ ] **T9.3** For-each over arrays, with a fresh variable per iteration. *Test:* example 15 passes.
+- [ ] **T9.4** `values()` on enums (§14). *Test:* run test iterating every constant.
 
 ## Phase 10 — Null safety and nullable values
 

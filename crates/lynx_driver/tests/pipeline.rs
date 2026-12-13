@@ -1,5 +1,5 @@
-//! Pipeline tests: IR snapshots (T4.5), warning-free generated C (T5.1), and the JSON
-//! formats Den relies on (T5.6).
+//! Pipeline tests: IR snapshots (T4.5), warning-free generated C (T5.1), the JSON formats
+//! Den relies on (T5.6), and C-compatible struct layout (T7.5).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -168,6 +168,74 @@ fn generated_c_has_no_warnings() {
             .collect::<Vec<_>>()
             .join(", ")
     );
+}
+
+/// T7.5: a struct has the same size and field offsets as the equivalent C struct
+/// (Specification §13.3). Checked at compile time with `_Static_assert` under every C
+/// compiler available here.
+#[test]
+fn struct_layout_matches_c() {
+    let checkers = available_compilers();
+    assert!(!checkers.is_empty(), "no C compiler available");
+    let dir = lynx_driver::TempDir::new("layout").unwrap();
+    let include = dir.path().join("include");
+    std::fs::create_dir_all(&include).unwrap();
+    std::fs::write(include.join("lynx.h"), lynx_runtime_build::LYNX_H).unwrap();
+
+    let lynx = dir.path().join("layout.lynx");
+    std::fs::write(
+        &lynx,
+        "struct Inner { byte tag; double value; }\n\
+         struct Mixed { byte a; double b; integer c; ubyte d; long e; character f; boolean g; \
+         Inner h; float i; short j; ushort k; uinteger l; ulong m; isize n; usize o; }\n\
+         void main() { println(Mixed {}); }\n",
+    )
+    .unwrap();
+    let fields = [
+        ("int8_t", "a"),
+        ("double", "b"),
+        ("int32_t", "c"),
+        ("uint8_t", "d"),
+        ("int64_t", "e"),
+        ("uint32_t", "f"),
+        ("bool", "g"),
+        ("struct RefInner", "h"),
+        ("float", "i"),
+        ("int16_t", "j"),
+        ("uint16_t", "k"),
+        ("uint32_t", "l"),
+        ("uint64_t", "m"),
+        ("int64_t", "n"),
+        ("uint64_t", "o"),
+    ];
+    let mut c = lynx_codegen_c::emit(&program(&lynx, Mode::Debug));
+    c.push_str(
+        "\n#include <stddef.h>\nstruct RefInner { int8_t tag; double value; };\nstruct RefMixed {",
+    );
+    for (ty, name) in fields {
+        c.push_str(&format!(" {ty} {name};"));
+    }
+    c.push_str(" };\n");
+    c.push_str("_Static_assert(sizeof(lx_struct0) == sizeof(struct RefInner), \"Inner size\");\n");
+    c.push_str("_Static_assert(offsetof(lx_struct0, f1) == offsetof(struct RefInner, value), \"Inner.value\");\n");
+    c.push_str("_Static_assert(sizeof(lx_struct1) == sizeof(struct RefMixed), \"Mixed size\");\n");
+    for (index, (_, name)) in fields.iter().enumerate() {
+        c.push_str(&format!(
+            "_Static_assert(offsetof(lx_struct1, f{index}) == offsetof(struct RefMixed, {name}), \"Mixed.{name}\");\n"
+        ));
+    }
+    let source = dir.path().join("layout.c");
+    std::fs::write(&source, c).unwrap();
+    for checker in &checkers {
+        let output = checker.check(dir.path(), &include, &source);
+        assert!(
+            output.status.success(),
+            "{}: layout differs from C:\n{}{}",
+            checker.name,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 fn schema(name: &str) -> jsonschema::Validator {

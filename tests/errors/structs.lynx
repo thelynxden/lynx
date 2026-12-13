@@ -1,0 +1,116 @@
+enum Mode
+{
+    ON,
+    OFF,
+    ON //~ ERROR E0101
+}
+
+struct Point
+{
+    integer x;
+    integer y;
+    integer x; //~ ERROR E0101
+
+    integer sum()
+    {
+        return x + y;
+    }
+
+    void move(integer dx)
+    {
+        x += dx; //~ ERROR E0112 struct methods cannot change `this`
+        this.y = 0; //~ ERROR E0112 struct methods cannot change `this`
+    }
+
+    static Point make()
+    {
+        return Point { x: x, y: 0 }; //~ ERROR E0131 field `x` needs `this`
+    }
+
+    protected integer hidden() //~ ERROR E0122
+    {
+        return 0;
+    }
+}
+
+struct Switch
+{
+    Mode mode;
+    final integer id = 1;
+    private integer secret = 2;
+
+    Switch(Mode initial)
+    {
+        println(mode); //~ ERROR E0111 field `mode` is used before it is assigned
+        mode = initial;
+        println(this);
+    }
+
+    Switch(integer code)
+    {
+        println(sum()); //~ ERROR E0100
+        if (code > 0)
+        {
+            mode = Mode.ON;
+        }
+    } //~ ERROR E0111 not assigned on every path
+
+    Switch()
+    {
+        id = 5;
+        show(); //~ ERROR E0111 `show` is called before every field of `this` has a value
+        mode = Mode.OFF;
+    }
+
+    void show()
+    {
+        println(secret);
+    }
+}
+
+struct Node //~ ERROR E0125 struct `Node` contains itself
+{
+    Wrapper next;
+}
+
+struct Wrapper
+{
+    Node node;
+}
+
+struct Holder
+{
+    Mode mode;
+    Point point;
+}
+
+void main()
+{
+    Point p = Point { x: 1, y: 2 };
+    println(p.z); //~ ERROR E0126 has no field `z`
+    println(p.sum); //~ ERROR E0118 is a method, not a field
+    println(p.summ()); //~ ERROR E0124 has no method `summ`
+    println(Point.make().x);
+    Point.make().x = 5; //~ ERROR E0117 temporary
+    Point q = Point { x: 1, y: 2, x: 3 }; //~ ERROR E0127 given twice
+    Point r = Point { x: 1, why: 2 }; //~ ERROR E0126 has no field `why`
+    Holder h = Holder { point: p }; //~ ERROR E0127 missing field `mode`
+    final Point fixed = p;
+    fixed.x = 3; //~ ERROR E0112 `fixed` is `final`
+    Switch s = new Switch(Mode.ON);
+    s.id = 2; //~ ERROR E0112 `final` field
+    println(s.secret); //~ ERROR E0130 is private
+    s.show();
+    Switch literal = Switch { mode: Mode.ON }; //~ ERROR E0130 has private fields
+    Point made = new Point(); //~ ERROR E0131 has no constructors
+    println(Mode.ONN); //~ ERROR E0126 has no constant `ONN`
+    println(Mode.values()); //~ ERROR E0014
+    println(Mode.ON < Mode.OFF); //~ ERROR E0104
+    println(p + 1); //~ ERROR E0104
+    Mode m;
+    println(m); //~ ERROR E0111
+    println(this); //~ ERROR E0131 can only be used inside a struct
+    println(Point { x: 1, y: 2 }.sum().toString());
+    Mode.ON = Mode.OFF; //~ ERROR E0117 enum constant
+    Mode notStruct = Mode { }; //~ ERROR E0131 is an enum, not a struct
+}

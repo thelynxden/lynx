@@ -1,6 +1,9 @@
-//! The type checker for Phase 3: a single module with top-level functions and variables,
-//! primitive types, and statements (docs/TASKS.md). Constructs from later phases are
+//! The type checker: a single module with top-level functions and variables, structs,
+//! enums, and statements (docs/TASKS.md Phases 3 to 7). Constructs from later phases are
 //! reported as not supported yet (E0014) instead of being half-checked.
+
+mod structs;
+mod switch;
 
 use std::collections::{HashMap, HashSet};
 
@@ -22,6 +25,12 @@ pub struct FnId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GlobalId(pub u32);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct StructId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EnumId(pub u32);
+
 /// Built-in functions from the prelude (Specification §5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Intrinsic {
@@ -36,8 +45,14 @@ pub enum Resolution {
     Global(GlobalId),
     Function(FnId),
     Intrinsic(Intrinsic),
-    /// A method of a built-in type; recorded on the callee of a method call.
+    /// A method of a built-in type, or a generated one of a struct or enum; recorded on the
+    /// callee of a method call.
     Method(BuiltinMethod),
+    /// A struct field: on `value.field` expressions, and on plain names that mean
+    /// `this.field` inside a struct.
+    Field(StructId, u32),
+    /// `Direction.NORTH`, by ordinal.
+    EnumConstant(EnumId, u32),
 }
 
 /// Methods of the built-in types (Specification §4.3, §4.5). Their implementations are
@@ -56,9 +71,19 @@ pub enum BuiltinMethod {
     EndsWith,
     IndexOf,
     Substring,
+    /// `name()` of an enum value.
+    Name,
+    /// `ordinal()` of an enum value.
+    Ordinal,
 }
 
 impl BuiltinMethod {
+    const ENUM: [(&'static str, BuiltinMethod); 3] = [
+        ("toString", BuiltinMethod::ToString),
+        ("name", BuiltinMethod::Name),
+        ("ordinal", BuiltinMethod::Ordinal),
+    ];
+
     const STRING: [(&'static str, BuiltinMethod); 11] = [
         ("toString", BuiltinMethod::ToString),
         ("length", BuiltinMethod::Length),
@@ -83,21 +108,92 @@ impl BuiltinMethod {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FnKind {
+    /// A top-level function.
+    Function,
+    /// A struct method; it receives `this` as a hidden first parameter.
+    Method,
+    /// A `static` struct method.
+    Static,
+    /// A struct constructor; it returns the new value.
+    Constructor,
+}
+
 #[derive(Debug)]
 pub struct FnSig {
     pub name: String,
     pub params: Vec<Ty>,
+    /// The struct itself for constructors.
     pub ret: Ty,
+    /// The declared name, which identifies the declaration.
     pub span: Span,
+    pub kind: FnKind,
+    pub owner: Option<StructId>,
+    pub is_private: bool,
+    /// The local that holds `this` in methods and constructors, once the body is checked.
+    pub this: Option<LocalId>,
 }
 
 #[derive(Debug)]
 pub struct GlobalVar {
+    /// `Counter.count` for static fields.
     pub name: String,
     pub ty: Ty,
     pub is_final: bool,
     pub span: Span,
     pub constant: Option<Const>,
+    pub init: Option<ExprId>,
+    /// The struct of a static field.
+    pub owner: Option<StructId>,
+    pub is_private: bool,
+}
+
+#[derive(Debug)]
+pub struct Field {
+    pub name: String,
+    pub ty: Ty,
+    pub span: Span,
+    pub is_private: bool,
+    pub is_final: bool,
+    /// The initializer, evaluated for each new value that does not set the field.
+    pub init: Option<ExprId>,
+}
+
+#[derive(Debug)]
+pub struct StructInfo {
+    pub name: String,
+    pub span: Span,
+    pub ty: Ty,
+    /// Instance fields in declaration order, which is also their memory order.
+    pub fields: Vec<Field>,
+    /// Instance and static methods by name, with their overloads.
+    pub methods: HashMap<String, Vec<FnId>>,
+    pub constructors: Vec<FnId>,
+    pub statics: HashMap<String, GlobalId>,
+    /// A declared `string toString()`, which replaces the generated one.
+    pub to_string: Option<FnId>,
+}
+
+impl StructInfo {
+    pub fn field(&self, name: &str) -> Option<u32> {
+        self.fields
+            .iter()
+            .position(|f| f.name == name)
+            .map(|i| i as u32)
+    }
+
+    fn has_private_fields(&self) -> bool {
+        self.fields.iter().any(|f| f.is_private)
+    }
+}
+
+#[derive(Debug)]
+pub struct EnumInfo {
+    pub name: String,
+    pub span: Span,
+    pub ty: Ty,
+    pub constants: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -131,6 +227,8 @@ pub struct Checked {
     pub functions: Vec<FnSig>,
     pub globals: Vec<GlobalVar>,
     pub locals: Vec<Local>,
+    pub structs: Vec<StructInfo>,
+    pub enums: Vec<EnumInfo>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -146,6 +244,9 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         out: Checked::default(),
         names: HashMap::new(),
         type_names: HashSet::new(),
+        type_decls: HashMap::new(),
+        recursive: HashSet::new(),
+        context: None,
         scopes: Vec::new(),
         flow: Flow::default(),
         loops: Vec::new(),
@@ -235,6 +336,27 @@ impl Flow {
 struct LoopContext {
     breaks: Option<Flow>,
     continues: Option<Flow>,
+    /// A switch statement: `break` leaves it, `continue` belongs to the loop around it.
+    is_switch: bool,
+}
+
+/// A struct or enum declared in the module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TypeRef {
+    Struct(StructId),
+    Enum(EnumId),
+}
+
+/// The struct whose members are being checked.
+#[derive(Clone, Debug)]
+struct StructContext {
+    id: StructId,
+    /// `None` in static methods and field initializers.
+    this: Option<LocalId>,
+    is_constructor: bool,
+    /// In constructors: hidden locals tracking fields that have no default value and must
+    /// be assigned before `this` is complete.
+    pending_fields: Vec<Option<LocalId>>,
 }
 
 fn merge_into(slot: &mut Option<Flow>, flow: &Flow) {
@@ -280,6 +402,11 @@ struct Checker<'a> {
     names: HashMap<String, TopLevel>,
     /// Classes, interfaces, structs, enums, and annotations declared in the module.
     type_names: HashSet<String>,
+    /// The structs and enums among them.
+    type_decls: HashMap<String, TypeRef>,
+    /// Structs that contain themselves (already reported).
+    recursive: HashSet<StructId>,
+    context: Option<StructContext>,
     /// Locals of the current function, one list per block scope.
     scopes: Vec<Vec<LocalId>>,
     flow: Flow,
@@ -342,15 +469,29 @@ impl Checker<'_> {
         for import in &module.imports {
             self.unsupported(import.span, "imports", "Phase 14");
         }
+        // Type names first, so any signature can use any struct or enum.
+        let mut structs = Vec::new();
         for item in &module.items {
-            if let Item::Decl { decl, .. } = item {
-                if let Some(name) = type_decl_name(decl) {
-                    self.type_names.insert(name.name.clone());
-                }
+            let Item::Decl { decl, .. } = item else {
+                continue;
+            };
+            let Some(name) = type_decl_name(decl) else {
+                continue;
+            };
+            if let Some(previous) = self.type_decls.get(&name.name).copied() {
+                let span = self.type_ref_span(previous);
+                self.already_declared(name, span);
+                continue;
+            }
+            self.type_names.insert(name.name.clone());
+            match decl {
+                Decl::Struct(d) => structs.push((d, self.declare_struct(d))),
+                Decl::Enum(e) => self.declare_enum(e),
+                _ => {}
             }
         }
 
-        // Collect signatures first, so functions can call functions declared later.
+        // Then signatures, so functions can call functions declared later.
         let mut functions = Vec::new();
         let mut variables = Vec::new();
         for item in &module.items {
@@ -372,22 +513,16 @@ impl Checker<'_> {
                         }
                         Decl::Variable(variable) => {
                             if let Some(id) = self.declare_global(variable) {
-                                variables.push((variable, id));
+                                variables.push(id);
                             }
                         }
+                        Decl::Struct(_) | Decl::Enum(_) => {}
                         other => {
                             let name = type_decl_name(other).expect("type declaration");
-                            let what = match other {
-                                Decl::Class(_) => "classes",
-                                Decl::Interface(_) => "interfaces",
-                                Decl::Struct(_) => "structs",
-                                Decl::Enum(_) => "enums",
-                                _ => "annotation declarations",
-                            };
-                            let phase = match other {
-                                Decl::Struct(_) | Decl::Enum(_) => "Phase 7",
-                                Decl::Annotation(_) => "Phase 15",
-                                _ => "Phase 8",
+                            let (what, phase) = match other {
+                                Decl::Class(_) => ("classes", "Phase 8"),
+                                Decl::Interface(_) => ("interfaces", "Phase 8"),
+                                _ => ("annotation declarations", "Phase 15"),
                             };
                             self.unsupported(name.span, what, phase);
                         }
@@ -395,12 +530,37 @@ impl Checker<'_> {
                 }
             }
         }
+        let mut members = Vec::new();
+        for &(decl, id) in &structs {
+            if let Some(id) = id {
+                members.extend(self.declare_members(decl, id));
+            }
+        }
+        self.check_recursive_structs();
 
-        for (variable, id) in variables {
-            self.check_global(variable, id);
+        // Static fields are globals too, so this checks every top-level and static variable.
+        let statics: Vec<GlobalId> = (0..self.out.globals.len() as u32)
+            .map(GlobalId)
+            .filter(|&g| self.out.globals[g.0 as usize].owner.is_some())
+            .collect();
+        for id in variables.into_iter().chain(statics) {
+            self.check_global(id);
+        }
+        for &(_, id) in &structs {
+            if let Some(id) = id {
+                self.check_field_initializers(id);
+            }
         }
         for (function, id) in functions {
             self.check_function(function, id);
+        }
+        for member in members {
+            match member {
+                structs::MemberBody::Method(function, id) => self.check_function(function, id),
+                structs::MemberBody::Constructor(constructor, id) => {
+                    self.check_constructor(constructor, id)
+                }
+            }
         }
         if options.require_main {
             self.check_main(module);
@@ -467,6 +627,10 @@ impl Checker<'_> {
             params: params.clone(),
             ret,
             span: function.name.span,
+            kind: FnKind::Function,
+            owner: None,
+            is_private: false,
+            this: None,
         });
 
         match self.names.get(&function.name.name).cloned() {
@@ -542,6 +706,9 @@ impl Checker<'_> {
             is_final,
             span: variable.name.span,
             constant: None,
+            init: variable.init,
+            owner: None,
+            is_private: false,
         });
         if let Some(previous) = self.names.get(&variable.name.name).cloned() {
             let previous_span = match previous {
@@ -556,11 +723,25 @@ impl Checker<'_> {
         Some(id)
     }
 
-    fn check_global(&mut self, variable: &VarDecl, id: GlobalId) {
+    fn check_global(&mut self, id: GlobalId) {
         let global = &self.out.globals[id.0 as usize];
-        let (ty, is_final) = (global.ty, global.is_final);
+        let (ty, is_final, init, span, owner) = (
+            global.ty,
+            global.is_final,
+            global.init,
+            global.span,
+            global.owner,
+        );
+        let name = global.name.clone();
         self.flow = Flow::start();
-        match variable.init {
+        self.scopes = vec![Vec::new()];
+        self.context = owner.map(|id| StructContext {
+            id,
+            this: None,
+            is_constructor: false,
+            pending_fields: Vec::new(),
+        });
+        match init {
             Some(init) => {
                 self.check_expr(init, Some(ty));
                 if self.coerce(init, ty, "the variable's type") && is_final {
@@ -569,10 +750,14 @@ impl Checker<'_> {
             }
             None if is_final => self.error(
                 codes::E0112,
-                variable.name.span,
+                span,
                 format!(
-                    "final top-level variable `{}` needs an initializer",
-                    variable.name.name
+                    "final {} `{name}` needs an initializer",
+                    if owner.is_some() {
+                        "static field"
+                    } else {
+                        "top-level variable"
+                    }
                 ),
                 "add `= value`",
             ),
@@ -580,10 +765,9 @@ impl Checker<'_> {
                 if !self.has_default(ty) {
                     self.error(
                         codes::E0111,
-                        variable.name.span,
+                        span,
                         format!(
-                            "`{}` needs an initializer: {} has no default value",
-                            variable.name.name,
+                            "`{name}` needs an initializer: {} has no default value",
                             self.show(ty)
                         ),
                         "add `= value`",
@@ -591,6 +775,8 @@ impl Checker<'_> {
                 }
             }
         }
+        self.context = None;
+        self.scopes.clear();
     }
 
     /// Specification §4.6.
@@ -598,7 +784,16 @@ impl Checker<'_> {
         match self.out.types.kind(ty) {
             TyKind::Primitive(p) => *p != P::Void,
             TyKind::Nullable(_) | TyKind::Error => true,
-            TyKind::Array(_) | TyKind::Null => false,
+            TyKind::Struct { id, .. } => {
+                let id = StructId(*id);
+                // A struct that contains itself was reported; do not recurse forever.
+                self.recursive.contains(&id)
+                    || self.out.structs[id.0 as usize]
+                        .fields
+                        .iter()
+                        .all(|f| f.init.is_some() || self.has_default(f.ty))
+            }
+            TyKind::Array(_) | TyKind::Null | TyKind::Enum { .. } => false,
         }
     }
 
@@ -680,13 +875,18 @@ impl Checker<'_> {
                 let first = &name.parts[0].name;
                 if name.parts.len() > 1 {
                     self.unsupported(name.span, "types from other modules", "Phase 14");
+                } else if let Some(found) = self.type_decls.get(first).copied() {
+                    if matches!(&ast[id].kind, TypeKind::Named { args: Some(_), .. }) {
+                        self.unsupported(name.span, "generic types", "Phase 13");
+                        return self.error_ty();
+                    }
+                    return match found {
+                        TypeRef::Struct(s) => self.out.structs[s.0 as usize].ty,
+                        TypeRef::Enum(e) => self.out.enums[e.0 as usize].ty,
+                    };
                 } else if self.type_names.contains(first) || PRELUDE_TYPES.contains(&first.as_str())
                 {
-                    self.unsupported(
-                        name.span,
-                        "classes, interfaces, structs, and enums as types",
-                        "Phases 7 and 8",
-                    );
+                    self.unsupported(name.span, "classes and interfaces as types", "Phase 8");
                 } else {
                     let mut diagnostic = Diagnostic::error(format!("cannot find type `{first}`"))
                         .with_code(codes::E0119)
@@ -728,14 +928,27 @@ impl Checker<'_> {
         let Some(body) = &function.body else {
             return;
         };
-        let (params, ret) = {
+        let (params, ret, kind, owner) = {
             let sig = &self.out.functions[id.0 as usize];
-            (sig.params.clone(), sig.ret)
+            (sig.params.clone(), sig.ret, sig.kind, sig.owner)
         };
         self.return_type = Some(ret);
         self.flow = Flow::start();
         self.loops.clear();
         self.scopes = vec![Vec::new()];
+        self.context = owner.map(|id| StructContext {
+            id,
+            this: None,
+            is_constructor: false,
+            pending_fields: Vec::new(),
+        });
+        if kind == FnKind::Method {
+            // Methods cannot change `this` (Specification §13.3), so it is `final`.
+            let this = self.declare_this(id, function.name.span, true);
+            if let Some(context) = &mut self.context {
+                context.this = this;
+            }
+        }
         for (param, ty) in function.params.iter().zip(params) {
             let local = self.declare_local(&param.name, ty, param.is_final, true);
             if let Some(local) = local {
@@ -772,6 +985,24 @@ impl Checker<'_> {
         }
         self.scopes.clear();
         self.return_type = None;
+        self.context = None;
+    }
+
+    /// Declares the `this` local of a method or constructor, as an assigned parameter.
+    fn declare_this(&mut self, function: FnId, span: Span, is_final: bool) -> Option<LocalId> {
+        let owner = self.out.functions[function.0 as usize]
+            .owner
+            .expect("methods have an owner");
+        let ty = self.out.structs[owner.0 as usize].ty;
+        let name = Ident {
+            name: "this".to_string(),
+            span,
+        };
+        let local = self.declare_local(&name, ty, is_final, true)?;
+        Flow::set(&mut self.flow.assigned, local);
+        Flow::set(&mut self.flow.maybe, local);
+        self.out.functions[function.0 as usize].this = Some(local);
+        Some(local)
     }
 
     /// Declares a local in the current scope. Reports shadowing (Specification §6.3).
@@ -817,7 +1048,7 @@ impl Checker<'_> {
             is_param,
             span: name.span,
             constant: None,
-            loop_depth: self.loops.len() as u32,
+            loop_depth: self.loop_depth(),
         });
         self.scopes.last_mut().expect("a scope is open").push(id);
         Some(id)
@@ -922,14 +1153,20 @@ impl Checker<'_> {
                 self.scopes.pop();
             }
             StmtKind::ForEach { .. } => self.unsupported(stmt.span, "for-each loops", "Phase 9"),
-            StmtKind::Switch(_) => self.unsupported(stmt.span, "`switch` statements", "Phase 7"),
+            StmtKind::Switch(switch) => self.switch_statement(switch),
             StmtKind::Try(_) => self.unsupported(stmt.span, "`try` statements", "Phase 11"),
             StmtKind::Throw(_) => self.unsupported(stmt.span, "`throw` statements", "Phase 11"),
             StmtKind::Return(value) => self.return_statement(stmt.span, *value),
             StmtKind::Break | StmtKind::Continue => {
                 let is_break = matches!(stmt.kind, StmtKind::Break);
                 let flow = self.flow.clone();
-                match self.loops.last_mut() {
+                // `break` leaves the innermost loop or switch; `continue` skips switches.
+                let target = if is_break {
+                    self.loops.last_mut()
+                } else {
+                    self.loops.iter_mut().rev().find(|c| !c.is_switch)
+                };
+                match target {
                     Some(context) => {
                         merge_into(
                             if is_break {
@@ -957,6 +1194,11 @@ impl Checker<'_> {
             }
             StmtKind::Empty | StmtKind::Error => {}
         }
+    }
+
+    /// Loops around the current point (switch statements are not loops).
+    fn loop_depth(&self) -> u32 {
+        self.loops.iter().filter(|c| !c.is_switch).count() as u32
     }
 
     /// Flow after a loop: through the condition being false (unless it is always true),
@@ -1017,6 +1259,7 @@ impl Checker<'_> {
             }
             None => {}
         }
+        self.check_fields_assigned(span);
         self.flow = self.flow.dead();
     }
 
@@ -1117,6 +1360,19 @@ impl Checker<'_> {
                 return Some(Resolution::Local(local));
             }
         }
+        // Inside a struct, its members can be used without `this.` (Specification §11.1).
+        if let Some(context) = &self.context {
+            let info = &self.out.structs[context.id.0 as usize];
+            if let Some(field) = info.field(name) {
+                return Some(Resolution::Field(context.id, field));
+            }
+            if let Some(&global) = info.statics.get(name) {
+                return Some(Resolution::Global(global));
+            }
+            if let Some(overloads) = info.methods.get(name) {
+                return Some(Resolution::Function(overloads[0]));
+            }
+        }
         match self.names.get(name) {
             Some(TopLevel::Var(global)) => return Some(Resolution::Global(*global)),
             Some(TopLevel::Functions(overloads)) => {
@@ -1137,6 +1393,14 @@ impl Checker<'_> {
             .iter()
             .flatten()
             .map(|&local| self.out.locals[local.0 as usize].name.clone())
+            .chain(self.context.iter().flat_map(|context| {
+                let info = &self.out.structs[context.id.0 as usize];
+                info.fields
+                    .iter()
+                    .map(|f| f.name.clone())
+                    .chain(info.statics.keys().cloned())
+                    .chain(info.methods.keys().cloned())
+            }))
             .chain(self.names.keys().cloned())
             .chain(["print".to_string(), "println".to_string()])
             .collect();
@@ -1174,8 +1438,9 @@ impl Checker<'_> {
                 }
                 self.name(id, name)
             }
-            ExprKind::This | ExprKind::Super => {
-                self.unsupported(span, "`this` and `super`", "Phase 8");
+            ExprKind::This => self.this_value(id, span),
+            ExprKind::Super => {
+                self.unsupported(span, "`super`", "Phase 8");
                 self.error_ty()
             }
             ExprKind::Unary { op, operand } => self.unary(*op, *operand, span, expected),
@@ -1206,23 +1471,18 @@ impl Checker<'_> {
                 name,
                 null_safe,
                 ..
-            } => self.member_value(*object, name, *null_safe, span),
+            } => self.member_value(id, *object, name, *null_safe, span),
             ExprKind::Index { .. } | ExprKind::NewArray { .. } | ExprKind::Array(_) => {
                 self.unsupported(span, "arrays", "Phase 9");
                 self.error_ty()
             }
-            ExprKind::New { .. } => {
-                self.unsupported(span, "objects", "Phase 8");
-                self.error_ty()
-            }
-            ExprKind::Struct { .. } => {
-                self.unsupported(span, "struct literals", "Phase 7");
-                self.error_ty()
-            }
-            ExprKind::Switch(_) => {
-                self.unsupported(span, "`switch` expressions", "Phase 7");
-                self.error_ty()
-            }
+            ExprKind::New { ty, args, body } => self.new_value(id, *ty, args, body.is_some(), span),
+            ExprKind::Struct {
+                name,
+                type_args,
+                fields,
+            } => self.struct_literal(name, type_args, fields, span),
+            ExprKind::Switch(switch) => self.switch_expression(switch, span, expected),
             ExprKind::Lambda { .. } => {
                 self.unsupported(span, "lambdas", "Phase 12");
                 self.error_ty()
@@ -1337,6 +1597,8 @@ impl Checker<'_> {
                 ty
             }
             Resolution::Global(global) => self.out.globals[global.0 as usize].ty,
+            Resolution::Field(owner, field) => self.this_field(owner, field, name.span),
+            Resolution::EnumConstant(..) => unreachable!("plain names never name enum constants"),
             Resolution::Function(_) | Resolution::Intrinsic(_) | Resolution::Method(_) => {
                 self.push(
                     Diagnostic::error(format!("`{}` is a function, not a value", name.name))
@@ -1621,8 +1883,13 @@ impl Checker<'_> {
                 }
             }
             BinaryOp::Eq | BinaryOp::NotEq => {
-                let same_simple =
-                    left == right && matches!(lp, Some(P::Boolean | P::Character | P::String));
+                // Structs compare field by field (Specification §13.2); enums by constant.
+                let same_simple = left == right
+                    && (matches!(lp, Some(P::Boolean | P::Character | P::String))
+                        || matches!(
+                            self.out.types.kind(left),
+                            TyKind::Struct { .. } | TyKind::Enum { .. }
+                        ));
                 if same_simple {
                     Some(boolean)
                 } else {
@@ -1651,11 +1918,18 @@ impl Checker<'_> {
         let span = ast[target].span;
         let name = match &ast[target].kind {
             ExprKind::Name { name, type_args } if type_args.is_empty() => name,
-            ExprKind::Member { .. } => {
-                self.unsupported(
+            ExprKind::Member {
+                object,
+                name,
+                null_safe,
+                ..
+            } => return self.member_target(target, *object, name, *null_safe, reads),
+            ExprKind::This => {
+                self.error(
+                    codes::E0117,
                     span,
-                    "member access",
-                    "Phase 6 (strings) and Phase 8 (classes)",
+                    "cannot assign to `this`",
+                    "assign its fields instead",
                 );
                 return None;
             }
@@ -1702,7 +1976,7 @@ impl Checker<'_> {
                         Some("is a `final` parameter")
                     } else if self.flow.reachable && Flow::get(&self.flow.maybe, local) {
                         Some("is `final` and may already be assigned")
-                    } else if (self.loops.len() as u32) > depth {
+                    } else if self.loop_depth() > depth {
                         Some("is `final` and this loop could assign it more than once")
                     } else {
                         None
@@ -1739,6 +2013,10 @@ impl Checker<'_> {
                 }
                 ty
             }
+            Resolution::Field(owner, field) => {
+                return self.field_target(target, None, owner, field, name, reads);
+            }
+            Resolution::EnumConstant(..) => unreachable!("plain names never name enum constants"),
             Resolution::Function(_) | Resolution::Intrinsic(_) | Resolution::Method(_) => {
                 self.error(
                     codes::E0117,
@@ -1941,7 +2219,7 @@ impl Checker<'_> {
             return self.error_ty();
         };
         match resolution {
-            Resolution::Local(_) | Resolution::Global(_) => {
+            Resolution::Local(_) | Resolution::Global(_) | Resolution::Field(..) => {
                 self.push(
                     Diagnostic::error(format!("`{}` is a variable, not a function", name.name))
                         .with_code(codes::E0118)
@@ -1954,36 +2232,24 @@ impl Checker<'_> {
                 self.out.resolutions.insert(callee, resolution);
                 self.intrinsic_call(intrinsic, name, args, span)
             }
-            Resolution::Method(_) => unreachable!("plain names never resolve to methods"),
-            Resolution::Function(_) => {
-                let Some(TopLevel::Functions(overloads)) = self.names.get(&name.name).cloned()
-                else {
-                    unreachable!("functions resolve through the overload set");
-                };
-                self.overloaded_call(callee, name, &overloads, args, span)
+            Resolution::Method(_) | Resolution::EnumConstant(..) => {
+                unreachable!("plain names never resolve to methods or enum constants")
             }
-        }
-    }
-
-    /// The receiver's primitive type for a member access, or `None` after reporting.
-    fn receiver(&mut self, object: ExprId, null_safe: bool, span: Span) -> Option<P> {
-        if null_safe {
-            self.unsupported(span, "`?.`", "Phase 10");
-            return None;
-        }
-        let ty = self.check_expr(object, None);
-        if self.is_error(ty) {
-            return None;
-        }
-        match self.out.types.primitive(ty) {
-            Some(p) => Some(p),
-            None => {
-                self.unsupported(
-                    span,
-                    "methods on arrays and nullable values",
-                    "Phases 9 and 10",
-                );
-                None
+            Resolution::Function(function) => {
+                let overloads = match self.out.functions[function.0 as usize].owner {
+                    Some(owner) => self.out.structs[owner.0 as usize].methods[&name.name].clone(),
+                    None => match self.names.get(&name.name) {
+                        Some(TopLevel::Functions(overloads)) => overloads.clone(),
+                        _ => unreachable!("functions resolve through the overload set"),
+                    },
+                };
+                let ret = self.overloaded_call(callee, name, &overloads, args, span);
+                if let Some(&Resolution::Function(chosen)) = self.out.resolutions.get(&callee) {
+                    if self.out.functions[chosen.0 as usize].kind == FnKind::Method {
+                        self.implicit_this(name);
+                    }
+                }
+                ret
             }
         }
     }
@@ -2006,99 +2272,6 @@ impl Checker<'_> {
             );
         }
         self.push(diagnostic);
-    }
-
-    /// `value.name` outside a call: built-in types have methods, not fields.
-    fn member_value(&mut self, object: ExprId, name: &Ident, null_safe: bool, span: Span) -> Ty {
-        let Some(receiver) = self.receiver(object, null_safe, span) else {
-            return self.error_ty();
-        };
-        if BuiltinMethod::of(receiver)
-            .iter()
-            .any(|(n, _)| *n == name.name)
-        {
-            self.push(
-                Diagnostic::error(format!("`{}` is a method, not a field", name.name))
-                    .with_code(codes::E0118)
-                    .with_primary(name.span, "methods must be called")
-                    .with_help(format!("call it: `{}()`", name.name)),
-            );
-        } else {
-            self.unknown_method(receiver, name);
-        }
-        self.error_ty()
-    }
-
-    fn method_call(
-        &mut self,
-        callee: ExprId,
-        object: ExprId,
-        name: &Ident,
-        null_safe: bool,
-        args: &[ExprId],
-        span: Span,
-    ) -> Ty {
-        let Some(receiver) = self.receiver(object, null_safe, span) else {
-            for &arg in args {
-                self.check_expr(arg, None);
-            }
-            return self.error_ty();
-        };
-        let Some(&(_, method)) = BuiltinMethod::of(receiver)
-            .iter()
-            .find(|(n, _)| *n == name.name)
-        else {
-            self.unknown_method(receiver, name);
-            for &arg in args {
-                self.check_expr(arg, None);
-            }
-            return self.error_ty();
-        };
-        let (string, integer, boolean) = (
-            self.prim(P::String),
-            self.prim(P::Integer),
-            self.prim(P::Boolean),
-        );
-        let (params, ret): (Vec<Ty>, Ty) = match method {
-            BuiltinMethod::ToString
-            | BuiltinMethod::Trim
-            | BuiltinMethod::ToUpperCase
-            | BuiltinMethod::ToLowerCase => (vec![], string),
-            BuiltinMethod::Length => (vec![], integer),
-            BuiltinMethod::IsEmpty => (vec![], boolean),
-            BuiltinMethod::Contains | BuiltinMethod::StartsWith | BuiltinMethod::EndsWith => {
-                (vec![string], boolean)
-            }
-            BuiltinMethod::IndexOf => (vec![string], integer),
-            BuiltinMethod::Substring => (vec![integer, integer], string),
-        };
-        if args.len() != params.len() {
-            self.error(
-                codes::E0106,
-                span,
-                format!(
-                    "`{}` takes {} argument{}, but {} {} given",
-                    name.name,
-                    params.len(),
-                    if params.len() == 1 { "" } else { "s" },
-                    args.len(),
-                    if args.len() == 1 { "was" } else { "were" }
-                ),
-                "wrong number of arguments",
-            );
-            for &arg in args {
-                self.check_expr(arg, None);
-            }
-            return self.error_ty();
-        }
-        for (&arg, &param) in args.iter().zip(&params) {
-            self.check_expr(arg, Some(param));
-            self.coerce(arg, param, "the parameter's type");
-        }
-        self.out
-            .resolutions
-            .insert(callee, Resolution::Method(method));
-        ret
     }
 
     fn intrinsic_call(

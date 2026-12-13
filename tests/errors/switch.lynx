@@ -1,0 +1,72 @@
+enum Light
+{
+    RED,
+    YELLOW,
+    GREEN
+}
+
+void main()
+{
+    Light light = Light.RED;
+    string text = switch (light) //~ ERROR E0128 does not handle every value
+    {
+        case RED -> "stop";
+    };
+    integer n = 3;
+    string size = switch (n) //~ ERROR E0128 does not handle every value
+    {
+        case 1 -> "one";
+    };
+    switch (light)
+    {
+        case RED, RED -> println("twice"); //~ ERROR E0129 duplicate case
+        case BLUE -> println("?"); //~ ERROR E0129 has no constant `BLUE`
+        case 1 -> println("number"); //~ ERROR E0129 not a constant of enum `Light`
+    }
+    switch (n)
+    {
+        case 1 -> println("one");
+        case 1 -> println("again"); //~ ERROR E0129 duplicate case
+        case RED -> println("name"); //~ ERROR E0129 `RED` is not a constant here
+        case "one" -> println("text"); //~ ERROR E0103
+        case 3000000000 -> println("big"); //~ ERROR E0114
+        default -> println("other");
+        default -> println("again"); //~ ERROR E0129 only one `default`
+    }
+    double d = 1.5;
+    switch (d) //~ ERROR E0129 cannot switch on a value of type `double`
+    {
+        default -> println("double");
+    }
+    integer mixed = switch (n) //~ ERROR E0128
+    {
+        case 1 -> 1;
+        case 2 -> "two"; //~ ERROR E0103
+    };
+    var arms = switch (n)
+    {
+        case 1 -> "one";
+        default -> 2; //~ ERROR E0103 different types
+    };
+    integer blocky = switch (n)
+    {
+        case 1 ->
+        { //~ ERROR E0129 must be an expression
+            println("block");
+        }
+        default -> 0;
+    };
+    string kind = switch (n)
+    {
+        case Light l -> "light"; //~ ERROR E0014
+        default -> "other";
+    };
+    continue; //~ ERROR E0110
+    switch (n)
+    {
+        default ->
+        {
+            continue; //~ ERROR E0110
+        }
+    }
+}

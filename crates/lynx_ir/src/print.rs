@@ -6,12 +6,31 @@ use crate::ir::*;
 
 pub fn print_program(program: &Program) -> String {
     let mut out = String::new();
+    for def in &program.structs {
+        let fields: Vec<String> = def
+            .fields
+            .iter()
+            .map(|f| format!("{}: {}", f.name, program.type_name(f.ty)))
+            .collect();
+        if fields.is_empty() {
+            writeln!(out, "struct {} {{}}", def.name).unwrap();
+        } else {
+            writeln!(out, "struct {} {{ {} }}", def.name, fields.join(", ")).unwrap();
+        }
+    }
+    for def in &program.enums {
+        writeln!(out, "enum {} {{ {} }}", def.name, def.constants.join(", ")).unwrap();
+    }
+    if !program.structs.is_empty() || !program.enums.is_empty() {
+        out.push('\n');
+    }
     for global in &program.globals {
         let init = global
             .init
             .as_ref()
             .map_or_else(|| "default".to_string(), constant);
-        writeln!(out, "global {}: {} = {init}", global.name, global.ty.name()).unwrap();
+        let ty = program.type_name(global.ty);
+        writeln!(out, "global {}: {ty} = {init}", global.name).unwrap();
     }
     if !program.globals.is_empty() {
         out.push('\n');
@@ -29,7 +48,7 @@ fn print_function(out: &mut String, program: &Program, f: &Function) -> fmt::Res
     let params: Vec<String> = f
         .params
         .iter()
-        .map(|&p| format!("%{}: {}", p.0, f.local_type(p).name()))
+        .map(|&p| format!("%{}: {}", p.0, program.type_name(f.local_type(p))))
         .collect();
     let kind = if f.native { "native fn" } else { "fn" };
     writeln!(
@@ -37,7 +56,7 @@ fn print_function(out: &mut String, program: &Program, f: &Function) -> fmt::Res
         "{kind} {}({}) -> {} [{}]",
         f.name,
         params.join(", "),
-        f.ret.name(),
+        program.type_name(f.ret),
         f.symbol
     )?;
     for (index, local) in f.locals.iter().enumerate() {
@@ -45,15 +64,16 @@ fn print_function(out: &mut String, program: &Program, f: &Function) -> fmt::Res
         if f.params.contains(&id) {
             continue;
         }
+        let ty = program.type_name(local.ty);
         match &local.name {
-            Some(name) => writeln!(out, "  %{index}: {} ({name})", local.ty.name())?,
-            None => writeln!(out, "  %{index}: {}", local.ty.name())?,
+            Some(name) => writeln!(out, "  %{index}: {ty} ({name})")?,
+            None => writeln!(out, "  %{index}: {ty}")?,
         }
     }
     for (index, block) in f.blocks.iter().enumerate() {
         writeln!(out, "bb{index}:")?;
         for inst in &block.insts {
-            writeln!(out, "  {}", instruction(program, inst))?;
+            writeln!(out, "  {}", instruction(program, f, inst))?;
         }
         writeln!(out, "  {}", terminator(&block.terminator))?;
     }
@@ -77,7 +97,17 @@ fn checked(overflow: Overflow) -> &'static str {
     }
 }
 
-fn instruction(program: &Program, inst: &Inst) -> String {
+/// `name` of field `field` of the struct in `local`.
+fn field_name(program: &Program, f: &Function, local: LocalId, field: u32) -> String {
+    match f.local_type(local) {
+        Type::Struct(id) => program.structs[id.0 as usize].fields[field as usize]
+            .name
+            .clone(),
+        _ => format!("#{field}"),
+    }
+}
+
+fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
     match inst {
         Inst::Const { dst, value } => format!("%{} = const {}", dst.0, constant(value)),
         Inst::Copy { dst, src } => format!("%{} = %{}", dst.0, src.0),
@@ -142,6 +172,23 @@ fn instruction(program: &Program, inst: &Inst) -> String {
                 program.globals[global.0 as usize].name, src.0
             )
         }
+        Inst::Struct { dst, fields } => {
+            let fields: Vec<String> = fields.iter().map(|a| format!("%{}", a.0)).collect();
+            let name = program.type_name(f.local_type(*dst));
+            format!("%{} = {name} {{ {} }}", dst.0, fields.join(", "))
+        }
+        Inst::Field { dst, src, field } => format!(
+            "%{} = %{}.{}",
+            dst.0,
+            src.0,
+            field_name(program, f, *src, *field)
+        ),
+        Inst::SetField { dst, field, src } => format!(
+            "%{}.{} = %{}",
+            dst.0,
+            field_name(program, f, *dst, *field),
+            src.0
+        ),
     }
 }
 

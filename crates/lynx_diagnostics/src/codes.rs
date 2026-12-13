@@ -73,6 +73,13 @@ error_codes! {
     E0122: "modifier not allowed here",
     E0123: "missing function body",
     E0124: "unknown method",
+    E0125: "struct contains itself",
+    E0126: "unknown field or member",
+    E0127: "struct literal field missing or given twice",
+    E0128: "switch is not exhaustive",
+    E0129: "invalid switch",
+    E0130: "member is private",
+    E0131: "invalid struct member or use of `this`",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

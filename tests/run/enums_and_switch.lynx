@@ -1,0 +1,137 @@
+// T7.6 and T7.7: enum methods and equality, and switch statements and expressions.
+enum Color
+{
+    RED,
+    GREEN,
+    BLUE
+}
+
+enum Empty
+{
+}
+
+struct Pixel
+{
+    Color color;
+    integer brightness = 100;
+}
+
+Color favorite = Color.GREEN;
+
+Color next(Color color)
+{
+    return switch (color)
+    {
+        case RED -> Color.GREEN;
+        case GREEN -> Color.BLUE;
+        case BLUE -> Color.RED;
+    };
+}
+
+string size(integer n)
+{
+    return switch (n)
+    {
+        default -> "many";
+        case 0 -> "none";
+        case 1, 2, 3 -> "few";
+        case -1 -> "negative one";
+    };
+}
+
+integer calls = 0;
+
+integer counted(integer value)
+{
+    calls++;
+    return value;
+}
+
+void main()
+{
+    Color c = Color.RED;
+    println(c);
+    println(c.name() + " " + c.ordinal() + " " + c.toString());
+    println(Color.BLUE.ordinal());
+    println(c == Color.RED);
+    println(c != Color.RED);
+    println(next(next(c)) == Color.BLUE);
+    println(favorite);
+    println(Pixel { color: Color.BLUE });
+    println(Pixel { color: Color.RED } == Pixel { color: Color.RED, brightness: 100 });
+
+    for (integer i = -2; i <= 5; i++)
+    {
+        println(i + ": " + size(i));
+    }
+
+    // Switch statements: several labels, blocks, no fallthrough, no exhaustiveness needed.
+    for (Color color = Color.RED; color != Color.BLUE; color = next(color))
+    {
+        switch (color)
+        {
+            case RED ->
+            {
+                println("warm");
+                println("still red");
+            }
+            case GREEN, BLUE -> println("cool");
+        }
+    }
+
+    // `break` leaves the switch; `continue` belongs to the loop around it.
+    integer total = 0;
+    for (integer i = 0; i < 6; i++)
+    {
+        switch (i % 3)
+        {
+            case 0 ->
+            {
+                if (i == 3)
+                {
+                    break;
+                }
+                total += 100;
+            }
+            case 1 ->
+            {
+                continue;
+            }
+            default -> total += 1;
+        }
+        total += 10;
+    }
+    println(total);
+
+    // The value is computed once.
+    switch (counted(7))
+    {
+        case 1 -> println("one");
+        case 2 -> println("two");
+    }
+    println(calls);
+
+    // Strings, characters, and booleans.
+    string command = "stop";
+    println(switch (command) { case "go", "start" -> 1; case "stop" -> 2; default -> 0; });
+    character letter = 'b';
+    println(switch (letter) { case 'a' -> "A"; case 'b' -> "B"; default -> "?"; });
+    boolean flag = false;
+    println(switch (flag) { case true -> "yes"; case false -> "no"; });
+
+    // Arms are typed together: integer and long make long.
+    long big = switch (c) { case RED -> 1; default -> 5000000000L; };
+    println(big);
+    byte small = -3;
+    println(switch (small) { case -3 -> "minus three"; default -> "other"; });
+
+    // Definite assignment through an exhaustive switch statement.
+    string word;
+    switch (c)
+    {
+        case RED -> word = "r";
+        case GREEN -> word = "g";
+        case BLUE -> word = "b";
+    }
+    println(word);
+}

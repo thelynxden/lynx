@@ -23,6 +23,10 @@ pub enum Type {
     Char,
     /// An immutable UTF-8 string.
     Str,
+    /// A struct value: its fields, stored inline.
+    Struct(StructId),
+    /// An enum value: its constant's ordinal.
+    Enum(EnumId),
 }
 
 impl Type {
@@ -69,6 +73,8 @@ impl Type {
             Type::F64 => "f64",
             Type::Char => "char",
             Type::Str => "str",
+            Type::Struct(_) => "struct",
+            Type::Enum(_) => "enum",
         }
     }
 }
@@ -85,9 +91,15 @@ pub struct FuncId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GlobalId(pub u32);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct StructId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EnumId(pub u32);
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Const {
-    /// An integer value that fits the destination's type.
+    /// An integer value that fits the destination's type, or an enum constant's ordinal.
     Int(i128),
     Float(f64),
     Bool(bool),
@@ -245,12 +257,13 @@ pub enum Inst {
         rhs: LocalId,
         overflow: Overflow,
     },
-    /// Numeric and character conversion to the destination's type (Specification §4.2).
+    /// Numeric and character conversion to the destination's type (Specification §4.2), and
+    /// enum to its ordinal.
     Convert {
         dst: LocalId,
         src: LocalId,
     },
-    /// Any value to its `toString()` text.
+    /// A primitive value to its `toString()` text. Structs and enums use generated functions.
     ToString {
         dst: LocalId,
         src: LocalId,
@@ -279,6 +292,23 @@ pub enum Inst {
     LoadGlobal {
         dst: LocalId,
         global: GlobalId,
+    },
+    /// A new struct value from its fields, in declaration order.
+    Struct {
+        dst: LocalId,
+        fields: Vec<LocalId>,
+    },
+    /// Reads a field of a struct value.
+    Field {
+        dst: LocalId,
+        src: LocalId,
+        field: u32,
+    },
+    /// Changes one field of the struct value in `dst`, in place.
+    SetField {
+        dst: LocalId,
+        field: u32,
+        src: LocalId,
     },
     StoreGlobal {
         global: GlobalId,
@@ -342,6 +372,25 @@ pub struct Global {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct FieldDef {
+    pub name: String,
+    pub ty: Type,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StructDef {
+    pub name: String,
+    /// In declaration order, which is also the memory layout order (Specification §13.3).
+    pub fields: Vec<FieldDef>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EnumDef {
+    pub name: String,
+    pub constants: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub func: FuncId,
     /// `integer main()`: its result is the process exit code.
@@ -350,9 +399,22 @@ pub struct Entry {
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Program {
+    pub structs: Vec<StructDef>,
+    pub enums: Vec<EnumDef>,
     pub functions: Vec<Function>,
     pub globals: Vec<Global>,
     /// Runs the top-level variable initializers that are not constants, before `main`.
     pub init: Option<FuncId>,
     pub entry: Option<Entry>,
+}
+
+impl Program {
+    /// The name of a type, with struct and enum names spelled out.
+    pub fn type_name(&self, ty: Type) -> String {
+        match ty {
+            Type::Struct(id) => self.structs[id.0 as usize].name.clone(),
+            Type::Enum(id) => self.enums[id.0 as usize].name.clone(),
+            other => other.name().to_string(),
+        }
+    }
 }
