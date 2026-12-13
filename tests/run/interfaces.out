@@ -1,0 +1,17 @@
+( )
+( )
+name: circle, circle with area 3.0
+(o)
+(o)
+ring!, circle with area 12.0
+both: siren
+6
+[]
+[]
+name: square, square with area 9.0
+Square { side: 3.0 }
+100.0
+( )
+true
+true
+square

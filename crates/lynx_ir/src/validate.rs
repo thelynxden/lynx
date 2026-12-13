@@ -434,6 +434,22 @@ impl<'a> FnValidator<'a> {
                     self.expect(*src, ty, "object field write");
                 }
             }
+            Inst::CallInterface {
+                args, interface, ..
+            } => {
+                if interface.0 as usize >= self.program.interfaces.len() {
+                    self.error(format!(
+                        "bb{block}: calls missing interface {}",
+                        interface.0
+                    ));
+                }
+                match args.first() {
+                    Some(&receiver) => {
+                        self.expect(receiver, Type::Object, "interface call receiver")
+                    }
+                    None => self.error(format!("bb{block}: interface call without a receiver")),
+                }
+            }
             Inst::CallVirtual { args, .. } => match args.first() {
                 Some(&receiver) => self.expect(receiver, Type::Object, "virtual call receiver"),
                 None => self.error(format!("bb{block}: virtual call without a receiver")),

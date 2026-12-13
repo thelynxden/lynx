@@ -352,6 +352,26 @@ impl Machine<'_> {
                     locals[dst.0 as usize] = result;
                 }
             }
+            Inst::CallInterface {
+                dst,
+                interface,
+                slot,
+                args,
+            } => {
+                let class = expect_object(&locals[args[0].0 as usize]).class;
+                let (_, slots) = self.program.classes[class.0 as usize]
+                    .itables
+                    .iter()
+                    .find(|(i, _)| i == interface)
+                    .expect("validated: the object's class implements the interface");
+                let func =
+                    slots[*slot as usize].expect("objects of abstract classes are never created");
+                let args = args.iter().map(|&a| get(locals, a)).collect();
+                let result = self.call(func, args)?;
+                if let Some(dst) = dst {
+                    locals[dst.0 as usize] = result;
+                }
+            }
             Inst::ObjectToString { dst, object } => {
                 let object = expect_object(&locals[object.0 as usize]);
                 let name = &self.program.classes[object.class.0 as usize].name;

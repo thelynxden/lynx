@@ -156,6 +156,16 @@ Backends are introduced in stages:
 
 Because both stages consume the same Lynx IR, the C backend stays useful as a portable fallback and as a reference for testing the LLVM backend: both must produce the same program output.
 
+### 4.1 Object model
+
+- **References:** in the IR, every reference (a class object, an interface value, a boxed struct) has one opaque type, like LLVM's `ptr`. Instructions that need a layout name the class.
+- **Objects:** an object is a header followed by its fields, with its superclasses' fields first. A subclass object therefore starts with the layout of its superclass, and upcasts cost nothing. The header holds a pointer to the class's runtime type record and the object's identity hash.
+- **Class records:** each class has one, holding its name, its superclass's record, its vtable, its interface tables, and its size.
+- **Virtual calls:** a class's vtable copies its superclass's slots, replaces the ones it overrides, and appends its new virtual methods, so a slot number means the same method in every subclass. Virtual calls index the receiver's vtable. Calls to `final` methods and `super.method()` are direct calls.
+- **Interface calls:** every interface numbers its own instance methods (abstract and `default`). Each class has one table per interface it implements, directly or through superclasses and other interfaces. The checker builds the tables and reports missing implementations and conflicting defaults. A call through an interface finds the receiver class's table for that interface by the interface's number, a short linear search, then calls the slot. Interface methods called on a class value go through the same tables when the class does not define the method itself.
+- **Boxing:** converting a struct to an interface allocates a box object of a generated class. The class has one field holding the struct's value, a `toString()` that shows the struct's own text, and interface tables whose methods unbox the value and call the struct's method. `default` methods run on the box itself.
+- **Pruning:** after lowering, functions and classes that cannot be reached from `main` and module initialization are removed. A class in use keeps every method in its tables, because a virtual call could reach any of them.
+
 ## 5. Compiler, runtime, and standard-library boundary
 
 The compiler defines a small, documented set of intrinsics and runtime functions. Illustrative examples:

@@ -1,4 +1,4 @@
-interface Player //~ ERROR E0014
+annotation Player //~ ERROR E0014
 {
 }
 

@@ -186,8 +186,8 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 - [x] **T8.5** Object layout and runtime type information: header with type pointer, vtable, type name, and parent type. *Test:* IR and C snapshots.
 - [x] **T8.6** Inheritance: `extends`, virtual dispatch, `final` classes and methods, `abstract` classes and methods, `super.method()`, and the implicit `Object` root with `toString` and `hashCode`. *Test:* run test covering example 17's classes; error tests for instantiating abstract classes and overriding `final` methods. (`equals(Object?)` moved to T10.7; example 17 itself needs arrays, T9.5.)
 - [x] **T8.7** The `@Override` rule as a compiler-known annotation (generalized in Phase 15). *Test:* error tests for a missing and a misplaced `@Override`.
-- [ ] **T8.8** Interfaces: abstract methods, `default` and `static` methods, interfaces extending interfaces, and default-method conflicts. Choose and document the interface dispatch strategy (recommended: per-class interface tables found by interface ID). *Test:* run and error tests.
-- [ ] **T8.9** Structs implementing interfaces, with boxing on conversion. *Test:* run test; IR snapshot shows the allocation.
+- [x] **T8.8** Interfaces: abstract methods, `default` and `static` methods, interfaces extending interfaces, and default-method conflicts. Choose and document the interface dispatch strategy (per-class interface tables found by interface ID; Architecture §4.1). *Test:* run and error tests.
+- [x] **T8.9** Structs implementing interfaces, with boxing on conversion. *Test:* run test; IR snapshot shows the allocation.
 - [ ] **T8.10** `is` (with binding), `as` downcasts, and type patterns in `switch`. A failed cast stops the program (becomes `CastException` in T11.8). *Test:* run tests.
 - [x] **T8.11** Example 04 passes. *Test:* example test.
 
@@ -363,7 +363,7 @@ Each must be settled, and the specification updated, before the task that needs 
 
 | Decision | Spec | Needed before |
 |---|---|---|
-| Interface dispatch strategy | §12 | T8.8 |
+| ~~Interface dispatch strategy~~ (decided: per-class interface tables, Architecture §4.1) | §12 | T8.8 |
 | Data-race memory model | §21.2 | T19.5 |
 | TLS provider for `lynx:http` | — | T19.7 |
 | Registry protocol | Architecture §11 | T17.15 |

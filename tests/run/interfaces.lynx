@@ -1,0 +1,162 @@
+// T8.8 and T8.9: interfaces, default and static methods, interfaces extending interfaces,
+// default-method conflicts, and structs implementing interfaces through boxing.
+interface Named
+{
+    static final string PREFIX = "name: ";
+
+    string getName();
+
+    default string label()
+    {
+        return PREFIX + getName();
+    }
+}
+
+interface Drawable
+{
+    void draw();
+
+    default void drawTwice()
+    {
+        draw();
+        draw();
+    }
+}
+
+interface Shape extends Drawable, Named
+{
+    double area();
+
+    static string describe(Shape shape)
+    {
+        return shape.getName() + " with area " + shape.area();
+    }
+}
+
+interface Loud
+{
+    default string label()
+    {
+        return "LOUD";
+    }
+}
+
+class Circle implements Shape
+{
+    private double radius;
+
+    public Circle(double radius)
+    {
+        this.radius = radius;
+    }
+
+    @Override
+    public void draw()
+    {
+        println("( )");
+    }
+
+    @Override
+    public string getName()
+    {
+        return "circle";
+    }
+
+    @Override
+    public double area()
+    {
+        return 3.0 * radius * radius;
+    }
+}
+
+// Inherits Circle's methods and its interfaces; overrides one default.
+class Ring extends Circle
+{
+    public Ring()
+    {
+        super(2.0);
+    }
+
+    @Override
+    public void draw()
+    {
+        println("(o)");
+    }
+
+    @Override
+    public string label()
+    {
+        return "ring!";
+    }
+}
+
+// Both interfaces have a default `label`, so the class must choose.
+class Siren implements Named, Loud
+{
+    @Override
+    public string getName()
+    {
+        return "siren";
+    }
+
+    @Override
+    public string label()
+    {
+        return "both: " + getName();
+    }
+}
+
+struct Square implements Shape
+{
+    double side;
+
+    @Override
+    public void draw()
+    {
+        println("[]");
+    }
+
+    @Override
+    public string getName()
+    {
+        return "square";
+    }
+
+    @Override
+    public double area()
+    {
+        return side * side;
+    }
+}
+
+void show(Shape shape)
+{
+    shape.drawTwice();
+    println(shape.label() + ", " + Shape.describe(shape));
+}
+
+void main()
+{
+    Circle circle = new Circle(1.0);
+    show(circle);
+    show(new Ring());
+    Named named = new Siren();
+    println(named.label());
+    println(Named.PREFIX.length());
+
+    // A struct converted to an interface is boxed: a copy on the heap.
+    Square square = Square { side: 3.0 };
+    Shape boxed = square;
+    square.side = 10.0;
+    show(boxed);
+    println(boxed);
+    println(square.area());
+
+    Drawable drawable = circle;
+    drawable.draw();
+    Object object = drawable;
+    println(object == circle);
+    println(drawable.hashCode() == circle.hashCode());
+    Named fromShape = boxed;
+    println(fromShape.getName());
+}

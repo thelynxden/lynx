@@ -90,9 +90,6 @@ impl Checker<'_> {
                 );
             }
         }
-        if let Some(&interface) = decl.implements.first() {
-            self.unsupported(self.ast[interface].span, "interfaces", "Phase 8");
-        }
         let id = DefId(self.out.defs.len() as u32);
         let name = decl.name.name.clone();
         let ty = self.out.types.intern(match kind {
@@ -115,6 +112,7 @@ impl Checker<'_> {
             span: decl.name.span,
             ty,
             parent: None,
+            interfaces: Vec::new(),
             is_abstract: decl.modifiers.has(Modifier::Abstract),
             is_final: decl.modifiers.has(Modifier::Final),
             fields: Vec::new(),
@@ -123,6 +121,7 @@ impl Checker<'_> {
             statics: HashMap::new(),
             to_string: None,
             vtable: Vec::new(),
+            itables: Vec::new(),
         });
         self.type_decls.insert(name, TypeRef::Def(id));
         id
@@ -164,7 +163,8 @@ impl Checker<'_> {
         allowed: &[Modifier],
         what: &str,
     ) -> Mods {
-        let is_struct = self.out.defs[owner.0 as usize].kind == DefKind::Struct;
+        // Struct and interface members are public by default and cannot be protected.
+        let is_struct = self.out.defs[owner.0 as usize].kind != DefKind::Class;
         for &(modifier, span) in &modifiers.list {
             if allowed.contains(&modifier) && !(is_struct && modifier == Modifier::Protected) {
                 continue;
@@ -234,6 +234,16 @@ impl Checker<'_> {
                     if let Some(fid) = self.declare_method(method, id) {
                         bodies.push(MemberBody::Method(method, fid));
                     }
+                }
+                Member::Constructor(constructor)
+                    if self.out.defs[id.0 as usize].kind == DefKind::Interface =>
+                {
+                    self.error(
+                        codes::E0131,
+                        constructor.name.span,
+                        "interfaces cannot have constructors",
+                        "an interface has no objects of its own",
+                    );
                 }
                 // The parser already checked the constructor's name.
                 Member::Constructor(constructor) => {
@@ -309,7 +319,18 @@ impl Checker<'_> {
     }
 
     fn declare_field(&mut self, field: &VarDecl, id: DefId, def_name: &str) {
-        let mods = self.member_modifiers(
+        let is_interface = self.out.defs[id.0 as usize].kind == DefKind::Interface;
+        if is_interface
+            && !(field.modifiers.has(Modifier::Static) && field.modifiers.has(Modifier::Final))
+        {
+            self.error(
+                codes::E0131,
+                field.name.span,
+                "interfaces can only have `static final` constants",
+                "add `static final`",
+            );
+        }
+        let mut mods = self.member_modifiers(
             id,
             &field.modifiers,
             &[
@@ -322,6 +343,7 @@ impl Checker<'_> {
             "a field",
         );
         self.misplaced_override(&field.modifiers, "a field");
+        mods.is_static |= is_interface;
         let ty = match field.ty {
             Some(ty) => {
                 let ty = self.resolve_type(ty);
@@ -377,8 +399,11 @@ impl Checker<'_> {
     }
 
     fn declare_method(&mut self, method: &Function, id: DefId) -> Option<FnId> {
-        let is_class = self.out.defs[id.0 as usize].kind == DefKind::Class;
-        let allowed: &[Modifier] = if is_class {
+        let kind = self.out.defs[id.0 as usize].kind;
+        let is_class = kind == DefKind::Class;
+        let allowed: &[Modifier] = if kind == DefKind::Interface {
+            &[Modifier::Public, Modifier::Default, Modifier::Static]
+        } else if is_class {
             &[
                 Modifier::Public,
                 Modifier::Protected,
@@ -390,13 +415,36 @@ impl Checker<'_> {
         } else {
             &[Modifier::Public, Modifier::Private, Modifier::Static]
         };
-        let what = if is_class {
-            "a method"
-        } else {
-            "a struct method"
+        let what = match kind {
+            DefKind::Class => "a method",
+            DefKind::Struct => "a struct method",
+            DefKind::Interface => "an interface method",
         };
-        let mods = self.member_modifiers(id, &method.modifiers, allowed, what);
-        if mods.is_abstract {
+        let mut mods = self.member_modifiers(id, &method.modifiers, allowed, what);
+        if kind == DefKind::Interface {
+            // Interface methods are abstract unless `default` or `static` (Specification §12.1).
+            let has_body = method.modifiers.has(Modifier::Default) || mods.is_static;
+            // A body written without `default` is reported, then counted as a default method
+            // so implementing classes are not also told to implement it.
+            mods.is_abstract = !has_body && method.body.is_none();
+            match (&method.body, has_body) {
+                (Some(body), false) => self.push(
+                    Diagnostic::error(format!(
+                        "interface method `{}` has a body but is not `default` or `static`",
+                        method.name.name
+                    ))
+                    .with_code(codes::E0131)
+                    .with_primary(body.span, "only `default` and `static` methods have bodies")
+                    .with_help("add `default`, or remove the body"),
+                ),
+                (None, true) => self.push(
+                    Diagnostic::error(format!("method `{}` has no body", method.name.name))
+                        .with_code(codes::E0123)
+                        .with_primary(method.name.span, "add a body in `{ }`"),
+                ),
+                _ => {}
+            }
+        } else if mods.is_abstract {
             self.check_abstract_method(
                 method,
                 id,
@@ -916,13 +964,10 @@ impl Checker<'_> {
     }
 
     fn method_names(&self, def: DefId) -> Vec<String> {
-        let mut names = Vec::new();
-        let mut current = Some(def);
-        while let Some(d) = current {
-            names.extend(self.out.defs[d.0 as usize].methods.keys().cloned());
-            current = self.out.defs[d.0 as usize].parent;
-        }
-        names
+        self.ancestors(def)
+            .into_iter()
+            .flat_map(|d| self.out.defs[d.0 as usize].methods.keys().cloned())
+            .collect()
     }
 
     /// `value.name` outside a call.

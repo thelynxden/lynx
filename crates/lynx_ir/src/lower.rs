@@ -53,6 +53,7 @@ pub fn lower(
         constructor: false,
         generated: HashMap::new(),
         pending: Vec::new(),
+        boxes: HashMap::new(),
     };
     let program = lowerer.program(module);
     if lowerer.diagnostics.is_empty() {
@@ -145,6 +146,9 @@ struct Lowerer<'a> {
     generated: HashMap<Generated, FuncId>,
     /// Generated functions whose bodies are not built yet.
     pending: Vec<(Generated, FuncId)>,
+    /// The class of each boxed struct type, made when a struct first converts to an
+    /// interface.
+    boxes: HashMap<StructId, ClassId>,
 }
 
 /// The IR form of a struct, class, or interface.
@@ -152,7 +156,7 @@ struct Lowerer<'a> {
 enum DefIr {
     Struct(StructId),
     Class(ClassId),
-    Interface,
+    Interface(InterfaceId),
 }
 
 /// A function the compiler writes.
@@ -164,6 +168,11 @@ enum Generated {
     StructEq(StructId),
     /// `name()` of an enum value.
     EnumName(EnumId),
+    /// `toString()` of a boxed struct: the struct's own text.
+    BoxToString(StructId),
+    /// An interface method of a boxed struct: unboxes the value and calls the struct's
+    /// method (a type-checker function).
+    BoxMethod(StructId, u32),
 }
 
 /// The declaration behind a type-checker function.
@@ -239,8 +248,38 @@ impl Lowerer<'_> {
         }
     }
 
+    fn ir_interface(&self, def: DefId) -> InterfaceId {
+        match self.def_ir[def.0 as usize] {
+            DefIr::Interface(id) => id,
+            other => unreachable!("definition {} is not an interface: {other:?}", def.0),
+        }
+    }
+
     fn is_class(&self, def: DefId) -> bool {
         self.checked.defs[def.0 as usize].kind == DefKind::Class
+    }
+
+    /// Classes and interfaces: their values are references to objects.
+    fn is_reference(&self, def: DefId) -> bool {
+        self.checked.defs[def.0 as usize].kind != DefKind::Struct
+    }
+
+    /// A type-checker method table as IR: abstract methods leave their slot empty.
+    fn ir_itables(&self, def: DefId) -> Vec<(InterfaceId, Vec<Option<FuncId>>)> {
+        self.checked.defs[def.0 as usize]
+            .itables
+            .iter()
+            .map(|(interface, slots)| {
+                let slots = slots
+                    .iter()
+                    .map(|slot| {
+                        slot.filter(|f| !self.checked.functions[f.0 as usize].is_abstract)
+                            .map(|f| FuncId(f.0))
+                    })
+                    .collect();
+                (self.ir_interface(*interface), slots)
+            })
+            .collect()
     }
 
     /// Fields of a class's superclasses, which come first in its objects.
@@ -297,11 +336,17 @@ impl Lowerer<'_> {
                         parent: None,
                         fields: Vec::new(),
                         vtable: Vec::new(),
+                        itables: Vec::new(),
                         is_abstract: def.is_abstract,
                     });
                     DefIr::Class(ClassId(self.program.classes.len() as u32 - 1))
                 }
-                DefKind::Interface => DefIr::Interface,
+                DefKind::Interface => {
+                    self.program.interfaces.push(InterfaceDef {
+                        name: def.name.clone(),
+                    });
+                    DefIr::Interface(InterfaceId(self.program.interfaces.len() as u32 - 1))
+                }
             });
         }
         let field_defs = |lowerer: &Self, def: DefId| -> Vec<FieldDef> {
@@ -362,7 +407,7 @@ impl Lowerer<'_> {
                     decls.insert(f.name.span.start, FnDecl::Function(f));
                 }
                 ast::Item::Decl {
-                    decl: ast::Decl::Struct(d) | ast::Decl::Class(d),
+                    decl: ast::Decl::Struct(d) | ast::Decl::Class(d) | ast::Decl::Interface(d),
                     ..
                 } => {
                     for member in &d.members {
@@ -438,7 +483,7 @@ impl Lowerer<'_> {
                 || (sig.kind == FnKind::Constructor && class_owner.is_some());
             if takes_this {
                 let owner = owner.expect("methods have an owner");
-                let ty = if self.is_class(owner) {
+                let ty = if self.is_reference(owner) {
                     Type::Object
                 } else {
                     Type::Struct(self.ir_struct(owner))
@@ -473,6 +518,8 @@ impl Lowerer<'_> {
                     .iter()
                     .map(|&f| (!checked.functions[f.0 as usize].is_abstract).then_some(FuncId(f.0)))
                     .collect();
+                self.program.classes[class.0 as usize].itables =
+                    self.ir_itables(DefId(index as u32));
             }
         }
 
@@ -984,8 +1031,22 @@ impl Lowerer<'_> {
     }
 
     fn convert(&mut self, value: LocalId, to: Type) -> LocalId {
-        if self.fb.locals[value.0 as usize].ty == to {
+        let from = self.fb.locals[value.0 as usize].ty;
+        if from == to {
             return value;
+        }
+        if let (Type::Struct(id), Type::Object) = (from, to) {
+            // A struct converted to an interface is copied into a box object (§12.2).
+            let class = self.box_class(id);
+            let dst = self.temp(Type::Object);
+            self.fb.emit(Inst::New { dst, class });
+            self.fb.emit(Inst::PutField {
+                object: dst,
+                class,
+                field: 0,
+                src: value,
+            });
+            return dst;
         }
         let dst = self.temp(to);
         self.fb.emit(Inst::Convert { dst, src: value });
@@ -1613,6 +1674,7 @@ impl Lowerer<'_> {
                 let sig = &self.checked.functions[function.0 as usize];
                 let mut operands = Vec::new();
                 let mut virtual_slot = None;
+                let mut interface = None;
                 if sig.kind == FnKind::Constructor {
                     // `this(...)` or `super(...)`: the same object, another constructor.
                     operands.push(self.this.expect("constructor calls are in constructors"));
@@ -1626,6 +1688,10 @@ impl Lowerer<'_> {
                     // specific one: both are direct calls.
                     if !via_super && !sig.is_final {
                         virtual_slot = sig.slot;
+                    }
+                    let owner = sig.owner.expect("methods have an owner");
+                    if self.checked.defs[owner.0 as usize].kind == DefKind::Interface {
+                        interface = Some(self.ir_interface(owner));
                     }
                     let receiver = match &self.ast[callee].kind {
                         ExprKind::Member { object, .. } => self.value(*object),
@@ -1646,9 +1712,15 @@ impl Lowerer<'_> {
                 // Class constructors return nothing: they initialize an object.
                 let ret = self.program.functions[function.0 as usize].ret;
                 let dst = (ret != Type::Void).then(|| self.temp(ret));
-                match virtual_slot {
-                    Some(slot) => self.fb.emit(Inst::CallVirtual { dst, slot, args }),
-                    None => self.fb.emit(Inst::Call {
+                match (interface, virtual_slot) {
+                    (Some(interface), Some(slot)) => self.fb.emit(Inst::CallInterface {
+                        dst,
+                        interface,
+                        slot,
+                        args,
+                    }),
+                    (None, Some(slot)) => self.fb.emit(Inst::CallVirtual { dst, slot, args }),
+                    (_, None) => self.fb.emit(Inst::Call {
                         dst,
                         func: FuncId(function.0),
                         args,
@@ -1722,6 +1794,30 @@ impl Lowerer<'_> {
                 vec![Type::Enum(e)],
                 Type::Str,
             ),
+            Generated::BoxToString(s) => (
+                format!(
+                    "{}(boxed).toString",
+                    self.program.structs[s.0 as usize].name
+                ),
+                format!("lx__boxstr_S{}", s.0),
+                vec![Type::Object],
+                Type::Str,
+            ),
+            Generated::BoxMethod(s, f) => {
+                let method = &self.program.functions[f as usize];
+                let mut params: Vec<Type> = method
+                    .params
+                    .iter()
+                    .map(|&p| method.local_type(p))
+                    .collect();
+                params[0] = Type::Object;
+                (
+                    format!("{}(boxed)", method.name),
+                    format!("lx__box_S{}_{}", s.0, method.symbol),
+                    params,
+                    method.ret,
+                )
+            }
         };
         let id = FuncId(self.program.functions.len() as u32);
         self.program.functions.push(Function {
@@ -1740,6 +1836,46 @@ impl Lowerer<'_> {
         self.generated.insert(which, id);
         self.pending.push((which, id));
         id
+    }
+
+    /// The class of boxed values of a struct: one field holding the value, `toString()`
+    /// showing the struct's text, and a method table for each interface the struct
+    /// implements, whose methods unbox the value.
+    fn box_class(&mut self, id: StructId) -> ClassId {
+        if let Some(&class) = self.boxes.get(&id) {
+            return class;
+        }
+        let def = self.struct_defs[id.0 as usize];
+        let class = ClassId(self.program.classes.len() as u32);
+        self.boxes.insert(id, class);
+        let object = self.ir_class(DefId(0));
+        let hash_code = FuncId(self.checked.defs[0].vtable[1].0);
+        self.program.classes.push(ClassDef {
+            name: self.program.structs[id.0 as usize].name.clone(),
+            parent: Some(object),
+            fields: vec![FieldDef {
+                name: "value".to_string(),
+                ty: Type::Struct(id),
+            }],
+            vtable: Vec::new(),
+            itables: Vec::new(),
+            is_abstract: false,
+        });
+        let to_string = self.generated(Generated::BoxToString(id));
+        let mut itables = self.ir_itables(def);
+        for (_, slots) in &mut itables {
+            for slot in slots.iter_mut().flatten() {
+                // Struct methods take the struct; interface `default` methods take the box.
+                let owner = self.checked.functions[slot.0 as usize].owner;
+                if owner == Some(def) {
+                    *slot = self.generated(Generated::BoxMethod(id, slot.0));
+                }
+            }
+        }
+        let out = &mut self.program.classes[class.0 as usize];
+        out.vtable = vec![Some(to_string), Some(hash_code)];
+        out.itables = itables;
+        class
     }
 
     fn string(&mut self, text: &str) -> LocalId {
@@ -1816,6 +1952,38 @@ impl Lowerer<'_> {
                 self.fb.switch_to(different);
                 let no = self.constant(Type::Bool, Const::Bool(false));
                 self.fb.terminate(Terminator::Return(Some(no)));
+            }
+            Generated::BoxToString(s) => {
+                let class = self.box_class(s);
+                let value = self.temp(Type::Struct(s));
+                self.fb.emit(Inst::GetField {
+                    dst: value,
+                    object: params[0],
+                    class,
+                    field: 0,
+                });
+                let text = self.stringify(value);
+                self.fb.terminate(Terminator::Return(Some(text)));
+            }
+            Generated::BoxMethod(s, f) => {
+                let class = self.box_class(s);
+                let value = self.temp(Type::Struct(s));
+                self.fb.emit(Inst::GetField {
+                    dst: value,
+                    object: params[0],
+                    class,
+                    field: 0,
+                });
+                let mut args = params.clone();
+                args[0] = value;
+                let ret = self.program.functions[id.0 as usize].ret;
+                let dst = (ret != Type::Void).then(|| self.temp(ret));
+                self.fb.emit(Inst::Call {
+                    dst,
+                    func: FuncId(f),
+                    args,
+                });
+                self.fb.terminate(Terminator::Return(dst));
             }
             Generated::EnumName(e) => {
                 let constants = self.program.enums[e.0 as usize].constants.clone();

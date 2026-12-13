@@ -50,6 +50,24 @@ pub fn print_program(program: &Program) -> String {
             vtable.join(", ")
         )
         .unwrap();
+        for (interface, slots) in &def.itables {
+            let slots: Vec<String> = slots
+                .iter()
+                .map(|f| {
+                    f.map_or_else(
+                        || "abstract".to_string(),
+                        |f| program.functions[f.0 as usize].name.clone(),
+                    )
+                })
+                .collect();
+            writeln!(
+                out,
+                "  implements {} [{}]",
+                program.interfaces[interface.0 as usize].name,
+                slots.join(", ")
+            )
+            .unwrap();
+        }
     }
     if !program.structs.is_empty() || !program.enums.is_empty() || program.classes.len() > 1 {
         out.push('\n');
@@ -254,6 +272,19 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             match dst {
                 Some(dst) => format!("%{} = call virtual #{slot}({})", dst.0, args.join(", ")),
                 None => format!("call virtual #{slot}({})", args.join(", ")),
+            }
+        }
+        Inst::CallInterface {
+            dst,
+            interface,
+            slot,
+            args,
+        } => {
+            let args: Vec<String> = args.iter().map(|a| format!("%{}", a.0)).collect();
+            let name = &program.interfaces[interface.0 as usize].name;
+            match dst {
+                Some(dst) => format!("%{} = call {name}#{slot}({})", dst.0, args.join(", ")),
+                None => format!("call {name}#{slot}({})", args.join(", ")),
             }
         }
         Inst::ObjectToString { dst, object } => {

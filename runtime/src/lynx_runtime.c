@@ -69,6 +69,17 @@ void *lynx_new(const lynx_class *klass) {
 
 int32_t lynx_identity_hash(void *object) { return ((const lynx_object *)object)->hash; }
 
+/* A linear search: classes implement few interfaces. */
+lynx_fn lynx_interface_method(void *object, int32_t interface, int32_t slot) {
+    const lynx_class *klass = ((const lynx_object *)object)->klass;
+    for (int32_t i = 0; i < klass->itable_count; i++) {
+        if (klass->itables[i].interface == interface) {
+            return klass->itables[i].methods[slot];
+        }
+    }
+    lynx_unreachable();
+}
+
 lynx_str lynx_str_lit(const char *data, int64_t len) {
     lynx_str s;
     s.data = data;

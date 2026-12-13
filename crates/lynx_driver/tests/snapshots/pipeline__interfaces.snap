@@ -1,0 +1,399 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+struct Square { side: f64 }
+class Circle extends Object { radius: f64 } vtable [Object.toString, Object.hashCode, Circle.draw, Circle.getName, Circle.area]
+  implements Shape [Circle.area]
+  implements Drawable [Circle.draw, Drawable.drawTwice]
+  implements Named [Circle.getName, Named.label]
+class Ring extends Circle { radius: f64 } vtable [Object.toString, Object.hashCode, Ring.draw, Circle.getName, Circle.area, Ring.label]
+  implements Shape [Circle.area]
+  implements Drawable [Ring.draw, Drawable.drawTwice]
+  implements Named [Circle.getName, Ring.label]
+class Siren extends Object {  } vtable [Object.toString, Object.hashCode, Siren.getName, Siren.label]
+  implements Named [Siren.getName, Siren.label]
+  implements Loud [Siren.label]
+class Square extends Object { value: Square } vtable [Square(boxed).toString, Object.hashCode]
+  implements Shape [Square.area(boxed)]
+  implements Drawable [Square.draw(boxed), Drawable.drawTwice]
+  implements Named [Square.getName(boxed), Named.label]
+
+global Named.PREFIX: str = "name: "
+
+fn Object.toString(%0: object) -> str [lx_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lx_6Object_new__]
+bb0:
+  return
+
+fn show(%0: object) -> void [lx_show__C5Shape]
+  %1: object
+  %2: object
+  %3: str
+  %4: str
+  %5: str
+  %6: object
+  %7: str
+  %8: str
+bb0:
+  %1 = %0
+  call Drawable#1(%1)
+  %2 = %0
+  %3 = call Named#1(%2)
+  %4 = const ", "
+  %5 = concat %3, %4
+  %6 = %0
+  %7 = call Shape.describe(%6)
+  %8 = concat %5, %7
+  println %8
+  return
+
+fn main() -> void [lx_main__]
+  %0: object (circle)
+  %1: f64
+  %2: object
+  %3: object
+  %4: object
+  %5: object (named)
+  %6: object
+  %7: object
+  %8: str
+  %9: str
+  %10: i32
+  %11: str
+  %12: Square (square)
+  %13: f64
+  %14: Square
+  %15: object (boxed)
+  %16: Square
+  %17: object
+  %18: f64
+  %19: object
+  %20: object
+  %21: str
+  %22: Square
+  %23: f64
+  %24: str
+  %25: object (drawable)
+  %26: object
+  %27: object
+  %28: object (object)
+  %29: object
+  %30: object
+  %31: object
+  %32: bool
+  %33: str
+  %34: object
+  %35: i32
+  %36: object
+  %37: i32
+  %38: bool
+  %39: str
+  %40: object (fromShape)
+  %41: object
+  %42: object
+  %43: str
+bb0:
+  %1 = const 1.0
+  %2 = new Circle
+  call Circle.new(%2, %1)
+  %0 = %2
+  %3 = %0
+  call show(%3)
+  %4 = new Ring
+  call Ring.new(%4)
+  call show(%4)
+  %6 = new Siren
+  call Siren.new(%6)
+  %5 = %6
+  %7 = %5
+  %8 = call Named#1(%7)
+  println %8
+  %9 = load Named.PREFIX
+  %10 = str.length %9
+  %11 = to_string %10
+  println %11
+  %13 = const 3.0
+  %14 = Square { %13 }
+  %12 = %14
+  %16 = %12
+  %17 = new Square
+  %17->value = %16
+  %15 = %17
+  %18 = const 10.0
+  %12.side = %18
+  %19 = %15
+  call show(%19)
+  %20 = %15
+  %21 = call virtual #0(%20)
+  println %21
+  %22 = %12
+  %23 = call Square.area(%22)
+  %24 = to_string %23
+  println %24
+  %26 = %0
+  %25 = %26
+  %27 = %25
+  call Drawable#0(%27)
+  %29 = %25
+  %28 = %29
+  %30 = %28
+  %31 = %0
+  %32 = eq %30, %31
+  %33 = to_string %32
+  println %33
+  %34 = %25
+  %35 = call virtual #1(%34)
+  %36 = %0
+  %37 = call virtual #1(%36)
+  %38 = eq %35, %37
+  %39 = to_string %38
+  println %39
+  %41 = %15
+  %40 = %41
+  %42 = %40
+  %43 = call Named#0(%42)
+  println %43
+  return
+
+fn Named.label(%0: object) -> str [lx_5Named_label__]
+  %1: str
+  %2: object
+  %3: str
+  %4: str
+bb0:
+  %1 = load Named.PREFIX
+  %2 = %0
+  %3 = call Named#0(%2)
+  %4 = concat %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn Drawable.drawTwice(%0: object) -> void [lx_8Drawable_drawTwice__]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  call Drawable#0(%1)
+  %2 = %0
+  call Drawable#0(%2)
+  return
+
+fn Shape.describe(%0: object) -> str [lx_5Shape_describe__C5Shape]
+  %1: object
+  %2: str
+  %3: str
+  %4: str
+  %5: object
+  %6: f64
+  %7: str
+  %8: str
+bb0:
+  %1 = %0
+  %2 = call Named#0(%1)
+  %3 = const " with area "
+  %4 = concat %2, %3
+  %5 = %0
+  %6 = call Shape#0(%5)
+  %7 = to_string %6
+  %8 = concat %4, %7
+  return %8
+bb1:
+  unreachable
+
+fn Circle.new(%0: object, %1: f64) -> void [lx_6Circle_new__f64]
+  %2: f64
+  %3: f64
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0.0
+  %0->radius = %2
+  %3 = %1
+  %4 = %0
+  %4->radius = %3
+  return
+
+fn Circle.draw(%0: object) -> void [lx_6Circle_draw__]
+  %1: str
+bb0:
+  %1 = const "( )"
+  println %1
+  return
+
+fn Circle.getName(%0: object) -> str [lx_6Circle_getName__]
+  %1: str
+bb0:
+  %1 = const "circle"
+  return %1
+bb1:
+  unreachable
+
+fn Circle.area(%0: object) -> f64 [lx_6Circle_area__]
+  %1: f64
+  %2: f64
+  %3: f64
+  %4: f64
+  %5: f64
+bb0:
+  %1 = const 3.0
+  %2 = %0->radius
+  %3 = mul %1, %2
+  %4 = %0->radius
+  %5 = mul %3, %4
+  return %5
+bb1:
+  unreachable
+
+fn Ring.new(%0: object) -> void [lx_4Ring_new__]
+  %1: f64
+bb0:
+  %1 = const 2.0
+  call Circle.new(%0, %1)
+  return
+
+fn Ring.draw(%0: object) -> void [lx_4Ring_draw__]
+  %1: str
+bb0:
+  %1 = const "(o)"
+  println %1
+  return
+
+fn Ring.label(%0: object) -> str [lx_4Ring_label__]
+  %1: str
+bb0:
+  %1 = const "ring!"
+  return %1
+bb1:
+  unreachable
+
+fn Siren.getName(%0: object) -> str [lx_5Siren_getName__]
+  %1: str
+bb0:
+  %1 = const "siren"
+  return %1
+bb1:
+  unreachable
+
+fn Siren.label(%0: object) -> str [lx_5Siren_label__]
+  %1: str
+  %2: object
+  %3: str
+  %4: str
+bb0:
+  %1 = const "both: "
+  %2 = %0
+  %3 = call virtual #2(%2)
+  %4 = concat %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn Siren.new(%0: object) -> void [lx_5Siren_new__]
+bb0:
+  call Object.new(%0)
+  return
+
+fn Square.draw(%0: Square) -> void [lx_6Square_draw__]
+  %1: str
+bb0:
+  %1 = const "[]"
+  println %1
+  return
+
+fn Square.getName(%0: Square) -> str [lx_6Square_getName__]
+  %1: str
+bb0:
+  %1 = const "square"
+  return %1
+bb1:
+  unreachable
+
+fn Square.area(%0: Square) -> f64 [lx_6Square_area__]
+  %1: f64
+  %2: f64
+  %3: f64
+bb0:
+  %1 = %0.side
+  %2 = %0.side
+  %3 = mul %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn Square(boxed).toString(%0: object) -> str [lx__boxstr_S0]
+  %1: Square
+  %2: str
+bb0:
+  %1 = %0->value
+  %2 = call Square.toString(%1)
+  return %2
+bb1:
+  unreachable
+
+fn Square.area(boxed)(%0: object) -> f64 [lx__box_S0_lx_6Square_area__]
+  %1: Square
+  %2: f64
+bb0:
+  %1 = %0->value
+  %2 = call Square.area(%1)
+  return %2
+bb1:
+  unreachable
+
+fn Square.draw(boxed)(%0: object) -> void [lx__box_S0_lx_6Square_draw__]
+  %1: Square
+bb0:
+  %1 = %0->value
+  call Square.draw(%1)
+  return
+bb1:
+  unreachable
+
+fn Square.getName(boxed)(%0: object) -> str [lx__box_S0_lx_6Square_getName__]
+  %1: Square
+  %2: str
+bb0:
+  %1 = %0->value
+  %2 = call Square.getName(%1)
+  return %2
+bb1:
+  unreachable
+
+fn Square.toString(%0: Square) -> str [lx__str_S0]
+  %1: str
+  %2: str
+  %3: str
+  %4: f64
+  %5: str
+  %6: str
+  %7: str
+  %8: str
+bb0:
+  %1 = const "Square { "
+  %2 = const "side: "
+  %3 = concat %1, %2
+  %4 = %0.side
+  %5 = to_string %4
+  %6 = concat %3, %5
+  %7 = const " }"
+  %8 = concat %6, %7
+  return %8
+bb1:
+  unreachable

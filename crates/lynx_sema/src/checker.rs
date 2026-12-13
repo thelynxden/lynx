@@ -3,6 +3,7 @@
 //! reported as not supported yet (E0014) instead of being half-checked.
 
 mod classes;
+mod interfaces;
 mod structs;
 mod switch;
 
@@ -192,6 +193,8 @@ pub struct TypeDef {
     pub ty: Ty,
     /// The superclass of a class (`Object` for classes without `extends`).
     pub parent: Option<DefId>,
+    /// Interfaces a class or struct implements, or an interface extends.
+    pub interfaces: Vec<DefId>,
     pub is_abstract: bool,
     pub is_final: bool,
     /// Instance fields declared here, in declaration order. A class's objects also hold its
@@ -204,8 +207,12 @@ pub struct TypeDef {
     /// A declared `string toString()`, which replaces the generated one.
     pub to_string: Option<FnId>,
     /// A class's virtual methods by slot: inherited slots first, each with the implementation
-    /// objects of this class run.
+    /// objects of this class run. For an interface: its own instance methods, which are the
+    /// slots of its method table.
     pub vtable: Vec<FnId>,
+    /// For a class or struct: each interface it implements, directly or not, with the method
+    /// that runs for each of the interface's slots (`None` only in abstract classes).
+    pub itables: Vec<(DefId, Vec<Option<FnId>>)>,
 }
 
 impl TypeDef {
@@ -529,6 +536,7 @@ impl Checker<'_> {
             match decl {
                 Decl::Struct(d) => structs.push((d, self.declare_def(d, DefKind::Struct))),
                 Decl::Class(d) => structs.push((d, self.declare_def(d, DefKind::Class))),
+                Decl::Interface(d) => structs.push((d, self.declare_def(d, DefKind::Interface))),
                 Decl::Enum(e) => self.declare_enum(e),
                 _ => {}
             }
@@ -559,14 +567,10 @@ impl Checker<'_> {
                                 variables.push(id);
                             }
                         }
-                        Decl::Struct(_) | Decl::Class(_) | Decl::Enum(_) => {}
+                        Decl::Struct(_) | Decl::Class(_) | Decl::Interface(_) | Decl::Enum(_) => {}
                         other => {
                             let name = type_decl_name(other).expect("type declaration");
-                            let (what, phase) = match other {
-                                Decl::Interface(_) => ("interfaces", "Phase 8"),
-                                _ => ("annotation declarations", "Phase 15"),
-                            };
-                            self.unsupported(name.span, what, phase);
+                            self.unsupported(name.span, "annotation declarations", "Phase 15");
                         }
                     }
                 }
@@ -578,13 +582,24 @@ impl Checker<'_> {
             .filter(|&(_, id)| self.is_class_def(id))
             .collect();
         let class_order = self.resolve_parents(&classes);
+        self.resolve_interfaces(&structs);
         let mut members = Vec::new();
         for &(decl, id) in &structs {
             members.extend(self.declare_members(decl, id));
         }
         self.check_recursive_structs();
+        for &(_, id) in &structs {
+            if self.out.defs[id.0 as usize].kind == DefKind::Interface {
+                self.build_interface(id);
+            }
+        }
         for &class in &class_order {
             self.build_vtable(class);
+        }
+        for &(_, id) in &structs {
+            if self.out.defs[id.0 as usize].kind != DefKind::Interface {
+                self.build_itables(id);
+            }
         }
         for &class in &class_order {
             self.check_implicit_constructor(class);
@@ -1959,7 +1974,8 @@ impl Checker<'_> {
                 // References compare by identity when one type converts to the other.
                 let related = self.is_reference(left)
                     && self.is_reference(right)
-                    && (self.upcast_distance(left, right).is_some()
+                    && (left == right
+                        || self.upcast_distance(left, right).is_some()
                         || self.upcast_distance(right, left).is_some());
                 if same_simple || related {
                     Some(boolean)

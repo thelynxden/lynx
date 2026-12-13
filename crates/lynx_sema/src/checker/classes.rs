@@ -43,6 +43,7 @@ impl Checker<'_> {
             span,
             ty,
             parent: None,
+            interfaces: Vec::new(),
             is_abstract: false,
             is_final: false,
             fields: Vec::new(),
@@ -51,6 +52,7 @@ impl Checker<'_> {
             statics: HashMap::new(),
             to_string: None,
             vtable: Vec::new(),
+            itables: Vec::new(),
         });
         let string = self.prim(P::String);
         let integer = self.prim(P::Integer);
@@ -120,23 +122,38 @@ impl Checker<'_> {
         false
     }
 
-    /// How many steps up the class hierarchy `from` converts to `to`, if it does.
+    /// How far `from` converts implicitly to `to` (Specification §11.4, §12.2), if it does:
+    /// a class to a superclass or an interface it implements, an interface to one it
+    /// extends, a struct to an interface it implements (boxing), and any reference to
+    /// `Object`. Smaller is closer, for overload resolution; `Object` is farthest.
     pub(super) fn upcast_distance(&self, from: Ty, to: Ty) -> Option<u8> {
-        let (TyKind::Class { id: from, .. }, TyKind::Class { id: to, .. }) =
-            (self.out.types.kind(from), self.out.types.kind(to))
-        else {
+        const FARTHEST: u8 = 100;
+        let (from_def, to_def) = (self.def_of(from)?, self.def_of(to)?);
+        if from_def == to_def {
             return None;
-        };
-        let mut current = Some(DefId(*from));
-        let mut distance = 0u8;
-        while let Some(def) = current {
-            if def == DefId(*to) {
-                return Some(distance);
-            }
-            distance = distance.saturating_add(1);
-            current = self.out.defs[def.0 as usize].parent;
         }
-        None
+        let from_kind = self.out.defs[from_def.0 as usize].kind;
+        match self.out.defs[to_def.0 as usize].kind {
+            DefKind::Class if to_def == OBJECT && from_kind != DefKind::Struct => Some(FARTHEST),
+            DefKind::Class if from_kind == DefKind::Class => {
+                let mut current = self.out.defs[from_def.0 as usize].parent;
+                let mut distance = 1u8;
+                while let Some(def) = current {
+                    if def == to_def {
+                        return Some(distance);
+                    }
+                    distance = distance.saturating_add(1);
+                    current = self.out.defs[def.0 as usize].parent;
+                }
+                None
+            }
+            DefKind::Interface => self
+                .interface_closure(from_def)
+                .iter()
+                .position(|&i| i == to_def)
+                .map(|i| (i as u8).saturating_add(1)),
+            _ => None,
+        }
     }
 
     /// A field by name, searching superclasses: (declaring definition, index).
@@ -151,24 +168,18 @@ impl Checker<'_> {
         None
     }
 
-    /// A static field by name, searching superclasses.
+    /// A static field by name, searching superclasses and interfaces.
     pub(super) fn find_static(&self, def: DefId, name: &str) -> Option<GlobalId> {
-        let mut current = Some(def);
-        while let Some(d) = current {
-            if let Some(&global) = self.out.defs[d.0 as usize].statics.get(name) {
-                return Some(global);
-            }
-            current = self.out.defs[d.0 as usize].parent;
-        }
-        None
+        self.ancestors(def)
+            .into_iter()
+            .find_map(|d| self.out.defs[d.0 as usize].statics.get(name).copied())
     }
 
-    /// Methods named `name`, searching superclasses. A method hides a superclass method
-    /// with the same parameters, which it overrides.
+    /// Methods named `name`, searching superclasses, then interfaces. A method hides one
+    /// further up with the same parameters, which it overrides or implements.
     pub(super) fn find_methods(&self, def: DefId, name: &str) -> Vec<FnId> {
         let mut found: Vec<FnId> = Vec::new();
-        let mut current = Some(def);
-        while let Some(d) = current {
+        for d in self.ancestors(def) {
             if let Some(overloads) = self.out.defs[d.0 as usize].methods.get(name) {
                 for &f in overloads {
                     let params = &self.out.functions[f.0 as usize].params;
@@ -180,7 +191,6 @@ impl Checker<'_> {
                     }
                 }
             }
-            current = self.out.defs[d.0 as usize].parent;
         }
         found
     }
@@ -351,14 +361,8 @@ impl Checker<'_> {
                 continue;
             }
             let Some(slot) = overridden else {
-                if let Some(mark) = mark {
-                    self.error(
-                        codes::E0132,
-                        mark,
-                        format!("`{name}` has `@Override` but does not override anything"),
-                        "no superclass method has this name and these parameter types",
-                    );
-                }
+                let implements = self.implements_interface_method(id, f);
+                self.check_override_mark(f, implements);
                 if access != Access::Private {
                     self.out.functions[f.0 as usize].slot = Some(vtable.len() as u32);
                     vtable.push(f);

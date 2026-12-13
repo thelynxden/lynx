@@ -40,11 +40,20 @@ void *lynx_alloc_object(size_t size);
 /* Any function, as stored in a vtable; calls cast it back to the method's real type. */
 typedef void (*lynx_fn)(void);
 
+/* A class's methods for one interface it implements, by the interface's number. */
+typedef struct lynx_itable {
+    int32_t interface;
+    const lynx_fn *methods;
+} lynx_itable;
+
 /* Runtime type information, one per class. */
 typedef struct lynx_class {
     lynx_str name;
     const struct lynx_class *parent;
     const lynx_fn *vtable;
+    /* Every interface the class implements, directly or not. */
+    const lynx_itable *itables;
+    int32_t itable_count;
     size_t size;
 } lynx_class;
 
@@ -61,6 +70,8 @@ void *lynx_new(const lynx_class *klass);
 /* Object.toString(): the class name, "@", and the hash in hexadecimal. */
 lynx_str lynx_object_to_string(void *object);
 int32_t lynx_identity_hash(void *object);
+/* The method in `slot` of the object's table for `interface` (Specification 12). */
+lynx_fn lynx_interface_method(void *object, int32_t interface, int32_t slot);
 /* The collector's heap size in bytes, for tests that check memory stays bounded. */
 int64_t lynx_heap_size(void);
 

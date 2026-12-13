@@ -105,6 +105,9 @@ pub struct EnumId(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ClassId(pub u32);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct InterfaceId(pub u32);
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Const {
     /// An integer value that fits the destination's type, or an enum constant's ordinal.
@@ -343,6 +346,13 @@ pub enum Inst {
         slot: u32,
         args: Vec<LocalId>,
     },
+    /// Calls the method in slot `slot` of the object `args[0]`'s table for `interface`.
+    CallInterface {
+        dst: Option<LocalId>,
+        interface: InterfaceId,
+        slot: u32,
+        args: Vec<LocalId>,
+    },
     /// `Object.toString()`: the class name, `@`, and the identity hash in hexadecimal.
     ObjectToString {
         dst: LocalId,
@@ -440,7 +450,15 @@ pub struct ClassDef {
     /// The method each virtual slot runs for objects of this class; `None` for abstract
     /// methods.
     pub vtable: Vec<Option<FuncId>>,
+    /// For each interface the class implements, directly or not: the method each of the
+    /// interface's slots runs.
+    pub itables: Vec<(InterfaceId, Vec<Option<FuncId>>)>,
     pub is_abstract: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct InterfaceDef {
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -462,6 +480,7 @@ pub struct Program {
     pub enums: Vec<EnumDef>,
     /// Class 0 is `Object`.
     pub classes: Vec<ClassDef>,
+    pub interfaces: Vec<InterfaceDef>,
     pub functions: Vec<Function>,
     pub globals: Vec<Global>,
     /// Runs the top-level variable initializers that are not constants, before `main`.

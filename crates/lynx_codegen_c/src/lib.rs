@@ -139,11 +139,45 @@ fn emit_class_info(out: &mut String, program: &Program) {
         let parent = class
             .parent
             .map_or_else(|| "NULL".to_string(), |p| format!("&lx_class{}_info", p.0));
+        let mut tables = Vec::new();
+        for (index, (interface, slots)) in class.itables.iter().enumerate() {
+            let slots: Vec<String> = slots
+                .iter()
+                .map(|slot| match slot {
+                    Some(f) => format!("(lynx_fn){}", program.functions[f.0 as usize].symbol),
+                    None => "NULL".to_string(),
+                })
+                .collect();
+            // An interface without methods still needs an entry, for `is` tests later.
+            let slots = if slots.is_empty() {
+                "NULL".to_string()
+            } else {
+                slots.join(", ")
+            };
+            writeln!(
+                out,
+                "static const lynx_fn lx_itable{id}_{index}[] = {{{slots}}};"
+            )
+            .unwrap();
+            tables.push(format!("{{{}, lx_itable{id}_{index}}}", interface.0));
+        }
+        let itables = if tables.is_empty() {
+            "NULL".to_string()
+        } else {
+            writeln!(
+                out,
+                "static const lynx_itable lx_itables{id}[] = {{{}}};",
+                tables.join(", ")
+            )
+            .unwrap();
+            format!("lx_itables{id}")
+        };
         writeln!(
             out,
-            "static const lynx_class lx_class{id}_info = {{{{{}, {}}}, {parent}, lx_vtable{id}, sizeof(lx_class{id})}};\n",
+            "static const lynx_class lx_class{id}_info = {{{{{}, {}}}, {parent}, lx_vtable{id}, {itables}, {}, sizeof(lx_class{id})}};\n",
             c_string(&class.name),
-            class.name.len()
+            class.name.len(),
+            tables.len()
         )
         .unwrap();
     }
@@ -495,6 +529,27 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
                 "(({ret} (*)({}))LYNX_VTABLE(l{})[{slot}])({})",
                 params.join(", "),
                 args[0].0,
+                values.join(", ")
+            );
+            match dst {
+                Some(dst) => format!("l{} = {call};", dst.0),
+                None => format!("{call};"),
+            }
+        }
+        Inst::CallInterface {
+            dst,
+            interface,
+            slot,
+            args,
+        } => {
+            let ret = dst.map_or_else(|| "void".to_string(), |d| c_type(ty(d)));
+            let params: Vec<String> = args.iter().map(|&a| c_type(ty(a))).collect();
+            let values: Vec<String> = args.iter().map(|a| format!("l{}", a.0)).collect();
+            let call = format!(
+                "(({ret} (*)({}))lynx_interface_method(l{}, {}, {slot}))({})",
+                params.join(", "),
+                args[0].0,
+                interface.0,
                 values.join(", ")
             );
             match dst {

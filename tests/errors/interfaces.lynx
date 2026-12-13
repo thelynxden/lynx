@@ -1,0 +1,101 @@
+interface Greeter
+{
+    string greet();
+
+    string farewell()
+    { //~ ERROR E0131 has a body but is not `default` or `static`
+        return "bye";
+    }
+
+    default string polite(); //~ ERROR E0123
+
+    integer count; //~ ERROR E0131 `static final` constants
+
+    Greeter() //~ ERROR E0131 interfaces cannot have constructors
+    {
+    }
+
+    protected default void hidden() //~ ERROR E0122
+    {
+    }
+}
+
+interface Left
+{
+    default string side()
+    {
+        return "left";
+    }
+}
+
+interface Right
+{
+    default string side()
+    {
+        return "right";
+    }
+}
+
+class Both implements Left, Right //~ ERROR E0133 conflicting default methods `side`
+{
+}
+
+class Lazy implements Greeter //~ ERROR E0134 does not implement `Greeter.greet`
+{
+}
+
+class Quiet implements Greeter
+{
+    @Override
+    string greet() //~ ERROR E0133 must be public to implement `Greeter.greet`
+    {
+        return "...";
+    }
+}
+
+class Forgetful implements Greeter
+{
+    public string greet() //~ ERROR E0132 implements an interface method without `@Override`
+    {
+        return "hi";
+    }
+}
+
+class Wrong implements Greeter
+{
+    @Override
+    public integer greet() //~ ERROR E0133 must return `string`
+    {
+        return 1;
+    }
+}
+
+struct Point implements Greeter //~ ERROR E0134 struct `Point` does not implement `Greeter.greet`
+{
+    integer x;
+}
+
+class NotInterface implements Both //~ ERROR E0135 is not an interface
+{
+}
+
+interface Cycle1 extends Cycle2 //~ ERROR E0135 extends itself
+{
+}
+
+interface Cycle2 extends Cycle1
+{
+}
+
+class Extends extends Left //~ ERROR E0135 it is not a class
+{
+}
+
+void main()
+{
+    Greeter greeter = new Greeter(); //~ ERROR E0131 cannot create `Greeter` with `new`
+    Left left = new Both();
+    Right right = left; //~ ERROR E0103
+    Point point = Point { x: 1 };
+    Object object = point; //~ ERROR E0103
+}

@@ -613,15 +613,23 @@ interface Drawable
 }
 ```
 
-- Methods without a body are abstract and implicitly `public`.
-- `default` methods have a body and may be overridden.
-- `static` methods and `static final` constants are allowed.
-- An interface may extend several interfaces: `interface Shape extends Drawable, Named`.
+- Interface members are `public`; `protected` and `private` are not allowed.
+- Methods without a body are abstract. `default` methods have a body and may be overridden. A body without `default` or `static` is an error.
+- `static` methods and `static final` constants are allowed; other fields and constructors are not. An interface cannot be created with `new` (anonymous classes are §12.3).
+- An interface may extend several interfaces: `interface Shape extends Drawable, Named`. It cannot extend itself, directly or indirectly.
+- Inside a `default` method, the interface's other methods can be called without `this.`, and `this` has the interface's type.
 - If a class inherits conflicting default methods, it must override that method.
 
 ### 12.2 Implementing interfaces
 
-Classes and structs implement interfaces with `implements`. Converting a struct to an interface type copies it to the heap (boxing). Generic code with a constrained type parameter (§15.2) avoids the copy.
+Classes and structs implement interfaces with `implements`.
+
+- A class implements every interface it names, the interfaces those extend, and every interface its superclasses implement.
+- Each interface method is implemented by a `public` method with the same name, parameter types, and return type, declared in the class or a superclass, or in the struct. `@Override` is required on it (§11.4).
+- If no such method exists, the most specific `default` method among the interfaces is used: a default in an interface that extends another hides that one's default. If two unrelated interfaces both provide a default, the class must override the method.
+- A concrete class or struct must implement every interface method that has no default.
+- A class converts to every interface it implements, an interface to every interface it extends, and an interface value to `Object`. Interface methods, and `Object`'s methods, can be called on interface values.
+- Converting a struct to an interface type copies it to the heap (boxing). Later changes to the struct variable do not change the boxed copy, and the box's `toString()` is the struct's. A struct value cannot call its interfaces' `default` methods directly; convert it to the interface first. Generic code with a constrained type parameter (§15.2) avoids the copy.
 
 ### 12.3 Functional interfaces and anonymous classes
 

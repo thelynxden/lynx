@@ -43,7 +43,9 @@ pub fn prune(mut program: Program) -> Program {
         // Any method in the vtable of a class in use may run through a virtual call.
         let before = work.len();
         for &class in &classes {
-            for slot in program.classes[class.0 as usize].vtable.iter().flatten() {
+            let def = &program.classes[class.0 as usize];
+            let itables = def.itables.iter().flat_map(|(_, slots)| slots);
+            for slot in def.vtable.iter().chain(itables).flatten() {
                 if !functions.contains(slot) {
                     work.push(*slot);
                 }
@@ -100,7 +102,8 @@ pub fn prune(mut program: Program) -> Program {
             continue;
         }
         def.parent = def.parent.map(class);
-        for slot in def.vtable.iter_mut().flatten() {
+        let itables = def.itables.iter_mut().flat_map(|(_, slots)| slots);
+        for slot in def.vtable.iter_mut().chain(itables).flatten() {
             *slot = func(*slot);
         }
         program.classes.push(def);
