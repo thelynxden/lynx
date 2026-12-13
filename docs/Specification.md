@@ -1309,7 +1309,7 @@ export annotation Override
 
 Annotations never change what a program does on their own. The compiler acts on the built-in annotations; user-defined annotations are metadata for tools such as Den, test runners, and linters.
 
-**Open:** reflection and `RUNTIME` retention, annotation processors (compile-time code generation), repeatable annotations, and annotations on enum constants and import declarations.
+**Open:** reflection and `RUNTIME` retention, repeatable annotations, and annotations on enum constants and import declarations. Annotation processors (compile-time code generation, which adds declarations but never changes existing ones) are proposed in [AnnotationProcessors.md](AnnotationProcessors.md).
 
 ## 23. Native interop
 
@@ -1425,4 +1425,4 @@ These must be designed before the specification is stable:
 - Whether constructors may call overridable methods, which can observe a subclass's fields before they are initialized (§11.3). A class-typed field read that way has no value yet.
 - Threads, the data-race memory model, task cancellation, and structured concurrency.
 - Weak references and finalization.
-- Reflection, `RUNTIME` annotation retention, and annotation processors.
+- Reflection and `RUNTIME` annotation retention. (Annotation processors are proposed in [AnnotationProcessors.md](AnnotationProcessors.md).)
