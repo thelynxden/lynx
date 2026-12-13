@@ -105,3 +105,20 @@ case "$found" in
 esac
 echo "LLVM $found in $prefix; system libraries: $("$prefix/bin/llvm-config" --system-libs)"
 echo "LLVM_SYS_231_PREFIX=$prefix" >> "$GITHUB_ENV"
+
+# With LLVM_SYS_231_FFI_WORKAROUND set (the self-hosted runner's environment sets it),
+# llvm-sys links libffi. When only libffi's runtime library is installed, without the
+# development link, give the linker one in LLVM_DIR.
+if [ "$(uname -s)" = Linux ] && [ -n "${LLVM_SYS_231_FFI_WORKAROUND+set}" ] &&
+    ! echo 'int main(void) { return 0; }' | cc -x c - -o /dev/null -lffi 2>/dev/null; then
+    library="$(find /usr/lib /usr/lib64 /lib /lib64 -name 'libffi.so.*' 2>/dev/null | sort | tail -1)"
+    if [ -z "$library" ]; then
+        echo "LLVM_SYS_231_FFI_WORKAROUND is set, but there is no libffi to link" >&2
+        exit 1
+    fi
+    link_dir="${LLVM_DIR:-$HOME/.lynx-llvm}/ffi"
+    mkdir -p "$link_dir"
+    ln -sf "$library" "$link_dir/libffi.so"
+    echo "Linking libffi from $library"
+    echo "RUSTFLAGS=-L native=$link_dir ${RUSTFLAGS:-}" >> "$GITHUB_ENV"
+fi

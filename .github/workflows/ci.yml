@@ -80,10 +80,12 @@ jobs:
         run: cargo test --workspace --no-fail-fast
       # T18.8: objects for every release target, and executables for both architectures
       # of this operating system where its C libraries are installed.
+      # In the default shell: on Windows, bash finds Git's `link` before MSVC's linker.
+      - name: Build lynxc
+        run: cargo build -p lynxc
       - name: Cross-compile
         shell: bash
         run: |
-          cargo build -p lynxc
           lynxc=target/debug/lynxc
           hello=docs/examples/01-hello-world.lynx
           for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc x86_64-unknown-linux-gnu \
