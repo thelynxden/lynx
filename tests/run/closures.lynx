@@ -1,0 +1,83 @@
+// Closures in struct methods, field initializers, constructors, and globals; exceptions
+// thrown from lambdas; and loop variables that lambdas change.
+interface Runner
+{
+    void run();
+}
+
+interface Source
+{
+    integer get();
+}
+
+struct Point
+{
+    integer x;
+    integer y;
+
+    public Runner printer()
+    {
+        return () -> println("point " + x + "," + this.y);
+    }
+}
+
+class Widget
+{
+    private string name;
+    // A lambda in a field initializer and one made in the constructor.
+    public Source size = () -> 42;
+    public Runner show;
+
+    public Widget(string name)
+    {
+        this.name = name;
+        show = () -> println("widget " + this.name + " " + size.get());
+    }
+}
+
+final Source globalSource = () -> 7;
+
+void main()
+{
+    Point p = Point { x: 1, y: 2 };
+    Runner shows = () -> println(p.x + p.y);
+    p.x = 10;
+    shows.run();
+    p.printer().run();
+
+    Widget w = new Widget("w");
+    w.show.run();
+    println(globalSource.get());
+
+    // Exceptions thrown inside lambdas reach the caller.
+    Runner fails = () -> { throw new InvalidStateException("from lambda"); };
+    try
+    {
+        fails.run();
+    }
+    catch (InvalidStateException e)
+    {
+        println("caught " + e.message);
+        println(e.getStackTrace());
+    }
+
+    // A for-each variable that a lambda changes.
+    Runner[] list = [() -> println("a"), () -> println("b")];
+    for (Runner r : list)
+    {
+        r.run();
+    }
+    integer[] values = [1, 2];
+    Source?[] sources = new Source?[2];
+    integer i = 0;
+    for (integer v : values)
+    {
+        v = v * 100;
+        Runner bump = () -> { v++; };
+        bump.run();
+        sources[i] = () -> v;
+        i++;
+    }
+    println(sources[0]!!.get() + " " + sources[1]!!.get());
+
+}

@@ -58,6 +58,8 @@ pub fn lower(
         option_ids: HashMap::new(),
         receivers: HashMap::new(),
         tries: Vec::new(),
+        cells: HashMap::new(),
+        cell_classes: HashMap::new(),
     };
     let program = lowerer.program(module);
     if lowerer.diagnostics.is_empty() {
@@ -161,6 +163,11 @@ struct Lowerer<'a> {
     receivers: HashMap<ExprId, LocalId>,
     /// The `try` statements around the code being lowered, innermost last.
     tries: Vec<TryFrame<'a>>,
+    /// The current function's variables that live in a heap cell, because a closure
+    /// captures them and something assigns them (Specification §18.2), with the cell's class.
+    cells: HashMap<lynx_sema::LocalId, ClassId>,
+    /// The class of cells holding each type: one field, `value`.
+    cell_classes: HashMap<Type, ClassId>,
 }
 
 /// A `try` statement that code is inside.
@@ -234,13 +241,17 @@ enum Generated {
 enum FnDecl<'a> {
     Function(&'a ast::Function),
     Constructor(&'a ast::Constructor),
+    /// The method of a lambda's class.
+    Lambda(&'a [ast::LambdaParam], &'a ast::LambdaBody),
 }
 
 impl<'a> FnDecl<'a> {
-    fn params(self) -> &'a [ast::Param] {
+    /// Each parameter's name and where it is declared.
+    fn params(self) -> Vec<&'a ast::Ident> {
         match self {
-            FnDecl::Function(f) => &f.params,
-            FnDecl::Constructor(c) => &c.params,
+            FnDecl::Function(f) => f.params.iter().map(|p| &p.name).collect(),
+            FnDecl::Constructor(c) => c.params.iter().map(|p| &p.name).collect(),
+            FnDecl::Lambda(params, _) => params.iter().map(|p| &p.name).collect(),
         }
     }
 
@@ -248,7 +259,13 @@ impl<'a> FnDecl<'a> {
         match self {
             FnDecl::Function(f) => f.body.as_ref(),
             FnDecl::Constructor(c) => Some(&c.body),
+            FnDecl::Lambda(_, ast::LambdaBody::Block(block)) => Some(block),
+            FnDecl::Lambda(_, ast::LambdaBody::Expr(_)) => None,
         }
+    }
+
+    fn has_body(self) -> bool {
+        matches!(self, FnDecl::Lambda(..)) || self.body().is_some()
     }
 }
 
@@ -464,11 +481,24 @@ impl<'a> Lowerer<'a> {
                 chain.push(d);
                 current = checked.defs[d.0 as usize].parent;
             }
-            let fields = chain
+            let mut fields: Vec<FieldDef> = chain
                 .iter()
                 .rev()
                 .flat_map(|&d| field_defs(self, d))
                 .collect();
+            // A closure holds what it captures after its own fields.
+            for &local in &def.captures {
+                let info = &checked.locals[local.0 as usize];
+                fields.push(FieldDef {
+                    name: info.name.clone(),
+                    ty: if self.is_cell(local) {
+                        Type::Object
+                    } else {
+                        self.ir_type(info.ty)
+                            .expect("checked local types are supported")
+                    },
+                });
+            }
             let parent = def.parent.map(|p| self.ir_class(p));
             let out = &mut self.program.classes[class.0 as usize];
             out.fields = fields;
@@ -513,12 +543,32 @@ impl<'a> Lowerer<'a> {
             }
         }
 
+        // Lambdas and the methods of anonymous classes.
+        for &expr in checked.closures.keys() {
+            match &self.ast[expr].kind {
+                ExprKind::Lambda { params, body } => {
+                    decls.insert(at(self.ast[expr].span), FnDecl::Lambda(params, body));
+                }
+                ExprKind::New {
+                    body: Some(members),
+                    ..
+                } => {
+                    for member in members {
+                        if let ast::Member::Method(f) = member {
+                            decls.insert(at(f.name.span), FnDecl::Function(f));
+                        }
+                    }
+                }
+                _ => unreachable!("closures are lambdas and anonymous classes"),
+            }
+        }
+
         // Signatures first, so calls can refer to any function.
         let mut bodies = Vec::new();
         for (index, sig) in checked.functions.iter().enumerate() {
             let decl = (!sig.implicit).then(|| decls[&at(sig.span)]);
             let param_names: Vec<String> = match decl {
-                Some(decl) => decl.params().iter().map(|p| p.name.name.clone()).collect(),
+                Some(decl) => decl.params().iter().map(|p| p.name.clone()).collect(),
                 None => Vec::new(),
             };
             let mut param_types = Vec::new();
@@ -547,6 +597,11 @@ impl<'a> Lowerer<'a> {
             let owner_name = owner.map(|o| checked.defs[o.0 as usize].name.clone());
             let symbol = match (sig.kind, &owner_name) {
                 (FnKind::Function, _) if native => sig.name.clone(),
+                // Closure classes are numbered: `lambda#3`, `Runnable#4`.
+                (_, Some(o)) if o.contains('#') => {
+                    let number = o.rsplit('#').next().unwrap_or_default();
+                    format!("lxc_{number}_{}__{codes}", sig.name)
+                }
                 (FnKind::Function, _) => format!("lx_{}__{codes}", sig.name),
                 // The owner's length keeps these apart from top-level names.
                 (FnKind::Constructor, Some(o)) => format!("lx_{}{o}_new__{codes}", o.len()),
@@ -589,7 +644,7 @@ impl<'a> Lowerer<'a> {
                 native,
                 is_abstract: sig.is_abstract,
             });
-            if sig.implicit || decl.is_some_and(|d| d.body().is_some()) {
+            if (sig.implicit && !sig.is_abstract) || decl.is_some_and(|d| d.has_body()) {
                 bodies.push((decl, FnId(index as u32)));
             }
         }
@@ -702,6 +757,7 @@ impl<'a> Lowerer<'a> {
         self.this = None;
         self.constructor = false;
         self.tries.clear();
+        self.cells.clear();
         self.fb.block();
     }
 
@@ -725,9 +781,54 @@ impl<'a> Lowerer<'a> {
         if let Some(decl) = decl {
             let offset = usize::from(takes_this);
             for (i, param) in decl.params().iter().enumerate() {
-                let sema_local = self.local_by_span[&at(param.name.span)];
-                self.locals.insert(sema_local, params[i + offset]);
+                let sema_local = self.local_by_span[&at(param.span)];
+                if self.is_cell(sema_local) {
+                    // A parameter that closures share moves to a cell.
+                    let ty = self.fb.locals[params[i + offset].0 as usize].ty;
+                    self.declare(sema_local, ty, Some(param.name.clone()));
+                    self.init_local(sema_local, Some(params[i + offset]));
+                } else {
+                    self.locals.insert(sema_local, params[i + offset]);
+                }
             }
+        }
+        // A closure's method starts by taking what the closure captured out of its object.
+        if let Some(owner) = owner {
+            let captures = &self.checked.defs[owner.0 as usize].captures;
+            if !captures.is_empty() {
+                let class = self.ir_class(owner);
+                let base = self.inherited_fields(owner)
+                    + self.checked.defs[owner.0 as usize].fields.len() as u32;
+                for (i, &local) in captures.iter().enumerate() {
+                    let field = base + i as u32;
+                    let ty = self.program.classes[class.0 as usize].fields[field as usize].ty;
+                    let name = self.checked.locals[local.0 as usize].name.clone();
+                    let slot = self.fb.local(ty, Some(name));
+                    self.fb.emit(Inst::GetField {
+                        dst: slot,
+                        object: params[0],
+                        class,
+                        field,
+                    });
+                    self.locals.insert(local, slot);
+                    if self.is_cell(local) {
+                        let value_ty = self
+                            .ir_type(self.checked.locals[local.0 as usize].ty)
+                            .expect("checked local types are supported");
+                        let cell = self.cell_class(value_ty);
+                        self.cells.insert(local, cell);
+                    }
+                }
+            }
+        }
+        if let Some(FnDecl::Lambda(..)) = decl {
+            // `this` in a lambda is the enclosing method's (Specification §18.2).
+            let owner = owner.expect("lambda methods have an owner");
+            self.this = self.checked.defs[owner.0 as usize]
+                .captures
+                .iter()
+                .find(|&&l| self.checked.locals[l.0 as usize].name == "this")
+                .map(|l| self.locals[l]);
         }
         let is_constructor = sig.kind == FnKind::Constructor;
         let mut skip_first = false;
@@ -770,6 +871,15 @@ impl<'a> Lowerer<'a> {
             _ => {}
         }
         match decl.and_then(|d| d.body()) {
+            _ if matches!(decl, Some(FnDecl::Lambda(_, ast::LambdaBody::Expr(_)))) => {
+                let Some(FnDecl::Lambda(_, ast::LambdaBody::Expr(expr))) = decl else {
+                    unreachable!("matched above")
+                };
+                let value = self.expr(*expr);
+                let ret = self.program.functions[id.0 as usize].ret;
+                let value = value.filter(|_| ret != Type::Void);
+                self.fb.terminate(Terminator::Return(value));
+            }
             Some(body) => {
                 let stmts = &body.stmts[usize::from(skip_first)..];
                 for &stmt in stmts {
@@ -1109,8 +1219,7 @@ impl<'a> Lowerer<'a> {
                 let ty = self
                     .ir_type(self.checked.locals[sema_local.0 as usize].ty)
                     .expect("checked loop variable");
-                let slot = self.fb.local(ty, Some(name.name.clone()));
-                self.locals.insert(sema_local, slot);
+                self.declare(sema_local, ty, Some(name.name.clone()));
                 let len = self.temp(Type::I32);
                 self.fb.emit(Inst::ArrayLength { dst: len, array });
                 let index = self.constant(Type::I32, Const::Int(0));
@@ -1146,10 +1255,7 @@ impl<'a> Lowerer<'a> {
                     index,
                 });
                 let element = self.convert(element, ty);
-                self.fb.emit(Inst::Copy {
-                    dst: slot,
-                    src: element,
-                });
+                self.init_local(sema_local, Some(element));
                 self.loops.push((exit, Some(step)));
                 self.stmt(*body);
                 self.loops.pop();
@@ -1187,15 +1293,127 @@ impl<'a> Lowerer<'a> {
         let sema_local = self.local_by_span[&at(decl.name.span)];
         let ty = self.checked.locals[sema_local.0 as usize].ty;
         let ty = self.ir_type(ty).expect("checked local types are supported");
-        let slot = self.fb.local(ty, Some(decl.name.name.clone()));
-        self.locals.insert(sema_local, slot);
-        if let Some(init) = decl.init {
-            let value = self.value(init);
+        self.declare(sema_local, ty, Some(decl.name.name.clone()));
+        let value = decl.init.map(|init| self.value(init));
+        self.init_local(sema_local, value);
+    }
+
+    /// Whether a variable lives in a heap cell: a closure captures it, and it is assigned
+    /// after its declaration, so the closure and the function must share it.
+    fn is_cell(&self, local: lynx_sema::LocalId) -> bool {
+        self.checked.captured.contains(&local) && self.checked.mutated.contains(&local)
+    }
+
+    /// The class of cells holding a `ty`.
+    fn cell_class(&mut self, ty: Type) -> ClassId {
+        if let Some(&class) = self.cell_classes.get(&ty) {
+            return class;
+        }
+        let object = self.ir_class(DefId(0));
+        let vtable = self.program.classes[object.0 as usize].vtable.clone();
+        self.program.classes.push(ClassDef {
+            name: "cell".to_string(),
+            parent: Some(object),
+            fields: vec![FieldDef {
+                name: "value".to_string(),
+                ty,
+            }],
+            vtable,
+            itables: Vec::new(),
+            is_abstract: false,
+        });
+        let class = ClassId(self.program.classes.len() as u32 - 1);
+        self.cell_classes.insert(ty, class);
+        class
+    }
+
+    /// Makes the slot of a Lynx variable: a cell object for shared variables.
+    fn declare(&mut self, local: lynx_sema::LocalId, ty: Type, name: Option<String>) -> LocalId {
+        if self.is_cell(local) {
+            let cell = self.cell_class(ty);
+            self.cells.insert(local, cell);
+            let slot = self.fb.local(Type::Object, name);
+            self.locals.insert(local, slot);
+            return slot;
+        }
+        let slot = self.fb.local(ty, name);
+        self.locals.insert(local, slot);
+        slot
+    }
+
+    /// Where a variable's declaration runs: a shared variable gets a new cell each time, so
+    /// closures made in different loop iterations see different variables.
+    fn init_local(&mut self, local: lynx_sema::LocalId, value: Option<LocalId>) {
+        let slot = self.locals[&local];
+        if let Some(&class) = self.cells.get(&local) {
+            self.fb.emit(Inst::New { dst: slot, class });
+            if let Some(value) = value {
+                self.fb.emit(Inst::PutField {
+                    object: slot,
+                    class,
+                    field: 0,
+                    src: value,
+                });
+            }
+        } else if let Some(value) = value {
             self.fb.emit(Inst::Copy {
                 dst: slot,
                 src: value,
             });
         }
+    }
+
+    /// A new lambda or anonymous class object, holding what it captures.
+    fn closure(&mut self, id: ExprId) -> LocalId {
+        let def = self.checked.closures[&id];
+        let class = self.ir_class(def);
+        let args: Vec<LocalId> = match &self.ast[id].kind {
+            ExprKind::New { args, .. } => args.iter().map(|&arg| self.value(arg)).collect(),
+            _ => Vec::new(),
+        };
+        let dst = self.temp(Type::Object);
+        self.fb.emit(Inst::New { dst, class });
+        let inherited = self.inherited_fields(def);
+        let own = self.checked.defs[def.0 as usize].fields.len() as u32;
+        let captures = self.checked.defs[def.0 as usize].captures.clone();
+        // Captures first: the superclass constructor may call methods that use them.
+        for (i, local) in captures.into_iter().enumerate() {
+            let src = self.locals[&local];
+            self.fb.emit(Inst::PutField {
+                object: dst,
+                class,
+                field: inherited + own + i as u32,
+                src,
+            });
+        }
+        if let Some(&Resolution::Function(constructor)) = self.checked.resolutions.get(&id) {
+            let mut operands = vec![dst];
+            operands.extend(args);
+            self.fb.emit(Inst::Call {
+                dst: None,
+                func: FuncId(constructor.0),
+                args: operands,
+            });
+        }
+        let fields: Vec<(Option<ExprId>, Ty)> = self.checked.defs[def.0 as usize]
+            .fields
+            .iter()
+            .map(|f| (f.init, f.ty))
+            .collect();
+        for (index, (init, ty)) in fields.into_iter().enumerate() {
+            let value = match init {
+                Some(init) => self.value(init),
+                None if self.has_default(ty) => self.default_of(ty),
+                None => continue,
+            };
+            self.fb.emit(Inst::PutField {
+                object: dst,
+                class,
+                field: inherited + index as u32,
+                src: value,
+            });
+        }
+        dst
     }
 
     // ===== expressions ===========================================================
@@ -1655,6 +1873,7 @@ impl<'a> Lowerer<'a> {
             }
             ExprKind::Member { .. } => self.read(id),
             ExprKind::Struct { fields, .. } => self.struct_literal(id, fields),
+            ExprKind::Lambda { .. } | ExprKind::New { body: Some(_), .. } => self.closure(id),
             ExprKind::New { args, .. } => {
                 let Resolution::Function(constructor) = self.checked.resolutions[&id] else {
                     unreachable!("checked: `new` calls a constructor")
@@ -1885,6 +2104,17 @@ impl<'a> Lowerer<'a> {
         match self.checked.resolutions[&place] {
             Resolution::Local(local) => {
                 let slot = self.locals[&local];
+                if let Some(&class) = self.cells.get(&local) {
+                    let ty = self.program.classes[class.0 as usize].fields[0].ty;
+                    let dst = self.temp(ty);
+                    self.fb.emit(Inst::GetField {
+                        dst,
+                        object: slot,
+                        class,
+                        field: 0,
+                    });
+                    return dst;
+                }
                 let ty = self.fb.locals[slot.0 as usize].ty;
                 let dst = self.temp(ty);
                 self.fb.emit(Inst::Copy { dst, src: slot });
@@ -1940,10 +2170,18 @@ impl<'a> Lowerer<'a> {
         match self.checked.resolutions[&place] {
             Resolution::Local(local) => {
                 let slot = self.locals[&local];
-                self.fb.emit(Inst::Copy {
-                    dst: slot,
-                    src: value,
-                });
+                match self.cells.get(&local) {
+                    Some(&class) => self.fb.emit(Inst::PutField {
+                        object: slot,
+                        class,
+                        field: 0,
+                        src: value,
+                    }),
+                    None => self.fb.emit(Inst::Copy {
+                        dst: slot,
+                        src: value,
+                    }),
+                }
             }
             Resolution::Global(global) => self.fb.emit(Inst::StoreGlobal {
                 global: GlobalId(global.0),
@@ -2512,12 +2750,8 @@ impl<'a> Lowerer<'a> {
             self.goto(next);
             self.fb.switch_to(matched);
             let sema_local = self.local_by_span[&at(catch.name.span)];
-            let slot = self.fb.local(Type::Object, Some(catch.name.name.clone()));
-            self.locals.insert(sema_local, slot);
-            self.fb.emit(Inst::Copy {
-                dst: slot,
-                src: exception,
-            });
+            self.declare(sema_local, Type::Object, Some(catch.name.name.clone()));
+            self.init_local(sema_local, Some(exception));
             match finally {
                 Some(finally) => {
                     // An exception in the catch still runs `finally`, then goes on.
@@ -2718,7 +2952,11 @@ impl<'a> Lowerer<'a> {
         };
         match (&self.ast[*expr].kind, self.checked.resolutions.get(expr)) {
             (ExprKind::This, _) => self.this,
-            (ExprKind::Name { .. }, Some(Resolution::Local(local))) => Some(self.locals[local]),
+            (ExprKind::Name { .. }, Some(Resolution::Local(local)))
+                if !self.cells.contains_key(local) =>
+            {
+                Some(self.locals[local])
+            }
             _ => None,
         }
     }
@@ -3040,18 +3278,14 @@ impl<'a> Lowerer<'a> {
     ) {
         let sema_local = self.local_by_span[&at(name.span)];
         let ty = self.ir_type(target).expect("checked pattern type");
-        let slot = *self
-            .locals
-            .entry(sema_local)
-            .or_insert_with(|| self.fb.local(ty, Some(name.name.clone())));
+        if !self.locals.contains_key(&sema_local) {
+            self.declare(sema_local, ty, Some(name.name.clone()));
+        }
         let value = match boxed {
             Some(s) => self.unbox(object, s),
             None => object,
         };
-        self.fb.emit(Inst::Copy {
-            dst: slot,
-            src: value,
-        });
+        self.init_local(sema_local, Some(value));
     }
 
     /// The class of boxed values of a struct: one field holding the value, `toString()`

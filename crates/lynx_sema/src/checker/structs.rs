@@ -122,6 +122,7 @@ impl Checker<'_> {
             to_string: None,
             vtable: Vec::new(),
             itables: Vec::new(),
+            captures: Vec::new(),
         });
         self.type_decls.insert(name, TypeRef::Def(id));
         id
@@ -221,13 +222,13 @@ impl Checker<'_> {
 
     pub(super) fn declare_members<'a>(
         &mut self,
-        decl: &'a TypeDecl,
+        members: &'a [Member],
         id: DefId,
     ) -> Vec<MemberBody<'a>> {
         let mut bodies = Vec::new();
         let def_ty = self.out.defs[id.0 as usize].ty;
         let def_name = self.out.defs[id.0 as usize].name.clone();
-        for member in &decl.members {
+        for member in members {
             match member {
                 Member::Field(field) => self.declare_field(field, id, &def_name),
                 Member::Method(method) => {
@@ -742,9 +743,29 @@ impl Checker<'_> {
     pub(super) fn this_local(&mut self, span: Span, what: &str) -> Option<(LocalId, Ty)> {
         match &self.context {
             Some(StructContext {
-                this: Some(local), ..
+                this: Some(local),
+                id,
+                ..
             }) => {
-                let local = *local;
+                let (local, id) = (*local, *id);
+                self.note_capture(local);
+                let in_constructor = self.context.as_ref().is_some_and(|c| c.is_constructor);
+                if self.captured_here(local)
+                    && in_constructor
+                    && self.out.defs[id.0 as usize].kind == DefKind::Struct
+                {
+                    // A struct constructor builds `this` in place; methods cannot change it,
+                    // so their closures can copy it.
+                    self.push(
+                        Diagnostic::error(format!(
+                            "{what} of a struct cannot be used in a lambda in its constructor"
+                        ))
+                        .with_code(codes::E0140)
+                        .with_primary(span, "uses the struct's `this` before it is complete")
+                        .with_help("copy what the lambda needs into a local variable first"),
+                    );
+                    return None;
+                }
                 Some((local, self.out.locals[local.0 as usize].ty))
             }
             Some(_) => {
@@ -1578,6 +1599,11 @@ impl Checker<'_> {
         } else {
             self.place_problem(object)
         };
+        // A struct is a value: changing its field changes the variable that holds it.
+        if let Some(local) = object.and_then(|o| self.struct_root(o)) {
+            self.note_capture(local);
+            self.out.mutated.insert(local);
+        }
         if let Some(problem) = problem {
             let mut diagnostic = Diagnostic::error(format!(
                 "cannot assign to `{}`: {}",
@@ -1608,6 +1634,22 @@ impl Checker<'_> {
             .insert(target, Resolution::Field(owner, field));
         self.out.expr_types.insert(target, ty);
         Some(ty)
+    }
+
+    /// The local variable holding the struct value `object` is part of, as in `a.b` for `a`.
+    fn struct_root(&self, object: ExprId) -> Option<LocalId> {
+        let ty = *self.out.expr_types.get(&object)?;
+        if self.is_reference(ty) {
+            return None;
+        }
+        match &self.ast[object].kind {
+            ExprKind::Name { .. } => match self.out.resolutions.get(&object)? {
+                Resolution::Local(local) => Some(*local),
+                _ => None,
+            },
+            ExprKind::Member { object: inner, .. } => self.struct_root(*inner),
+            _ => None,
+        }
     }
 
     /// Why fields of `object` (already checked) cannot change, if they cannot: a struct is a
@@ -1831,13 +1873,11 @@ impl Checker<'_> {
         id: ExprId,
         ty: TypeId,
         args: &[ExprId],
-        has_body: bool,
+        body: Option<&[Member]>,
         span: Span,
     ) -> Ty {
-        if has_body {
-            self.unsupported(span, "anonymous classes", "Phase 12");
-            self.check_args(args);
-            return self.error_ty();
+        if let Some(members) = body {
+            return self.anonymous_class(id, ty, args, members, span);
         }
         let target = self.resolve_type(ty);
         if self.is_error(target) {

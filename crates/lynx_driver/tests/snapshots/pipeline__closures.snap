@@ -1,0 +1,755 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+struct Point { x: i32, y: i32 }
+class Exception extends Object { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class ArithmeticException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class OverflowException extends ArithmeticException { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class NullException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class IndexOutOfBoundsException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class CastException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class InvalidStateException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class Widget extends Object { name: str, size: object, show: object } vtable [Object.toString, Object.hashCode, Object.equals]
+class lambda#1 extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, lambda#1.get]
+  implements Source [lambda#1.get]
+class lambda#2 extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, lambda#2.get]
+  implements Source [lambda#2.get]
+class lambda#3 extends Object { p: object } vtable [Object.toString, Object.hashCode, Object.equals, lambda#3.run]
+  implements Runner [lambda#3.run]
+class lambda#4 extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, lambda#4.run]
+  implements Runner [lambda#4.run]
+class lambda#5 extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, lambda#5.run]
+  implements Runner [lambda#5.run]
+class lambda#6 extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, lambda#6.run]
+  implements Runner [lambda#6.run]
+class lambda#7 extends Object { v: object } vtable [Object.toString, Object.hashCode, Object.equals, lambda#7.run]
+  implements Runner [lambda#7.run]
+class lambda#8 extends Object { v: object } vtable [Object.toString, Object.hashCode, Object.equals, lambda#8.get]
+  implements Source [lambda#8.get]
+class lambda#9 extends Object { this: Point } vtable [Object.toString, Object.hashCode, Object.equals, lambda#9.run]
+  implements Runner [lambda#9.run]
+class lambda#10 extends Object { this: object } vtable [Object.toString, Object.hashCode, Object.equals, lambda#10.run]
+  implements Runner [lambda#10.run]
+class cell extends Object { value: Point } vtable [Object.toString, Object.hashCode, Object.equals]
+class cell extends Object { value: i32 } vtable [Object.toString, Object.hashCode, Object.equals]
+
+global globalSource: object = default
+
+fn Object.toString(%0: object) -> str [lx_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lx_6Object_new__]
+bb0:
+  return
+
+fn __raise(%0: i32, %1: str) -> void [lx___raise__i32_str]
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: str
+  %6: object
+  %7: i32
+  %8: bool
+  %9: str
+  %10: object
+  %11: i32
+  %12: bool
+  %13: str
+  %14: object
+  %15: i32
+  %16: bool
+  %17: str
+  %18: object
+  %19: str
+  %20: object
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = eq %2, %3
+  branch %4, bb2, bb7
+bb1:
+  return
+bb2:
+  %5 = %1
+  %6 = new ArithmeticException
+  call ArithmeticException.new(%6, %5)
+  throw %6
+bb3:
+  %9 = %1
+  %10 = new OverflowException
+  call OverflowException.new(%10, %9)
+  throw %10
+bb4:
+  %13 = %1
+  %14 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%14, %13)
+  throw %14
+bb5:
+  %17 = %1
+  %18 = new NullException
+  call NullException.new(%18, %17)
+  throw %18
+bb6:
+  unreachable
+bb7:
+  %7 = const 1
+  %8 = eq %2, %7
+  branch %8, bb3, bb11
+bb8:
+  unreachable
+bb9:
+  goto bb1
+bb10:
+  unreachable
+bb11:
+  %11 = const 2
+  %12 = eq %2, %11
+  branch %12, bb4, bb15
+bb12:
+  unreachable
+bb13:
+  goto bb1
+bb14:
+  unreachable
+bb15:
+  %15 = const 3
+  %16 = eq %2, %15
+  branch %16, bb5, bb19
+bb16:
+  unreachable
+bb17:
+  goto bb1
+bb18:
+  unreachable
+bb19:
+  %19 = %1
+  %20 = new CastException
+  call CastException.new(%20, %19)
+  throw %20
+bb20:
+  unreachable
+bb21:
+  goto bb1
+bb22:
+  unreachable
+bb23:
+  goto bb1
+bb24:
+  unreachable
+
+fn __reportUncaught(%0: object) -> void [lx___reportUncaught__C9Exception]
+  %1: str
+  %2: object
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: str
+bb0:
+  %1 = const "Uncaught "
+  %2 = %0
+  %3 = call virtual #0(%2)
+  %4 = concat %1, %3
+  %5 = %0
+  %6 = call virtual #3(%5)
+  %7 = concat %4, %6
+  println_error %7
+  return
+
+fn main() -> void [lx_main__]
+  %0: object (p)
+  %1: i32
+  %2: i32
+  %3: Point
+  %4: object (shows)
+  %5: object
+  %6: i32
+  %7: Point
+  %8: object
+  %9: Point
+  %10: object
+  %11: object (w)
+  %12: str
+  %13: object
+  %14: object
+  %15: object
+  %16: object
+  %17: i32
+  %18: str
+  %19: object (fails)
+  %20: object
+  %21: object
+  %22: object
+  %23: bool
+  %24: object (e)
+  %25: str
+  %26: object
+  %27: str
+  %28: str
+  %29: object
+  %30: str
+  %31: object[] (list)
+  %32: object
+  %33: object
+  %34: i32
+  %35: object[]
+  %36: i32
+  %37: i32
+  %38: object[]
+  %39: object (r)
+  %40: i32
+  %41: i32
+  %42: bool
+  %43: object
+  %44: object
+  %45: i32
+  %46: i32[] (values)
+  %47: i32
+  %48: i32
+  %49: i32
+  %50: i32[]
+  %51: i32
+  %52: i32
+  %53: object[] (sources)
+  %54: i32
+  %55: object[]
+  %56: i32 (i)
+  %57: i32
+  %58: i32[]
+  %59: object (v)
+  %60: i32
+  %61: i32
+  %62: bool
+  %63: i32
+  %64: i32
+  %65: i32
+  %66: i32
+  %67: object (bump)
+  %68: object
+  %69: object
+  %70: object[]
+  %71: i32
+  %72: object
+  %73: i32
+  %74: i32
+  %75: i32
+  %76: i32
+  %77: object[]
+  %78: i32
+  %79: object
+  %80: i32
+  %81: str
+  %82: str
+  %83: str
+  %84: object[]
+  %85: i32
+  %86: object
+  %87: i32
+  %88: str
+  %89: str
+bb0:
+  %1 = const 1
+  %2 = const 2
+  %3 = Point { %1, %2 }
+  %0 = new cell
+  %0->value = %3
+  %5 = new lambda#3
+  %5->p = %0
+  %4 = %5
+  %6 = const 10
+  %7 = %0->value
+  %7.x = %6
+  %0->value = %7
+  %8 = %4
+  call Runner#0(%8)
+  %9 = %0->value
+  %10 = call Point.printer(%9)
+  call Runner#0(%10)
+  %12 = const "w"
+  %13 = new Widget
+  call Widget.new(%13, %12)
+  %11 = %13
+  %14 = %11
+  %15 = %14->show
+  call Runner#0(%15)
+  %16 = load globalSource
+  %17 = call Source#0(%16)
+  %18 = to_string %17
+  println %18
+  %20 = new lambda#4
+  %19 = %20
+  try bb2
+  %21 = %19
+  call Runner#0(%21)
+  end_try
+  goto bb1
+bb1:
+  %32 = new lambda#5
+  %33 = new lambda#6
+  %34 = const 2
+  %35 = new object[%34]
+  %36 = const 0
+  %35[%36] = %32
+  %37 = const 1
+  %35[%37] = %33
+  %31 = %35
+  %38 = %31
+  %40 = length %38
+  %41 = const 0
+  goto bb11
+bb2:
+  %22 = caught
+  %23 = %22 is InvalidStateException
+  branch %23, bb4, bb6
+bb3:
+  unreachable
+bb4:
+  %24 = %22
+  %25 = const "caught "
+  %26 = %24
+  %27 = %26->message
+  %28 = concat %25, %27
+  println %28
+  %29 = %24
+  %30 = call virtual #3(%29)
+  println %30
+  goto bb1
+bb5:
+  throw %22
+bb6:
+  goto bb5
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  %42 = lt %41, %40
+  branch %42, bb12, bb14
+bb12:
+  %43 = %38[%41]
+  %39 = %43
+  %44 = %39
+  call Runner#0(%44)
+  goto bb13
+bb13:
+  %45 = const 1
+  %41 = add %41, %45
+  goto bb11
+bb14:
+  %47 = const 1
+  %48 = const 2
+  %49 = const 2
+  %50 = new i32[%49]
+  %51 = const 0
+  %50[%51] = %47
+  %52 = const 1
+  %50[%52] = %48
+  %46 = %50
+  %54 = const 2
+  %55 = new object[%54]
+  %53 = %55
+  %57 = const 0
+  %56 = %57
+  %58 = %46
+  %60 = length %58
+  %61 = const 0
+  goto bb19
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  %62 = lt %61, %60
+  branch %62, bb20, bb22
+bb20:
+  %63 = %58[%61]
+  %59 = new cell
+  %59->value = %63
+  %64 = %59->value
+  %65 = const 100
+  %66 = mul.trap %64, %65
+  %59->value = %66
+  %68 = new lambda#7
+  %68->v = %59
+  %67 = %68
+  %69 = %67
+  call Runner#0(%69)
+  %70 = %53
+  %71 = %56
+  %72 = new lambda#8
+  %72->v = %59
+  %70[%71] = %72
+  %73 = %56
+  %74 = const 1
+  %75 = add.trap %73, %74
+  %56 = %75
+  goto bb21
+bb21:
+  %76 = const 1
+  %61 = add %61, %76
+  goto bb19
+bb22:
+  %77 = %53
+  %78 = const 0
+  %79 = %77[%78]
+  check_not_null %79
+  %80 = call Source#0(%79)
+  %81 = const " "
+  %82 = to_string %80
+  %83 = concat %82, %81
+  %84 = %53
+  %85 = const 1
+  %86 = %84[%85]
+  check_not_null %86
+  %87 = call Source#0(%86)
+  %88 = to_string %87
+  %89 = concat %83, %88
+  println %89
+  return
+bb23:
+  unreachable
+bb24:
+  unreachable
+bb25:
+  unreachable
+bb26:
+  unreachable
+
+fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
+  %2: str
+  %3: object
+bb0:
+  %2 = %1
+  %3 = null
+  call Exception.new(%0, %2, %3)
+  return
+
+fn Exception.new(%0: object, %1: str, %2: object) -> void [lx_9Exception_new__str_NC9Exception]
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: object
+  %8: object
+  %9: str
+bb0:
+  call Object.new(%0)
+  %3 = const ""
+  %0->message = %3
+  %4 = const ""
+  %0->trace = %4
+  %5 = %0
+  %6 = %1
+  %5->message = %6
+  %7 = %0
+  %8 = %2
+  %7->cause = %8
+  %9 = stack_trace
+  %0->trace = %9
+  return
+
+fn Exception.getStackTrace(%0: object) -> str [lx_9Exception_getStackTrace__]
+  %1: str
+bb0:
+  %1 = %0->trace
+  return %1
+bb1:
+  unreachable
+
+fn Exception.toString(%0: object) -> str [lx_9Exception_toString__]
+  %1: str (name)
+  %2: object
+  %3: str
+  %4: str
+  %5: str
+  %6: bool
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+bb0:
+  %2 = %0
+  %3 = type_name %2
+  %1 = %3
+  %5 = %0->message
+  %6 = str.is_empty %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = %1
+  %4 = %7
+  goto bb3
+bb2:
+  %8 = %1
+  %9 = const ": "
+  %10 = concat %8, %9
+  %11 = %0->message
+  %12 = concat %10, %11
+  %4 = %12
+  goto bb3
+bb3:
+  return %4
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn ArithmeticException.new(%0: object, %1: str) -> void [lx_19ArithmeticException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn OverflowException.new(%0: object, %1: str) -> void [lx_17OverflowException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call ArithmeticException.new(%0, %2)
+  return
+
+fn NullException.new(%0: object, %1: str) -> void [lx_13NullException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lx_25IndexOutOfBoundsException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn InvalidStateException.new(%0: object, %1: str) -> void [lx_21InvalidStateException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn Point.printer(%0: Point) -> object [lx_5Point_printer__]
+  %1: object
+bb0:
+  %1 = new lambda#9
+  %1->this = %0
+  return %1
+bb1:
+  unreachable
+
+fn Widget.new(%0: object, %1: str) -> void [lx_6Widget_new__str]
+  %2: str
+  %3: object
+  %4: object
+  %5: str
+  %6: object
+bb0:
+  call Object.new(%0)
+  %2 = const ""
+  %0->name = %2
+  %3 = new lambda#2
+  %0->size = %3
+  %4 = %0
+  %5 = %1
+  %4->name = %5
+  %6 = new lambda#10
+  %6->this = %0
+  %0->show = %6
+  return
+
+fn lambda#1.get(%0: object) -> i32 [lxc_1_get__]
+  %1: i32
+bb0:
+  %1 = const 7
+  return %1
+bb1:
+  unreachable
+
+fn lambda#2.get(%0: object) -> i32 [lxc_2_get__]
+  %1: i32
+bb0:
+  %1 = const 42
+  return %1
+bb1:
+  unreachable
+
+fn lambda#3.run(%0: object) -> void [lxc_3_run__]
+  %1: object (p)
+  %2: Point
+  %3: i32
+  %4: Point
+  %5: i32
+  %6: i32
+  %7: str
+bb0:
+  %1 = %0->p
+  %2 = %1->value
+  %3 = %2.x
+  %4 = %1->value
+  %5 = %4.y
+  %6 = add.trap %3, %5
+  %7 = to_string %6
+  println %7
+  return
+bb1:
+  return
+
+fn lambda#4.run(%0: object) -> void [lxc_4_run__]
+  %1: str
+  %2: object
+bb0:
+  %1 = const "from lambda"
+  %2 = new InvalidStateException
+  call InvalidStateException.new(%2, %1)
+  throw %2
+bb1:
+  return
+
+fn lambda#5.run(%0: object) -> void [lxc_5_run__]
+  %1: str
+bb0:
+  %1 = const "a"
+  println %1
+  return
+bb1:
+  return
+
+fn lambda#6.run(%0: object) -> void [lxc_6_run__]
+  %1: str
+bb0:
+  %1 = const "b"
+  println %1
+  return
+bb1:
+  return
+
+fn lambda#7.run(%0: object) -> void [lxc_7_run__]
+  %1: object (v)
+  %2: i32
+  %3: i32
+  %4: i32
+bb0:
+  %1 = %0->v
+  %2 = %1->value
+  %3 = const 1
+  %4 = add.trap %2, %3
+  %1->value = %4
+  return
+
+fn lambda#8.get(%0: object) -> i32 [lxc_8_get__]
+  %1: object (v)
+  %2: i32
+bb0:
+  %1 = %0->v
+  %2 = %1->value
+  return %2
+bb1:
+  unreachable
+
+fn lambda#9.run(%0: object) -> void [lxc_9_run__]
+  %1: Point (this)
+  %2: str
+  %3: i32
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: Point
+  %9: i32
+  %10: str
+  %11: str
+bb0:
+  %1 = %0->this
+  %2 = const "point "
+  %3 = %1.x
+  %4 = to_string %3
+  %5 = concat %2, %4
+  %6 = const ","
+  %7 = concat %5, %6
+  %8 = %1
+  %9 = %8.y
+  %10 = to_string %9
+  %11 = concat %7, %10
+  println %11
+  return
+bb1:
+  return
+
+fn lambda#10.run(%0: object) -> void [lxc_10_run__]
+  %1: object (this)
+  %2: str
+  %3: object
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: object
+  %9: i32
+  %10: str
+  %11: str
+bb0:
+  %1 = %0->this
+  %2 = const "widget "
+  %3 = %1
+  %4 = %3->name
+  %5 = concat %2, %4
+  %6 = const " "
+  %7 = concat %5, %6
+  %8 = %1->size
+  %9 = call Source#0(%8)
+  %10 = to_string %9
+  %11 = concat %7, %10
+  println %11
+  return
+bb1:
+  return
+
+fn <init>() -> void [lx__init]
+  %0: object
+bb0:
+  %0 = new lambda#1
+  store globalSource, %0
+  return

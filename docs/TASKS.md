@@ -222,12 +222,12 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 12 — Lambdas, closures, and anonymous classes
 
-- [ ] **T12.1** Functional-interface detection (§12.3). *Test:* unit tests, including inherited and default methods.
-- [ ] **T12.2** Lambdas with target typing and parameter-type inference, in expression and block forms. *Test:* run tests; error tests for lambdas without a functional target.
-- [ ] **T12.3** Closure conversion: an environment object per lambda; capture by reference, moving captured variables that are modified to the heap (§18.2); capturing `this`. *Test:* run tests where a lambda changes a captured counter.
-- [ ] **T12.4** Anonymous classes implementing interfaces or extending classes, including capture. *Test:* example 14.
-- [ ] **T12.5** Exclude variables modified by lambdas from null narrowing (§7.3). *Test:* error test.
-- [ ] **T12.6** Example 05 passes. *Test:* example test.
+- [x] **T12.1** Functional-interface detection (§12.3). *Test:* unit tests, including inherited and default methods.
+- [x] **T12.2** Lambdas with target typing and parameter-type inference, in expression and block forms. *Test:* run tests; error tests for lambdas without a functional target.
+- [x] **T12.3** Closure conversion: an environment object per lambda; capture by reference, moving captured variables that are modified to the heap (§18.2); capturing `this`. *Test:* run tests where a lambda changes a captured counter.
+- [x] **T12.4** Anonymous classes implementing interfaces or extending classes, including capture. *Test:* example 14.
+- [x] **T12.5** Exclude variables modified by lambdas from null narrowing (§7.3). *Test:* error test.
+- [x] **T12.6** Example 05 passes. *Test:* example test.
 
 ## Phase 13 — Generics
 

@@ -1,0 +1,202 @@
+// T12.1 to T12.5: functional interfaces, lambdas, closures, and anonymous classes.
+interface Counter
+{
+    integer next();
+}
+
+interface IntegerOperation
+{
+    integer apply(integer a, integer b);
+}
+
+interface Transform
+{
+    string apply(string text);
+}
+
+interface Check
+{
+    boolean test(integer value);
+}
+
+interface Runner
+{
+    void run();
+}
+
+// Functional through inheritance: one abstract method, one with a default.
+interface Named
+{
+    string name();
+}
+
+interface Greeter extends Named
+{
+    default string greet()
+    {
+        return "Hello, " + name();
+    }
+}
+
+abstract class Shape
+{
+    protected string label;
+
+    public Shape(string label)
+    {
+        this.label = label;
+    }
+
+    public abstract double area();
+
+    public string describe()
+    {
+        return label + " with area " + area();
+    }
+}
+
+class Account
+{
+    private integer balance = 0;
+
+    public Runner depositor(integer amount)
+    {
+        // `this` and the fields of the enclosing object.
+        return () -> { balance += amount; };
+    }
+
+    public integer getBalance()
+    {
+        return balance;
+    }
+}
+
+Counter makeCounter(integer start)
+{
+    integer count = start;
+    return () -> count++;
+}
+
+integer applyTwice(Transform t, string text, IntegerOperation op)
+{
+    println(t.apply(t.apply(text)));
+    return op.apply(3, 4);
+}
+
+integer countMatching(integer[] values, Check check)
+{
+    integer total = 0;
+    for (integer value : values)
+    {
+        if (check.test(value))
+        {
+            total++;
+        }
+    }
+    return total;
+}
+
+void main()
+{
+    // Expression and block bodies, inferred and written parameter types.
+    IntegerOperation add = (a, b) -> a + b;
+    IntegerOperation multiply = (integer a, integer b) ->
+    {
+        integer result = a * b;
+        return result;
+    };
+    println(add.apply(2, 3) + " " + multiply.apply(2, 3));
+
+    // Each counter has its own captured variable, which it changes.
+    Counter first = makeCounter(10);
+    Counter second = makeCounter(100);
+    println(first.next() + " " + first.next() + " " + second.next() + " " + first.next());
+
+    // A captured local changed by the lambda is seen outside it, and the other way round.
+    integer calls = 0;
+    string prefix = ">";
+    Runner tick = () -> { calls++; };
+    tick.run();
+    tick.run();
+    calls = calls * 10;
+    tick.run();
+    println("calls " + calls);
+
+    // Lambdas passed as arguments, capturing locals and parameters.
+    integer limit = 3;
+    println(countMatching([1, 5, 2, 8, 3], v -> v > limit));
+    println(applyTwice(s -> prefix + s, "x", (a, b) -> a * b + limit));
+
+    // Each loop iteration's variable is a separate capture.
+    Runner?[] runners = new Runner?[3];
+    for (integer i = 0; i < 3; i++)
+    {
+        integer copy = i * i;
+        runners[i] = () -> println("runner " + copy);
+    }
+    for (Runner? r : runners)
+    {
+        r!!.run();
+    }
+
+    // Nested lambdas, capturing through each other.
+    integer total = 0;
+    Runner outer = () ->
+    {
+        Runner inner = () -> { total += 5; };
+        inner.run();
+        inner.run();
+    };
+    outer.run();
+    println("total " + total);
+
+    // `this` in a lambda is the enclosing object.
+    Account account = new Account();
+    Runner deposit = account.depositor(25);
+    deposit.run();
+    deposit.run();
+    println("balance " + account.getBalance());
+
+    // Default methods and inherited abstract methods.
+    Greeter greeter = () -> "Lynx";
+    println(greeter.greet());
+
+    // Anonymous classes: of an interface, and of an abstract class with a constructor.
+    integer created = 0;
+    Named named = new Named()
+    {
+        private integer uses = 0;
+
+        @Override
+        public string name()
+        {
+            uses++;
+            created++;
+            return "anonymous " + uses;
+        }
+    };
+    println(named.name() + ", " + named.name() + ", created " + created);
+
+    double side = 3.0;
+    Shape square = new Shape("square")
+    {
+        @Override
+        public double area()
+        {
+            return side * side;
+        }
+    };
+    println(square.describe());
+    side = 4.0;
+    println(square.describe());
+    println(square is Shape);
+
+    // A nullable captured variable that lambdas change is not narrowed, but can be used
+    // through `?.` and `??`.
+    string? message = null;
+    Runner setter = () -> { message = "set"; };
+    println(message ?? "unset");
+    setter.run();
+    println(message ?? "unset");
+    println(message?.length());
+}

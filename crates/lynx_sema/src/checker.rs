@@ -4,6 +4,7 @@
 
 mod arrays;
 mod classes;
+mod closures;
 mod exceptions;
 mod interfaces;
 mod nulls;
@@ -225,6 +226,9 @@ pub struct TypeDef {
     /// For a class or struct: each interface it implements, directly or not, with the method
     /// that runs for each of the interface's slots (`None` only in abstract classes).
     pub itables: Vec<(DefId, Vec<Option<FnId>>)>,
+    /// For the class of a lambda or anonymous class: the enclosing locals its code uses,
+    /// which each object holds (Specification §18.2). `this` counts as a local.
+    pub captures: Vec<LocalId>,
 }
 
 impl TypeDef {
@@ -271,6 +275,13 @@ pub struct Options {
 #[derive(Debug, Default)]
 pub struct Checked {
     pub types: Types,
+    /// The class each lambda and anonymous class expression creates an object of.
+    pub closures: HashMap<ExprId, DefId>,
+    /// Locals some lambda or anonymous class uses.
+    pub captured: HashSet<LocalId>,
+    /// Locals assigned after their declaration. Captured ones live in a heap cell that
+    /// the function and its closures share.
+    pub mutated: HashSet<LocalId>,
     /// The type each written type (`TypeId`) resolved to.
     pub resolved_types: HashMap<TypeId, Ty>,
     pub expr_types: HashMap<ExprId, Ty>,
@@ -307,6 +318,9 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         null_safe_receiver: false,
         main_file: module.file,
         finally_depth: 0,
+        closures: Vec::new(),
+        closure_modified: HashSet::new(),
+        closure_count: 0,
         scopes: Vec::new(),
         flow: Flow::default(),
         loops: Vec::new(),
@@ -486,6 +500,13 @@ struct Checker<'a> {
     main_file: lynx_diagnostics::FileId,
     /// Inside `finally` blocks, where `return` is not allowed.
     finally_depth: u32,
+    /// The lambdas and anonymous class methods being checked, innermost last.
+    closures: Vec<closures::ClosureFrame>,
+    /// Names of the current function's variables that a closure assigns: they are never
+    /// narrowed (Specification §7.3).
+    closure_modified: HashSet<String>,
+    /// Numbers the generated names of closure classes.
+    closure_count: u32,
     /// Locals of the current function, one list per block scope.
     scopes: Vec<Vec<LocalId>>,
     flow: Flow,
@@ -616,7 +637,7 @@ impl Checker<'_> {
         self.resolve_interfaces(&structs);
         let mut members = Vec::new();
         for &(decl, id) in &structs {
-            members.extend(self.declare_members(decl, id));
+            members.extend(self.declare_members(&decl.members, id));
         }
         self.check_recursive_structs();
         for &(_, id) in &structs {
@@ -1048,6 +1069,7 @@ impl Checker<'_> {
         self.flow = Flow::start();
         self.loops.clear();
         self.scopes = vec![Vec::new()];
+        self.closure_modified = self.assigned_in_closures(&body.stmts);
         self.context = owner.map(|id| StructContext {
             id,
             this: None,
@@ -1132,7 +1154,9 @@ impl Checker<'_> {
             .flatten()
             .rev()
             .find(|&&local| self.out.locals[local.0 as usize].name == name.name)
-            .copied();
+            .copied()
+            // An anonymous class method has its own `this` inside the enclosing method.
+            .filter(|_| name.name != "this");
         if let Some(existing) = existing {
             let previous = &self.out.locals[existing.0 as usize];
             let what = if previous.is_param {
@@ -1456,7 +1480,7 @@ impl Checker<'_> {
             // Rejected initializers (such as `var x = null`) have no type.
             let init_ty = self.out.expr_types.get(&init).copied();
             if init_ty.is_some_and(|ty| !self.may_be_null(ty)) {
-                Flow::set(&mut self.flow.nonnull, local);
+                self.narrow(local);
             }
             if is_final {
                 self.out.locals[local.0 as usize].constant = self.constant(init);
@@ -1632,17 +1656,16 @@ impl Checker<'_> {
                 extra_dims,
             } => self.new_array(*element, *len, *extra_dims),
             ExprKind::Array(elements) => self.array_literal(elements, span, expected),
-            ExprKind::New { ty, args, body } => self.new_value(id, *ty, args, body.is_some(), span),
+            ExprKind::New { ty, args, body } => {
+                self.new_value(id, *ty, args, body.as_deref(), span)
+            }
             ExprKind::Struct {
                 name,
                 type_args,
                 fields,
             } => self.struct_literal(name, type_args, fields, span),
             ExprKind::Switch(switch) => self.switch_expression(switch, span, expected),
-            ExprKind::Lambda { .. } => {
-                self.unsupported(span, "lambdas", "Phase 12");
-                self.error_ty()
-            }
+            ExprKind::Lambda { params, body } => self.lambda(id, params, body, span, expected),
             ExprKind::Error => self.error_ty(),
         }
     }
@@ -1737,6 +1760,7 @@ impl Checker<'_> {
         self.out.resolutions.insert(id, resolution);
         match resolution {
             Resolution::Local(local) => {
+                self.note_capture(local);
                 let info = &self.out.locals[local.0 as usize];
                 let (ty, declared) = (info.ty, info.span);
                 if !self.flow.is_assigned(local) {
@@ -2183,9 +2207,13 @@ impl Checker<'_> {
                             .with_secondary(declared, "declared here without a value"),
                     );
                 }
+                self.note_capture(local);
+                self.out.mutated.insert(local);
                 if is_final {
                     let problem = if is_param {
                         Some("is a `final` parameter")
+                    } else if self.captured_here(local) {
+                        Some("is `final`, and a lambda could run more than once")
                     } else if self.flow.reachable && Flow::get(&self.flow.maybe, local) {
                         Some("is `final` and may already be assigned")
                     } else if self.loop_depth() > depth {
@@ -2613,10 +2641,21 @@ impl Checker<'_> {
     ) -> Ty {
         // Unsuffixed integer constants are typed by the chosen parameter, so `f(5)` can call
         // `f(byte)`; everything else is typed on its own first.
+        // Lambdas are typed by the chosen parameter too; their parameter count picks it.
         let mut natural: Vec<Option<Ty>> = Vec::new();
         let mut literal_values: Vec<Option<i128>> = Vec::new();
-        for &arg in args {
-            if self.is_adaptable_literal(arg) {
+        let lambda_params: Vec<Option<usize>> = args
+            .iter()
+            .map(|&arg| match &self.ast[arg].kind {
+                ExprKind::Lambda { params, .. } => Some(params.len()),
+                _ => None,
+            })
+            .collect();
+        for (i, &arg) in args.iter().enumerate() {
+            if lambda_params[i].is_some() {
+                natural.push(None);
+                literal_values.push(None);
+            } else if self.is_adaptable_literal(arg) {
                 natural.push(None);
                 literal_values.push(
                     consts::eval(self.ast, arg, &|_| None).and_then(|r| match r {
@@ -2645,6 +2684,15 @@ impl Checker<'_> {
                         return Some(0);
                     }
                     let param_p = checker.out.types.primitive(param);
+                    if let Some(count) = lambda_params[i] {
+                        let target = checker.inner_of(param).unwrap_or(param);
+                        let TyKind::Interface { id, .. } = checker.out.types.kind(target) else {
+                            return None;
+                        };
+                        let method = checker.functional_method(DefId(*id)).ok()?;
+                        let takes = checker.out.functions[method.0 as usize].params.len();
+                        return (takes == count).then_some(0);
+                    }
                     match (natural[i], literal_values[i]) {
                         (None, Some(value)) => {
                             let p = param_p?;
@@ -2693,6 +2741,13 @@ impl Checker<'_> {
                 Some(*only) // check the arguments against it for precise errors
             } else {
                 self.no_matching_overload(name, overloads, args, &natural, span);
+                // Lambdas without a target would only add errors.
+                let error = self.error_ty();
+                for (i, &arg) in args.iter().enumerate() {
+                    if lambda_params[i].is_some() {
+                        self.out.expr_types.insert(arg, error);
+                    }
+                }
                 None
             }
         } else {
@@ -2729,7 +2784,7 @@ impl Checker<'_> {
 
         let Some(chosen) = chosen else {
             for (i, &arg) in args.iter().enumerate() {
-                if natural[i].is_none() {
+                if natural[i].is_none() && lambda_params[i].is_none() {
                     self.check_expr(arg, None);
                 }
             }
@@ -2768,7 +2823,14 @@ impl Checker<'_> {
     ) {
         let shown: Vec<String> = natural
             .iter()
-            .map(|ty| ty.map_or_else(|| "integer".to_string(), |ty| self.out.types.display(ty)))
+            .zip(args)
+            .map(|(ty, &arg)| match ty {
+                Some(ty) => self.out.types.display(*ty),
+                None if matches!(self.ast[arg].kind, ExprKind::Lambda { .. }) => {
+                    "lambda".to_string()
+                }
+                None => "integer".to_string(),
+            })
             .collect();
         let mut diagnostic = Diagnostic::error(format!(
             "no overload of `{}` takes ({})",

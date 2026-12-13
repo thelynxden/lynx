@@ -178,8 +178,27 @@ impl Checker<'_> {
         let mut facts = Vec::new();
         self.null_facts(cond, when, &mut facts);
         for local in facts {
+            self.narrow(local);
+        }
+    }
+
+    /// Treats `local` as non-null from here, unless a closure can change it.
+    pub(super) fn narrow(&mut self, local: LocalId) {
+        if !self
+            .closure_modified
+            .contains(&self.out.locals[local.0 as usize].name)
+        {
             Flow::set(&mut self.flow.nonnull, local);
         }
+    }
+
+    /// The names a lambda or anonymous class among `stmts` assigns.
+    pub(super) fn assigned_in_closures(&self, stmts: &[StmtId]) -> HashSet<String> {
+        let mut names = Assigned::default();
+        for &stmt in stmts {
+            self.assigned_in_stmt(stmt, &mut names);
+        }
+        names.in_closures
     }
 
     pub(super) fn is_narrowed(&self, local: LocalId) -> bool {
@@ -192,7 +211,7 @@ impl Checker<'_> {
             return;
         };
         if nonnull {
-            Flow::set(&mut self.flow.nonnull, local);
+            self.narrow(local);
         } else if let Some(bit) = self.flow.nonnull.get_mut(local.0 as usize) {
             *bit = false;
         }
@@ -202,13 +221,14 @@ impl Checker<'_> {
     /// in the loop are not narrowed when it starts. The checker makes one pass, so it
     /// cannot see the second iteration.
     pub(super) fn forget_narrowing_in_loop(&mut self, stmts: &[StmtId], exprs: &[ExprId]) {
-        let mut names = HashSet::new();
+        let mut names = Assigned::default();
         for &stmt in stmts {
             self.assigned_in_stmt(stmt, &mut names);
         }
         for &expr in exprs {
             self.assigned_in_expr(expr, &mut names);
         }
+        let names = names.all;
         let locals: Vec<LocalId> = self
             .scopes
             .iter()
@@ -223,7 +243,7 @@ impl Checker<'_> {
         }
     }
 
-    fn assigned_in_stmt(&self, stmt: StmtId, names: &mut HashSet<String>) {
+    fn assigned_in_stmt(&self, stmt: StmtId, names: &mut Assigned) {
         let mut exprs = Vec::new();
         let mut stmts = Vec::new();
         match &self.ast[stmt].kind {
@@ -291,7 +311,7 @@ impl Checker<'_> {
         }
     }
 
-    fn assigned_in_expr(&self, expr: ExprId, names: &mut HashSet<String>) {
+    fn assigned_in_expr(&self, expr: ExprId, names: &mut Assigned) {
         let mut children = Vec::new();
         let mut assigned = None;
         match &self.ast[expr].kind {
@@ -326,7 +346,38 @@ impl Checker<'_> {
                 children.extend(args);
             }
             ExprKind::Index { object, index } => children.extend([*object, *index]),
-            ExprKind::New { args, .. } => children.extend(args),
+            ExprKind::New { args, body, .. } => {
+                children.extend(args);
+                names.depth += 1;
+                for member in body.iter().flatten() {
+                    match member {
+                        Member::Method(method) => {
+                            for &stmt in method.body.iter().flat_map(|b| &b.stmts) {
+                                self.assigned_in_stmt(stmt, names);
+                            }
+                        }
+                        Member::Field(field) => {
+                            if let Some(init) = field.init {
+                                self.assigned_in_expr(init, names);
+                            }
+                        }
+                        Member::Constructor(_) => {}
+                    }
+                }
+                names.depth -= 1;
+            }
+            ExprKind::Lambda { body, .. } => {
+                names.depth += 1;
+                match body {
+                    LambdaBody::Expr(e) => self.assigned_in_expr(*e, names),
+                    LambdaBody::Block(block) => {
+                        for &stmt in &block.stmts {
+                            self.assigned_in_stmt(stmt, names);
+                        }
+                    }
+                }
+                names.depth -= 1;
+            }
             ExprKind::NewArray { len, .. } => children.push(*len),
             ExprKind::Array(elements) => children.extend(elements),
             ExprKind::Struct { fields, .. } => children.extend(fields.iter().map(|(_, e)| *e)),
@@ -347,16 +398,28 @@ impl Checker<'_> {
             | ExprKind::Name { .. }
             | ExprKind::This
             | ExprKind::Super
-            | ExprKind::Lambda { .. }
             | ExprKind::Error => {}
         }
         if let Some(target) = assigned {
             if let ExprKind::Name { name, .. } = &self.ast[target].kind {
-                names.insert(name.name.clone());
+                if names.depth > 0 {
+                    names.in_closures.insert(name.name.clone());
+                }
+                names.all.insert(name.name.clone());
             }
         }
         for child in children {
             self.assigned_in_expr(child, names);
         }
     }
+}
+
+/// Names of assigned variables, from an AST walk.
+#[derive(Default)]
+pub(super) struct Assigned {
+    all: HashSet<String>,
+    /// Those assigned inside a lambda or anonymous class.
+    in_closures: HashSet<String>,
+    /// Lambdas and anonymous classes the walk is inside.
+    depth: u32,
 }

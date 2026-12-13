@@ -88,6 +88,7 @@ error_codes! {
     E0137: "invalid catch clause",
     E0138: "invalid throw or resource",
     E0139: "`return` inside `finally`",
+    E0140: "lambda without a functional interface",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

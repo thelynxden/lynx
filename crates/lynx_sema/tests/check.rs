@@ -178,3 +178,40 @@ fn errors_do_not_cascade() {
     );
     assert_eq!(checked.diagnostics.len(), 1, "{:?}", checked.diagnostics);
 }
+
+/// T12.1: an interface is functional when it has exactly one abstract method, counting
+/// inherited ones and leaving out those with a default somewhere in the family.
+#[test]
+fn functional_interfaces() {
+    let common = r#"
+interface Named { string name(); }
+interface Greeter extends Named { default string greet() { return "Hi " + name(); } }
+interface Two { integer a(); integer b(); }
+interface Defaulted extends Two { @Override default integer b() { return 2; } }
+interface Again extends Named { @Override string name(); }
+interface Both extends Named, Again { }
+interface None { default void nothing() { } }
+"#;
+    let accepted = [
+        "Named n = () -> \"x\";",
+        "Greeter g = () -> \"x\";",
+        "Defaulted d = () -> 1;",
+        "Again a = () -> \"x\";",
+        "Both b = () -> \"x\";",
+    ];
+    for line in accepted {
+        check_clean(&format!("{common}\nvoid main() {{ {line} }}\n"));
+    }
+    let rejected = ["Two t = () -> 1;", "None n = () -> 1;"];
+    for line in rejected {
+        let (_, _, checked) = check(&format!("{common}\nvoid main() {{ {line} }}\n"));
+        assert!(
+            checked
+                .diagnostics
+                .iter()
+                .any(|d| d.code.is_some_and(|c| c.code == "E0140")),
+            "`{line}` should need a functional interface: {:?}",
+            checked.diagnostics
+        );
+    }
+}

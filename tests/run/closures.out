@@ -1,0 +1,11 @@
+12
+point 10,2
+widget w 42
+7
+caught from lambda
+
+    at lambda#4.run
+    at main
+a
+b
+101 201

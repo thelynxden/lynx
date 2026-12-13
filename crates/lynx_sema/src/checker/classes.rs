@@ -53,6 +53,7 @@ impl Checker<'_> {
             to_string: None,
             vtable: Vec::new(),
             itables: Vec::new(),
+            captures: Vec::new(),
         });
         let string = self.prim(P::String);
         let integer = self.prim(P::Integer);

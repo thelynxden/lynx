@@ -1,0 +1,81 @@
+interface Runner
+{
+    void run();
+}
+
+interface Pair
+{
+    integer first();
+    integer second();
+}
+
+interface Mapper
+{
+    integer map(integer value);
+}
+
+final class Sealed
+{
+}
+
+struct Point
+{
+    integer x;
+
+    public Point(integer x)
+    {
+        this.x = x;
+        Runner early = () -> println(this.x); //~ ERROR E0140 struct
+    }
+}
+
+void main()
+{
+    var guess = () -> 1; //~ ERROR E0113
+    Object object = () -> 1; //~ ERROR E0140 needs a functional interface type
+    integer number = (a) -> a; //~ ERROR E0140 needs a functional interface type
+    Pair pair = () -> 1; //~ ERROR E0140 has 2 abstract methods
+    Mapper tooMany = (a, b) -> a; //~ ERROR E0140 takes 2 parameters
+    Mapper wrongType = (string a) -> 1; //~ ERROR E0103 must have type `integer`
+    Mapper wrongResult = a -> "text"; //~ ERROR E0103
+    Mapper noReturn = a ->
+    {
+        if (a > 0)
+        {
+            return a;
+        }
+    }; //~ ERROR E0108
+
+    final integer fixed = 1;
+    Runner changesFinal = () -> { fixed = 2; }; //~ ERROR E0112 lambda could run more than once
+
+    // A variable a lambda assigns is never narrowed.
+    string? name = "lynx";
+    Runner clear = () -> { name = null; };
+    if (name != null)
+    {
+        println(name.length()); //~ ERROR E0136 may be null
+    }
+
+    Runner loose = () ->
+    {
+        break; //~ ERROR E0110
+    };
+
+    Runner missing = new Runner() //~ ERROR E0134 does not implement `Runner.run`
+    {
+        public void other()
+        {
+        }
+    };
+    Runner withArgs = new Runner(5) //~ ERROR E0106
+    {
+        @Override
+        public void run()
+        {
+        }
+    };
+    Sealed sealed = new Sealed() //~ ERROR E0131 cannot make an anonymous class
+    {
+    };
+}

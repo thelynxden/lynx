@@ -375,7 +375,7 @@ void greet(string? name)
 }
 ```
 
-Narrowing applies to locals and parameters that are not reassigned between the check and the use, and are not modified by a lambda. Fields are not narrowed, because another method could change them; copy a field into a local first.
+Narrowing applies to locals and parameters that are not reassigned between the check and the use, and are not assigned by any lambda or anonymous class in the function. Fields are not narrowed, because another method could change them; copy a field into a local first.
 
 - The checks are `x != null`, `x == null`, `x is T`, and combinations of them with `&&`, `||`, and `!`. A narrowed local is non-null in the `then` branch of an `if`, the `else` branch for negative checks, after the `if` when one branch cannot finish (`if (x == null) return;`), in the body of `while` and `for`, on the right of `&&` and `||`, and in the branches of `? :`.
 - Assigning a local narrows it when the value is non-null, and widens it again when the value may be null. Declaring a nullable local with a non-null value narrows it at once.
@@ -689,6 +689,11 @@ BuildTask task = new BuildTask()
 };
 ```
 
+- The arguments of `new` go to a constructor of the class being extended; an anonymous class of an interface takes none. An anonymous class cannot declare constructors.
+- It may declare fields and methods. Its field initializers run when the object is created, after the superclass constructor.
+- Its methods use the enclosing function's variables as lambdas do (§18.2). Inside them, `this` is the anonymous object. Members of the enclosing class are not available by their plain names; copy what is needed into a local variable first.
+- Anonymous classes are `final`.
+
 ## 13. Structs
 
 ### 13.1 Declarations and literals
@@ -959,14 +964,19 @@ IntegerOperation concise = (a, b) -> a + b;
 Function<string, integer> length = s -> s.length();
 ```
 
-- A lambda's type always comes from its target, which must be a functional interface (§12.3). Parameter types are inferred from that interface.
-- A lambda body is a single expression or a block.
+- A lambda's type always comes from its target, which must be a functional interface (§12.3): the declared type of a variable or field, a parameter, a return type, or an array element. A nullable target (`Runner?`) means its interface. `var` cannot take a lambda.
+- Parameter types are inferred from the interface's method. A written parameter type must be exactly that type.
+- A lambda body is a single expression or a block. `return` in a block returns from the lambda, and `break` and `continue` cannot leave it. An expression body for a `void` method is evaluated for its effect.
+- When overloads differ in the parameter that takes a lambda, the overload whose functional interface takes as many parameters as the lambda is chosen.
 
 ### 18.2 Capture
 
 - Lambdas capture enclosing locals by reference: they see later changes and may modify them. The compiler moves captured variables that are modified to the heap.
-- `this` inside a lambda refers to the enclosing instance.
+- A variable declared inside a loop body, and a for-each variable, is a new variable on each iteration, so each iteration's lambdas capture their own. The variable of a classic `for` loop is one variable for the whole loop.
+- A `final` variable cannot be assigned inside a lambda, which could run more than once.
+- `this` inside a lambda refers to the enclosing instance, and so do the enclosing class's members used by their plain names. A struct's `this` is a value that its methods cannot change, so a lambda copies it; a lambda in a struct constructor cannot use `this`.
 - Captured variables stay alive as long as the closure is reachable (§9.2).
+- A lambda is an object of a compiler-made class that implements its interface. `toString()` shows that class's name, such as `lambda#3`, which is also how it appears in stack traces.
 
 **Open:** method references (`Player::getName`) and structural function types such as `(integer) -> integer`.
 
