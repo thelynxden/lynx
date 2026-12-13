@@ -24,13 +24,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Check a source file for errors (currently: lexing and parsing)
+    /// Check a program for errors without building it
     Check {
         /// The `.lynx` file to check
         file: PathBuf,
         /// How to print diagnostics
         #[arg(long, value_enum, default_value_t = MessageFormat::Human)]
         message_format: MessageFormat,
+        /// Print the type of every expression (for debugging the type checker)
+        #[arg(long)]
+        dump_types: bool,
     },
     /// Parse a source file (for debugging the parser)
     Parse {
@@ -77,7 +80,8 @@ fn run(command: Command) -> ExitCode {
         Command::Check {
             file,
             message_format,
-        } => check(&file, message_format),
+            dump_types,
+        } => check(&file, message_format, dump_types),
     }
 }
 
@@ -124,14 +128,29 @@ fn parse(path: &Path, dump_ast: bool) -> ExitCode {
     exit_code(&parsed.diagnostics)
 }
 
-fn check(path: &Path, format: MessageFormat) -> ExitCode {
+fn check(path: &Path, format: MessageFormat, dump_types: bool) -> ExitCode {
     let (sources, file) = match load(path, format) {
         Ok(loaded) => loaded,
         Err(code) => return code,
     };
     let parsed = lynx_syntax::parse(file, sources.file(file).text());
-    report(&parsed.diagnostics, &sources, format);
-    exit_code(&parsed.diagnostics)
+    if parsed.has_errors() {
+        // Type checking a broken syntax tree would only add follow-on errors.
+        report(&parsed.diagnostics, &sources, format);
+        return ExitCode::from(1);
+    }
+    let checked =
+        lynx_sema::check_module(&parsed.module, lynx_sema::Options { require_main: true });
+    if dump_types {
+        print!(
+            "{}",
+            lynx_sema::dump_types(&parsed.module, &checked, &sources)
+        );
+    }
+    let mut diagnostics = parsed.diagnostics;
+    diagnostics.extend(checked.diagnostics);
+    report(&diagnostics, &sources, format);
+    exit_code(&diagnostics)
 }
 
 fn exit_code(diagnostics: &[Diagnostic]) -> ExitCode {

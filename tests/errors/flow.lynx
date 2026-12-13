@@ -1,0 +1,74 @@
+integer noReturn(integer x)
+{
+    if (x > 0)
+    {
+        return 1;
+    }
+} //~ ERROR E0108
+
+integer allPaths(integer x)
+{
+    if (x > 0)
+    {
+        return 1;
+    }
+    else
+    {
+        return 2;
+    }
+}
+
+integer loopForever()
+{
+    while (true)
+    {
+    }
+}
+
+void returnsValue()
+{
+    return 5; //~ ERROR E0109
+}
+
+integer missingValue()
+{
+    return; //~ ERROR E0109
+}
+
+void main()
+{
+    if (1) //~ ERROR E0105
+    {
+    }
+    break; //~ ERROR E0110
+    integer later;
+    println(later); //~ ERROR E0111
+    integer maybe;
+    if (allPaths(1) > 1)
+    {
+        maybe = 1;
+    }
+    println(maybe); //~ ERROR E0111
+    integer both;
+    if (allPaths(1) > 1)
+    {
+        both = 1;
+    }
+    else
+    {
+        both = 2;
+    }
+    println(both);
+    final integer once = 1;
+    once = 2; //~ ERROR E0112
+    final integer deferred;
+    deferred = 1;
+    final integer looped;
+    while (allPaths(2) > 0)
+    {
+        looped = 1; //~ ERROR E0112
+        break;
+    }
+    return;
+    println("never"); //~ WARNING E0121
+}

@@ -100,3 +100,32 @@ fn check_succeeds_on_a_valid_file() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn check_dump_types_prints_expression_types() {
+    let path = temp_file(
+        "types.lynx",
+        b"void main()\n{\n    byte b = 10;\n    var x = b + 1;\n}\n",
+    );
+    let output = lynxc(&["check", "--dump-types", path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("4:13 b + 1 : byte"), "{stdout}");
+}
+
+#[test]
+fn check_reports_type_errors() {
+    let path = temp_file(
+        "type_error.lynx",
+        b"void main()\n{\n    integer x = \"text\";\n}\n",
+    );
+    let output = lynxc(&["check", "--message-format", "json", path.to_str().unwrap()]);
+    std::fs::remove_file(&path).ok();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("\"code\":\"E0103\""));
+}

@@ -1,0 +1,12 @@
+public void shared() //~ ERROR E0122
+{
+}
+
+void missing(); //~ ERROR E0123
+
+native integer abs(integer value);
+
+void main()
+{
+    final static integer counter = 0; //~ ERROR E0122
+}

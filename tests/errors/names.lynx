@@ -1,0 +1,27 @@
+integer total = 0;
+
+void main()
+{
+    integer count = 1;
+    println(cuont); //~ ERROR E0100 cannot find `cuont`
+    integer count = 2; //~ ERROR E0102
+    if (count > 0)
+    {
+        integer count = 3; //~ ERROR E0102
+    }
+    integer total = 5;
+    println(total);
+    intger x = 1; //~ ERROR E0119
+    int y = 2; //~ ERROR E0119
+    println; //~ ERROR E0118
+    count(); //~ ERROR E0118
+    1 = 2; //~ ERROR E0117
+}
+
+void helper(integer a, integer a) //~ ERROR E0102
+{
+}
+
+void helper(integer b, integer c) //~ ERROR E0101
+{
+}

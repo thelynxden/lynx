@@ -1,0 +1,19 @@
+---
+source: crates/lynx_sema/src/types.rs
+expression: table
+---
+from \ to   byte shor inte long ubyt usho uint ulon isiz usiz floa doub char bool
+byte           x    x    x    x    .    .    .    .    x    .    .    x    .    .
+short          .    x    x    x    .    .    .    .    x    .    .    x    .    .
+integer        .    .    x    x    .    .    .    .    x    .    .    x    .    .
+long           .    .    .    x    .    .    .    .    .    .    .    .    .    .
+ubyte          .    x    x    x    x    x    x    x    x    x    .    x    .    .
+ushort         .    .    x    x    .    x    x    x    x    x    .    x    .    .
+uinteger       .    .    .    x    .    .    x    x    x    x    .    x    .    .
+ulong          .    .    .    .    .    .    .    x    .    .    .    .    .    .
+isize          .    .    .    .    .    .    .    .    x    .    .    .    .    .
+usize          .    .    .    .    .    .    .    .    .    x    .    .    .    .
+float          .    .    .    .    .    .    .    .    .    .    x    x    .    .
+double         .    .    .    .    .    .    .    .    .    .    .    x    .    .
+character      .    .    .    .    .    .    .    .    .    .    .    .    x    .
+boolean        .    .    .    .    .    .    .    .    .    .    .    .    .    x

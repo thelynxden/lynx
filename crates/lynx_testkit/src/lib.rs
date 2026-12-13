@@ -12,7 +12,7 @@
 //! - `ignore: REASON` — skip the test
 //!
 //! Diagnostic annotations, on the line they refer to (or `//~^` for the line above,
-//! `//~^^` for two lines above):
+//! `//~^^` for two lines above, `//~?` for a diagnostic with no location):
 //! `//~ ERROR E0402 optional message fragment`
 
 use std::fmt::Write as _;
@@ -173,16 +173,23 @@ pub fn parse_expectations(source: &str) -> Result<Vec<Expectation>, String> {
         };
         let line_number = index as u32 + 1;
         let rest = &line[position + 3..];
+        // `//~?`: the diagnostic has no location; reported diagnostics use line 0 for that.
+        let (rest, unlocated) = match rest.strip_prefix('?') {
+            Some(rest) => (rest, true),
+            None => (rest, false),
+        };
         let carets = rest.chars().take_while(|&c| c == '^').count() as u32;
         let rest = rest[carets as usize..].trim();
-        let target = line_number
-            .checked_sub(carets)
-            .filter(|&line| line > 0)
-            .ok_or_else(|| {
-                format!(
-                    "line {line_number}: `//~` with {carets} carets points before the file start"
-                )
-            })?;
+        let target = if unlocated {
+            0
+        } else {
+            line_number
+                .checked_sub(carets)
+                .filter(|&line| line > 0)
+                .ok_or_else(|| {
+                    format!("line {line_number}: `//~` with {carets} carets points before the file start")
+                })?
+        };
 
         let mut words = rest.splitn(2, char::is_whitespace);
         let kind = words.next().unwrap_or_default();

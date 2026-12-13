@@ -1,3 +1,57 @@
-//! Lynx name resolution, type checking, null checking, and annotations.
+//! Lynx semantic analysis: name resolution and type checking.
 //!
-//! Placeholder until its phase in docs/TASKS.md.
+//! Phase 3 of docs/TASKS.md: a single module with top-level functions and variables,
+//! primitive types, and statements. Constructs from later phases are reported as not
+//! supported yet (E0014).
+
+mod checker;
+pub mod consts;
+pub mod types;
+
+use std::fmt::Write as _;
+
+use lynx_diagnostics::SourceMap;
+use lynx_syntax::ast::Module;
+
+pub use checker::{
+    Checked, FnId, FnSig, GlobalId, GlobalVar, Intrinsic, Local, LocalId, Options, Resolution,
+    check_module,
+};
+
+/// The type of every expression, one per line in source order (outer expressions first):
+/// `line:column  source text : type`, plus `-> type` when the value is implicitly
+/// converted. Used by `lynxc check --dump-types` and snapshot tests.
+pub fn dump_types(module: &Module, checked: &Checked, sources: &SourceMap) -> String {
+    let file = sources.file(module.file);
+    let mut exprs: Vec<_> = checked.expr_types.iter().collect();
+    exprs.sort_by_key(|(id, _)| {
+        let span = module.ast[**id].span;
+        (span.start, std::cmp::Reverse(span.end))
+    });
+    let mut out = String::new();
+    for (&id, &ty) in exprs {
+        let span = module.ast[id].span;
+        let text: String = file
+            .slice(span)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let text = if text.chars().count() > 60 {
+            format!("{}...", text.chars().take(57).collect::<String>())
+        } else {
+            text
+        };
+        write!(
+            out,
+            "{} {text} : {}",
+            file.line_col(span.start),
+            checked.types.display(ty)
+        )
+        .unwrap();
+        if let Some(&target) = checked.coercions.get(&id) {
+            write!(out, " -> {}", checked.types.display(target)).unwrap();
+        }
+        out.push('\n');
+    }
+    out
+}

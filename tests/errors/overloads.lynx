@@ -1,0 +1,32 @@
+void show(integer value)
+{
+}
+
+void show(long value)
+{
+}
+
+void show(double value)
+{
+}
+
+void pick(integer a, long b)
+{
+}
+
+void pick(long a, integer b)
+{
+}
+
+void main()
+{
+    show(1);
+    show(1L);
+    show(2.5);
+    byte small = 1;
+    show(small);
+    show("text"); //~ ERROR E0106
+    pick(1, 2); //~ ERROR E0107
+    show(1, 2); //~ ERROR E0106
+    pick(1L, 2);
+}

@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 clap.workspace = true
 lynx_diagnostics.workspace = true
+lynx_sema.workspace = true
 lynx_syntax.workspace = true
 
 [dev-dependencies]

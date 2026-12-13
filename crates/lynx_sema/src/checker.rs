@@ -1,0 +1,2324 @@
+//! The type checker for Phase 3: a single module with top-level functions and variables,
+//! primitive types, and statements (docs/TASKS.md). Constructs from later phases are
+//! reported as not supported yet (E0014) instead of being half-checked.
+
+use std::collections::{HashMap, HashSet};
+
+use lynx_diagnostics::{Diagnostic, ErrorCode, Span, codes};
+use lynx_syntax::ast::{PrimitiveType as P, *};
+
+use crate::consts::{self, Const, ConstError};
+use crate::types::{
+    IntInfo, Ty, TyKind, Types, as_allowed, common_numeric, int_info, is_float, is_integer,
+    is_numeric, widens,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LocalId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FnId(pub u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GlobalId(pub u32);
+
+/// Built-in functions from the prelude (Specification §5.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Intrinsic {
+    Print,
+    Println,
+}
+
+/// What a name expression refers to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resolution {
+    Local(LocalId),
+    Global(GlobalId),
+    Function(FnId),
+    Intrinsic(Intrinsic),
+}
+
+#[derive(Debug)]
+pub struct FnSig {
+    pub name: String,
+    pub params: Vec<Ty>,
+    pub ret: Ty,
+    pub span: Span,
+}
+
+#[derive(Debug)]
+pub struct GlobalVar {
+    pub name: String,
+    pub ty: Ty,
+    pub is_final: bool,
+    pub span: Span,
+    pub constant: Option<Const>,
+}
+
+#[derive(Debug)]
+pub struct Local {
+    pub name: String,
+    pub ty: Ty,
+    pub is_final: bool,
+    pub is_param: bool,
+    pub span: Span,
+    pub constant: Option<Const>,
+    /// Loop nesting where the variable was declared; assigning a `final` variable from a
+    /// deeper loop could assign it more than once.
+    loop_depth: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    /// The module is a program's entry point and needs a `main` function.
+    pub require_main: bool,
+}
+
+/// Everything the type checker learned about a module.
+#[derive(Debug, Default)]
+pub struct Checked {
+    pub types: Types,
+    pub expr_types: HashMap<ExprId, Ty>,
+    /// Implicit conversions: the expression's value is converted to this type.
+    pub coercions: HashMap<ExprId, Ty>,
+    /// What each name expression (including callees) refers to.
+    pub resolutions: HashMap<ExprId, Resolution>,
+    pub functions: Vec<FnSig>,
+    pub globals: Vec<GlobalVar>,
+    pub locals: Vec<Local>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl Checked {
+    pub fn has_errors(&self) -> bool {
+        self.diagnostics.iter().any(Diagnostic::is_error)
+    }
+}
+
+pub fn check_module(module: &Module, options: Options) -> Checked {
+    let mut checker = Checker {
+        ast: &module.ast,
+        out: Checked::default(),
+        names: HashMap::new(),
+        type_names: HashSet::new(),
+        scopes: Vec::new(),
+        flow: Flow::default(),
+        loops: Vec::new(),
+        return_type: None,
+    };
+    checker.module(module, options);
+    checker
+        .out
+        .diagnostics
+        .sort_by_key(|d| d.primary_span().map_or(u32::MAX, |s| s.start));
+    checker.out
+}
+
+#[derive(Clone, Debug)]
+enum TopLevel {
+    Var(GlobalId),
+    Functions(Vec<FnId>),
+}
+
+/// Definite assignment and reachability at one point in a function.
+#[derive(Clone, Debug, Default)]
+struct Flow {
+    reachable: bool,
+    /// An "unreachable code" warning was already given for this dead region.
+    dead_reported: bool,
+    /// Definitely assigned on every path.
+    assigned: Vec<bool>,
+    /// Assigned on at least one path (for `final` variables).
+    maybe: Vec<bool>,
+}
+
+impl Flow {
+    fn start() -> Flow {
+        Flow {
+            reachable: true,
+            ..Flow::default()
+        }
+    }
+
+    fn dead(&self) -> Flow {
+        Flow {
+            reachable: false,
+            ..self.clone()
+        }
+    }
+
+    fn get(bits: &[bool], local: LocalId) -> bool {
+        bits.get(local.0 as usize).copied().unwrap_or(false)
+    }
+
+    fn set(bits: &mut Vec<bool>, local: LocalId) {
+        let index = local.0 as usize;
+        if bits.len() <= index {
+            bits.resize(index + 1, false);
+        }
+        bits[index] = true;
+    }
+
+    /// Code that cannot run counts every variable as assigned.
+    fn is_assigned(&self, local: LocalId) -> bool {
+        !self.reachable || Flow::get(&self.assigned, local)
+    }
+
+    fn merge(a: &Flow, b: &Flow) -> Flow {
+        if !a.reachable {
+            return b.clone();
+        }
+        if !b.reachable {
+            return a.clone();
+        }
+        let length = a.assigned.len().max(b.assigned.len());
+        let bit = |bits: &[bool], i: usize| bits.get(i).copied().unwrap_or(false);
+        Flow {
+            reachable: true,
+            dead_reported: false,
+            assigned: (0..length)
+                .map(|i| bit(&a.assigned, i) && bit(&b.assigned, i))
+                .collect(),
+            maybe: (0..a.maybe.len().max(b.maybe.len()))
+                .map(|i| bit(&a.maybe, i) || bit(&b.maybe, i))
+                .collect(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct LoopContext {
+    breaks: Option<Flow>,
+    continues: Option<Flow>,
+}
+
+fn merge_into(slot: &mut Option<Flow>, flow: &Flow) {
+    *slot = Some(match slot.take() {
+        Some(existing) => Flow::merge(&existing, flow),
+        None => flow.clone(),
+    });
+}
+
+/// Common Java/C names for Lynx's built-in types, for "did you mean" help.
+const TYPE_HINTS: &[(&str, &str)] = &[
+    ("int", "integer"),
+    ("Integer", "integer"),
+    ("bool", "boolean"),
+    ("Boolean", "boolean"),
+    ("char", "character"),
+    ("String", "string"),
+    ("str", "string"),
+    ("Long", "long"),
+    ("Double", "double"),
+    ("Float", "float"),
+];
+
+/// Prelude types that arrive in later phases (Specification §5.3).
+const PRELUDE_TYPES: &[&str] = &[
+    "Object",
+    "Exception",
+    "Task",
+    "Iterable",
+    "Iterator",
+    "Comparable",
+    "Closeable",
+    "Action",
+    "Function",
+    "Predicate",
+    "Supplier",
+    "Consumer",
+];
+
+struct Checker<'a> {
+    ast: &'a Ast,
+    out: Checked,
+    names: HashMap<String, TopLevel>,
+    /// Classes, interfaces, structs, enums, and annotations declared in the module.
+    type_names: HashSet<String>,
+    /// Locals of the current function, one list per block scope.
+    scopes: Vec<Vec<LocalId>>,
+    flow: Flow,
+    loops: Vec<LoopContext>,
+    return_type: Option<Ty>,
+}
+
+impl Checker<'_> {
+    // ===== diagnostics ===========================================================
+
+    fn push(&mut self, diagnostic: Diagnostic) {
+        self.out.diagnostics.push(diagnostic);
+    }
+
+    fn error(
+        &mut self,
+        code: ErrorCode,
+        span: Span,
+        message: impl Into<String>,
+        label: impl Into<String>,
+    ) {
+        self.push(
+            Diagnostic::error(message)
+                .with_code(code)
+                .with_primary(span, label),
+        );
+    }
+
+    fn unsupported(&mut self, span: Span, what: &str, phase: &str) {
+        self.push(
+            Diagnostic::error(format!(
+                "{what} {} not supported yet",
+                if what.ends_with('s') { "are" } else { "is" }
+            ))
+            .with_code(codes::E0014)
+            .with_primary(span, "not supported by this version of the compiler")
+            .with_note(format!("this arrives in {phase} of docs/TASKS.md")),
+        );
+    }
+
+    fn show(&self, ty: Ty) -> String {
+        format!("`{}`", self.out.types.display(ty))
+    }
+
+    fn prim(&mut self, p: P) -> Ty {
+        self.out.types.prim(p)
+    }
+
+    fn error_ty(&mut self) -> Ty {
+        self.out.types.error()
+    }
+
+    fn is_error(&self, ty: Ty) -> bool {
+        self.out.types.is_error(ty)
+    }
+
+    // ===== module ================================================================
+
+    fn module(&mut self, module: &Module, options: Options) {
+        for import in &module.imports {
+            self.unsupported(import.span, "imports", "Phase 14");
+        }
+        for item in &module.items {
+            if let Item::Decl { decl, .. } = item {
+                if let Some(name) = type_decl_name(decl) {
+                    self.type_names.insert(name.name.clone());
+                }
+            }
+        }
+
+        // Collect signatures first, so functions can call functions declared later.
+        let mut functions = Vec::new();
+        let mut variables = Vec::new();
+        for item in &module.items {
+            match item {
+                Item::ReExport { span, .. } => self.unsupported(*span, "re-exports", "Phase 14"),
+                Item::Decl { export, decl } => {
+                    if *export != Export::None {
+                        let span = decl.span();
+                        self.unsupported(
+                            Span::new(span.file, span.start, span.start),
+                            "exports",
+                            "Phase 14",
+                        );
+                    }
+                    match decl {
+                        Decl::Function(function) => {
+                            let id = self.declare_function(function);
+                            functions.push((function, id));
+                        }
+                        Decl::Variable(variable) => {
+                            if let Some(id) = self.declare_global(variable) {
+                                variables.push((variable, id));
+                            }
+                        }
+                        other => {
+                            let name = type_decl_name(other).expect("type declaration");
+                            let what = match other {
+                                Decl::Class(_) => "classes",
+                                Decl::Interface(_) => "interfaces",
+                                Decl::Struct(_) => "structs",
+                                Decl::Enum(_) => "enums",
+                                _ => "annotation declarations",
+                            };
+                            let phase = match other {
+                                Decl::Struct(_) | Decl::Enum(_) => "Phase 7",
+                                Decl::Annotation(_) => "Phase 15",
+                                _ => "Phase 8",
+                            };
+                            self.unsupported(name.span, what, phase);
+                        }
+                    }
+                }
+            }
+        }
+
+        for (variable, id) in variables {
+            self.check_global(variable, id);
+        }
+        for (function, id) in functions {
+            self.check_function(function, id);
+        }
+        if options.require_main {
+            self.check_main(module);
+        }
+    }
+
+    fn already_declared(&mut self, name: &Ident, previous: Span) {
+        self.push(
+            Diagnostic::error(format!("`{}` is already declared", name.name))
+                .with_code(codes::E0101)
+                .with_primary(name.span, "declared again here")
+                .with_secondary(previous, "first declared here"),
+        );
+    }
+
+    fn declare_function(&mut self, function: &Function) -> FnId {
+        for &(modifier, span) in &function.modifiers.list {
+            match modifier {
+                Modifier::Native => {}
+                Modifier::Async => self.unsupported(span, "async functions", "Phase 19"),
+                Modifier::Public | Modifier::Protected | Modifier::Private => self.push(
+                    Diagnostic::error(format!(
+                        "`{}` is not allowed on a top-level function",
+                        modifier.as_str()
+                    ))
+                    .with_code(codes::E0122)
+                    .with_primary(span, "remove this")
+                    .with_help("top-level declarations are shared with other modules by `export`"),
+                ),
+                _ => self.error(
+                    codes::E0122,
+                    span,
+                    format!(
+                        "`{}` is not allowed on a top-level function",
+                        modifier.as_str()
+                    ),
+                    "remove this",
+                ),
+            }
+        }
+        let is_native = function.modifiers.has(Modifier::Native);
+        if function.body.is_none() && !is_native {
+            self.push(
+                Diagnostic::error(format!("function `{}` has no body", function.name.name))
+                    .with_code(codes::E0123)
+                    .with_primary(function.name.span, "add a body in `{ }`")
+                    .with_note("only `native` functions are declared without a body"),
+            );
+        }
+        if !function.type_params.is_empty() {
+            let span = function.type_params[0].span;
+            self.unsupported(span, "generic functions", "Phase 13");
+        }
+
+        let params: Vec<Ty> = function
+            .params
+            .iter()
+            .map(|param| self.resolve_type(param.ty))
+            .collect();
+        let ret = self.resolve_type(function.return_type);
+        let id = FnId(self.out.functions.len() as u32);
+        self.out.functions.push(FnSig {
+            name: function.name.name.clone(),
+            params: params.clone(),
+            ret,
+            span: function.name.span,
+        });
+
+        match self.names.get(&function.name.name).cloned() {
+            None => {
+                self.names
+                    .insert(function.name.name.clone(), TopLevel::Functions(vec![id]));
+            }
+            Some(TopLevel::Functions(mut overloads)) => {
+                let duplicate = overloads
+                    .iter()
+                    .find(|&&other| self.out.functions[other.0 as usize].params == params);
+                if let Some(&other) = duplicate {
+                    let first = self.out.functions[other.0 as usize].span;
+                    self.push(
+                        Diagnostic::error(format!(
+                            "`{}` is already declared with the same parameter types",
+                            function.name.name
+                        ))
+                        .with_code(codes::E0101)
+                        .with_primary(function.name.span, "declared again here")
+                        .with_secondary(first, "first declared here")
+                        .with_note(
+                            "overloads must differ in the number or types of their parameters",
+                        ),
+                    );
+                } else {
+                    overloads.push(id);
+                    self.names
+                        .insert(function.name.name.clone(), TopLevel::Functions(overloads));
+                }
+            }
+            Some(TopLevel::Var(global)) => {
+                let previous = self.out.globals[global.0 as usize].span;
+                self.already_declared(&function.name, previous);
+            }
+        }
+        id
+    }
+
+    fn declare_global(&mut self, variable: &VarDecl) -> Option<GlobalId> {
+        let mut is_final = false;
+        for &(modifier, span) in &variable.modifiers.list {
+            if modifier == Modifier::Final {
+                is_final = true;
+            } else {
+                self.error(
+                    codes::E0122,
+                    span,
+                    format!(
+                        "`{}` is not allowed on a top-level variable",
+                        modifier.as_str()
+                    ),
+                    "remove this",
+                );
+            }
+        }
+        let ty = match variable.ty {
+            Some(ty) => self.resolve_type(ty),
+            None => {
+                self.error(
+                    codes::E0113,
+                    variable.name.span,
+                    "`var` is only for local variables",
+                    "write the type of this top-level variable",
+                );
+                self.error_ty()
+            }
+        };
+        let id = GlobalId(self.out.globals.len() as u32);
+        self.out.globals.push(GlobalVar {
+            name: variable.name.name.clone(),
+            ty,
+            is_final,
+            span: variable.name.span,
+            constant: None,
+        });
+        if let Some(previous) = self.names.get(&variable.name.name).cloned() {
+            let previous_span = match previous {
+                TopLevel::Var(global) => self.out.globals[global.0 as usize].span,
+                TopLevel::Functions(overloads) => self.out.functions[overloads[0].0 as usize].span,
+            };
+            self.already_declared(&variable.name, previous_span);
+            return None;
+        }
+        self.names
+            .insert(variable.name.name.clone(), TopLevel::Var(id));
+        Some(id)
+    }
+
+    fn check_global(&mut self, variable: &VarDecl, id: GlobalId) {
+        let global = &self.out.globals[id.0 as usize];
+        let (ty, is_final) = (global.ty, global.is_final);
+        self.flow = Flow::start();
+        match variable.init {
+            Some(init) => {
+                self.check_expr(init, Some(ty));
+                if self.coerce(init, ty, "the variable's type") && is_final {
+                    self.out.globals[id.0 as usize].constant = self.constant(init);
+                }
+            }
+            None if is_final => self.error(
+                codes::E0112,
+                variable.name.span,
+                format!(
+                    "final top-level variable `{}` needs an initializer",
+                    variable.name.name
+                ),
+                "add `= value`",
+            ),
+            None => {
+                if !self.has_default(ty) {
+                    self.error(
+                        codes::E0111,
+                        variable.name.span,
+                        format!(
+                            "`{}` needs an initializer: {} has no default value",
+                            variable.name.name,
+                            self.show(ty)
+                        ),
+                        "add `= value`",
+                    );
+                }
+            }
+        }
+    }
+
+    /// Specification §4.6.
+    fn has_default(&self, ty: Ty) -> bool {
+        match self.out.types.kind(ty) {
+            TyKind::Primitive(p) => *p != P::Void,
+            TyKind::Nullable(_) | TyKind::Error => true,
+            TyKind::Array(_) | TyKind::Null => false,
+        }
+    }
+
+    fn check_main(&mut self, module: &Module) {
+        let mains: Vec<&Function> = module
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Decl {
+                    decl: Decl::Function(f),
+                    ..
+                } if f.name.name == "main" => Some(f),
+                _ => None,
+            })
+            .collect();
+        let Some(first) = mains.first() else {
+            self.push(
+                Diagnostic::error("no `main` function found")
+                    .with_code(codes::E0116)
+                    .with_help("a program starts at a top-level `void main()`"),
+            );
+            return;
+        };
+        if mains.len() > 1 {
+            self.push(
+                Diagnostic::error("a program can have only one `main` function")
+                    .with_code(codes::E0116)
+                    .with_primary(mains[1].name.span, "second `main` here")
+                    .with_secondary(first.name.span, "first `main` here"),
+            );
+        }
+        for main in mains {
+            if main.modifiers.has(Modifier::Async) {
+                continue; // already reported as unsupported
+            }
+            let returns_ok = matches!(
+                self.ast[main.return_type].kind,
+                TypeKind::Primitive(P::Void | P::Integer)
+            );
+            let params_ok = match main.params.as_slice() {
+                [] => true,
+                [param] => match &self.ast[param.ty].kind {
+                    TypeKind::Array(element) => {
+                        matches!(self.ast[*element].kind, TypeKind::Primitive(P::String))
+                    }
+                    _ => false,
+                },
+                _ => false,
+            };
+            if !returns_ok || !params_ok {
+                self.push(
+                    Diagnostic::error("invalid signature for `main`")
+                        .with_code(codes::E0116)
+                        .with_primary(main.name.span, "this `main` cannot start a program")
+                        .with_note(
+                            "valid forms: `void main()`, `integer main()`, `void main(string[] args)`, \
+                             `integer main(string[] args)`, and their `async` versions returning `Task`",
+                        ),
+                );
+            }
+        }
+    }
+
+    // ===== types =================================================================
+
+    fn resolve_type(&mut self, id: TypeId) -> Ty {
+        let ast = self.ast;
+        match &ast[id].kind {
+            TypeKind::Primitive(p) => self.prim(*p),
+            TypeKind::Nullable(inner) => {
+                let inner = self.resolve_type(*inner);
+                self.out.types.nullable(inner)
+            }
+            TypeKind::Array(element) => {
+                let element = self.resolve_type(*element);
+                self.out.types.array(element)
+            }
+            TypeKind::Named { name, .. } => {
+                let first = &name.parts[0].name;
+                if name.parts.len() > 1 {
+                    self.unsupported(name.span, "types from other modules", "Phase 14");
+                } else if self.type_names.contains(first) || PRELUDE_TYPES.contains(&first.as_str())
+                {
+                    self.unsupported(
+                        name.span,
+                        "classes, interfaces, structs, and enums as types",
+                        "Phases 7 and 8",
+                    );
+                } else {
+                    let mut diagnostic = Diagnostic::error(format!("cannot find type `{first}`"))
+                        .with_code(codes::E0119)
+                        .with_primary(name.span, "unknown type");
+                    const PRIMITIVES: [&str; 16] = [
+                        "void",
+                        "boolean",
+                        "byte",
+                        "short",
+                        "integer",
+                        "long",
+                        "ubyte",
+                        "ushort",
+                        "uinteger",
+                        "ulong",
+                        "isize",
+                        "usize",
+                        "float",
+                        "double",
+                        "character",
+                        "string",
+                    ];
+                    if let Some((_, lynx)) = TYPE_HINTS.iter().find(|(other, _)| other == first) {
+                        diagnostic = diagnostic.with_help(format!("Lynx calls this type `{lynx}`"));
+                    } else if let Some(suggestion) = suggest(first, PRIMITIVES.into_iter()) {
+                        diagnostic = diagnostic.with_help(format!("did you mean `{suggestion}`?"));
+                    }
+                    self.push(diagnostic);
+                }
+                self.error_ty()
+            }
+            TypeKind::Error => self.error_ty(),
+        }
+    }
+
+    // ===== functions and statements ==============================================
+
+    fn check_function(&mut self, function: &Function, id: FnId) {
+        let Some(body) = &function.body else {
+            return;
+        };
+        let (params, ret) = {
+            let sig = &self.out.functions[id.0 as usize];
+            (sig.params.clone(), sig.ret)
+        };
+        self.return_type = Some(ret);
+        self.flow = Flow::start();
+        self.loops.clear();
+        self.scopes = vec![Vec::new()];
+        for (param, ty) in function.params.iter().zip(params) {
+            let local = self.declare_local(&param.name, ty, param.is_final, true);
+            if let Some(local) = local {
+                Flow::set(&mut self.flow.assigned, local);
+                Flow::set(&mut self.flow.maybe, local);
+            }
+        }
+        self.block(body);
+        let void = self.prim(P::Void);
+        if self.flow.reachable && ret != void && !self.is_error(ret) {
+            let end = Span::new(
+                body.span.file,
+                body.span.end.saturating_sub(1),
+                body.span.end,
+            );
+            self.push(
+                Diagnostic::error(format!(
+                    "`{}` does not return a value on every path",
+                    function.name.name
+                ))
+                .with_code(codes::E0108)
+                .with_primary(
+                    end,
+                    format!(
+                        "this point can be reached without returning a {}",
+                        self.show(ret)
+                    ),
+                )
+                .with_secondary(
+                    function.name.span,
+                    format!("declared to return {}", self.show(ret)),
+                ),
+            );
+        }
+        self.scopes.clear();
+        self.return_type = None;
+    }
+
+    /// Declares a local in the current scope. Reports shadowing (Specification §6.3).
+    fn declare_local(
+        &mut self,
+        name: &Ident,
+        ty: Ty,
+        is_final: bool,
+        is_param: bool,
+    ) -> Option<LocalId> {
+        let existing = self
+            .scopes
+            .iter()
+            .flatten()
+            .rev()
+            .find(|&&local| self.out.locals[local.0 as usize].name == name.name)
+            .copied();
+        if let Some(existing) = existing {
+            let previous = &self.out.locals[existing.0 as usize];
+            let what = if previous.is_param {
+                "parameter"
+            } else {
+                "variable"
+            };
+            let previous_span = previous.span;
+            self.push(
+                Diagnostic::error(format!(
+                    "`{}` is already a {what} in this function",
+                    name.name
+                ))
+                .with_code(codes::E0102)
+                .with_primary(name.span, "declared again here")
+                .with_secondary(previous_span, format!("the {what} is declared here"))
+                .with_note("a local variable cannot shadow another local variable or parameter"),
+            );
+            return None;
+        }
+        let id = LocalId(self.out.locals.len() as u32);
+        self.out.locals.push(Local {
+            name: name.name.clone(),
+            ty,
+            is_final,
+            is_param,
+            span: name.span,
+            constant: None,
+            loop_depth: self.loops.len() as u32,
+        });
+        self.scopes.last_mut().expect("a scope is open").push(id);
+        Some(id)
+    }
+
+    fn block(&mut self, block: &Block) {
+        self.scopes.push(Vec::new());
+        for &stmt in &block.stmts {
+            self.statement(stmt);
+        }
+        self.scopes.pop();
+    }
+
+    /// A statement used as the body of `if`, `while`, or `for` gets its own scope.
+    fn body(&mut self, stmt: StmtId) {
+        self.scopes.push(Vec::new());
+        self.statement(stmt);
+        self.scopes.pop();
+    }
+
+    fn statement(&mut self, id: StmtId) {
+        let ast = self.ast;
+        let stmt = &ast[id];
+        if !self.flow.reachable && !self.flow.dead_reported && !matches!(stmt.kind, StmtKind::Empty)
+        {
+            self.flow.dead_reported = true;
+            self.push(
+                Diagnostic::warning("unreachable code")
+                    .with_code(codes::E0121)
+                    .with_primary(stmt.span, "this statement can never run"),
+            );
+        }
+        match &stmt.kind {
+            StmtKind::Block(block) => self.block(block),
+            StmtKind::Var(decl) => self.local_var(decl),
+            StmtKind::If {
+                cond,
+                then,
+                otherwise,
+            } => {
+                self.condition(*cond);
+                let before = self.flow.clone();
+                self.body(*then);
+                let after_then = std::mem::replace(&mut self.flow, before);
+                if let Some(otherwise) = otherwise {
+                    self.body(*otherwise);
+                }
+                self.flow = Flow::merge(&after_then, &self.flow);
+            }
+            StmtKind::While { cond, body } => {
+                let infinite = self.is_true(*cond);
+                self.condition(*cond);
+                let exit = self.flow.clone();
+                self.loops.push(LoopContext::default());
+                self.body(*body);
+                let context = self.loops.pop().expect("loop context");
+                self.flow = self.loop_exit(infinite, &exit, context.breaks);
+            }
+            StmtKind::DoWhile { body, cond } => {
+                self.loops.push(LoopContext::default());
+                self.body(*body);
+                let context = self.loops.pop().expect("loop context");
+                if let Some(continues) = &context.continues {
+                    self.flow = Flow::merge(&self.flow, continues);
+                }
+                let infinite = self.is_true(*cond);
+                self.condition(*cond);
+                let exit = self.flow.clone();
+                self.flow = self.loop_exit(infinite, &exit, context.breaks);
+            }
+            StmtKind::For {
+                init,
+                cond,
+                update,
+                body,
+            } => {
+                self.scopes.push(Vec::new());
+                match init {
+                    ForInit::None => {}
+                    ForInit::Var(decl) => self.local_var(decl),
+                    ForInit::Exprs(exprs) => {
+                        for &expr in exprs {
+                            self.check_expr(expr, None);
+                        }
+                    }
+                }
+                let infinite = cond.is_none_or(|cond| self.is_true(cond));
+                if let Some(cond) = cond {
+                    self.condition(*cond);
+                }
+                let exit = self.flow.clone();
+                self.loops.push(LoopContext::default());
+                self.body(*body);
+                if let Some(continues) = &self.loops.last().expect("loop context").continues {
+                    self.flow = Flow::merge(&self.flow, continues);
+                }
+                for &expr in update {
+                    self.check_expr(expr, None);
+                }
+                let context = self.loops.pop().expect("loop context");
+                self.flow = self.loop_exit(infinite, &exit, context.breaks);
+                self.scopes.pop();
+            }
+            StmtKind::ForEach { .. } => self.unsupported(stmt.span, "for-each loops", "Phase 9"),
+            StmtKind::Switch(_) => self.unsupported(stmt.span, "`switch` statements", "Phase 7"),
+            StmtKind::Try(_) => self.unsupported(stmt.span, "`try` statements", "Phase 11"),
+            StmtKind::Throw(_) => self.unsupported(stmt.span, "`throw` statements", "Phase 11"),
+            StmtKind::Return(value) => self.return_statement(stmt.span, *value),
+            StmtKind::Break | StmtKind::Continue => {
+                let is_break = matches!(stmt.kind, StmtKind::Break);
+                let flow = self.flow.clone();
+                match self.loops.last_mut() {
+                    Some(context) => {
+                        merge_into(
+                            if is_break {
+                                &mut context.breaks
+                            } else {
+                                &mut context.continues
+                            },
+                            &flow,
+                        );
+                        self.flow = self.flow.dead();
+                    }
+                    None => self.error(
+                        codes::E0110,
+                        stmt.span,
+                        format!(
+                            "`{}` outside a loop",
+                            if is_break { "break" } else { "continue" }
+                        ),
+                        "there is no loop to leave here",
+                    ),
+                }
+            }
+            StmtKind::Expr(expr) => {
+                self.check_expr(*expr, None);
+            }
+            StmtKind::Empty | StmtKind::Error => {}
+        }
+    }
+
+    /// Flow after a loop: through the condition being false (unless it is always true),
+    /// or through a `break`.
+    fn loop_exit(&self, infinite: bool, exit: &Flow, breaks: Option<Flow>) -> Flow {
+        let through_condition = if infinite { exit.dead() } else { exit.clone() };
+        match breaks {
+            Some(breaks) => Flow::merge(&through_condition, &breaks),
+            None => through_condition,
+        }
+    }
+
+    fn is_true(&self, cond: ExprId) -> bool {
+        matches!(self.ast[cond].kind, ExprKind::Literal(Literal::Bool(true)))
+    }
+
+    fn condition(&mut self, cond: ExprId) {
+        let boolean = self.prim(P::Boolean);
+        let ty = self.check_expr(cond, Some(boolean));
+        if ty != boolean && !self.is_error(ty) {
+            let span = self.ast[cond].span;
+            self.push(
+                Diagnostic::error(format!(
+                    "condition has type {}, not `boolean`",
+                    self.show(ty)
+                ))
+                .with_code(codes::E0105)
+                .with_primary(span, "expected a `boolean`")
+                .with_note("Lynx has no truthiness: write a comparison such as `count != 0`"),
+            );
+        }
+    }
+
+    fn return_statement(&mut self, span: Span, value: Option<ExprId>) {
+        let ret = self.return_type.expect("inside a function");
+        let void = self.prim(P::Void);
+        match value {
+            Some(value) if ret == void => {
+                self.check_expr(value, None);
+                self.error(
+                    codes::E0109,
+                    self.ast[value].span,
+                    "a `void` function cannot return a value",
+                    "remove this value",
+                );
+            }
+            Some(value) => {
+                self.check_expr(value, Some(ret));
+                self.coerce(value, ret, "the function's return type");
+            }
+            None if ret != void && !self.is_error(ret) => {
+                self.error(
+                    codes::E0109,
+                    span,
+                    format!("missing return value of type {}", self.show(ret)),
+                    "add a value",
+                );
+            }
+            None => {}
+        }
+        self.flow = self.flow.dead();
+    }
+
+    fn local_var(&mut self, decl: &VarDecl) {
+        let mut is_final = false;
+        for &(modifier, span) in &decl.modifiers.list {
+            if modifier == Modifier::Final {
+                is_final = true;
+            } else {
+                self.error(
+                    codes::E0122,
+                    span,
+                    format!("`{}` is not allowed on a local variable", modifier.as_str()),
+                    "only `final` and annotations are allowed here",
+                );
+            }
+        }
+        let void = self.prim(P::Void);
+        let ty = match decl.ty {
+            Some(ty) => {
+                let ty = self.resolve_type(ty);
+                if ty == void {
+                    self.error(
+                        codes::E0103,
+                        decl.name.span,
+                        "variables cannot have type `void`",
+                        "`void` has no values to store",
+                    );
+                }
+                if let Some(init) = decl.init {
+                    self.check_expr(init, Some(ty));
+                    self.coerce(init, ty, "the variable's type");
+                }
+                ty
+            }
+            None => self.infer_var(decl),
+        };
+
+        let Some(local) = self.declare_local(&decl.name, ty, is_final, false) else {
+            return;
+        };
+        if let Some(init) = decl.init {
+            Flow::set(&mut self.flow.assigned, local);
+            Flow::set(&mut self.flow.maybe, local);
+            if is_final {
+                self.out.locals[local.0 as usize].constant = self.constant(init);
+            }
+        }
+    }
+
+    /// `var` (Specification §6.2).
+    fn infer_var(&mut self, decl: &VarDecl) -> Ty {
+        let Some(init) = decl.init else {
+            self.error(
+                codes::E0113,
+                decl.name.span,
+                "`var` needs an initializer",
+                "nothing to infer the type from",
+            );
+            return self.error_ty();
+        };
+        if matches!(self.ast[init].kind, ExprKind::Literal(Literal::Null)) {
+            self.error(
+                codes::E0113,
+                self.ast[init].span,
+                "cannot infer a type from `null`",
+                "write the type, for example `string? name = null;`",
+            );
+            return self.error_ty();
+        }
+        if matches!(self.ast[init].kind, ExprKind::Lambda { .. }) {
+            self.error(
+                codes::E0113,
+                self.ast[init].span,
+                "cannot infer a type from a lambda",
+                "write the functional interface type instead of `var`",
+            );
+            return self.error_ty();
+        }
+        let ty = self.check_expr(init, None);
+        if self.out.types.is(ty, P::Void) {
+            self.error(
+                codes::E0113,
+                self.ast[init].span,
+                "cannot infer a type: this expression has no value",
+                "it has type `void`",
+            );
+            return self.error_ty();
+        }
+        ty
+    }
+
+    // ===== names =================================================================
+
+    fn lookup(&self, name: &str) -> Option<Resolution> {
+        for &local in self.scopes.iter().flatten().rev() {
+            if self.out.locals[local.0 as usize].name == name {
+                return Some(Resolution::Local(local));
+            }
+        }
+        match self.names.get(name) {
+            Some(TopLevel::Var(global)) => return Some(Resolution::Global(*global)),
+            Some(TopLevel::Functions(overloads)) => {
+                return Some(Resolution::Function(overloads[0]));
+            }
+            None => {}
+        }
+        match name {
+            "print" => Some(Resolution::Intrinsic(Intrinsic::Print)),
+            "println" => Some(Resolution::Intrinsic(Intrinsic::Println)),
+            _ => None,
+        }
+    }
+
+    fn not_found(&mut self, name: &Ident) {
+        let mut candidates: Vec<String> = self
+            .scopes
+            .iter()
+            .flatten()
+            .map(|&local| self.out.locals[local.0 as usize].name.clone())
+            .chain(self.names.keys().cloned())
+            .chain(["print".to_string(), "println".to_string()])
+            .collect();
+        candidates.sort();
+        candidates.dedup();
+        let mut diagnostic =
+            Diagnostic::error(format!("cannot find `{}` in this scope", name.name))
+                .with_code(codes::E0100)
+                .with_primary(name.span, "not found");
+        if let Some(suggestion) = suggest(&name.name, candidates.iter().map(String::as_str)) {
+            diagnostic = diagnostic.with_help(format!("did you mean `{suggestion}`?"));
+        }
+        self.push(diagnostic);
+    }
+
+    // ===== expressions ===========================================================
+
+    /// Types an expression. `expected` is a hint for literals; callers that need the
+    /// result to have a type call [`Checker::coerce`].
+    fn check_expr(&mut self, id: ExprId, expected: Option<Ty>) -> Ty {
+        let ty = self.expr_kind(id, expected);
+        self.out.expr_types.insert(id, ty);
+        ty
+    }
+
+    fn expr_kind(&mut self, id: ExprId, expected: Option<Ty>) -> Ty {
+        let ast = self.ast;
+        let span = ast[id].span;
+        match &ast[id].kind {
+            ExprKind::Literal(literal) => self.literal(id, literal, expected),
+            ExprKind::Name { name, type_args } => {
+                if !type_args.is_empty() {
+                    self.unsupported(span, "generic calls", "Phase 13");
+                    return self.error_ty();
+                }
+                self.name(id, name)
+            }
+            ExprKind::This | ExprKind::Super => {
+                self.unsupported(span, "`this` and `super`", "Phase 8");
+                self.error_ty()
+            }
+            ExprKind::Unary { op, operand } => self.unary(*op, *operand, span, expected),
+            ExprKind::Postfix { op, operand } => match op {
+                PostfixOp::NonNull => {
+                    self.unsupported(span, "`!!`", "Phase 10");
+                    self.error_ty()
+                }
+                PostfixOp::Increment | PostfixOp::Decrement => {
+                    self.increment(*operand, op.as_str())
+                }
+            },
+            ExprKind::Binary { op, lhs, rhs } => self.binary(id, *op, *lhs, *rhs, span),
+            ExprKind::Assign { op, target, value } => self.assign(*op, *target, *value),
+            ExprKind::Conditional {
+                cond,
+                then,
+                otherwise,
+            } => self.conditional(*cond, *then, *otherwise, expected),
+            ExprKind::Is { .. } => {
+                self.unsupported(span, "`is` tests", "Phase 8");
+                self.error_ty()
+            }
+            ExprKind::As { expr, ty } => self.cast(*expr, *ty),
+            ExprKind::Call { callee, args } => self.call(*callee, args, span),
+            ExprKind::Member { .. } => {
+                self.unsupported(
+                    span,
+                    "member access",
+                    "Phase 6 (strings) and Phase 8 (classes)",
+                );
+                self.error_ty()
+            }
+            ExprKind::Index { .. } | ExprKind::NewArray { .. } | ExprKind::Array(_) => {
+                self.unsupported(span, "arrays", "Phase 9");
+                self.error_ty()
+            }
+            ExprKind::New { .. } => {
+                self.unsupported(span, "objects", "Phase 8");
+                self.error_ty()
+            }
+            ExprKind::Struct { .. } => {
+                self.unsupported(span, "struct literals", "Phase 7");
+                self.error_ty()
+            }
+            ExprKind::Switch(_) => {
+                self.unsupported(span, "`switch` expressions", "Phase 7");
+                self.error_ty()
+            }
+            ExprKind::Lambda { .. } => {
+                self.unsupported(span, "lambdas", "Phase 12");
+                self.error_ty()
+            }
+            ExprKind::Error => self.error_ty(),
+        }
+    }
+
+    fn literal(&mut self, id: ExprId, literal: &Literal, expected: Option<Ty>) -> Ty {
+        let span = self.ast[id].span;
+        match literal {
+            Literal::Int { value, suffix } => {
+                let value = *value as i128;
+                let typed = match suffix {
+                    lynx_syntax::IntSuffix::None => None,
+                    lynx_syntax::IntSuffix::Long => Some(P::Long),
+                    lynx_syntax::IntSuffix::Unsigned => Some(P::Uinteger),
+                    lynx_syntax::IntSuffix::UnsignedLong => Some(P::Ulong),
+                };
+                if let Some(p) = typed {
+                    return self.fitting_literal(value, p, span);
+                }
+                // An unsuffixed literal takes its target's type when the value fits.
+                if let Some(target) = expected.and_then(|ty| self.out.types.primitive(ty)) {
+                    if int_info(target).is_some_and(|info| info.contains(value))
+                        || exact_in_float(value, target)
+                    {
+                        return self.prim(target);
+                    }
+                }
+                self.fitting_literal(value, P::Integer, span)
+            }
+            Literal::Float { text, suffix } => {
+                let p = if *suffix == lynx_syntax::FloatSuffix::Float {
+                    P::Float
+                } else {
+                    P::Double
+                };
+                let finite = match p {
+                    P::Float => text.parse::<f32>().is_ok_and(f32::is_finite),
+                    _ => text.parse::<f64>().is_ok_and(f64::is_finite),
+                };
+                if !finite {
+                    self.error(
+                        codes::E0114,
+                        span,
+                        format!("`{text}` is too large for {}", p.as_str()),
+                        "out of range",
+                    );
+                }
+                self.prim(p)
+            }
+            Literal::Char(_) => self.prim(P::Character),
+            Literal::String(_) => self.prim(P::String),
+            Literal::Bool(_) => self.prim(P::Boolean),
+            Literal::Null => {
+                self.unsupported(span, "`null`", "Phase 10");
+                self.error_ty()
+            }
+        }
+    }
+
+    fn fitting_literal(&mut self, value: i128, p: P, span: Span) -> Ty {
+        let info = int_info(p).expect("integer type");
+        if info.contains(value) {
+            return self.prim(p);
+        }
+        let mut diagnostic =
+            Diagnostic::error(format!("`{value}` does not fit in `{}`", p.as_str()))
+                .with_code(codes::E0114)
+                .with_primary(span, range_label(p, info));
+        if p == P::Integer && int_info(P::Long).expect("long").contains(value) {
+            diagnostic = diagnostic.with_help(format!("add `L` for a `long` literal: `{value}L`"));
+        } else if p == P::Integer || p == P::Long {
+            diagnostic =
+                diagnostic.with_help(format!("add `uL` for a `ulong` literal: `{value}uL`"));
+        }
+        self.push(diagnostic);
+        self.error_ty()
+    }
+
+    fn name(&mut self, id: ExprId, name: &Ident) -> Ty {
+        let Some(resolution) = self.lookup(&name.name) else {
+            self.not_found(name);
+            return self.error_ty();
+        };
+        self.out.resolutions.insert(id, resolution);
+        match resolution {
+            Resolution::Local(local) => {
+                let info = &self.out.locals[local.0 as usize];
+                let (ty, declared) = (info.ty, info.span);
+                if !self.flow.is_assigned(local) {
+                    self.push(
+                        Diagnostic::error(format!("`{}` is used before it is assigned", name.name))
+                            .with_code(codes::E0111)
+                            .with_primary(name.span, "may not have a value here")
+                            .with_secondary(declared, "declared here without a value"),
+                    );
+                    // Report once per variable.
+                    Flow::set(&mut self.flow.assigned, local);
+                }
+                ty
+            }
+            Resolution::Global(global) => self.out.globals[global.0 as usize].ty,
+            Resolution::Function(_) | Resolution::Intrinsic(_) => {
+                self.push(
+                    Diagnostic::error(format!("`{}` is a function, not a value", name.name))
+                        .with_code(codes::E0118)
+                        .with_primary(name.span, "functions can only be called")
+                        .with_help(format!("call it: `{}(...)`", name.name)),
+                );
+                self.error_ty()
+            }
+        }
+    }
+
+    fn unary(&mut self, op: UnaryOp, operand: ExprId, span: Span, expected: Option<Ty>) -> Ty {
+        match op {
+            UnaryOp::Neg | UnaryOp::Plus => {
+                // Pass the hint down: `long x = -3000000000;` types the literal as `long`.
+                let ty =
+                    self.check_expr(operand, expected.filter(|&ty| self.numeric(ty).is_some()));
+                if self.is_error(ty) {
+                    return ty;
+                }
+                match self.numeric(ty) {
+                    Some(p)
+                        if op == UnaryOp::Neg && int_info(p).is_some_and(|info| !info.signed) =>
+                    {
+                        self.operator_error(
+                            span,
+                            "-",
+                            &[ty],
+                            "an unsigned value cannot be negated",
+                        );
+                        self.error_ty()
+                    }
+                    Some(_) => ty,
+                    None => {
+                        self.operator_error(span, op.as_str(), &[ty], "expected a number");
+                        self.error_ty()
+                    }
+                }
+            }
+            UnaryOp::Not => {
+                let boolean = self.prim(P::Boolean);
+                let ty = self.check_expr(operand, Some(boolean));
+                if ty != boolean && !self.is_error(ty) {
+                    self.operator_error(span, "!", &[ty], "expected a `boolean`");
+                    return self.error_ty();
+                }
+                ty
+            }
+            UnaryOp::BitNot => {
+                let ty = self.check_expr(operand, expected);
+                if self.is_error(ty) || self.numeric(ty).is_some_and(is_integer) {
+                    return ty;
+                }
+                self.operator_error(span, "~", &[ty], "expected an integer");
+                self.error_ty()
+            }
+            UnaryOp::PreIncrement | UnaryOp::PreDecrement => self.increment(operand, op.as_str()),
+            UnaryOp::Await => {
+                self.unsupported(span, "`await`", "Phase 19");
+                self.error_ty()
+            }
+        }
+    }
+
+    fn increment(&mut self, operand: ExprId, op: &str) -> Ty {
+        let Some(ty) = self.assign_target(operand, true) else {
+            return self.error_ty();
+        };
+        if !self.is_error(ty) && !self.numeric(ty).is_some_and(is_integer) {
+            let span = self.ast[operand].span;
+            self.operator_error(
+                span,
+                op,
+                &[ty],
+                "only integer variables can be incremented or decremented",
+            );
+            return self.error_ty();
+        }
+        ty
+    }
+
+    fn numeric(&self, ty: Ty) -> Option<P> {
+        self.out.types.primitive(ty).filter(|&p| is_numeric(p))
+    }
+
+    fn operator_error(&mut self, span: Span, op: &str, operands: &[Ty], label: &str) {
+        let shown: Vec<String> = operands.iter().map(|&ty| self.show(ty)).collect();
+        self.push(
+            Diagnostic::error(format!("cannot apply `{op}` to {}", shown.join(" and ")))
+                .with_code(codes::E0104)
+                .with_primary(span, label),
+        );
+    }
+
+    /// True for an unsuffixed integer literal, possibly negated: such an operand is typed
+    /// after the other operand, so `b + 1` with `byte b` stays `byte`.
+    fn is_adaptable_literal(&self, id: ExprId) -> bool {
+        match &self.ast[id].kind {
+            ExprKind::Literal(Literal::Int {
+                suffix: lynx_syntax::IntSuffix::None,
+                ..
+            }) => true,
+            ExprKind::Unary {
+                op: UnaryOp::Neg | UnaryOp::Plus,
+                operand,
+            } => self.is_adaptable_literal(*operand),
+            _ => false,
+        }
+    }
+
+    fn binary(&mut self, id: ExprId, op: BinaryOp, lhs: ExprId, rhs: ExprId, span: Span) -> Ty {
+        let boolean = self.prim(P::Boolean);
+        match op {
+            BinaryOp::And | BinaryOp::Or => {
+                let left = self.check_expr(lhs, Some(boolean));
+                let right = self.check_expr(rhs, Some(boolean));
+                if self.is_error(left) || self.is_error(right) {
+                    return self.error_ty();
+                }
+                if left != boolean || right != boolean {
+                    self.operator_error(
+                        span,
+                        op.as_str(),
+                        &[left, right],
+                        "both sides must be `boolean`",
+                    );
+                    return self.error_ty();
+                }
+                return boolean;
+            }
+            BinaryOp::Coalesce => {
+                self.unsupported(span, "`??`", "Phase 10");
+                return self.error_ty();
+            }
+            _ => {}
+        }
+
+        let (first, second) = if self.is_adaptable_literal(lhs) && !self.is_adaptable_literal(rhs) {
+            (rhs, lhs)
+        } else {
+            (lhs, rhs)
+        };
+        let first_ty = self.check_expr(first, None);
+        let hint = self.numeric(first_ty).map(|_| first_ty);
+        let second_ty = self.check_expr(second, hint);
+        let (left, right) = if first == lhs {
+            (first_ty, second_ty)
+        } else {
+            (second_ty, first_ty)
+        };
+        let result = self.binary_types(op, lhs, rhs, left, right, span);
+        self.check_constant_range(id, lhs, rhs, result, span);
+        result
+    }
+
+    /// Integer constant arithmetic is computed exactly, so it must also fit its type:
+    /// `2147483647 + 1` is an error, not a silent wrap. Reported once, at the innermost
+    /// expression that goes wrong.
+    fn check_constant_range(
+        &mut self,
+        id: ExprId,
+        lhs: ExprId,
+        rhs: ExprId,
+        result: Ty,
+        span: Span,
+    ) {
+        let Some(info) = self.out.types.primitive(result).and_then(int_info) else {
+            return;
+        };
+        let operand_ok = |checker: &Self, id: ExprId| matches!(consts::eval(checker.ast, id, &|e| checker.lookup_constant(e)), Some(Ok(Const::Int(v))) if info.contains(v));
+        if !operand_ok(self, lhs) || !operand_ok(self, rhs) {
+            return; // not constant, or the problem is inside an operand and already reported
+        }
+        let whole = Span::new(span.file, self.ast[lhs].span.start, self.ast[rhs].span.end);
+        match consts::eval(self.ast, id, &|e| self.lookup_constant(e)) {
+            Some(Err(error)) => self.constant_error(whole, error),
+            Some(Ok(Const::Int(value))) if !info.contains(value) => {
+                let p = self.out.types.primitive(result).expect("integer type");
+                self.push(
+                    Diagnostic::error(format!(
+                        "constant expression overflows `{}`: the result is {value}",
+                        p.as_str()
+                    ))
+                    .with_code(codes::E0114)
+                    .with_primary(whole, range_label(p, info)),
+                );
+            }
+            _ => {}
+        }
+    }
+
+    /// The result type of `left op right`, recording any implicit conversions of the operands.
+    fn binary_types(
+        &mut self,
+        op: BinaryOp,
+        lhs: ExprId,
+        rhs: ExprId,
+        left: Ty,
+        right: Ty,
+        span: Span,
+    ) -> Ty {
+        if self.is_error(left) || self.is_error(right) {
+            return self.error_ty();
+        }
+        let boolean = self.prim(P::Boolean);
+        let string = self.prim(P::String);
+        let void = self.prim(P::Void);
+        let (lp, rp) = (
+            self.out.types.primitive(left),
+            self.out.types.primitive(right),
+        );
+
+        if op == BinaryOp::Add && (left == string || right == string) {
+            if left == void || right == void {
+                self.operator_error(
+                    span,
+                    "+",
+                    &[left, right],
+                    "a `void` value cannot be added to a string",
+                );
+                return self.error_ty();
+            }
+            return string; // the other operand is converted with toString()
+        }
+
+        let common = |checker: &mut Self| -> Option<Ty> {
+            let (a, b) = (lp?, rp?);
+            if !is_numeric(a) || !is_numeric(b) {
+                return None;
+            }
+            let p = common_numeric(a, b)?;
+            let ty = checker.prim(p);
+            if left != ty {
+                checker.out.coercions.insert(lhs, ty);
+            }
+            if right != ty {
+                checker.out.coercions.insert(rhs, ty);
+            }
+            Some(ty)
+        };
+        let mixed_signs = |a: Option<P>, b: Option<P>| {
+            a.zip(b).is_some_and(|(a, b)| {
+                is_numeric(a) && is_numeric(b) && common_numeric(a, b).is_none()
+            })
+        };
+
+        let result = match op {
+            BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
+                common(self)
+            }
+            BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor => {
+                if left == boolean && right == boolean {
+                    Some(boolean)
+                } else if lp.is_some_and(is_integer) && rp.is_some_and(is_integer) {
+                    common(self)
+                } else {
+                    None
+                }
+            }
+            BinaryOp::Shl | BinaryOp::Shr => {
+                if lp.is_some_and(is_integer) && rp.is_some_and(is_integer) {
+                    Some(left)
+                } else {
+                    None
+                }
+            }
+            BinaryOp::Lt | BinaryOp::LtEq | BinaryOp::Gt | BinaryOp::GtEq => {
+                if lp == Some(P::Character) && rp == Some(P::Character) {
+                    Some(boolean)
+                } else {
+                    common(self).map(|_| boolean)
+                }
+            }
+            BinaryOp::Eq | BinaryOp::NotEq => {
+                let same_simple =
+                    left == right && matches!(lp, Some(P::Boolean | P::Character | P::String));
+                if same_simple {
+                    Some(boolean)
+                } else {
+                    common(self).map(|_| boolean)
+                }
+            }
+            BinaryOp::And | BinaryOp::Or | BinaryOp::Coalesce => {
+                unreachable!("handled by binary()")
+            }
+        };
+        result.unwrap_or_else(|| {
+            let label = if mixed_signs(lp, rp) {
+                "no type holds every value of both sides; convert one side with `as`"
+            } else {
+                "these operand types are not supported by this operator"
+            };
+            self.operator_error(span, op.as_str(), &[left, right], label);
+            self.error_ty()
+        })
+    }
+
+    /// Checks an assignment target and returns its type. Reports non-variables and
+    /// assignments to `final` variables.
+    fn assign_target(&mut self, target: ExprId, reads: bool) -> Option<Ty> {
+        let ast = self.ast;
+        let span = ast[target].span;
+        let name = match &ast[target].kind {
+            ExprKind::Name { name, type_args } if type_args.is_empty() => name,
+            ExprKind::Member { .. } => {
+                self.unsupported(
+                    span,
+                    "member access",
+                    "Phase 6 (strings) and Phase 8 (classes)",
+                );
+                return None;
+            }
+            ExprKind::Index { .. } => {
+                self.unsupported(span, "arrays", "Phase 9");
+                return None;
+            }
+            ExprKind::Error => return None,
+            _ => {
+                self.error(
+                    codes::E0117,
+                    span,
+                    "cannot assign to this expression",
+                    "only variables can be assigned",
+                );
+                return None;
+            }
+        };
+        let Some(resolution) = self.lookup(&name.name) else {
+            self.not_found(name);
+            return None;
+        };
+        self.out.resolutions.insert(target, resolution);
+        let ty = match resolution {
+            Resolution::Local(local) => {
+                let info = &self.out.locals[local.0 as usize];
+                let (ty, is_final, is_param, declared, depth) = (
+                    info.ty,
+                    info.is_final,
+                    info.is_param,
+                    info.span,
+                    info.loop_depth,
+                );
+                if reads && !self.flow.is_assigned(local) {
+                    self.push(
+                        Diagnostic::error(format!("`{}` is used before it is assigned", name.name))
+                            .with_code(codes::E0111)
+                            .with_primary(name.span, "may not have a value here")
+                            .with_secondary(declared, "declared here without a value"),
+                    );
+                }
+                if is_final {
+                    let problem = if is_param {
+                        Some("is a `final` parameter")
+                    } else if self.flow.reachable && Flow::get(&self.flow.maybe, local) {
+                        Some("is `final` and may already be assigned")
+                    } else if (self.loops.len() as u32) > depth {
+                        Some("is `final` and this loop could assign it more than once")
+                    } else {
+                        None
+                    };
+                    if let Some(problem) = problem {
+                        self.push(
+                            Diagnostic::error(format!(
+                                "cannot assign to `{}`: it {problem}",
+                                name.name
+                            ))
+                            .with_code(codes::E0112)
+                            .with_primary(name.span, "assigned here")
+                            .with_secondary(declared, "declared `final` here"),
+                        );
+                    }
+                }
+                Flow::set(&mut self.flow.assigned, local);
+                Flow::set(&mut self.flow.maybe, local);
+                ty
+            }
+            Resolution::Global(global) => {
+                let info = &self.out.globals[global.0 as usize];
+                let (ty, is_final, declared) = (info.ty, info.is_final, info.span);
+                if is_final {
+                    self.push(
+                        Diagnostic::error(format!(
+                            "cannot assign to `{}`: it is a `final` top-level variable",
+                            name.name
+                        ))
+                        .with_code(codes::E0112)
+                        .with_primary(name.span, "assigned here")
+                        .with_secondary(declared, "declared `final` here"),
+                    );
+                }
+                ty
+            }
+            Resolution::Function(_) | Resolution::Intrinsic(_) => {
+                self.error(
+                    codes::E0117,
+                    name.span,
+                    format!("cannot assign to function `{}`", name.name),
+                    "not a variable",
+                );
+                return None;
+            }
+        };
+        self.out.expr_types.insert(target, ty);
+        Some(ty)
+    }
+
+    fn assign(&mut self, op: AssignOp, target: ExprId, value: ExprId) -> Ty {
+        let span = Span::new(
+            self.ast[target].span.file,
+            self.ast[target].span.start,
+            self.ast[value].span.end,
+        );
+        if op == AssignOp::Coalesce {
+            self.unsupported(span, "`??=`", "Phase 10");
+            return self.error_ty();
+        }
+        let Some(target_ty) = self.assign_target(target, op != AssignOp::Assign) else {
+            self.check_expr(value, None);
+            return self.error_ty();
+        };
+        if op == AssignOp::Assign {
+            self.check_expr(value, Some(target_ty));
+            self.coerce(value, target_ty, "the variable's type");
+            return target_ty;
+        }
+
+        let binary_op = match op {
+            AssignOp::Add => BinaryOp::Add,
+            AssignOp::Sub => BinaryOp::Sub,
+            AssignOp::Mul => BinaryOp::Mul,
+            AssignOp::Div => BinaryOp::Div,
+            AssignOp::Rem => BinaryOp::Rem,
+            AssignOp::BitAnd => BinaryOp::BitAnd,
+            AssignOp::BitOr => BinaryOp::BitOr,
+            AssignOp::BitXor => BinaryOp::BitXor,
+            AssignOp::Shl => BinaryOp::Shl,
+            AssignOp::Shr => BinaryOp::Shr,
+            AssignOp::Assign | AssignOp::Coalesce => unreachable!("handled above"),
+        };
+        let hint = self.numeric(target_ty).map(|_| target_ty);
+        let value_ty = self.check_expr(value, hint);
+        let result = self.binary_types(binary_op, target, value, target_ty, value_ty, span);
+        // The target itself is never converted; only the value is.
+        self.out.coercions.remove(&target);
+        if !self.is_error(result) && result != target_ty {
+            let p = (
+                self.out.types.primitive(result),
+                self.out.types.primitive(target_ty),
+            );
+            if !p.0.zip(p.1).is_some_and(|(r, t)| widens(r, t)) {
+                self.push(
+                    Diagnostic::error(format!(
+                        "`{}` produces {}, which does not fit back into {}",
+                        op.as_str(),
+                        self.show(result),
+                        self.show(target_ty)
+                    ))
+                    .with_code(codes::E0103)
+                    .with_primary(span, "mismatched types")
+                    .with_help("convert the right-hand side with `as` first"),
+                );
+            }
+        }
+        target_ty
+    }
+
+    fn conditional(
+        &mut self,
+        cond: ExprId,
+        then: ExprId,
+        otherwise: ExprId,
+        expected: Option<Ty>,
+    ) -> Ty {
+        self.condition(cond);
+        if let Some(expected) = expected {
+            self.check_expr(then, Some(expected));
+            self.check_expr(otherwise, Some(expected));
+            let then_ok = self.coerce(then, expected, "the expected type");
+            let otherwise_ok = self.coerce(otherwise, expected, "the expected type");
+            return if then_ok && otherwise_ok {
+                expected
+            } else {
+                self.error_ty()
+            };
+        }
+        let then_ty = self.check_expr(then, None);
+        let hint = self.numeric(then_ty).map(|_| then_ty);
+        let otherwise_ty = self.check_expr(otherwise, hint);
+        if self.is_error(then_ty) || self.is_error(otherwise_ty) {
+            return self.error_ty();
+        }
+        if then_ty == otherwise_ty {
+            return then_ty;
+        }
+        let common = self
+            .numeric(then_ty)
+            .zip(self.numeric(otherwise_ty))
+            .and_then(|(a, b)| common_numeric(a, b));
+        match common {
+            Some(p) => {
+                let ty = self.prim(p);
+                for (expr, expr_ty) in [(then, then_ty), (otherwise, otherwise_ty)] {
+                    if expr_ty != ty {
+                        self.out.coercions.insert(expr, ty);
+                    }
+                }
+                ty
+            }
+            None => {
+                let span = self.ast[otherwise].span;
+                self.push(
+                    Diagnostic::error(format!(
+                        "the branches of `? :` have different types: {} and {}",
+                        self.show(then_ty),
+                        self.show(otherwise_ty)
+                    ))
+                    .with_code(codes::E0103)
+                    .with_primary(span, "mismatched types"),
+                );
+                self.error_ty()
+            }
+        }
+    }
+
+    fn cast(&mut self, expr: ExprId, target: TypeId) -> Ty {
+        let from = self.check_expr(expr, None);
+        let to = self.resolve_type(target);
+        if self.is_error(from) || self.is_error(to) {
+            return self.error_ty();
+        }
+        let allowed = self
+            .out
+            .types
+            .primitive(from)
+            .zip(self.out.types.primitive(to))
+            .is_some_and(|(f, t)| as_allowed(f, t));
+        if !allowed {
+            let span = Span::new(
+                self.ast[expr].span.file,
+                self.ast[expr].span.start,
+                self.ast[target].span.end,
+            );
+            self.push(
+                Diagnostic::error(format!("cannot convert {} to {} with `as`", self.show(from), self.show(to)))
+                    .with_code(codes::E0120)
+                    .with_primary(span, "invalid conversion")
+                    .with_note("`as` converts between numeric types, and between `character` and integer types"),
+            );
+            return self.error_ty();
+        }
+        to
+    }
+
+    // ===== calls =================================================================
+
+    fn call(&mut self, callee: ExprId, args: &[ExprId], span: Span) -> Ty {
+        let ast = self.ast;
+        let name = match &ast[callee].kind {
+            ExprKind::Name { name, type_args } if type_args.is_empty() => name,
+            ExprKind::Name { .. } => {
+                self.unsupported(span, "generic calls", "Phase 13");
+                return self.error_ty();
+            }
+            ExprKind::Member { .. } => {
+                self.unsupported(
+                    ast[callee].span,
+                    "method calls",
+                    "Phase 6 (strings) and Phase 8 (classes)",
+                );
+                return self.error_ty();
+            }
+            _ => {
+                self.check_expr(callee, None);
+                self.error(
+                    codes::E0118,
+                    ast[callee].span,
+                    "this expression cannot be called",
+                    "not a function",
+                );
+                return self.error_ty();
+            }
+        };
+        let Some(resolution) = self.lookup(&name.name) else {
+            self.not_found(name);
+            for &arg in args {
+                self.check_expr(arg, None);
+            }
+            return self.error_ty();
+        };
+        match resolution {
+            Resolution::Local(_) | Resolution::Global(_) => {
+                self.push(
+                    Diagnostic::error(format!("`{}` is a variable, not a function", name.name))
+                        .with_code(codes::E0118)
+                        .with_primary(name.span, "cannot be called")
+                        .with_note("calling functional interfaces arrives in Phase 12"),
+                );
+                self.error_ty()
+            }
+            Resolution::Intrinsic(intrinsic) => {
+                self.out.resolutions.insert(callee, resolution);
+                self.intrinsic_call(intrinsic, name, args, span)
+            }
+            Resolution::Function(_) => {
+                let Some(TopLevel::Functions(overloads)) = self.names.get(&name.name).cloned()
+                else {
+                    unreachable!("functions resolve through the overload set");
+                };
+                self.overloaded_call(callee, name, &overloads, args, span)
+            }
+        }
+    }
+
+    fn intrinsic_call(
+        &mut self,
+        intrinsic: Intrinsic,
+        name: &Ident,
+        args: &[ExprId],
+        span: Span,
+    ) -> Ty {
+        let (min, max) = match intrinsic {
+            Intrinsic::Print => (1, 1),
+            Intrinsic::Println => (0, 1),
+        };
+        if args.len() < min || args.len() > max {
+            let expected = if min == max {
+                format!("{min} argument")
+            } else {
+                format!("{min} or {max} arguments")
+            };
+            self.error(
+                codes::E0106,
+                span,
+                format!(
+                    "`{}` takes {expected}, but {} were given",
+                    name.name,
+                    args.len()
+                ),
+                "wrong number of arguments",
+            );
+        }
+        for &arg in args {
+            let ty = self.check_expr(arg, None);
+            if self.out.types.is(ty, P::Void) {
+                self.error(
+                    codes::E0103,
+                    self.ast[arg].span,
+                    "cannot print a `void` value",
+                    "this expression has no value",
+                );
+            }
+        }
+        self.prim(P::Void)
+    }
+
+    /// Overload resolution (Specification §10.3): an exact match beats an implicit
+    /// conversion; if no single candidate is best, the call is ambiguous.
+    fn overloaded_call(
+        &mut self,
+        callee: ExprId,
+        name: &Ident,
+        overloads: &[FnId],
+        args: &[ExprId],
+        span: Span,
+    ) -> Ty {
+        // Unsuffixed integer constants are typed by the chosen parameter, so `f(5)` can call
+        // `f(byte)`; everything else is typed on its own first.
+        let mut natural: Vec<Option<Ty>> = Vec::new();
+        let mut literal_values: Vec<Option<i128>> = Vec::new();
+        for &arg in args {
+            if self.is_adaptable_literal(arg) {
+                natural.push(None);
+                literal_values.push(
+                    consts::eval(self.ast, arg, &|_| None).and_then(|r| match r {
+                        Ok(Const::Int(v)) => Some(v),
+                        _ => None,
+                    }),
+                );
+            } else {
+                natural.push(Some(self.check_expr(arg, None)));
+                literal_values.push(None);
+            }
+        }
+
+        let candidates: Vec<FnId> = overloads
+            .iter()
+            .copied()
+            .filter(|&f| self.out.functions[f.0 as usize].params.len() == args.len())
+            .collect();
+        let costs = |checker: &Self, f: FnId| -> Option<Vec<u8>> {
+            let params = &checker.out.functions[f.0 as usize].params;
+            params
+                .iter()
+                .enumerate()
+                .map(|(i, &param)| {
+                    if checker.is_error(param) {
+                        return Some(0);
+                    }
+                    let param_p = checker.out.types.primitive(param);
+                    match (natural[i], literal_values[i]) {
+                        (None, Some(value)) => {
+                            let p = param_p?;
+                            if p == P::Integer
+                                && int_info(p).is_some_and(|info| info.contains(value))
+                            {
+                                Some(0)
+                            } else if int_info(p).is_some_and(|info| info.contains(value))
+                                || exact_in_float(value, p)
+                            {
+                                Some(conversion_cost(p))
+                            } else {
+                                None
+                            }
+                        }
+                        (None, None) => Some(0), // malformed literal; reported when checked
+                        (Some(ty), _) if ty == param || checker.is_error(ty) => Some(0),
+                        (Some(ty), _) => {
+                            let (from, to) = (checker.out.types.primitive(ty)?, param_p?);
+                            if widens(from, to) {
+                                Some(conversion_cost(to))
+                            } else {
+                                None
+                            }
+                        }
+                    }
+                })
+                .collect()
+        };
+
+        let applicable: Vec<(FnId, Vec<u8>)> = candidates
+            .iter()
+            .filter_map(|&f| costs(self, f).map(|c| (f, c)))
+            .collect();
+        let chosen = if applicable.is_empty() {
+            if let [only] = candidates.as_slice() {
+                Some(*only) // check the arguments against it for precise errors
+            } else {
+                self.no_matching_overload(name, overloads, args, &natural, span);
+                None
+            }
+        } else {
+            let best: Vec<FnId> = applicable
+                .iter()
+                .filter(|(_, mine)| {
+                    !applicable.iter().any(|(_, other)| {
+                        other.iter().zip(mine).all(|(o, m)| o <= m)
+                            && other.iter().zip(mine).any(|(o, m)| o < m)
+                    })
+                })
+                .map(|(f, _)| *f)
+                .collect();
+            if let [single] = best.as_slice() {
+                Some(*single)
+            } else {
+                let mut diagnostic =
+                    Diagnostic::error(format!("call to `{}` is ambiguous", name.name))
+                        .with_code(codes::E0107)
+                        .with_primary(span, "more than one overload matches equally well");
+                for &f in &best {
+                    let signature = self.signature(f);
+                    diagnostic = diagnostic.with_secondary(
+                        self.out.functions[f.0 as usize].span,
+                        format!("could be `{signature}`"),
+                    );
+                }
+                self.push(
+                    diagnostic.with_help("convert an argument with `as` to choose an overload"),
+                );
+                None
+            }
+        };
+
+        let Some(chosen) = chosen else {
+            for (i, &arg) in args.iter().enumerate() {
+                if natural[i].is_none() {
+                    self.check_expr(arg, None);
+                }
+            }
+            return self.error_ty();
+        };
+        self.out
+            .resolutions
+            .insert(callee, Resolution::Function(chosen));
+        let params = self.out.functions[chosen.0 as usize].params.clone();
+        for (i, (&arg, &param)) in args.iter().zip(&params).enumerate() {
+            if natural[i].is_none() {
+                self.check_expr(arg, Some(param));
+            }
+            self.coerce(arg, param, "the parameter's type");
+        }
+        self.out.functions[chosen.0 as usize].ret
+    }
+
+    fn signature(&self, f: FnId) -> String {
+        let sig = &self.out.functions[f.0 as usize];
+        let params: Vec<String> = sig
+            .params
+            .iter()
+            .map(|&p| self.out.types.display(p))
+            .collect();
+        format!("{}({})", sig.name, params.join(", "))
+    }
+
+    fn no_matching_overload(
+        &mut self,
+        name: &Ident,
+        overloads: &[FnId],
+        args: &[ExprId],
+        natural: &[Option<Ty>],
+        span: Span,
+    ) {
+        let shown: Vec<String> = natural
+            .iter()
+            .map(|ty| ty.map_or_else(|| "integer".to_string(), |ty| self.out.types.display(ty)))
+            .collect();
+        let mut diagnostic = Diagnostic::error(format!(
+            "no overload of `{}` takes ({})",
+            name.name,
+            shown.join(", ")
+        ))
+        .with_code(codes::E0106)
+        .with_primary(
+            span,
+            format!(
+                "called with {} argument{}",
+                args.len(),
+                if args.len() == 1 { "" } else { "s" }
+            ),
+        );
+        for &f in overloads {
+            let signature = self.signature(f);
+            diagnostic = diagnostic.with_secondary(
+                self.out.functions[f.0 as usize].span,
+                format!("candidate: `{signature}`"),
+            );
+        }
+        self.push(diagnostic);
+    }
+
+    // ===== conversions ===========================================================
+
+    /// The constant value of an already-checked expression, if it is one.
+    fn constant(&self, expr: ExprId) -> Option<Const> {
+        consts::eval(self.ast, expr, &|id| self.lookup_constant(id))?.ok()
+    }
+
+    /// Checks that the already-typed `expr` can be used where `target` is required,
+    /// recording an implicit conversion if needed. Reports and returns `false` if not.
+    fn coerce(&mut self, expr: ExprId, target: Ty, context: &str) -> bool {
+        let actual = *self
+            .out
+            .expr_types
+            .get(&expr)
+            .expect("expression was checked");
+        if actual == target || self.is_error(actual) || self.is_error(target) {
+            return true;
+        }
+        let span = self.ast[expr].span;
+        let (from, to) = (
+            self.out.types.primitive(actual),
+            self.out.types.primitive(target),
+        );
+
+        // T converts to T? (Specification §7.1).
+        if let TyKind::Nullable(inner) = self.out.types.kind(target) {
+            if *inner == actual {
+                self.out.coercions.insert(expr, target);
+                return true;
+            }
+        }
+        if let (Some(from), Some(to)) = (from, to) {
+            if widens(from, to) {
+                self.out.coercions.insert(expr, target);
+                return true;
+            }
+            // Integer constants convert to any type that holds their value (C#-style).
+            if from == P::Integer {
+                match consts::eval(self.ast, expr, &|id| self.lookup_constant(id)) {
+                    Some(Ok(Const::Int(value))) => {
+                        if int_info(to).is_some_and(|info| info.contains(value))
+                            || exact_in_float(value, to)
+                        {
+                            self.out.coercions.insert(expr, target);
+                            return true;
+                        }
+                        if let Some(info) = int_info(to) {
+                            self.push(
+                                Diagnostic::error(format!(
+                                    "`{value}` does not fit in `{}`",
+                                    to.as_str()
+                                ))
+                                .with_code(codes::E0114)
+                                .with_primary(span, range_label(to, info)),
+                            );
+                            return false;
+                        }
+                    }
+                    Some(Err(error)) => {
+                        self.constant_error(span, error);
+                        return false;
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let mut diagnostic = Diagnostic::error(format!(
+            "expected {}, found {}",
+            self.show(target),
+            self.show(actual)
+        ))
+        .with_code(codes::E0103)
+        .with_primary(span, format!("this does not match {context}"));
+        if from.zip(to).is_some_and(|(f, t)| as_allowed(f, t)) {
+            diagnostic = diagnostic.with_help(format!(
+                "convert explicitly if the value is known to fit: `... as {}`",
+                to.expect("primitive").as_str()
+            ));
+        }
+        self.push(diagnostic);
+        false
+    }
+
+    fn lookup_constant(&self, id: ExprId) -> Option<Const> {
+        match self.out.resolutions.get(&id)? {
+            Resolution::Local(local) => self.out.locals[local.0 as usize].constant.clone(),
+            Resolution::Global(global) => self.out.globals[global.0 as usize].constant.clone(),
+            _ => None,
+        }
+    }
+
+    fn constant_error(&mut self, span: Span, error: ConstError) {
+        let (message, label) = match error {
+            ConstError::DivisionByZero => (
+                "division by zero in a constant expression",
+                "this always divides by zero",
+            ),
+            ConstError::Overflow => ("constant expression overflows", "the result is too large"),
+        };
+        self.error(codes::E0115, span, message, label);
+    }
+}
+
+/// Cost of an implicit conversion to `to` during overload resolution: converting to a
+/// smaller type is better, so `byte` picks `f(integer)` over `f(long)` and `f(double)`.
+fn conversion_cost(to: P) -> u8 {
+    const ORDER: [P; 12] = [
+        P::Byte,
+        P::Ubyte,
+        P::Short,
+        P::Ushort,
+        P::Integer,
+        P::Uinteger,
+        P::Long,
+        P::Ulong,
+        P::Isize,
+        P::Usize,
+        P::Float,
+        P::Double,
+    ];
+    1 + ORDER.iter().position(|&p| p == to).unwrap_or(ORDER.len()) as u8
+}
+
+fn type_decl_name(decl: &Decl) -> Option<&Ident> {
+    match decl {
+        Decl::Class(d) | Decl::Interface(d) | Decl::Struct(d) => Some(&d.name),
+        Decl::Enum(e) => Some(&e.name),
+        Decl::Annotation(a) => Some(&a.name),
+        Decl::Function(_) | Decl::Variable(_) => None,
+    }
+}
+
+/// An integer constant converts implicitly to `float` or `double` when it is exactly
+/// representable (Specification §4.2).
+fn exact_in_float(value: i128, p: P) -> bool {
+    let limit: i128 = match p {
+        P::Float => 1 << 24,
+        P::Double => 1 << 53,
+        _ => return false,
+    };
+    is_float(p) && value.abs() <= limit
+}
+
+fn range_label(p: P, info: IntInfo) -> String {
+    format!("`{}` holds {} to {}", p.as_str(), info.min(), info.max())
+}
+
+/// The closest candidate within a few typos of `name`, for "did you mean" help.
+fn suggest<'c>(name: &str, candidates: impl Iterator<Item = &'c str>) -> Option<&'c str> {
+    candidates
+        .filter(|&candidate| candidate != name)
+        .map(|candidate| (edit_distance(candidate, name), candidate))
+        // About one typo per three characters; a swapped pair counts as two.
+        .filter(|&(distance, candidate)| distance <= candidate.len().max(name.len()).div_ceil(3))
+        .min()
+        .map(|(_, candidate)| candidate)
+}
+
+/// Levenshtein distance, for "did you mean" suggestions.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut previous: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut current = vec![i + 1];
+        for (j, &cb) in b.iter().enumerate() {
+            let substitution = previous[j] + usize::from(ca != cb);
+            current.push(substitution.min(previous[j + 1] + 1).min(current[j] + 1));
+        }
+        previous = current;
+    }
+    previous[b.len()]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::edit_distance;
+
+    #[test]
+    fn suggestions() {
+        use super::suggest;
+        let names = ["count", "total", "println"];
+        assert_eq!(suggest("cuont", names.into_iter()), Some("count"));
+        assert_eq!(suggest("prinln", names.into_iter()), Some("println"));
+        assert_eq!(suggest("xyz", names.into_iter()), None);
+        assert_eq!(
+            suggest("intger", ["integer", "long"].into_iter()),
+            Some("integer")
+        );
+    }
+
+    #[test]
+    fn edit_distances() {
+        assert_eq!(edit_distance("prinln", "println"), 1);
+        assert_eq!(edit_distance("count", "count"), 0);
+        assert_eq!(edit_distance("", "abc"), 3);
+    }
+}

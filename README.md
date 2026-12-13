@@ -52,7 +52,8 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 0: project setup, diagnostics, test harness
 - [x] Phase 1: lexer (`lynxc lex <file>`)
 - [x] Phase 2: parser (`lynxc parse --dump-ast <file>`, `lynxc check <file>`)
-- [ ] Phases 3–5: type checking, IR, and a C backend, ending with the first native "Hello, Lynx!"
+- [x] Phase 3: type checking (`lynxc check <file>`, `--dump-types`)
+- [ ] Phases 4–5: IR and a C backend, ending with the first native "Hello, Lynx!"
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 

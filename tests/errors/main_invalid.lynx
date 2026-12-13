@@ -1,0 +1,4 @@
+string main(integer count) //~ ERROR E0116
+{
+    return "x";
+}

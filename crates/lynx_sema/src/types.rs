@@ -1,0 +1,330 @@
+//! Interned types and the conversion rules of Specification §4.
+
+use std::collections::HashMap;
+
+use lynx_syntax::ast::PrimitiveType as P;
+
+/// A type, interned in [`Types`]. Equal types have equal handles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Ty(u32);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum TyKind {
+    Primitive(P),
+    Nullable(Ty),
+    Array(Ty),
+    /// The type of the `null` literal before it meets a target.
+    Null,
+    /// A type that failed to check. Operations on it report nothing, which stops one
+    /// mistake from causing a cascade of errors.
+    Error,
+}
+
+/// The type interner.
+#[derive(Debug)]
+pub struct Types {
+    kinds: Vec<TyKind>,
+    ids: HashMap<TyKind, Ty>,
+}
+
+impl Default for Types {
+    fn default() -> Self {
+        Types::new()
+    }
+}
+
+impl Types {
+    pub fn new() -> Self {
+        Types {
+            kinds: Vec::new(),
+            ids: HashMap::new(),
+        }
+    }
+
+    pub fn intern(&mut self, kind: TyKind) -> Ty {
+        // T?? is T? (Specification §7.4).
+        let kind = match kind {
+            TyKind::Nullable(inner) if matches!(self.kind(inner), TyKind::Nullable(_)) => {
+                return inner;
+            }
+            other => other,
+        };
+        if let Some(&ty) = self.ids.get(&kind) {
+            return ty;
+        }
+        let ty = Ty(self.kinds.len() as u32);
+        self.kinds.push(kind.clone());
+        self.ids.insert(kind, ty);
+        ty
+    }
+
+    pub fn kind(&self, ty: Ty) -> &TyKind {
+        &self.kinds[ty.0 as usize]
+    }
+
+    pub fn prim(&mut self, primitive: P) -> Ty {
+        self.intern(TyKind::Primitive(primitive))
+    }
+
+    pub fn error(&mut self) -> Ty {
+        self.intern(TyKind::Error)
+    }
+
+    pub fn array(&mut self, element: Ty) -> Ty {
+        self.intern(TyKind::Array(element))
+    }
+
+    pub fn nullable(&mut self, inner: Ty) -> Ty {
+        self.intern(TyKind::Nullable(inner))
+    }
+
+    pub fn primitive(&self, ty: Ty) -> Option<P> {
+        match self.kind(ty) {
+            TyKind::Primitive(p) => Some(*p),
+            _ => None,
+        }
+    }
+
+    pub fn is_error(&self, ty: Ty) -> bool {
+        matches!(self.kind(ty), TyKind::Error)
+    }
+
+    pub fn is(&self, ty: Ty, primitive: P) -> bool {
+        self.primitive(ty) == Some(primitive)
+    }
+
+    pub fn display(&self, ty: Ty) -> String {
+        match self.kind(ty) {
+            TyKind::Primitive(p) => p.as_str().to_string(),
+            TyKind::Nullable(inner) => format!("{}?", self.display(*inner)),
+            TyKind::Array(element) => format!("{}[]", self.display(*element)),
+            TyKind::Null => "null".to_string(),
+            TyKind::Error => "{error}".to_string(),
+        }
+    }
+}
+
+/// Bit width and signedness of an integer type. `isize` and `usize` are 64-bit: every
+/// release target (x64 and ARM64) is a 64-bit platform.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IntInfo {
+    pub bits: u32,
+    pub signed: bool,
+}
+
+impl IntInfo {
+    pub fn min(self) -> i128 {
+        if self.signed {
+            -(1i128 << (self.bits - 1))
+        } else {
+            0
+        }
+    }
+
+    pub fn max(self) -> i128 {
+        if self.signed {
+            (1i128 << (self.bits - 1)) - 1
+        } else {
+            (1i128 << self.bits) - 1
+        }
+    }
+
+    pub fn contains(self, value: i128) -> bool {
+        (self.min()..=self.max()).contains(&value)
+    }
+}
+
+pub fn int_info(p: P) -> Option<IntInfo> {
+    let (bits, signed) = match p {
+        P::Byte => (8, true),
+        P::Short => (16, true),
+        P::Integer => (32, true),
+        P::Long | P::Isize => (64, true),
+        P::Ubyte => (8, false),
+        P::Ushort => (16, false),
+        P::Uinteger => (32, false),
+        P::Ulong | P::Usize => (64, false),
+        _ => return None,
+    };
+    Some(IntInfo { bits, signed })
+}
+
+pub fn is_integer(p: P) -> bool {
+    int_info(p).is_some()
+}
+
+pub fn is_float(p: P) -> bool {
+    matches!(p, P::Float | P::Double)
+}
+
+pub fn is_numeric(p: P) -> bool {
+    is_integer(p) || is_float(p)
+}
+
+/// Implicit conversion between primitives: only when no information can be lost
+/// (Specification §4.2).
+pub fn widens(from: P, to: P) -> bool {
+    if from == to {
+        return true;
+    }
+    match (int_info(from), int_info(to)) {
+        (Some(f), Some(t)) => {
+            if f.signed {
+                t.signed && t.bits > f.bits
+            } else {
+                t.bits > f.bits
+            }
+        }
+        (Some(f), None) => to == P::Double && f.bits <= 32,
+        (None, _) => from == P::Float && to == P::Double,
+    }
+}
+
+/// Candidate types for mixed arithmetic, smallest first.
+const NUMERIC_ORDER: [P; 12] = [
+    P::Byte,
+    P::Ubyte,
+    P::Short,
+    P::Ushort,
+    P::Integer,
+    P::Uinteger,
+    P::Long,
+    P::Ulong,
+    P::Isize,
+    P::Usize,
+    P::Float,
+    P::Double,
+];
+
+/// The smallest numeric type both operands widen to (Specification §8.2), if any.
+/// `integer + uinteger` is `long`; `long + ulong` has none.
+pub fn common_numeric(a: P, b: P) -> Option<P> {
+    if widens(a, b) {
+        return Some(b);
+    }
+    if widens(b, a) {
+        return Some(a);
+    }
+    NUMERIC_ORDER
+        .into_iter()
+        .find(|&candidate| widens(a, candidate) && widens(b, candidate))
+}
+
+/// Explicit numeric conversion with `as` (Specification §4.2); `character` converts to
+/// and from the integer types.
+pub fn as_allowed(from: P, to: P) -> bool {
+    let numeric_or_char = |p: P| is_numeric(p) || p == P::Character;
+    (is_numeric(from) && is_numeric(to))
+        || (from == P::Character && is_integer(to))
+        || (is_integer(from) && to == P::Character)
+        || (from == to && numeric_or_char(from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [P; 14] = [
+        P::Byte,
+        P::Short,
+        P::Integer,
+        P::Long,
+        P::Ubyte,
+        P::Ushort,
+        P::Uinteger,
+        P::Ulong,
+        P::Isize,
+        P::Usize,
+        P::Float,
+        P::Double,
+        P::Character,
+        P::Boolean,
+    ];
+
+    /// T3.4: every implicit conversion, as a table. `x` marks an allowed conversion.
+    #[test]
+    fn implicit_conversion_table() {
+        let mut table = String::from("from \\ to  ");
+        for to in ALL {
+            table.push_str(&format!("{:>5}", &to.as_str()[..to.as_str().len().min(4)]));
+        }
+        table.push('\n');
+        for from in ALL {
+            table.push_str(&format!("{:<11}", from.as_str()));
+            for to in ALL {
+                table.push_str(if widens(from, to) { "    x" } else { "    ." });
+            }
+            table.push('\n');
+        }
+        insta::assert_snapshot!(table);
+    }
+
+    #[test]
+    fn widening_follows_the_specification() {
+        assert!(widens(P::Integer, P::Long));
+        assert!(
+            widens(P::Ubyte, P::Short),
+            "unsigned to strictly wider signed"
+        );
+        assert!(!widens(P::Ushort, P::Short), "not strictly wider");
+        assert!(
+            !widens(P::Integer, P::Uinteger),
+            "signed never widens to unsigned"
+        );
+        assert!(widens(P::Uinteger, P::Double));
+        assert!(
+            !widens(P::Long, P::Double),
+            "64-bit integers lose precision in double"
+        );
+        assert!(
+            !widens(P::Integer, P::Float),
+            "integers widen only to double"
+        );
+        assert!(widens(P::Float, P::Double));
+        assert!(!widens(P::Double, P::Float));
+        assert!(!widens(P::Long, P::Isize) && !widens(P::Isize, P::Long));
+        assert!(!widens(P::Character, P::Integer), "character needs `as`");
+        assert!(!widens(P::Boolean, P::Integer));
+    }
+
+    #[test]
+    fn common_types_for_mixed_arithmetic() {
+        assert_eq!(common_numeric(P::Byte, P::Integer), Some(P::Integer));
+        assert_eq!(common_numeric(P::Integer, P::Uinteger), Some(P::Long));
+        assert_eq!(common_numeric(P::Ubyte, P::Byte), Some(P::Short));
+        assert_eq!(common_numeric(P::Float, P::Integer), Some(P::Double));
+        assert_eq!(common_numeric(P::Long, P::Ulong), None);
+        assert_eq!(common_numeric(P::Long, P::Double), None);
+        assert_eq!(common_numeric(P::Double, P::Double), Some(P::Double));
+    }
+
+    #[test]
+    fn as_conversions() {
+        assert!(as_allowed(P::Double, P::Integer));
+        assert!(as_allowed(P::Long, P::Ubyte));
+        assert!(as_allowed(P::Character, P::Integer));
+        assert!(as_allowed(P::Integer, P::Character));
+        assert!(!as_allowed(P::Character, P::Double));
+        assert!(!as_allowed(P::Boolean, P::Integer));
+        assert!(!as_allowed(P::String, P::Integer));
+    }
+
+    #[test]
+    fn integer_ranges() {
+        let byte = int_info(P::Byte).unwrap();
+        assert_eq!((byte.min(), byte.max()), (-128, 127));
+        let ulong = int_info(P::Ulong).unwrap();
+        assert_eq!(ulong.max(), u64::MAX as i128);
+        assert!(!int_info(P::Ubyte).unwrap().contains(-1));
+    }
+
+    #[test]
+    fn nullable_of_nullable_collapses() {
+        let mut types = Types::new();
+        let string = types.prim(P::String);
+        let nullable = types.nullable(string);
+        assert_eq!(types.nullable(nullable), nullable);
+        let array = types.array(nullable);
+        assert_eq!(types.display(array), "string?[]");
+    }
+}

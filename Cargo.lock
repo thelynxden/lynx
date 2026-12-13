@@ -254,6 +254,11 @@ version = "0.1.0"
 [[package]]
 name = "lynx_sema"
 version = "0.1.0"
+dependencies = [
+ "insta",
+ "lynx_diagnostics",
+ "lynx_syntax",
+]
 
 [[package]]
 name = "lynx_syntax"
@@ -278,6 +283,7 @@ dependencies = [
  "clap",
  "libtest-mimic",
  "lynx_diagnostics",
+ "lynx_sema",
  "lynx_syntax",
  "lynx_testkit",
  "serde_json",

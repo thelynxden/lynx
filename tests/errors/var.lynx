@@ -1,0 +1,11 @@
+void main()
+{
+    var a = 5;
+    var b; //~ ERROR E0113
+    var c = null; //~ ERROR E0113
+    var d = () -> 1; //~ ERROR E0113
+    var e = main(); //~ ERROR E0113
+    var f = 3000000000L;
+    long g = f;
+    integer h = f; //~ ERROR E0103
+}

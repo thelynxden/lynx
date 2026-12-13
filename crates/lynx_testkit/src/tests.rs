@@ -290,3 +290,17 @@ fn error_test_without_annotations_fails() {
     let error = run_case(&cases[0], &FakeCompiler::default()).unwrap_err();
     assert!(error.contains("at least one"), "{error}");
 }
+
+#[test]
+fn unlocated_expectations_target_line_zero() {
+    let expectations = parse_expectations("//~? ERROR E0116 no `main`\nvoid start() {}\n").unwrap();
+    assert_eq!(expectations[0].line, 0);
+    assert_eq!(expectations[0].code.as_deref(), Some("E0116"));
+    let reported = vec![Reported {
+        line: 0,
+        severity: Severity::Error,
+        code: Some("E0116".into()),
+        message: "no `main` function found".into(),
+    }];
+    assert!(check_errors(&expectations, &reported).is_ok());
+}

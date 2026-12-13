@@ -93,7 +93,7 @@ Contextual (a keyword only in one position): `from`, in imports and re-exports.
 | Boolean | `true`, `false` | `boolean` |
 | Null | `null` | Any nullable type |
 
-An integer literal without a suffix takes its target's type when the value fits: `byte b = 10;` and `long n = 10;` are valid, `byte b = 300;` is a compile error. Without a target type (for example with `var`), it is `integer`.
+An integer literal without a suffix takes its target's type when the value fits: `byte b = 10;` and `long n = 10;` are valid, `byte b = 300;` is a compile error. Without a target type (for example with `var`), it is `integer`. A suffixed literal always has its suffix's type. Constant expressions built from unsuffixed literals follow the same rule (§4.2).
 
 Escape sequences: `\n`, `\r`, `\t`, `\0`, `\\`, `\'`, `\"`, and `\u{XXXX}` (1 to 6 hex digits).
 
@@ -120,7 +120,7 @@ All built-in type names are lowercase.
 | `uinteger` | 32-bit unsigned integer |
 | `ulong` | 64-bit unsigned integer |
 | `isize` | Pointer-sized signed integer |
-| `usize` | Pointer-sized unsigned integer (sizes and indexes in native APIs) |
+| `usize` | Pointer-sized unsigned integer (sizes and indexes in native APIs). Every current target is 64-bit, so `isize` and `usize` are 64 bits wide. |
 | `float` | 32-bit IEEE 754 floating point |
 | `double` | 64-bit IEEE 754 floating point |
 | `character` | One Unicode scalar value (32-bit) |
@@ -144,6 +144,13 @@ Implicit conversions happen only when no information can be lost:
 - `float` to `double`.
 - `byte`, `short`, `integer`, and their unsigned counterparts to `double`.
 
+In addition, an integer constant expression of type `integer` (unsuffixed literals combined with operators, and `final` variables initialized with constants; §6.4) converts implicitly to:
+
+- any integer type that holds its value: `byte b = -128;` and `ubyte mask = 0xF0 | 0x0F;` are valid;
+- `float` when its magnitude is at most 2^24, and `double` when it is at most 2^53, because those values are exact.
+
+Constant arithmetic is computed exactly. A constant expression whose value does not fit its type, such as `2147483647 + 1` as an `integer`, is a compile error rather than a silent wrap, and so is a constant division by zero.
+
 Every other numeric conversion uses `as`:
 
 ```java
@@ -152,7 +159,7 @@ integer cents = (price * 100) as integer;   // truncates toward zero
 ubyte low = 300 as ubyte;                   // keeps the low 8 bits: 44
 ```
 
-Floating-point to integer conversion truncates toward zero and saturates at the target's range; NaN converts to `0`. Integer narrowing keeps the low bits.
+Floating-point to integer conversion truncates toward zero and saturates at the target's range; NaN converts to `0`. Integer narrowing keeps the low bits. `as` also converts `character` to and from the integer types (`'A' as integer` is `65`).
 
 There are no implicit conversions to or from `boolean`.
 
@@ -225,7 +232,7 @@ These `lynx:core` names are available in every module without an import:
 - `Action`, `Function<T, R>`, `Predicate<T>`, `Supplier<T>`, `Consumer<T>`
 - The built-in annotations `Override`, `Deprecated`, `Target`, and `Retention`, with the enums `ElementType` and `RetentionPolicy` (§22)
 
-`print` and `println` accept a value of any type and print its `toString()`. A local or imported declaration with the same name shadows a prelude name.
+`print` and `println` accept a value of any type and print its `toString()`; `println()` with no argument prints an empty line. A local or imported declaration with the same name shadows a prelude name.
 
 ## 6. Variables and constants
 
@@ -359,6 +366,14 @@ From highest to lowest:
 
 ### 8.2 Rules
 
+- Arithmetic, bitwise, and comparison operators convert both operands to the smallest numeric type that both widen to (§4.2), and arithmetic produces that type: `byte + byte` is `byte`, `integer + uinteger` is `long`, and `float + integer` is `double`. When no type holds every value of both operands (`long + ulong`, `long + double`), the expression is an error; convert one side with `as`.
+- An unsuffixed integer literal operand takes the type of the other operand when its value fits, so `b + 1` with a `byte b` is a `byte`.
+- Unsigned values cannot be negated with `-`.
+- `&`, `|`, and `^` also apply to two `boolean` operands, without short-circuiting.
+- `<`, `<=`, `>`, and `>=` compare numbers or `character`s. Strings are ordered with `compareTo`, not with operators.
+- `==` and `!=` compare two values of the same type, or two numbers after widening them to a common type.
+- `a op= b` computes `a op b` and requires the result to convert implicitly back to `a`'s type: `i += 1` is valid for an `integer i`, `i += 0.5` is an error.
+- `? :` has the type of its branches; numeric branches are widened to their common type.
 - `&&`, `||`, `??`, and `?.` short-circuit.
 - `==` compares values for primitives, strings, structs, and enums. For class instances it compares identity; use `equals()` for logical equality.
 - `>>` is an arithmetic shift for signed types and a logical shift for unsigned types. The shift count is masked to the operand's bit width.
@@ -433,7 +448,7 @@ Arguments are passed by value: a reference type passes a copy of the reference, 
 
 ### 10.3 Overloading
 
-Functions and methods may be overloaded by parameter count and types, not by return type alone. Resolution prefers an exact match, then implicit conversions (§4.2). If more than one candidate remains, the call is a compile error.
+Functions and methods may be overloaded by parameter count and types, not by return type alone. Resolution prefers an exact match, then implicit conversions (§4.2), and among conversions, a conversion to a smaller type: a `byte` argument selects `f(integer)` over `f(long)` and `f(double)`. An unsuffixed integer literal matches `integer` exactly and any other type that holds its value by conversion. A candidate is chosen when it is at least as good as every other candidate for every argument and better for at least one. If no single candidate is best, the call is a compile error.
 
 ### 10.4 Generic functions
 

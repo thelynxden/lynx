@@ -1,0 +1,26 @@
+void main()
+{
+    byte small = 300; //~ ERROR E0114
+    integer big = 3000000000; //~ ERROR E0114
+    integer overflow = 2147483647 + 1; //~ ERROR E0114 overflows
+    integer zero = 10 / 0; //~ ERROR E0115
+    integer x = 1.5; //~ ERROR E0103
+    float f = 1.5; //~ ERROR E0103
+    float g = 16777216;
+    long l = 5;
+    integer narrowed = l; //~ ERROR E0103
+    integer converted = l as integer;
+    boolean b = 1; //~ ERROR E0103
+    string s = 'c' as string; //~ ERROR E0120
+    integer mixed = 1 + true; //~ ERROR E0104
+    ulong u = 5uL;
+    var bad = l + u; //~ ERROR E0104
+    uinteger positive = 5u;
+    var negated = -positive; //~ ERROR E0104
+    integer n = !5; //~ ERROR E0104
+    var text = "count: " + 5;
+    var compare = "a" < "b"; //~ ERROR E0104
+    var choose = true ? 1 : "one"; //~ ERROR E0103
+    integer i = 0;
+    i += 0.5; //~ ERROR E0103
+}

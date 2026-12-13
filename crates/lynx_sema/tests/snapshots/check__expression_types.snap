@@ -1,0 +1,98 @@
+---
+source: crates/lynx_sema/tests/check.rs
+expression: dump
+---
+1:23 10 * 6 + 4 : integer
+1:23 10 * 6 : integer
+1:23 10 : integer
+1:28 6 : integer
+1:32 4 : integer
+5:12 a + b : integer
+5:12 a : integer
+5:16 b : integer
+10:12 a + b : long
+10:12 a : long
+10:16 b : long
+15:12 total / count : double
+15:12 total : double
+15:20 count : integer -> double
+20:14 10 : byte
+21:14 b + 1 : byte
+21:14 b : byte
+21:18 1 : byte
+22:14 -128 : integer -> byte
+22:15 128 : integer
+23:15 b : byte -> short
+24:17 add(1, 2) : integer
+24:21 1 : integer
+24:24 2 : integer
+25:16 add(3000000000, 1) : long
+25:20 3000000000 : long
+25:32 1 : long
+26:20 7 / 2 as double : double
+26:20 7 : double
+26:24 2 as double : double
+26:24 2 : integer
+27:21 (9.99 * 100) as integer : integer
+27:22 9.99 * 100 : double
+27:22 9.99 : double
+27:29 100 : double
+28:17 300 as ubyte : ubyte
+28:17 300 : integer
+29:20 'A' as integer : integer
+29:20 'A' : character
+30:25 4u : uinteger
+31:18 total + unsigned : long
+31:18 total : integer -> long
+31:26 unsigned : uinteger -> long
+32:22 "total: " + total + ", ok: " + true : string
+32:22 "total: " + total + ", ok: " : string
+32:22 "total: " + total : string
+32:22 "total: " : string
+32:34 total : integer
+32:42 ", ok: " : string
+32:53 true : boolean
+33:18 total > 2 && LIMIT == 64 || !(ratio < 1.0) : boolean
+33:18 total > 2 && LIMIT == 64 : boolean
+33:18 total > 2 : boolean
+33:18 total : integer
+33:26 2 : integer
+33:31 LIMIT == 64 : boolean
+33:31 LIMIT : integer
+33:40 64 : integer
+33:46 !(ratio < 1.0) : boolean
+33:48 ratio < 1.0 : boolean
+33:48 ratio : double
+33:56 1.0 : double
+34:20 (total << 2) | 0xF0 & ~3 : integer
+34:21 total << 2 : integer
+34:21 total : integer
+34:30 2 : integer
+34:35 0xF0 & ~3 : integer
+34:35 0xF0 : integer
+34:42 ~3 : integer
+34:43 3 : integer
+35:24 'z' : character
+36:23 letter > 'a' : boolean
+36:23 letter : character
+36:32 'a' : character
+37:22 ok ? total : 0 : integer
+37:22 ok : boolean
+37:27 total : integer
+37:35 0 : integer
+38:22 ok ? total : 1.5 : double
+38:22 ok : boolean
+38:27 total : integer -> double
+38:35 1.5 : double
+39:5 total += 5 : integer
+39:5 total : integer
+39:14 5 : integer
+40:5 total++ : integer
+40:5 total : integer
+41:5 println(average(10, 4)) : void
+41:13 average(10, 4) : double
+41:21 10 : double
+41:25 4 : integer
+42:5 println(message) : void
+42:13 message : string
+43:5 println() : void

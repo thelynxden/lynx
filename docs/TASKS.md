@@ -102,7 +102,7 @@ The harness fails if an expected diagnostic is missing or an unexpected one appe
 - [x] **T1.6** Emit `>` as single tokens with a "joined to next" flag (Grammar §2). *Test:* `List<List<integer>>` and `a >> b` lex as expected.
 - [x] **T1.7** Error recovery: an unknown character produces one diagnostic and lexing continues. *Test:* a file with three bad characters reports three errors.
 - [x] **T1.8** Accept a UTF-8 BOM and CRLF line endings; reject invalid UTF-8 with a clear error. *Test:* fixtures with BOM, CRLF, and invalid bytes.
-- [ ] **T1.9** Fuzz target for the lexer. *Test:* runs 10 minutes in nightly CI without panics.
+- [x] **T1.9** Fuzz target for the lexer. *Test:* runs 10 minutes in nightly CI without panics.
 - [x] **T1.10** `lynxc lex --dump <file>` for debugging. *Test:* all `docs/examples` files lex with no errors.
 
 ## Phase 2 — Parser and AST
@@ -118,23 +118,23 @@ The harness fails if an expected diagnostic is missing or an unexpected one appe
 - [x] **T2.9** Primary expressions: literals, `new` (objects, anonymous classes, arrays, `<>`), array literals, struct literals (Grammar §4.4), switch expressions with patterns, generic calls (§4.3), lambdas (§4.2). *Test:* snapshots plus ambiguity tests for each rule.
 - [x] **T2.10** Source printer that turns an AST back into formatted Lynx. *Test:* property test: parse, print, parse again gives the same AST for every test file.
 - [x] **T2.11** Error recovery quality: several independent syntax errors in one file are all reported, without cascades. *Test:* error tests with three errors each.
-- [ ] **T2.12** `lynxc parse --dump-ast <file>`; fuzz target for the parser. *Test:* every `docs/examples` file parses; fuzz runs in nightly CI.
+- [x] **T2.12** `lynxc parse --dump-ast <file>`; fuzz target for the parser. *Test:* every `docs/examples` file parses; fuzz runs in nightly CI.
 
 ## Phase 3 — Semantic analysis core
 
 Covers a single module with top-level functions, primitives, and statements. Later phases extend it.
 
-- [ ] **T3.1** Scopes and name resolution for locals, parameters, and top-level functions; the no-shadowing rule (Spec §6.3); a stub prelude with `println`. *Test:* error tests for undefined names and illegal shadowing.
-- [ ] **T3.2** Type representation and interning: all primitives, `void` as unit, nullable wrapper, arrays, named and generic types (shapes only for now). *Test:* unit tests for equality and interning.
-- [ ] **T3.3** Expression typing: literals with target typing (Spec §3.5), arithmetic, comparison, logical, bitwise, assignment, compound assignment, `++`/`--`. *Test:* `--dump-types` snapshots; error tests for mismatches and `byte b = 300;`.
-- [ ] **T3.4** Implicit widening conversions (§4.2) and `as` numeric conversions. *Test:* table-driven tests of every allowed and rejected conversion.
-- [ ] **T3.5** Statement checking: `boolean` conditions, return types, "not all paths return", `break`/`continue` outside loops, unreachable-code warnings. *Test:* error tests for each.
-- [ ] **T3.6** Definite assignment and `final` rules (§6.1). *Test:* error tests: read before assignment, `final` assigned twice, assignment in one branch only.
-- [ ] **T3.7** `var` inference, including the errors for `var x = null;` and `var f = () -> 1;` (§6.2). *Test:* snapshots and error tests.
-- [ ] **T3.8** Function overloading and resolution (§10.3), including ambiguity errors. *Test:* tests of exact matches, widening matches, and ambiguous calls.
-- [ ] **T3.9** Constant evaluation for constant expressions; integer literal range checks. *Test:* unit tests of the evaluator.
-- [ ] **T3.10** Entry-point validation for all eight `main` signatures (§5.2). *Test:* error tests for a missing or invalid `main`.
-- [ ] **T3.11** `lynxc check <file>`: runs everything up to semantic analysis and prints diagnostics. *Test:* error tests run through this command.
+- [x] **T3.1** Scopes and name resolution for locals, parameters, and top-level functions; the no-shadowing rule (Spec §6.3); a stub prelude with `println`. *Test:* error tests for undefined names and illegal shadowing.
+- [x] **T3.2** Type representation and interning: all primitives, `void` as unit, nullable wrapper, arrays, named and generic types (shapes only for now). *Test:* unit tests for equality and interning.
+- [x] **T3.3** Expression typing: literals with target typing (Spec §3.5), arithmetic, comparison, logical, bitwise, assignment, compound assignment, `++`/`--`. *Test:* `--dump-types` snapshots; error tests for mismatches and `byte b = 300;`.
+- [x] **T3.4** Implicit widening conversions (§4.2) and `as` numeric conversions. *Test:* table-driven tests of every allowed and rejected conversion.
+- [x] **T3.5** Statement checking: `boolean` conditions, return types, "not all paths return", `break`/`continue` outside loops, unreachable-code warnings. *Test:* error tests for each.
+- [x] **T3.6** Definite assignment and `final` rules (§6.1). *Test:* error tests: read before assignment, `final` assigned twice, assignment in one branch only.
+- [x] **T3.7** `var` inference, including the errors for `var x = null;` and `var f = () -> 1;` (§6.2). *Test:* snapshots and error tests.
+- [x] **T3.8** Function overloading and resolution (§10.3), including ambiguity errors. *Test:* tests of exact matches, widening matches, and ambiguous calls.
+- [x] **T3.9** Constant evaluation for constant expressions; integer literal range checks. *Test:* unit tests of the evaluator.
+- [x] **T3.10** Entry-point validation for all eight `main` signatures (§5.2). *Test:* error tests for a missing or invalid `main`.
+- [x] **T3.11** `lynxc check <file>`: runs everything up to semantic analysis and prints diagnostics. *Test:* error tests run through this command.
 
 ## Phase 4 — Lynx IR and lowering
 
