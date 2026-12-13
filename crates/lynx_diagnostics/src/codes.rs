@@ -85,6 +85,9 @@ error_codes! {
     E0134: "abstract class or method used incorrectly",
     E0135: "invalid superclass",
     E0136: "value may be null",
+    E0137: "invalid catch clause",
+    E0138: "invalid throw or resource",
+    E0139: "`return` inside `finally`",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

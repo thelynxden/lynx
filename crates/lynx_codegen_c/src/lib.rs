@@ -274,10 +274,15 @@ fn unsigned_of(ty: Type) -> &'static str {
 }
 
 fn signature(f: &Function) -> String {
+    signature_with(f, "")
+}
+
+/// `qualifier` goes on each parameter: `volatile` in definitions of functions with `try`.
+fn signature_with(f: &Function, qualifier: &str) -> String {
     let params: Vec<String> = f
         .params
         .iter()
-        .map(|&p| format!("{} l{}", c_type(f.local_type(p)), p.0))
+        .map(|&p| format!("{}{qualifier} l{}", c_type(f.local_type(p)), p.0))
         .collect();
     let params = if params.is_empty() {
         "void".to_string()
@@ -380,8 +385,14 @@ fn reachable(f: &Function) -> (Vec<usize>, HashSet<usize>) {
             Terminator::Branch {
                 then, otherwise, ..
             } => vec![*then, *otherwise],
-            Terminator::Return(_) | Terminator::Unreachable => vec![],
+            Terminator::Return(_) | Terminator::Throw(_) | Terminator::Unreachable => vec![],
         };
+        // A `try` region's handler is reached by a throw.
+        let handlers = f.blocks[block].insts.iter().filter_map(|inst| match inst {
+            Inst::TryEnter { handler } => Some(*handler),
+            _ => None,
+        });
+        let successors: Vec<BlockId> = successors.into_iter().chain(handlers).collect();
         for target in successors {
             targets.insert(target.0 as usize);
             stack.push(target.0 as usize);
@@ -392,7 +403,18 @@ fn reachable(f: &Function) -> (Vec<usize>, HashSet<usize>) {
 }
 
 fn emit_function(out: &mut String, program: &Program, f: &Function) {
-    writeln!(out, "{} {{", signature(f)).unwrap();
+    // `longjmp` back into a function loses changes to locals that are not `volatile`.
+    let handlers: Vec<BlockId> = f
+        .blocks
+        .iter()
+        .flat_map(|block| &block.insts)
+        .filter_map(|inst| match inst {
+            Inst::TryEnter { handler } => Some(*handler),
+            _ => None,
+        })
+        .collect();
+    let qualifier = if handlers.is_empty() { "" } else { " volatile" };
+    writeln!(out, "{} {{", signature_with(f, qualifier)).unwrap();
     for (index, local) in f.locals.iter().enumerate() {
         if f.params.contains(&LocalId(index as u32)) {
             continue;
@@ -404,11 +426,17 @@ fn emit_function(out: &mut String, program: &Program, f: &Function) {
             .unwrap_or_default();
         writeln!(
             out,
-            "    {} l{index} = {};{comment}",
+            "    {}{qualifier} l{index} = {};{comment}",
             c_type(local.ty),
             default_value(program, local.ty)
         )
         .unwrap();
+    }
+    for handler in &handlers {
+        writeln!(out, "    lynx_handler h{};", handler.0).unwrap();
+    }
+    if program.traces {
+        writeln!(out, "    lynx_trace_push({});", c_string(&f.name)).unwrap();
     }
     for index in 0..f.locals.len() {
         // Slots a path never reads would otherwise warn as unused.
@@ -422,12 +450,18 @@ fn emit_function(out: &mut String, program: &Program, f: &Function) {
         for inst in &f.blocks[block].insts {
             writeln!(out, "    {}", instruction(program, f, inst)).unwrap();
         }
-        writeln!(out, "    {}", terminator(&f.blocks[block].terminator)).unwrap();
+        writeln!(
+            out,
+            "    {}",
+            terminator(&f.blocks[block].terminator, program.traces)
+        )
+        .unwrap();
     }
     out.push_str("}\n");
 }
 
-fn terminator(terminator: &Terminator) -> String {
+fn terminator(terminator: &Terminator, traces: bool) -> String {
+    let leave = if traces { "lynx_trace_pop(); " } else { "" };
     match terminator {
         Terminator::Goto(target) => format!("goto bb{};", target.0),
         Terminator::Branch {
@@ -438,8 +472,9 @@ fn terminator(terminator: &Terminator) -> String {
             "if (l{}) goto bb{}; else goto bb{};",
             cond.0, then.0, otherwise.0
         ),
-        Terminator::Return(Some(value)) => format!("return l{};", value.0),
-        Terminator::Return(None) => "return;".to_string(),
+        Terminator::Return(Some(value)) => format!("{leave}return l{};", value.0),
+        Terminator::Return(None) => format!("{leave}return;"),
+        Terminator::Throw(value) => format!("lynx_throw(l{});", value.0),
         Terminator::Unreachable => "lynx_unreachable();".to_string(),
     }
 }
@@ -511,7 +546,13 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
         }
         Inst::Print {
             src: Some(src),
+            error: true,
+            ..
+        } => format!("lynx_eprintln(l{});", src.0),
+        Inst::Print {
+            src: Some(src),
             newline,
+            ..
         } => {
             let name = if *newline {
                 "lynx_println"
@@ -521,6 +562,16 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             format!("{name}(l{});", src.0)
         }
         Inst::Print { src: None, .. } => "lynx_println_empty();".to_string(),
+        Inst::TryEnter { handler } => format!(
+            "lynx_push_handler(&h{0}); if (setjmp(h{0}.jump)) goto bb{0};",
+            handler.0
+        ),
+        Inst::TryExit => "lynx_pop_handler();".to_string(),
+        Inst::CatchValue { dst } => format!("l{} = lynx_caught();", dst.0),
+        Inst::TypeName { dst, object } => {
+            format!("l{} = lynx_type_name(l{});", dst.0, object.0)
+        }
+        Inst::StackTrace { dst } => format!("l{} = lynx_stack_trace();", dst.0),
         Inst::Call { dst, func, args } => {
             let callee = &program.functions[func.0 as usize];
             let args: Vec<String> = args.iter().map(|a| format!("l{}", a.0)).collect();
@@ -778,27 +829,59 @@ fn convert(from: Type, to: Type, src: LocalId) -> String {
 }
 
 fn emit_entry(out: &mut String, program: &Program) {
+    // The runtime calls this for its own errors (overflow, bad indexes, ...).
+    out.push_str("void lynx_raise(int32_t kind, lynx_str message) {\n");
+    match program.raise {
+        Some(raise) => writeln!(
+            out,
+            "    {}(kind, message);",
+            program.functions[raise.0 as usize].symbol
+        )
+        .unwrap(),
+        // Nothing in this program can fail at run time.
+        None => out.push_str("    (void)kind;\n    (void)message;\n"),
+    }
+    out.push_str("    lynx_unreachable();\n}\n\n");
+
     out.push_str(
         "int lynx_program_main(int argc, char **argv) {\n    (void)argc;\n    (void)argv;\n",
     );
+    let takes_args = program.entry.as_ref().is_some_and(|e| e.takes_args);
+    if takes_args {
+        out.push_str("    lynx_array *volatile args = lynx_args(argc, argv);\n");
+    }
+    if let Some(uncaught) = program.uncaught {
+        // An exception that reaches the top is reported, and the program exits with 1.
+        writeln!(
+            out,
+            "    lynx_handler top;\n    lynx_push_handler(&top);\n    if (setjmp(top.jump)) {{\n        {}(lynx_caught());\n        return 1;\n    }}",
+            program.functions[uncaught.0 as usize].symbol
+        )
+        .unwrap();
+    }
     if let Some(init) = program.init {
         writeln!(out, "    {}();", program.functions[init.0 as usize].symbol).unwrap();
     }
+    let finish = if program.uncaught.is_some() {
+        "    lynx_pop_handler();\n"
+    } else {
+        ""
+    };
     match &program.entry {
         Some(entry) => {
             let main = &program.functions[entry.func.0 as usize].symbol;
-            let args = if entry.takes_args {
-                "lynx_args(argc, argv)"
-            } else {
-                ""
-            };
+            let args = if takes_args { "args" } else { "" };
             if entry.returns_exit_code {
-                writeln!(out, "    return (int){main}({args});").unwrap();
+                writeln!(
+                    out,
+                    "    int code = (int){main}({args});\n{finish}    return code;"
+                )
+                .unwrap();
             } else {
-                writeln!(out, "    {main}({args});\n    return 0;").unwrap();
+                writeln!(out, "    {main}({args});\n{finish}    return 0;").unwrap();
             }
         }
-        None => out.push_str("    return 0;\n"),
+        None => writeln!(out, "{finish}    return 0;").unwrap(),
     }
     out.push_str("}\n");
 }

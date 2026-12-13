@@ -60,7 +60,8 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 8: classes, interfaces, inheritance, and the garbage collector
 - [x] Phase 9: arrays, for-each, and `main(string[] args)`
 - [x] Phase 10: null safety: `T?`, `?.`, `??`, `!!`, and narrowing
-- [ ] Phase 11: exceptions
+- [x] Phase 11: exceptions, `try`/`catch`/`finally`, try-with-resources, and stack traces
+- [ ] Phase 12: lambdas, closures, and anonymous classes
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 

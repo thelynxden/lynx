@@ -2,6 +2,155 @@
 source: crates/lynx_driver/tests/pipeline.rs
 expression: ir
 ---
+class Exception extends Object { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class ArithmeticException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class OverflowException extends ArithmeticException { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class NullException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class IndexOutOfBoundsException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class CastException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+
+fn Object.toString(%0: object) -> str [lx_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lx_6Object_new__]
+bb0:
+  return
+
+fn __raise(%0: i32, %1: str) -> void [lx___raise__i32_str]
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: str
+  %6: object
+  %7: i32
+  %8: bool
+  %9: str
+  %10: object
+  %11: i32
+  %12: bool
+  %13: str
+  %14: object
+  %15: i32
+  %16: bool
+  %17: str
+  %18: object
+  %19: str
+  %20: object
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = eq %2, %3
+  branch %4, bb2, bb7
+bb1:
+  return
+bb2:
+  %5 = %1
+  %6 = new ArithmeticException
+  call ArithmeticException.new(%6, %5)
+  throw %6
+bb3:
+  %9 = %1
+  %10 = new OverflowException
+  call OverflowException.new(%10, %9)
+  throw %10
+bb4:
+  %13 = %1
+  %14 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%14, %13)
+  throw %14
+bb5:
+  %17 = %1
+  %18 = new NullException
+  call NullException.new(%18, %17)
+  throw %18
+bb6:
+  unreachable
+bb7:
+  %7 = const 1
+  %8 = eq %2, %7
+  branch %8, bb3, bb11
+bb8:
+  unreachable
+bb9:
+  goto bb1
+bb10:
+  unreachable
+bb11:
+  %11 = const 2
+  %12 = eq %2, %11
+  branch %12, bb4, bb15
+bb12:
+  unreachable
+bb13:
+  goto bb1
+bb14:
+  unreachable
+bb15:
+  %15 = const 3
+  %16 = eq %2, %15
+  branch %16, bb5, bb19
+bb16:
+  unreachable
+bb17:
+  goto bb1
+bb18:
+  unreachable
+bb19:
+  %19 = %1
+  %20 = new CastException
+  call CastException.new(%20, %19)
+  throw %20
+bb20:
+  unreachable
+bb21:
+  goto bb1
+bb22:
+  unreachable
+bb23:
+  goto bb1
+bb24:
+  unreachable
+
+fn __reportUncaught(%0: object) -> void [lx___reportUncaught__C9Exception]
+  %1: str
+  %2: object
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: str
+bb0:
+  %1 = const "Uncaught "
+  %2 = %0
+  %3 = call virtual #0(%2)
+  %4 = concat %1, %3
+  %5 = %0
+  %6 = call virtual #3(%5)
+  %7 = concat %4, %6
+  println_error %7
+  return
+
 fn show(%0: i32?) -> void [lx_show__Ni32]
   %1: i32?
   %2: bool
@@ -60,4 +209,123 @@ bb0:
   call show(%3)
   %4 = null
   call show(%4)
+  return
+
+fn Exception.new(%0: object, %1: str) -> void [lx_9Exception_new__str]
+  %2: str
+  %3: object
+bb0:
+  %2 = %1
+  %3 = null
+  call Exception.new(%0, %2, %3)
+  return
+
+fn Exception.new(%0: object, %1: str, %2: object) -> void [lx_9Exception_new__str_NC9Exception]
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: object
+  %8: object
+  %9: str
+bb0:
+  call Object.new(%0)
+  %3 = const ""
+  %0->message = %3
+  %4 = const ""
+  %0->trace = %4
+  %5 = %0
+  %6 = %1
+  %5->message = %6
+  %7 = %0
+  %8 = %2
+  %7->cause = %8
+  %9 = stack_trace
+  %0->trace = %9
+  return
+
+fn Exception.getStackTrace(%0: object) -> str [lx_9Exception_getStackTrace__]
+  %1: str
+bb0:
+  %1 = %0->trace
+  return %1
+bb1:
+  unreachable
+
+fn Exception.toString(%0: object) -> str [lx_9Exception_toString__]
+  %1: str (name)
+  %2: object
+  %3: str
+  %4: str
+  %5: str
+  %6: bool
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+bb0:
+  %2 = %0
+  %3 = type_name %2
+  %1 = %3
+  %5 = %0->message
+  %6 = str.is_empty %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = %1
+  %4 = %7
+  goto bb3
+bb2:
+  %8 = %1
+  %9 = const ": "
+  %10 = concat %8, %9
+  %11 = %0->message
+  %12 = concat %10, %11
+  %4 = %12
+  goto bb3
+bb3:
+  return %4
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn ArithmeticException.new(%0: object, %1: str) -> void [lx_19ArithmeticException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn OverflowException.new(%0: object, %1: str) -> void [lx_17OverflowException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call ArithmeticException.new(%0, %2)
+  return
+
+fn NullException.new(%0: object, %1: str) -> void [lx_13NullException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lx_25IndexOutOfBoundsException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn CastException.new(%0: object, %1: str) -> void [lx_13CastException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
   return

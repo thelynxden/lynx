@@ -46,8 +46,18 @@ pub fn prune(mut program: Program) -> Program {
                 }
             }
         }
+        // Anything that can throw needs the functions that raise and report exceptions.
+        if functions
+            .iter()
+            .any(|&f| can_throw(&program.functions[f.0 as usize]))
+        {
+            for hook in [program.raise, program.uncaught].into_iter().flatten() {
+                if !functions.contains(&hook) {
+                    work.push(hook);
+                }
+            }
+        }
         // Any method in the vtable of a class in use may run through a virtual call.
-        let before = work.len();
         for &class in &classes {
             let def = &program.classes[class.0 as usize];
             let itables = def.itables.iter().flat_map(|(_, slots)| slots);
@@ -57,7 +67,7 @@ pub fn prune(mut program: Program) -> Program {
                 }
             }
         }
-        if work.len() == before {
+        if work.is_empty() {
             break;
         }
     }
@@ -126,5 +136,28 @@ pub fn prune(mut program: Program) -> Program {
         entry.func = func(entry.func);
     }
     program.init = program.init.map(func);
+    let keep = |hook: Option<FuncId>| hook.filter(|f| function_map[f.0 as usize].is_some());
+    program.raise = keep(program.raise).map(func);
+    program.uncaught = keep(program.uncaught).map(func);
     program
+}
+
+/// Whether running `f` can throw an exception, including the runtime's own errors.
+fn can_throw(f: &Function) -> bool {
+    f.blocks.iter().any(|block| {
+        matches!(block.terminator, Terminator::Throw(_))
+            || block.insts.iter().any(|inst| match inst {
+                Inst::Binary { op, overflow, .. } => {
+                    *overflow == Overflow::Trap || matches!(op, BinOp::Div | BinOp::Rem)
+                }
+                Inst::Unary { overflow, .. } => *overflow == Overflow::Trap,
+                Inst::StrOp { op, .. } => *op == StrOp::Substring,
+                Inst::NewArray { .. }
+                | Inst::ArrayGet { .. }
+                | Inst::ArraySet { .. }
+                | Inst::CheckNull { .. }
+                | Inst::CheckCast { .. } => true,
+                _ => false,
+            })
+    })
 }

@@ -23,7 +23,12 @@ pub use checker::{
 /// converted. Used by `lynxc check --dump-types` and snapshot tests.
 pub fn dump_types(module: &Module, checked: &Checked, sources: &SourceMap) -> String {
     let file = sources.file(module.file);
-    let mut exprs: Vec<_> = checked.expr_types.iter().collect();
+    // Only the program's own file; library code such as `lynx:core` is not shown.
+    let mut exprs: Vec<_> = checked
+        .expr_types
+        .iter()
+        .filter(|(id, _)| module.ast[**id].span.file == module.file)
+        .collect();
     exprs.sort_by_key(|(id, _)| {
         let span = module.ast[**id].span;
         (span.start, std::cmp::Reverse(span.end))

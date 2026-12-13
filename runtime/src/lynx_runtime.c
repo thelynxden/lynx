@@ -32,13 +32,23 @@ LYNX_NORETURN static void lynx_fatal(const char *message) {
     exit(1);
 }
 
-void lynx_overflow(void) { lynx_fatal("Uncaught OverflowException: integer overflow"); }
+/* Runtime errors become lynx:core exceptions: 0 arithmetic, 1 overflow, 2 index out of
+ * bounds, 3 null, 4 cast (see `__raise` in stdlib/core.lynx). */
+enum { LYNX_ARITHMETIC, LYNX_OVERFLOW, LYNX_INDEX, LYNX_NULL, LYNX_CAST };
 
-void lynx_division_by_zero(void) { lynx_fatal("Uncaught ArithmeticException: division by zero"); }
+/* The message is copied: callers format it in a stack buffer. */
+LYNX_NORETURN static void lynx_raise_text(int32_t kind, const char *message) {
+    lynx_raise(kind, lynx_str_concat(lynx_str_lit(message, (int64_t)strlen(message)),
+                                     lynx_str_lit("", 0)));
+}
+
+void lynx_overflow(void) { lynx_raise_text(LYNX_OVERFLOW, "integer overflow"); }
+
+void lynx_division_by_zero(void) { lynx_raise_text(LYNX_ARITHMETIC, "division by zero"); }
 
 void lynx_unreachable(void) { lynx_fatal("Internal error: reached unreachable code"); }
 
-void lynx_null_exception(void) { lynx_fatal("Uncaught NullException: the value is null"); }
+void lynx_null_exception(void) { lynx_raise_text(LYNX_NULL, "the value is null"); }
 
 /* Memory for string bytes: the collector does not scan it for pointers. */
 static char *lynx_alloc(size_t size) {
@@ -461,17 +471,15 @@ lynx_str lynx_str_substring(lynx_str s, int32_t start, int32_t end) {
     char message[160];
     if (start < 0 || end > s.len || start > end) {
         snprintf(message, sizeof message,
-                 "Uncaught IndexOutOfBoundsException: substring(%" PRId32 ", %" PRId32
-                 ") is out of range for a string of length %" PRId64,
+                 "substring(%" PRId32 ", %" PRId32 ") is out of range for a string of length %" PRId64,
                  start, end, s.len);
-        lynx_fatal(message);
+        lynx_raise_text(LYNX_INDEX, message);
     }
     if (!lynx_is_boundary(s, start) || !lynx_is_boundary(s, end)) {
         snprintf(message, sizeof message,
-                 "Uncaught IndexOutOfBoundsException: substring(%" PRId32 ", %" PRId32
-                 ") does not start and end at character boundaries",
+                 "substring(%" PRId32 ", %" PRId32 ") does not start and end at character boundaries",
                  start, end);
-        lynx_fatal(message);
+        lynx_raise_text(LYNX_INDEX, message);
     }
     return lynx_str_lit(s.data + start, (int64_t)end - start);
 }
@@ -480,8 +488,8 @@ lynx_array *lynx_new_array(int32_t length, size_t element_size) {
     if (length < 0) {
         char message[96];
         snprintf(message, sizeof message,
-                 "Uncaught IndexOutOfBoundsException: array length %" PRId32 " is negative", length);
-        lynx_fatal(message);
+                 "array length %" PRId32 " is negative", length);
+        lynx_raise_text(LYNX_INDEX, message);
     }
     lynx_array *array =
         (lynx_array *)lynx_alloc_object(sizeof(lynx_array) + (size_t)length * element_size);
@@ -492,10 +500,8 @@ lynx_array *lynx_new_array(int32_t length, size_t element_size) {
 void lynx_index_out_of_bounds(int32_t index, int32_t length) {
     char message[128];
     snprintf(message, sizeof message,
-             "Uncaught IndexOutOfBoundsException: index %" PRId32
-             " is out of range for an array of length %" PRId32,
-             index, length);
-    lynx_fatal(message);
+             "index %" PRId32 " is out of range for an array of length %" PRId32, index, length);
+    lynx_raise_text(LYNX_INDEX, message);
 }
 
 lynx_array *lynx_args(int argc, char **argv) {
@@ -529,9 +535,9 @@ bool lynx_is_interface(void *object, int32_t interface) {
 LYNX_NORETURN static void lynx_cast_failed(void *object, lynx_str target) {
     lynx_str name = ((const lynx_object *)object)->klass->name;
     char message[512];
-    snprintf(message, sizeof message, "Uncaught CastException: %.*s cannot be cast to %.*s",
-             (int)name.len, name.data, (int)target.len, target.data);
-    lynx_fatal(message);
+    snprintf(message, sizeof message, "%.*s cannot be cast to %.*s", (int)name.len, name.data,
+             (int)target.len, target.data);
+    lynx_raise_text(LYNX_CAST, message);
 }
 
 void lynx_cast_class(void *object, const lynx_class *klass) {
@@ -541,6 +547,69 @@ void lynx_cast_class(void *object, const lynx_class *klass) {
 void lynx_cast_interface(void *object, int32_t interface, lynx_str target) {
     if (!lynx_is_interface(object, interface)) lynx_cast_failed(object, target);
 }
+
+/* ----- Exceptions (Specification 20): a stack of setjmp handlers ----- */
+
+static lynx_handler *lynx_handlers = NULL;
+static void *lynx_exception = NULL;
+
+/* The running functions, for stack traces; deeper calls are counted but not named. */
+#define LYNX_TRACE_MAX 4096
+static const char *lynx_trace[LYNX_TRACE_MAX];
+static int32_t lynx_trace_depth = 0;
+
+void lynx_push_handler(lynx_handler *handler) {
+    handler->previous = lynx_handlers;
+    handler->trace_depth = lynx_trace_depth;
+    lynx_handlers = handler;
+}
+
+void lynx_pop_handler(void) { lynx_handlers = lynx_handlers->previous; }
+
+void lynx_throw(void *exception) {
+    lynx_handler *handler = lynx_handlers;
+    if (handler == NULL) {
+        lynx_fatal("Uncaught exception");
+    }
+    lynx_handlers = handler->previous;
+    lynx_exception = exception;
+    lynx_trace_depth = handler->trace_depth;
+    longjmp(handler->jump, 1);
+}
+
+void *lynx_caught(void) { return lynx_exception; }
+
+void lynx_trace_push(const char *name) {
+    if (lynx_trace_depth >= 0 && lynx_trace_depth < LYNX_TRACE_MAX) {
+        lynx_trace[lynx_trace_depth] = name;
+    }
+    lynx_trace_depth++;
+}
+
+void lynx_trace_pop(void) { lynx_trace_depth--; }
+
+static bool lynx_ends_with(const char *text, const char *suffix) {
+    size_t text_len = strlen(text), suffix_len = strlen(suffix);
+    return text_len >= suffix_len && strcmp(text + text_len - suffix_len, suffix) == 0;
+}
+
+/* Same text as `stack_trace` in crates/lynx_ir/src/interp.rs: the exception constructors
+ * and `__raise` creating the trace are left out. */
+lynx_str lynx_stack_trace(void) {
+    int32_t top = lynx_trace_depth < LYNX_TRACE_MAX ? lynx_trace_depth : LYNX_TRACE_MAX;
+    while (top > 0 && (lynx_ends_with(lynx_trace[top - 1], ".new") ||
+                       strcmp(lynx_trace[top - 1], "__raise") == 0)) {
+        top--;
+    }
+    lynx_str text = lynx_str_lit("", 0);
+    for (int32_t i = top - 1; i >= 0; i--) {
+        text = lynx_str_concat(text, lynx_str_lit("\n    at ", 8));
+        text = lynx_str_concat(text, lynx_str_lit(lynx_trace[i], (int64_t)strlen(lynx_trace[i])));
+    }
+    return text;
+}
+
+lynx_str lynx_type_name(void *object) { return ((const lynx_object *)object)->klass->name; }
 
 lynx_str lynx_object_to_string(void *object) {
     const lynx_object *header = (const lynx_object *)object;
@@ -559,6 +628,14 @@ void lynx_println(lynx_str text) {
 }
 
 void lynx_println_empty(void) { fputc('\n', stdout); }
+
+void lynx_eprintln(lynx_str text) {
+    /* Standard output first, so the two streams appear in order. */
+    fflush(stdout);
+    fwrite(text.data, 1, (size_t)text.len, stderr);
+    fputc('\n', stderr);
+    fflush(stderr);
+}
 
 int main(int argc, char **argv) {
     /* Substrings point into the middle of their text, which must keep it alive. */

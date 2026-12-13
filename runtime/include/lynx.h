@@ -12,6 +12,7 @@
 #define LYNX_H
 
 #include <math.h>
+#include <setjmp.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -98,6 +99,30 @@ static inline int32_t lynx_index(const lynx_array *array, int32_t index) {
     return index;
 }
 
+/* ----- Exceptions (Specification 20) ----- */
+
+/* A `try` region's handler: where a throw jumps back to. */
+typedef struct lynx_handler {
+    jmp_buf jump;
+    struct lynx_handler *previous;
+    int32_t trace_depth;
+} lynx_handler;
+
+void lynx_push_handler(lynx_handler *handler);
+void lynx_pop_handler(void);
+/* Jumps to the innermost handler, which is popped first. */
+LYNX_NORETURN void lynx_throw(void *exception);
+/* The exception a handler caught. */
+void *lynx_caught(void);
+/* Defined by the generated code: throws the lynx:core exception for a runtime error. */
+LYNX_NORETURN void lynx_raise(int32_t kind, lynx_str message);
+
+/* Stack traces in debug builds: functions record their names as they run. */
+void lynx_trace_push(const char *name);
+void lynx_trace_pop(void);
+lynx_str lynx_stack_trace(void);
+lynx_str lynx_type_name(void *object);
+
 /* `object as T`: stops with CastException unless the object is a `T` named `target`. */
 void lynx_cast_class(void *object, const lynx_class *klass);
 void lynx_cast_interface(void *object, int32_t interface, lynx_str target);
@@ -128,6 +153,8 @@ lynx_str lynx_str_substring(lynx_str s, int32_t start, int32_t end);
 void lynx_print(lynx_str text);
 void lynx_println(lynx_str text);
 void lynx_println_empty(void);
+/* A line on standard error. */
+void lynx_eprintln(lynx_str text);
 
 /* An integer as a character; invalid code points become U+FFFD. */
 uint32_t lynx_char_from_i64(int64_t value);

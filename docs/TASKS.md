@@ -211,14 +211,14 @@ Covers a single module with top-level functions, primitives, and statements. Lat
 
 ## Phase 11 — Exceptions
 
-- [ ] **T11.1** Built-in `Exception` hierarchy in `lynx:core` (§20.2), with `message` and `cause`. *Test:* run tests constructing and inspecting exceptions.
-- [ ] **T11.2** `throw`, and `try`/`catch`/`finally` in the C backend using a runtime stack of `setjmp` handlers. Locals that are changed inside `try` and read in `catch` or `finally` must be `volatile` in the generated C, or values are lost. *Test:* run tests, including a value changed in `try` and printed in `catch`.
-- [ ] **T11.3** `finally` on normal exit, exception, `return`, `break`, and `continue`. *Test:* run test for each path.
-- [ ] **T11.4** Multi-catch, catch ordering, the unreachable-catch error, `final` catch variables, and the error for `return` inside `finally`. *Test:* run and error tests.
-- [ ] **T11.5** Try-with-resources with `Closeable`: reverse closing order, and the original exception wins when `close()` also throws. *Test:* run tests.
-- [ ] **T11.6** Uncaught exceptions print type, message, and stack trace to standard error and exit with code 1 (§5.2). *Test:* run test with `exit-code: 1` and `stderr-contains`.
-- [ ] **T11.7** Stack traces in Debug builds (DbgHelp on Windows, `backtrace` on POSIX). *Test:* stderr contains function names.
-- [ ] **T11.8** Convert earlier fatal errors into exceptions: `OverflowException`, `ArithmeticException`, `IndexOutOfBoundsException`, `NullException`, `CastException`. *Test:* each is caught in a run test.
+- [x] **T11.1** Built-in `Exception` hierarchy in `lynx:core` (§20.2), with `message` and `cause`. *Test:* run tests constructing and inspecting exceptions.
+- [x] **T11.2** `throw`, and `try`/`catch`/`finally` in the C backend using a runtime stack of `setjmp` handlers. Locals that are changed inside `try` and read in `catch` or `finally` must be `volatile` in the generated C, or values are lost. *Test:* run tests, including a value changed in `try` and printed in `catch`.
+- [x] **T11.3** `finally` on normal exit, exception, `return`, `break`, and `continue`. *Test:* run test for each path.
+- [x] **T11.4** Multi-catch, catch ordering, the unreachable-catch error, `final` catch variables, and the error for `return` inside `finally`. *Test:* run and error tests.
+- [x] **T11.5** Try-with-resources with `Closeable`: reverse closing order, and the original exception wins when `close()` also throws. *Test:* run tests.
+- [x] **T11.6** Uncaught exceptions print type, message, and stack trace to standard error and exit with code 1 (§5.2). *Test:* run test with `exit-code: 1` and `stderr-contains`.
+- [x] **T11.7** Stack traces in Debug builds (a runtime stack of function names rather than DbgHelp or `backtrace`, so every compiler and the interpreter print the same trace; Architecture §4.1). *Test:* stderr contains function names.
+- [x] **T11.8** Convert earlier fatal errors into exceptions: `OverflowException`, `ArithmeticException`, `IndexOutOfBoundsException`, `NullException`, `CastException`. *Test:* each is caught in a run test.
 
 ## Phase 12 — Lambdas, closures, and anonymous classes
 

@@ -11,50 +11,97 @@ typedef struct lx_struct0 { /* Point */
 typedef struct lx_class0 { /* Object */
     lynx_object header;
 } lx_class0;
-typedef struct lx_class1 { /* Counter */
+typedef struct lx_class1 { /* Exception */
+    lynx_object header;
+    lynx_str f0; /* message */
+    void * f1; /* cause */
+    lynx_str f2; /* trace */
+} lx_class1;
+typedef struct lx_class2 { /* ArithmeticException */
+    lynx_object header;
+    lynx_str f0; /* message */
+    void * f1; /* cause */
+    lynx_str f2; /* trace */
+} lx_class2;
+typedef struct lx_class3 { /* OverflowException */
+    lynx_object header;
+    lynx_str f0; /* message */
+    void * f1; /* cause */
+    lynx_str f2; /* trace */
+} lx_class3;
+typedef struct lx_class4 { /* NullException */
+    lynx_object header;
+    lynx_str f0; /* message */
+    void * f1; /* cause */
+    lynx_str f2; /* trace */
+} lx_class4;
+typedef struct lx_class5 { /* IndexOutOfBoundsException */
+    lynx_object header;
+    lynx_str f0; /* message */
+    void * f1; /* cause */
+    lynx_str f2; /* trace */
+} lx_class5;
+typedef struct lx_class6 { /* CastException */
+    lynx_object header;
+    lynx_str f0; /* message */
+    void * f1; /* cause */
+    lynx_str f2; /* trace */
+} lx_class6;
+typedef struct lx_class7 { /* Counter */
     lynx_object header;
     int32_t f0; /* count */
     lynx_str f1; /* label */
     lx_struct0 f2; /* where */
-} lx_class1;
-typedef struct lx_class2 { /* Settings */
+} lx_class7;
+typedef struct lx_class8 { /* Settings */
     lynx_object header;
     bool f0; /* verbose */
     int32_t f1; /* level */
-} lx_class2;
-typedef struct lx_class3 { /* Animal */
+} lx_class8;
+typedef struct lx_class9 { /* Animal */
     lynx_object header;
     lynx_str f0; /* name */
     int32_t f1; /* legs */
-} lx_class3;
-typedef struct lx_class4 { /* Dog */
-    lynx_object header;
-    lynx_str f0; /* name */
-    int32_t f1; /* legs */
-    int32_t f2; /* tricks */
-} lx_class4;
-typedef struct lx_class5 { /* Puppy */
+} lx_class9;
+typedef struct lx_class10 { /* Dog */
     lynx_object header;
     lynx_str f0; /* name */
     int32_t f1; /* legs */
     int32_t f2; /* tricks */
-} lx_class5;
-typedef struct lx_class6 { /* Bird */
+} lx_class10;
+typedef struct lx_class11 { /* Puppy */
     lynx_object header;
     lynx_str f0; /* name */
     int32_t f1; /* legs */
-} lx_class6;
+    int32_t f2; /* tricks */
+} lx_class11;
+typedef struct lx_class12 { /* Bird */
+    lynx_object header;
+    lynx_str f0; /* name */
+    int32_t f1; /* legs */
+} lx_class12;
 static int32_t lx_g_7Counter_created = 0;
 static lynx_str lx_6Object_toString__(void * l0);
 static int32_t lx_6Object_hashCode__(void * l0);
 static bool lx_6Object_equals__NC6Object(void * l0, void * l1);
 static void lx_6Object_new__(void * l0);
+static void lx___raise__i32_str(int32_t l0, lynx_str l1);
+static void lx___reportUncaught__C9Exception(void * l0);
 static void lx_feed__C6Animal(void * l0);
 static void lx_kind__C6Animal(void * l0);
 static void lx_kind__C3Dog(void * l0);
 static void lx_kind__C6Object(void * l0);
 static void lx_rename__C3Dog(void * l0);
 static void lx_main__(void);
+static void lx_9Exception_new__str(void * l0, lynx_str l1);
+static void lx_9Exception_new__str_NC9Exception(void * l0, lynx_str l1, void * l2);
+static lynx_str lx_9Exception_getStackTrace__(void * l0);
+static lynx_str lx_9Exception_toString__(void * l0);
+static void lx_19ArithmeticException_new__str(void * l0, lynx_str l1);
+static void lx_17OverflowException_new__str(void * l0, lynx_str l1);
+static void lx_13NullException_new__str(void * l0, lynx_str l1);
+static void lx_25IndexOutOfBoundsException_new__str(void * l0, lynx_str l1);
+static void lx_13CastException_new__str(void * l0, lynx_str l1);
 static void lx_7Counter_new__(void * l0);
 static void lx_7Counter_new__i32(void * l0, int32_t l1);
 static void lx_7Counter_increment__(void * l0);
@@ -78,15 +125,27 @@ static void lx__init(void);
 static lynx_str lx__str_S0(lx_struct0 l0);
 static const lynx_fn lx_vtable0[] = {(lynx_fn)lx_6Object_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object};
 static const lynx_class lx_class0_info = {{"Object", 6}, NULL, lx_vtable0, NULL, 0, sizeof(lx_class0)};
-static const lynx_fn lx_vtable1[] = {(lynx_fn)lx_6Object_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_7Counter_increment__, (lynx_fn)lx_7Counter_get__};
-static const lynx_class lx_class1_info = {{"Counter", 7}, &lx_class0_info, lx_vtable1, NULL, 0, sizeof(lx_class1)};
-static const lynx_fn lx_vtable2[] = {(lynx_fn)lx_6Object_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object};
-static const lynx_class lx_class2_info = {{"Settings", 8}, &lx_class0_info, lx_vtable2, NULL, 0, sizeof(lx_class2)};
-static const lynx_fn lx_vtable3[] = {(lynx_fn)lx_6Animal_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, NULL, (lynx_fn)lx_6Animal_describe__, (lynx_fn)lx_6Animal_getLegs__};
-static const lynx_class lx_class3_info = {{"Animal", 6}, &lx_class0_info, lx_vtable3, NULL, 0, sizeof(lx_class3)};
-static const lynx_fn lx_vtable4[] = {(lynx_fn)lx_6Animal_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_3Dog_sound__, (lynx_fn)lx_6Animal_describe__, (lynx_fn)lx_6Animal_getLegs__, (lynx_fn)lx_3Dog_learn__, (lynx_fn)lx_3Dog_getTricks__};
-static const lynx_class lx_class4_info = {{"Dog", 3}, &lx_class3_info, lx_vtable4, NULL, 0, sizeof(lx_class4)};
-static const lynx_fn lx_vtable5[] = {(lynx_fn)lx_6Animal_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_5Puppy_sound__, (lynx_fn)lx_5Puppy_describe__, (lynx_fn)lx_6Animal_getLegs__, (lynx_fn)lx_3Dog_learn__, (lynx_fn)lx_3Dog_getTricks__};
-static const lynx_class lx_class5_info = {{"Puppy", 5}, &lx_class4_info, lx_vtable5, NULL, 0, sizeof(lx_class5)};
-static const lynx_fn lx_vtable6[] = {(lynx_fn)lx_6Animal_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_4Bird_sound__, (lynx_fn)lx_6Animal_describe__, (lynx_fn)lx_6Animal_getLegs__};
-static const lynx_class lx_class6_info = {{"Bird", 4}, &lx_class3_info, lx_vtable6, NULL, 0, sizeof(lx_class6)};
+static const lynx_fn lx_vtable1[] = {(lynx_fn)lx_9Exception_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_9Exception_getStackTrace__};
+static const lynx_class lx_class1_info = {{"Exception", 9}, &lx_class0_info, lx_vtable1, NULL, 0, sizeof(lx_class1)};
+static const lynx_fn lx_vtable2[] = {(lynx_fn)lx_9Exception_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_9Exception_getStackTrace__};
+static const lynx_class lx_class2_info = {{"ArithmeticException", 19}, &lx_class1_info, lx_vtable2, NULL, 0, sizeof(lx_class2)};
+static const lynx_fn lx_vtable3[] = {(lynx_fn)lx_9Exception_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_9Exception_getStackTrace__};
+static const lynx_class lx_class3_info = {{"OverflowException", 17}, &lx_class2_info, lx_vtable3, NULL, 0, sizeof(lx_class3)};
+static const lynx_fn lx_vtable4[] = {(lynx_fn)lx_9Exception_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_9Exception_getStackTrace__};
+static const lynx_class lx_class4_info = {{"NullException", 13}, &lx_class1_info, lx_vtable4, NULL, 0, sizeof(lx_class4)};
+static const lynx_fn lx_vtable5[] = {(lynx_fn)lx_9Exception_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_9Exception_getStackTrace__};
+static const lynx_class lx_class5_info = {{"IndexOutOfBoundsException", 25}, &lx_class1_info, lx_vtable5, NULL, 0, sizeof(lx_class5)};
+static const lynx_fn lx_vtable6[] = {(lynx_fn)lx_9Exception_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_9Exception_getStackTrace__};
+static const lynx_class lx_class6_info = {{"CastException", 13}, &lx_class1_info, lx_vtable6, NULL, 0, sizeof(lx_class6)};
+static const lynx_fn lx_vtable7[] = {(lynx_fn)lx_6Object_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_7Counter_increment__, (lynx_fn)lx_7Counter_get__};
+static const lynx_class lx_class7_info = {{"Counter", 7}, &lx_class0_info, lx_vtable7, NULL, 0, sizeof(lx_class7)};
+static const lynx_fn lx_vtable8[] = {(lynx_fn)lx_6Object_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object};
+static const lynx_class lx_class8_info = {{"Settings", 8}, &lx_class0_info, lx_vtable8, NULL, 0, sizeof(lx_class8)};
+static const lynx_fn lx_vtable9[] = {(lynx_fn)lx_6Animal_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, NULL, (lynx_fn)lx_6Animal_describe__, (lynx_fn)lx_6Animal_getLegs__};
+static const lynx_class lx_class9_info = {{"Animal", 6}, &lx_class0_info, lx_vtable9, NULL, 0, sizeof(lx_class9)};
+static const lynx_fn lx_vtable10[] = {(lynx_fn)lx_6Animal_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_3Dog_sound__, (lynx_fn)lx_6Animal_describe__, (lynx_fn)lx_6Animal_getLegs__, (lynx_fn)lx_3Dog_learn__, (lynx_fn)lx_3Dog_getTricks__};
+static const lynx_class lx_class10_info = {{"Dog", 3}, &lx_class9_info, lx_vtable10, NULL, 0, sizeof(lx_class10)};
+static const lynx_fn lx_vtable11[] = {(lynx_fn)lx_6Animal_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_5Puppy_sound__, (lynx_fn)lx_5Puppy_describe__, (lynx_fn)lx_6Animal_getLegs__, (lynx_fn)lx_3Dog_learn__, (lynx_fn)lx_3Dog_getTricks__};
+static const lynx_class lx_class11_info = {{"Puppy", 5}, &lx_class10_info, lx_vtable11, NULL, 0, sizeof(lx_class11)};
+static const lynx_fn lx_vtable12[] = {(lynx_fn)lx_6Animal_toString__, (lynx_fn)lx_6Object_hashCode__, (lynx_fn)lx_6Object_equals__NC6Object, (lynx_fn)lx_4Bird_sound__, (lynx_fn)lx_6Animal_describe__, (lynx_fn)lx_6Animal_getLegs__};
+static const lynx_class lx_class12_info = {{"Bird", 4}, &lx_class9_info, lx_vtable12, NULL, 0, sizeof(lx_class12)};

@@ -1,0 +1,178 @@
+// lynx:core, the part written in Lynx (Specification §5.3, §20).
+//
+// The compiler adds these declarations to every program. Functions named with `__` are
+// used by the compiler and runtime. `typeName`, `stackTrace`, and `printError` are compiler
+// intrinsics that only this file can call.
+
+/// The root of every exception (Specification §20.2).
+class Exception
+{
+    public final string message;
+    public final Exception? cause;
+    private final string trace;
+
+    public Exception()
+    {
+        this("", null);
+    }
+
+    public Exception(string message)
+    {
+        this(message, null);
+    }
+
+    public Exception(string message, Exception? cause)
+    {
+        this.message = message;
+        this.cause = cause;
+        trace = stackTrace();
+    }
+
+    /// The functions that were running when the exception was created, innermost first,
+    /// one `\n    at name` line each. Empty in release builds.
+    public string getStackTrace()
+    {
+        return trace;
+    }
+
+    /// The exception's type, then its message: `IndexOutOfBoundsException: index 3 ...`.
+    @Override
+    public string toString()
+    {
+        string name = typeName(this);
+        return message.isEmpty() ? name : name + ": " + message;
+    }
+}
+
+class ArithmeticException extends Exception
+{
+    public ArithmeticException()
+    {
+        super();
+    }
+
+    public ArithmeticException(string message)
+    {
+        super(message);
+    }
+
+    public ArithmeticException(string message, Exception? cause)
+    {
+        super(message, cause);
+    }
+}
+
+class OverflowException extends ArithmeticException
+{
+    public OverflowException()
+    {
+        super();
+    }
+
+    public OverflowException(string message)
+    {
+        super(message);
+    }
+
+    public OverflowException(string message, Exception? cause)
+    {
+        super(message, cause);
+    }
+}
+
+class NullException extends Exception
+{
+    public NullException()
+    {
+        super();
+    }
+
+    public NullException(string message)
+    {
+        super(message);
+    }
+
+    public NullException(string message, Exception? cause)
+    {
+        super(message, cause);
+    }
+}
+
+class IndexOutOfBoundsException extends Exception
+{
+    public IndexOutOfBoundsException()
+    {
+        super();
+    }
+
+    public IndexOutOfBoundsException(string message)
+    {
+        super(message);
+    }
+
+    public IndexOutOfBoundsException(string message, Exception? cause)
+    {
+        super(message, cause);
+    }
+}
+
+class CastException extends Exception
+{
+    public CastException()
+    {
+        super();
+    }
+
+    public CastException(string message)
+    {
+        super(message);
+    }
+
+    public CastException(string message, Exception? cause)
+    {
+        super(message, cause);
+    }
+}
+
+class InvalidStateException extends Exception
+{
+    public InvalidStateException()
+    {
+        super();
+    }
+
+    public InvalidStateException(string message)
+    {
+        super(message);
+    }
+
+    public InvalidStateException(string message, Exception? cause)
+    {
+        super(message, cause);
+    }
+}
+
+/// A resource that try-with-resources closes (Specification §20.5).
+interface Closeable
+{
+    void close();
+}
+
+/// Throws the exception for a runtime error the program did not check for.
+void __raise(integer kind, string message)
+{
+    switch (kind)
+    {
+        case 0 -> throw new ArithmeticException(message);
+        case 1 -> throw new OverflowException(message);
+        case 2 -> throw new IndexOutOfBoundsException(message);
+        case 3 -> throw new NullException(message);
+        default -> throw new CastException(message);
+    }
+}
+
+/// Reports an exception that reached the top of the program (Specification §5.2).
+void __reportUncaught(Exception error)
+{
+    printError("Uncaught " + error.toString() + error.getStackTrace());
+}

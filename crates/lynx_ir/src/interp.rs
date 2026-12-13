@@ -47,7 +47,7 @@ impl PartialEq for Object {
 }
 
 /// Why a program stopped early.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Trap {
     Overflow,
     DivisionByZero,
@@ -55,6 +55,8 @@ enum Trap {
     /// A failed `as`: the object's class and the type it was cast to.
     Cast(String, String),
     Null,
+    /// A thrown exception object, unwinding to the nearest handler.
+    Exception(Value),
     StackOverflow,
 }
 
@@ -71,6 +73,7 @@ impl Trap {
                 format!("Uncaught CastException: {class} cannot be cast to {target}")
             }
             Trap::Null => "Uncaught NullException: the value is null".to_string(),
+            Trap::Exception(_) => "Uncaught exception".to_string(),
             Trap::StackOverflow => "Fatal error: stack overflow".to_string(),
         }
     }
@@ -99,8 +102,11 @@ pub fn run(
             })
             .collect(),
         stdout,
+        stderr,
         depth: 0,
         next_hash: 1,
+        frames: Vec::new(),
+        caught: None,
     };
     let result: Result<i32, Trap> = (|| {
         if let Some(init) = program.init {
@@ -124,21 +130,36 @@ pub fn run(
             _ => 0,
         })
     })();
-    let _ = machine.stdout.flush();
-    match result {
+    let code = match result {
         Ok(code) => code,
-        Err(trap) => {
-            let _ = writeln!(stderr, "{}", trap.message());
+        Err(Trap::Exception(exception)) => {
+            // `__reportUncaught` in lynx:core prints it (Specification §5.2).
+            let _ = machine.stdout.flush();
+            if let Some(report) = program.uncaught {
+                let _ = machine.call(report, vec![exception]);
+            }
             1
         }
-    }
+        Err(trap) => {
+            let _ = machine.stdout.flush();
+            let _ = writeln!(machine.stderr, "{}", trap.message());
+            1
+        }
+    };
+    let _ = machine.stdout.flush();
+    code
 }
 
 struct Machine<'a> {
     program: &'a Program,
     globals: Vec<Value>,
     stdout: &'a mut dyn Write,
+    stderr: &'a mut dyn Write,
     depth: u32,
+    /// The running functions, for stack traces.
+    frames: Vec<FuncId>,
+    /// The exception a handler block is about to receive.
+    caught: Option<Value>,
     /// The identity hash of the next object, counted like the C runtime's.
     next_hash: i32,
 }
@@ -219,9 +240,52 @@ impl Machine<'_> {
             return Err(Trap::StackOverflow);
         }
         self.depth += 1;
+        self.frames.push(func);
         let result = self.execute(func, args);
+        self.frames.pop();
         self.depth -= 1;
         result
+    }
+
+    /// The exception for a trap: thrown exceptions as they are, runtime errors through
+    /// `__raise` (Specification §20.2). Fatal errors stay traps (§20.4).
+    fn exception_for(&mut self, trap: Trap) -> Result<Value, Trap> {
+        let (kind, message) = match trap {
+            Trap::Exception(value) => return Ok(value),
+            Trap::StackOverflow => return Err(trap),
+            Trap::DivisionByZero => (0, "division by zero".to_string()),
+            Trap::Overflow => (1, "integer overflow".to_string()),
+            Trap::IndexOutOfBounds(ref message) => (2, message.clone()),
+            Trap::Null => (3, "the value is null".to_string()),
+            Trap::Cast(ref class, ref target) => (4, format!("{class} cannot be cast to {target}")),
+        };
+        let Some(raise) = self.program.raise else {
+            return Err(trap);
+        };
+        match self.call(raise, vec![Value::Int(kind), Value::Str(Rc::from(message))]) {
+            Err(Trap::Exception(value)) => Ok(value),
+            Err(other) => Err(other),
+            Ok(_) => unreachable!("`__raise` always throws"),
+        }
+    }
+
+    /// `\n    at name` for each running function, innermost first, without the exception
+    /// constructors and `__raise` that are creating the trace.
+    fn stack_trace(&self) -> String {
+        if !self.program.traces {
+            return String::new();
+        }
+        let names: Vec<&str> = self
+            .frames
+            .iter()
+            .rev()
+            .map(|f| self.program.functions[f.0 as usize].name.as_str())
+            .skip_while(|name| name.ends_with(".new") || *name == "__raise")
+            .collect();
+        names
+            .iter()
+            .map(|name| format!("\n    at {name}"))
+            .collect()
     }
 
     fn execute(&mut self, func: FuncId, args: Vec<Value>) -> Result<Value, Trap> {
@@ -240,29 +304,72 @@ impl Machine<'_> {
             locals[param.0 as usize] = arg;
         }
         let mut block = 0usize;
+        // The handlers of this call's open `try` regions, innermost last.
+        let mut handlers: Vec<BlockId> = Vec::new();
         loop {
             let current = &f.blocks[block];
+            let mut thrown = None;
             for inst in &current.insts {
-                self.inst(f, &mut locals, inst)?;
+                let outcome = match inst {
+                    Inst::TryEnter { handler } => {
+                        handlers.push(*handler);
+                        Ok(())
+                    }
+                    Inst::TryExit => {
+                        handlers.pop().expect("a `try` region to leave");
+                        Ok(())
+                    }
+                    Inst::CatchValue { dst } => {
+                        locals[dst.0 as usize] = self.caught.take().expect("a caught exception");
+                        Ok(())
+                    }
+                    _ => self.inst(f, &mut locals, inst),
+                };
+                if let Err(trap) = outcome {
+                    thrown = Some(self.exception_for(trap)?);
+                    break;
+                }
             }
-            match &current.terminator {
-                Terminator::Goto(target) => block = target.0 as usize,
-                Terminator::Branch {
-                    cond,
-                    then,
-                    otherwise,
-                } => {
+            let exception = match (thrown, &current.terminator) {
+                (Some(exception), _) => exception,
+                (None, Terminator::Throw(value)) => locals[value.0 as usize].clone(),
+                (None, Terminator::Goto(target)) => {
+                    block = target.0 as usize;
+                    continue;
+                }
+                (
+                    None,
+                    Terminator::Branch {
+                        cond,
+                        then,
+                        otherwise,
+                    },
+                ) => {
                     let Value::Bool(c) = locals[cond.0 as usize] else {
                         unreachable!("validated: branch on bool")
                     };
                     block = if c { then.0 } else { otherwise.0 } as usize;
+                    continue;
                 }
-                Terminator::Return(value) => {
+                (None, Terminator::Return(value)) => {
+                    assert!(
+                        handlers.is_empty(),
+                        "`{}` returned inside a `try` region",
+                        f.name
+                    );
                     return Ok(value.map_or(Value::Void, |v| locals[v.0 as usize].clone()));
                 }
-                Terminator::Unreachable => {
+                (None, Terminator::Unreachable) => {
                     unreachable!("reached an unreachable block in `{}`", f.name)
                 }
+            };
+            // To the innermost handler of this call, or out to the caller.
+            match handlers.pop() {
+                Some(handler) => {
+                    self.caught = Some(exception);
+                    block = handler.0 as usize;
+                }
+                None => return Err(Trap::Exception(exception)),
             }
         }
     }
@@ -316,16 +423,40 @@ impl Machine<'_> {
                 )?;
                 locals[dst.0 as usize] = result;
             }
-            Inst::Print { src, newline } => {
+            Inst::Print {
+                src,
+                newline,
+                error,
+            } => {
+                if *error {
+                    // Standard output first, so the two streams appear in order.
+                    let _ = self.stdout.flush();
+                }
+                let out: &mut dyn Write = if *error {
+                    &mut *self.stderr
+                } else {
+                    &mut *self.stdout
+                };
                 if let Some(src) = src {
                     let Value::Str(text) = get(locals, *src) else {
                         unreachable!("validated: print of a string")
                     };
-                    let _ = self.stdout.write_all(text.as_bytes());
+                    let _ = out.write_all(text.as_bytes());
                 }
                 if *newline {
-                    let _ = self.stdout.write_all(b"\n");
+                    let _ = out.write_all(b"\n");
                 }
+            }
+            Inst::TypeName { dst, object } => {
+                let class = expect_object(&locals[object.0 as usize]).class;
+                let name = &self.program.classes[class.0 as usize].name;
+                locals[dst.0 as usize] = Value::Str(Rc::from(name.as_str()));
+            }
+            Inst::StackTrace { dst } => {
+                locals[dst.0 as usize] = Value::Str(Rc::from(self.stack_trace()));
+            }
+            Inst::TryEnter { .. } | Inst::TryExit | Inst::CatchValue { .. } => {
+                unreachable!("handled by `execute`")
             }
             Inst::Call { dst, func, args } => {
                 let args = args.iter().map(|&a| get(locals, a)).collect();

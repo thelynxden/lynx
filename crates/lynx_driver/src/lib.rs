@@ -25,6 +25,18 @@ pub struct Compiled {
     pub program: Option<Program>,
 }
 
+/// `lynx:core`, the part of the core library written in Lynx (stdlib/core.lynx).
+pub const CORE: &str = include_str!("../../../stdlib/core.lynx");
+
+/// Parses a program's file together with `lynx:core`, which every program can use.
+pub fn parse_program(
+    sources: &mut SourceMap,
+    file: lynx_diagnostics::FileId,
+) -> lynx_syntax::Parsed {
+    let core = sources.add("lynx:core", CORE);
+    lynx_syntax::parse_with(file, sources.file(file).text(), &[(core, CORE)])
+}
+
 /// Lexes, parses, type-checks, and lowers one file, then validates the IR.
 ///
 /// Returns an error only when the file cannot be read; problems in the program are
@@ -42,7 +54,7 @@ pub fn front_end(path: &Path, mode: Mode) -> std::io::Result<Compiled> {
             });
         }
     };
-    let parsed = lynx_syntax::parse(file, sources.file(file).text());
+    let parsed = parse_program(&mut sources, file);
     let mut diagnostics = parsed.diagnostics;
     if diagnostics.iter().any(Diagnostic::is_error) {
         return Ok(Compiled {

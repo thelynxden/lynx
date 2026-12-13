@@ -1,0 +1,14 @@
+// exit-code: 1
+// stderr-contains: Uncaught InvalidStateException: bad state
+// stderr-contains: at helper
+// stderr-contains: at main
+void helper()
+{
+    throw new InvalidStateException("bad state");
+}
+
+void main()
+{
+    println("start");
+    helper();
+}

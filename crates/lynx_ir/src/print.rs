@@ -199,8 +199,17 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             let args: Vec<String> = args.iter().map(|a| format!("%{}", a.0)).collect();
             format!("%{} = str.{} {}", dst.0, op.name(), args.join(", "))
         }
-        Inst::Print { src, newline } => {
-            let name = if *newline { "println" } else { "print" };
+        Inst::Print {
+            src,
+            newline,
+            error,
+        } => {
+            let name = match (*newline, *error) {
+                (true, false) => "println",
+                (false, false) => "print",
+                (true, true) => "println_error",
+                (false, true) => "print_error",
+            };
             match src {
                 Some(src) => format!("{name} %{}", src.0),
                 None => name.to_string(),
@@ -318,6 +327,11 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
         Inst::Wrap { dst, src } => format!("%{} = wrap %{}", dst.0, src.0),
         Inst::Unwrap { dst, src } => format!("%{} = unwrap %{}", dst.0, src.0),
         Inst::CheckNull { src } => format!("check_not_null %{}", src.0),
+        Inst::TryEnter { handler } => format!("try bb{}", handler.0),
+        Inst::TryExit => "end_try".to_string(),
+        Inst::CatchValue { dst } => format!("%{} = caught", dst.0),
+        Inst::TypeName { dst, object } => format!("%{} = type_name %{}", dst.0, object.0),
+        Inst::StackTrace { dst } => format!("%{} = stack_trace", dst.0),
     }
 }
 
@@ -345,6 +359,7 @@ fn terminator(terminator: &Terminator) -> String {
         } => format!("branch %{}, bb{}, bb{}", cond.0, then.0, otherwise.0),
         Terminator::Return(Some(value)) => format!("return %{}", value.0),
         Terminator::Return(None) => "return".to_string(),
+        Terminator::Throw(value) => format!("throw %{}", value.0),
         Terminator::Unreachable => "unreachable".to_string(),
     }
 }

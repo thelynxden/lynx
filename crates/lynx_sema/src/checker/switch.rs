@@ -264,10 +264,7 @@ impl Checker<'_> {
                     self.check_expr(*expr, None);
                 }
                 ArmBody::Block(block) => self.block(block),
-                ArmBody::Throw(expr) => {
-                    self.unsupported(arm.span, "`throw`", "Phase 11");
-                    self.check_expr(*expr, None);
-                }
+                ArmBody::Throw(expr) => self.throw_value(*expr),
             }
             self.scopes.pop();
             merge_into(&mut after, &self.flow);
@@ -322,11 +319,8 @@ impl Checker<'_> {
                     );
                     failed = true;
                 }
-                ArmBody::Throw(expr) => {
-                    self.unsupported(arm.span, "`throw`", "Phase 11");
-                    self.check_expr(*expr, None);
-                    failed = true;
-                }
+                // A `throw` arm produces no value, so it takes no part in the type.
+                ArmBody::Throw(expr) => self.throw_value(*expr),
             }
             self.scopes.pop();
             merge_into(&mut after, &self.flow);

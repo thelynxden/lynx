@@ -1,0 +1,79 @@
+class Plain
+{
+}
+
+class Item
+{
+}
+
+void risky()
+{
+    throw new InvalidStateException("x");
+}
+
+integer fromFinally()
+{
+    try
+    {
+        risky();
+    }
+    finally
+    {
+        return 1; //~ ERROR E0139
+    }
+}
+
+void main()
+{
+    throw "text"; //~ ERROR E0138 only exceptions can be thrown
+}
+
+void catches()
+{
+    try
+    {
+        risky();
+    }
+    catch (Exception error)
+    {
+        println(error);
+    }
+    catch (InvalidStateException error) //~ ERROR E0137 unreachable catch
+    {
+    }
+    try
+    {
+        risky();
+    }
+    catch (Plain error) //~ ERROR E0137 is not an exception type
+    {
+    }
+    try
+    {
+        risky();
+    }
+    catch (NullException | Exception error) //~ ERROR E0137 unreachable catch
+    {
+        error = new NullException(); //~ ERROR E0112
+    }
+    try (Item item = new Item()) //~ ERROR E0138 must implement `Closeable`
+    {
+    }
+    integer value;
+    try
+    {
+        value = 1;
+        risky();
+    }
+    catch (Exception error)
+    {
+        println(value); //~ ERROR E0111
+    }
+    throw new Plain(); //~ ERROR E0138 only exceptions can be thrown
+}
+
+void reachability()
+{
+    throw new Exception("stop");
+    println("never"); //~ WARNING E0121
+}

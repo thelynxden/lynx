@@ -4,6 +4,7 @@
 
 mod arrays;
 mod classes;
+mod exceptions;
 mod interfaces;
 mod nulls;
 mod patterns;
@@ -41,6 +42,12 @@ pub struct EnumId(pub u32);
 pub enum Intrinsic {
     Print,
     Println,
+    /// `printError(text)`: a line on standard error. `lynx:core` only.
+    PrintError,
+    /// `typeName(object)`: the name of an object's class. `lynx:core` only.
+    TypeName,
+    /// `stackTrace()`: the running functions, innermost first. `lynx:core` only.
+    StackTrace,
 }
 
 /// What a name expression refers to.
@@ -298,6 +305,8 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         reported_reads: HashSet::new(),
         is_bindings: HashMap::new(),
         null_safe_receiver: false,
+        main_file: module.file,
+        finally_depth: 0,
         scopes: Vec::new(),
         flow: Flow::default(),
         loops: Vec::new(),
@@ -473,6 +482,10 @@ struct Checker<'a> {
     is_bindings: HashMap<ExprId, LocalId>,
     /// Checking the object of `?.`, which may be null.
     null_safe_receiver: bool,
+    /// The program's own file; other files are libraries such as `lynx:core`.
+    main_file: lynx_diagnostics::FileId,
+    /// Inside `finally` blocks, where `return` is not allowed.
+    finally_depth: u32,
     /// Locals of the current function, one list per block scope.
     scopes: Vec<Vec<LocalId>>,
     flow: Flow,
@@ -1289,8 +1302,8 @@ impl Checker<'_> {
                 body,
             } => self.for_each(*is_final, *ty, name, *iterable, *body),
             StmtKind::Switch(switch) => self.switch_statement(switch),
-            StmtKind::Try(_) => self.unsupported(stmt.span, "`try` statements", "Phase 11"),
-            StmtKind::Throw(_) => self.unsupported(stmt.span, "`throw` statements", "Phase 11"),
+            StmtKind::Try(attempt) => self.try_statement(attempt),
+            StmtKind::Throw(value) => self.throw_value(*value),
             StmtKind::Return(value) => self.return_statement(stmt.span, *value),
             StmtKind::Break | StmtKind::Continue => {
                 let is_break = matches!(stmt.kind, StmtKind::Break);
@@ -1368,6 +1381,7 @@ impl Checker<'_> {
     }
 
     fn return_statement(&mut self, span: Span, value: Option<ExprId>) {
+        self.check_return_in_finally(span);
         let ret = self.return_type.expect("inside a function");
         let void = self.prim(P::Void);
         match value {
@@ -2452,6 +2466,18 @@ impl Checker<'_> {
                 return self.error_ty();
             }
         };
+        let core_intrinsic = match name.name.as_str() {
+            "printError" => Some(Intrinsic::PrintError),
+            "typeName" => Some(Intrinsic::TypeName),
+            "stackTrace" => Some(Intrinsic::StackTrace),
+            _ => None,
+        };
+        if let Some(intrinsic) = core_intrinsic.filter(|_| name.span.file != self.main_file) {
+            self.out
+                .resolutions
+                .insert(callee, Resolution::Intrinsic(intrinsic));
+            return self.intrinsic_call(intrinsic, name, args, span);
+        }
         let Some(resolution) = self.lookup(&name.name) else {
             self.not_found(name);
             for &arg in args {
@@ -2531,8 +2557,9 @@ impl Checker<'_> {
         span: Span,
     ) -> Ty {
         let (min, max) = match intrinsic {
-            Intrinsic::Print => (1, 1),
+            Intrinsic::Print | Intrinsic::PrintError | Intrinsic::TypeName => (1, 1),
             Intrinsic::Println => (0, 1),
+            Intrinsic::StackTrace => (0, 0),
         };
         if args.len() < min || args.len() > max {
             let expected = if min == max {
@@ -2568,7 +2595,10 @@ impl Checker<'_> {
                 );
             }
         }
-        self.prim(P::Void)
+        match intrinsic {
+            Intrinsic::TypeName | Intrinsic::StackTrace => self.prim(P::String),
+            _ => self.prim(P::Void),
+        }
     }
 
     /// Overload resolution (Specification §10.3): an exact match beats an implicit

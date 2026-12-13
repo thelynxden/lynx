@@ -244,7 +244,15 @@ async Task<integer> main(string[] args)
 
 - `args` holds the command-line arguments, excluding the program name.
 - An `integer` result is the process exit code. Otherwise the exit code is `0`.
-- An uncaught exception prints its type, message, and stack trace to standard error and exits with code `1`, for example `Uncaught OverflowException: integer overflow`. (Stack traces arrive with exceptions in Phase 11.)
+- An uncaught exception prints `Uncaught `, its `toString()` (type and message), and its stack trace to standard error, and exits with code `1`:
+
+  ```
+  Uncaught OverflowException: integer overflow
+      at average
+      at main
+  ```
+
+  Stack traces are recorded in debug builds; release builds print the first line only.
 - Module initialization (§19.6) completes before `main` runs.
 
 ### 5.3 Prelude
@@ -259,6 +267,8 @@ These `lynx:core` names are available in every module without an import:
 - The built-in annotations `Override`, `Deprecated`, `Target`, and `Retention`, with the enums `ElementType` and `RetentionPolicy` (§22)
 
 `print` and `println` accept a value of any type and print its `toString()`; `println()` with no argument prints an empty line. A local or imported declaration with the same name shadows a prelude name.
+
+Part of `lynx:core` is written in Lynx (stdlib/core.lynx): `Exception`, the built-in exception types, and `Closeable`. The compiler adds it to every program. Its names that start with `__` belong to the compiler.
 
 ## 6. Variables and constants
 
@@ -1065,14 +1075,22 @@ void loadConfig()
 }
 ```
 
-- `throw` takes a non-null value of a type that extends `Exception`.
+- `throw` takes a non-null value of a type that extends `Exception`. It is a statement, and also an arm of a `switch` (`default -> throw new InvalidStateException("...")`).
 - Catch clauses are tried in order. A clause that can never match, because an earlier clause catches a supertype, is a compile error.
-- `catch (A | B error)` catches either type. The catch variable is `final`.
-- `finally` always runs: after normal completion, after an exception, and on `return`, `break`, or `continue`. A `return` inside `finally` is a compile error, because it would silently discard an exception.
+- `catch (A | B error)` catches either type. The alternatives cannot be subclasses of each other. The catch variable is `final`, and its type is the closest class both extend.
+- An exception that no clause catches goes on to the enclosing `try`, in this function or a caller, after running `finally`.
+- `finally` always runs: after normal completion, after an exception, and on `return`, `break`, or `continue`. A `return` inside `finally` is a compile error, because it would silently discard an exception. An exception thrown inside `finally` replaces the one in flight.
+- The body of a `try` may stop at any point, so a variable it assigns is not definitely assigned in a `catch` or `finally`, or after the statement unless every path assigns it.
 
 ### 20.2 Exception types
 
 `Exception` (in `lynx:core`) has `message: string`, `cause: Exception?`, and a stack trace. Built-in subclasses include `ArithmeticException`, `OverflowException`, `NullException`, `IndexOutOfBoundsException`, `CastException`, and `InvalidStateException`. Library modules define their own, such as `IOException` in `lynx:filesystem`.
+
+- `Exception` and each built-in type have the constructors `()`, `(string message)`, and `(string message, Exception? cause)`. `message` and `cause` are `public final` fields.
+- `getStackTrace()` returns the functions that were running when the exception was created, innermost first, one `\n    at name` line each, or `""` in release builds.
+- `toString()` is the type name, then `: ` and the message when there is one: `IndexOutOfBoundsException: index 3 is out of range for an array of length 3`.
+- `OverflowException` extends `ArithmeticException`, so `catch (ArithmeticException e)` catches overflow too.
+- The runtime throws them for its own errors: `ArithmeticException` for integer division by zero, `OverflowException` for integer overflow in debug builds, `IndexOutOfBoundsException` for array indexes, negative array lengths, and `substring`, `NullException` for `!!` and switches on null, and `CastException` for `as`.
 
 ### 20.3 Unchecked exceptions
 
@@ -1091,7 +1109,7 @@ try (File file = Files.open("data.bin"))
 }
 ```
 
-Each resource must implement `Closeable`. Resources are closed in reverse order of declaration when the block exits, normally or by an exception. If `close()` throws while another exception is already propagating, the original exception wins.
+Each resource must implement `Closeable`, and is `final`. Resources are closed in reverse order of declaration when the block exits, normally, by an exception, or by `return`, `break`, or `continue`. If `close()` throws while another exception is already propagating, the original exception wins; otherwise the exception from `close()` propagates. Catch and finally clauses of a try-with-resources run after the resources are closed.
 
 ## 21. Asynchronous programming
 

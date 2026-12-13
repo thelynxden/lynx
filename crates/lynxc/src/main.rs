@@ -335,11 +335,11 @@ fn exit_code_of(code: i32) -> ExitCode {
 }
 
 fn check(path: &Path, format: MessageFormat, dump_types: bool) -> ExitCode {
-    let (sources, file) = match load(path, format) {
+    let (mut sources, file) = match load(path, format) {
         Ok(loaded) => loaded,
         Err(code) => return code,
     };
-    let parsed = lynx_syntax::parse(file, sources.file(file).text());
+    let parsed = lynx_driver::parse_program(&mut sources, file);
     if parsed.has_errors() {
         // Type checking a broken syntax tree would only add follow-on errors.
         report(&parsed.diagnostics, &sources, format);

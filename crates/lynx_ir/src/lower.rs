@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use lynx_diagnostics::{Diagnostic, Span, codes};
+use lynx_diagnostics::{Diagnostic, FileId, Span, codes};
 use lynx_sema::{
     BuiltinMethod, Checked, DefId, DefKind, FnId, FnKind, Intrinsic, Resolution,
     consts::Const as SemaConst,
@@ -41,7 +41,7 @@ pub fn lower(
             .locals
             .iter()
             .enumerate()
-            .map(|(i, local)| (local.span.start, lynx_sema::LocalId(i as u32)))
+            .map(|(i, local)| (at(local.span), lynx_sema::LocalId(i as u32)))
             .collect(),
         fb: FnBuilder::default(),
         locals: HashMap::new(),
@@ -57,6 +57,7 @@ pub fn lower(
         array_ids: HashMap::new(),
         option_ids: HashMap::new(),
         receivers: HashMap::new(),
+        tries: Vec::new(),
     };
     let program = lowerer.program(module);
     if lowerer.diagnostics.is_empty() {
@@ -130,7 +131,7 @@ struct Lowerer<'a> {
     options: LowerOptions,
     diagnostics: Vec<Diagnostic>,
     /// The type checker's locals, by the start of their declared name.
-    local_by_span: HashMap<u32, lynx_sema::LocalId>,
+    local_by_span: HashMap<(FileId, u32), lynx_sema::LocalId>,
     fb: FnBuilder,
     /// IR slots of the current function's Lynx variables.
     locals: HashMap<lynx_sema::LocalId, LocalId>,
@@ -158,6 +159,27 @@ struct Lowerer<'a> {
     option_ids: HashMap<Ty, OptionId>,
     /// Objects of `?.` already evaluated (and known to be present), by their expression.
     receivers: HashMap<ExprId, LocalId>,
+    /// The `try` statements around the code being lowered, innermost last.
+    tries: Vec<TryFrame<'a>>,
+}
+
+/// A `try` statement that code is inside.
+#[derive(Clone, Copy)]
+struct TryFrame<'a> {
+    /// `loops.len()` when the statement started: a `break` or `continue` to a loop outside
+    /// it leaves the statement.
+    loops: usize,
+    /// A handler is pushed (`TryEnter`), so every path out pops it (`TryExit`).
+    protected: bool,
+    /// What every path out runs.
+    cleanup: Option<Cleanup<'a>>,
+}
+
+#[derive(Clone, Copy)]
+enum Cleanup<'a> {
+    Finally(&'a ast::Block),
+    /// Closes a try-with-resources resource held in this slot.
+    Close(LocalId),
 }
 
 /// Where an assignment stores, with any array, index, or object already evaluated once.
@@ -230,7 +252,7 @@ impl<'a> FnDecl<'a> {
     }
 }
 
-impl Lowerer<'_> {
+impl<'a> Lowerer<'a> {
     fn unsupported(&mut self, span: Span, what: &str, phase: &str) {
         self.diagnostics.push(
             Diagnostic::error(format!("{what} cannot be compiled yet"))
@@ -462,14 +484,14 @@ impl Lowerer<'_> {
             .collect();
 
         // Declarations by the start of their name, which the type checker recorded.
-        let mut decls: HashMap<u32, FnDecl> = HashMap::new();
+        let mut decls: HashMap<(FileId, u32), FnDecl> = HashMap::new();
         for item in &module.items {
             match item {
                 ast::Item::Decl {
                     decl: ast::Decl::Function(f),
                     ..
                 } => {
-                    decls.insert(f.name.span.start, FnDecl::Function(f));
+                    decls.insert(at(f.name.span), FnDecl::Function(f));
                 }
                 ast::Item::Decl {
                     decl: ast::Decl::Struct(d) | ast::Decl::Class(d) | ast::Decl::Interface(d),
@@ -478,10 +500,10 @@ impl Lowerer<'_> {
                     for member in &d.members {
                         match member {
                             ast::Member::Method(f) => {
-                                decls.insert(f.name.span.start, FnDecl::Function(f));
+                                decls.insert(at(f.name.span), FnDecl::Function(f));
                             }
                             ast::Member::Constructor(c) => {
-                                decls.insert(c.name.span.start, FnDecl::Constructor(c));
+                                decls.insert(at(c.name.span), FnDecl::Constructor(c));
                             }
                             ast::Member::Field(_) => {}
                         }
@@ -494,7 +516,7 @@ impl Lowerer<'_> {
         // Signatures first, so calls can refer to any function.
         let mut bodies = Vec::new();
         for (index, sig) in checked.functions.iter().enumerate() {
-            let decl = (!sig.implicit).then(|| decls[&sig.span.start]);
+            let decl = (!sig.implicit).then(|| decls[&at(sig.span)]);
             let param_names: Vec<String> = match decl {
                 Some(decl) => decl.params().iter().map(|p| p.name.name.clone()).collect(),
                 None => Vec::new(),
@@ -594,10 +616,23 @@ impl Lowerer<'_> {
             self.generate(generated, id);
         }
 
+        // The exception hooks of lynx:core, which is not the program's own file.
+        let core_function = |name: &str| {
+            checked
+                .functions
+                .iter()
+                .position(|f| f.name == name && f.span.file != module.file)
+                .map(|index| FuncId(index as u32))
+        };
+        self.program.raise = core_function("__raise");
+        self.program.uncaught = core_function("__reportUncaught");
+        self.program.traces = self.options.overflow_checks;
         self.program.entry = checked
             .functions
             .iter()
-            .position(|f| f.name == "main" && f.kind == FnKind::Function)
+            .position(|f| {
+                f.name == "main" && f.kind == FnKind::Function && f.span.file == module.file
+            })
             .map(|index| Entry {
                 func: FuncId(index as u32),
                 returns_exit_code: self.program.functions[index].ret == Type::I32,
@@ -666,6 +701,7 @@ impl Lowerer<'_> {
         self.loops.clear();
         self.this = None;
         self.constructor = false;
+        self.tries.clear();
         self.fb.block();
     }
 
@@ -689,7 +725,7 @@ impl Lowerer<'_> {
         if let Some(decl) = decl {
             let offset = usize::from(takes_this);
             for (i, param) in decl.params().iter().enumerate() {
-                let sema_local = self.local_by_span[&param.name.span.start];
+                let sema_local = self.local_by_span[&at(param.name.span)];
                 self.locals.insert(sema_local, params[i + offset]);
             }
         }
@@ -1032,21 +1068,33 @@ impl Lowerer<'_> {
                     None if self.constructor => self.this,
                     None => None,
                 };
-                self.fb.terminate(Terminator::Return(value));
+                self.leave_tries(0);
+                if !self.fb.is_terminated() {
+                    self.fb.terminate(Terminator::Return(value));
+                }
             }
             StmtKind::Break => {
-                let (exit, _) = *self.loops.last().expect("checked: inside a loop");
-                self.fb.terminate(Terminator::Goto(exit));
+                let target = self.loops.len() - 1;
+                let (exit, _) = self.loops[target];
+                self.leave_tries_to_loop(target);
+                self.goto(exit);
             }
             StmtKind::Continue => {
-                let next = self
+                let (target, next) = self
                     .loops
                     .iter()
+                    .enumerate()
                     .rev()
-                    .find_map(|&(_, next)| next)
+                    .find_map(|(i, &(_, next))| next.map(|n| (i, n)))
                     .expect("checked: inside a loop");
-                self.fb.terminate(Terminator::Goto(next));
+                self.leave_tries_to_loop(target);
+                self.goto(next);
             }
+            StmtKind::Throw(value) => {
+                let value = self.value(*value);
+                self.fb.terminate(Terminator::Throw(value));
+            }
+            StmtKind::Try(attempt) => self.try_statement(attempt),
             StmtKind::Switch(switch) => {
                 self.switch(switch, None);
             }
@@ -1057,7 +1105,7 @@ impl Lowerer<'_> {
                 ..
             } => {
                 let array = self.value(*iterable);
-                let sema_local = self.local_by_span[&name.span.start];
+                let sema_local = self.local_by_span[&at(name.span)];
                 let ty = self
                     .ir_type(self.checked.locals[sema_local.0 as usize].ty)
                     .expect("checked loop variable");
@@ -1122,7 +1170,7 @@ impl Lowerer<'_> {
                 self.expr(*expr);
             }
             StmtKind::Empty => {}
-            StmtKind::Try(_) | StmtKind::Throw(_) | StmtKind::Error => {
+            StmtKind::Error => {
                 unreachable!("rejected by the type checker")
             }
         }
@@ -1136,7 +1184,7 @@ impl Lowerer<'_> {
     }
 
     fn local_var(&mut self, decl: &ast::VarDecl) {
-        let sema_local = self.local_by_span[&decl.name.span.start];
+        let sema_local = self.local_by_span[&at(decl.name.span)];
         let ty = self.checked.locals[sema_local.0 as usize].ty;
         let ty = self.ir_type(ty).expect("checked local types are supported");
         let slot = self.fb.local(ty, Some(decl.name.name.clone()));
@@ -1574,7 +1622,7 @@ impl Lowerer<'_> {
                         let value = self.unwrap(object);
                         let target_ty = self.ir_type(target).expect("checked pattern type");
                         let value = self.convert(value, target_ty);
-                        let sema_local = self.local_by_span[&binding.span.start];
+                        let sema_local = self.local_by_span[&at(binding.span)];
                         let slot = *self.locals.entry(sema_local).or_insert_with(|| {
                             self.fb.local(target_ty, Some(binding.name.clone()))
                         });
@@ -1815,6 +1863,10 @@ impl Lowerer<'_> {
             }
             (ast::ArmBody::Expr(expr), None) => {
                 self.expr(*expr);
+            }
+            (ast::ArmBody::Throw(value), _) => {
+                let value = self.value(*value);
+                self.fb.terminate(Terminator::Throw(value));
             }
             (ast::ArmBody::Block(block), None) => {
                 // `break` inside a switch statement leaves the switch.
@@ -2341,6 +2393,212 @@ impl Lowerer<'_> {
         result
     }
 
+    /// Leaves the `try` statements entered after loop `target` began, for `break` and
+    /// `continue`.
+    fn leave_tries_to_loop(&mut self, target: usize) {
+        let keep = self
+            .tries
+            .iter()
+            .position(|frame| frame.loops > target)
+            .unwrap_or(self.tries.len());
+        self.leave_tries(keep);
+    }
+
+    /// Runs what leaving the innermost `try` statements needs, down to `keep` statements:
+    /// popping their handlers and running their `finally` blocks or closing resources.
+    fn leave_tries(&mut self, keep: usize) {
+        let mut index = self.tries.len();
+        while index > keep && !self.fb.is_terminated() {
+            index -= 1;
+            let frame = self.tries[index];
+            if frame.protected {
+                self.fb.emit(Inst::TryExit);
+            }
+            if let Some(cleanup) = frame.cleanup {
+                // The cleanup runs outside the statements being left.
+                let inner = self.tries.split_off(index);
+                self.cleanup(cleanup);
+                self.tries.extend(inner);
+            }
+        }
+    }
+
+    fn cleanup(&mut self, cleanup: Cleanup<'a>) {
+        match cleanup {
+            Cleanup::Finally(block) => self.block(block),
+            Cleanup::Close(slot) => self.close(slot),
+        }
+    }
+
+    /// `resource.close()`, through the `Closeable` interface.
+    fn close(&mut self, slot: LocalId) {
+        let closeable = self
+            .checked
+            .defs
+            .iter()
+            .position(|d| d.name == "Closeable" && d.kind == DefKind::Interface)
+            .map(|i| DefId(i as u32))
+            .expect("lynx:core declares Closeable");
+        let close = self.checked.defs[closeable.0 as usize].vtable[0];
+        let slot_number = self.checked.functions[close.0 as usize]
+            .slot
+            .expect("interface methods have slots");
+        let resource = self.temp(self.fb.locals[slot.0 as usize].ty);
+        self.fb.emit(Inst::Copy {
+            dst: resource,
+            src: slot,
+        });
+        let resource = self.convert(resource, Type::Object);
+        self.fb.emit(Inst::CallInterface {
+            dst: None,
+            interface: self.ir_interface(closeable),
+            slot: slot_number,
+            args: vec![resource],
+        });
+    }
+
+    /// `try`/`catch`/`finally` (Specification §20.1). The body runs in a protected region;
+    /// its handler tries the catch clauses in order, and rethrows when none matches. A
+    /// `finally` block is lowered on every path out: the normal end, each catch, the
+    /// rethrow, an exception in a catch, and `return`, `break`, and `continue`.
+    fn try_statement(&mut self, attempt: &'a ast::Try) {
+        let after = self.fb.block();
+        if attempt.catches.is_empty() && attempt.finally.is_none() {
+            self.resources(&attempt.resources, &attempt.body);
+            self.goto(after);
+            self.fb.switch_to(after);
+            return;
+        }
+        let finally = attempt.finally.as_ref();
+        let handler = self.fb.block();
+        self.fb.emit(Inst::TryEnter { handler });
+        self.tries.push(TryFrame {
+            loops: self.loops.len(),
+            protected: true,
+            cleanup: finally.map(Cleanup::Finally),
+        });
+        self.resources(&attempt.resources, &attempt.body);
+        self.tries.pop();
+        if !self.fb.is_terminated() {
+            self.fb.emit(Inst::TryExit);
+            if let Some(finally) = finally {
+                self.block(finally);
+            }
+            self.goto(after);
+        }
+
+        self.fb.switch_to(handler);
+        let exception = self.temp(Type::Object);
+        self.fb.emit(Inst::CatchValue { dst: exception });
+        for catch in &attempt.catches {
+            let (matched, next) = (self.fb.block(), self.fb.block());
+            for &written in &catch.types {
+                let target = self.checked.resolved_types[&written];
+                let (test, _) = self.type_test(target);
+                let is = self.temp(Type::Bool);
+                self.fb.emit(Inst::InstanceOf {
+                    dst: is,
+                    object: exception,
+                    test,
+                });
+                let other = self.fb.block();
+                self.fb.terminate(Terminator::Branch {
+                    cond: is,
+                    then: matched,
+                    otherwise: other,
+                });
+                self.fb.switch_to(other);
+            }
+            self.goto(next);
+            self.fb.switch_to(matched);
+            let sema_local = self.local_by_span[&at(catch.name.span)];
+            let slot = self.fb.local(Type::Object, Some(catch.name.name.clone()));
+            self.locals.insert(sema_local, slot);
+            self.fb.emit(Inst::Copy {
+                dst: slot,
+                src: exception,
+            });
+            match finally {
+                Some(finally) => {
+                    // An exception in the catch still runs `finally`, then goes on.
+                    let inner = self.fb.block();
+                    self.fb.emit(Inst::TryEnter { handler: inner });
+                    self.tries.push(TryFrame {
+                        loops: self.loops.len(),
+                        protected: true,
+                        cleanup: Some(Cleanup::Finally(finally)),
+                    });
+                    self.block(&catch.body);
+                    self.tries.pop();
+                    if !self.fb.is_terminated() {
+                        self.fb.emit(Inst::TryExit);
+                        self.block(finally);
+                        self.goto(after);
+                    }
+                    self.fb.switch_to(inner);
+                    let again = self.temp(Type::Object);
+                    self.fb.emit(Inst::CatchValue { dst: again });
+                    self.block(finally);
+                    if !self.fb.is_terminated() {
+                        self.fb.terminate(Terminator::Throw(again));
+                    }
+                }
+                None => {
+                    self.block(&catch.body);
+                    self.goto(after);
+                }
+            }
+            self.fb.switch_to(next);
+        }
+        // No clause matched: run `finally`, then the exception goes on.
+        if let Some(finally) = finally {
+            self.block(finally);
+        }
+        if !self.fb.is_terminated() {
+            self.fb.terminate(Terminator::Throw(exception));
+        }
+        self.fb.switch_to(after);
+    }
+
+    /// Try-with-resources (Specification §20.5): each resource is closed when the code
+    /// after it leaves, in reverse order. When the code throws and `close()` throws too,
+    /// the first exception goes on.
+    fn resources(&mut self, resources: &'a [ast::VarDecl], body: &'a ast::Block) {
+        let Some((first, rest)) = resources.split_first() else {
+            self.block(body);
+            return;
+        };
+        self.local_var(first);
+        let slot = self.locals[&self.local_by_span[&at(first.name.span)]];
+        let (handler, after) = (self.fb.block(), self.fb.block());
+        self.fb.emit(Inst::TryEnter { handler });
+        self.tries.push(TryFrame {
+            loops: self.loops.len(),
+            protected: true,
+            cleanup: Some(Cleanup::Close(slot)),
+        });
+        self.resources(rest, body);
+        self.tries.pop();
+        if !self.fb.is_terminated() {
+            self.fb.emit(Inst::TryExit);
+            self.close(slot);
+            self.goto(after);
+        }
+        self.fb.switch_to(handler);
+        let exception = self.temp(Type::Object);
+        self.fb.emit(Inst::CatchValue { dst: exception });
+        let quiet = self.fb.block();
+        self.fb.emit(Inst::TryEnter { handler: quiet });
+        self.close(slot);
+        self.fb.emit(Inst::TryExit);
+        self.fb.terminate(Terminator::Throw(exception));
+        self.fb.switch_to(quiet);
+        let ignored = self.temp(Type::Object);
+        self.fb.emit(Inst::CatchValue { dst: ignored });
+        self.fb.terminate(Terminator::Throw(exception));
+        self.fb.switch_to(after);
+    }
+
     /// Evaluates the parts of an assignment target once.
     fn place(&mut self, target: ExprId) -> Place {
         match &self.ast[target].kind {
@@ -2519,6 +2777,17 @@ impl Lowerer<'_> {
 
     fn call(&mut self, id: ExprId, callee: ExprId, args: &[ExprId]) -> Option<LocalId> {
         match self.checked.resolutions[&callee] {
+            Resolution::Intrinsic(Intrinsic::TypeName) => {
+                let object = self.value(args[0]);
+                let dst = self.temp(Type::Str);
+                self.fb.emit(Inst::TypeName { dst, object });
+                Some(dst)
+            }
+            Resolution::Intrinsic(Intrinsic::StackTrace) => {
+                let dst = self.temp(Type::Str);
+                self.fb.emit(Inst::StackTrace { dst });
+                Some(dst)
+            }
             Resolution::Intrinsic(intrinsic) => {
                 let src = args.first().map(|&arg| {
                     let value = self.value(arg);
@@ -2526,7 +2795,8 @@ impl Lowerer<'_> {
                 });
                 self.fb.emit(Inst::Print {
                     src,
-                    newline: intrinsic == Intrinsic::Println,
+                    newline: intrinsic != Intrinsic::Print,
+                    error: intrinsic == Intrinsic::PrintError,
                 });
                 None
             }
@@ -2768,7 +3038,7 @@ impl Lowerer<'_> {
         object: LocalId,
         boxed: Option<StructId>,
     ) {
-        let sema_local = self.local_by_span[&name.span.start];
+        let sema_local = self.local_by_span[&at(name.span)];
         let ty = self.ir_type(target).expect("checked pattern type");
         let slot = *self
             .locals
@@ -3016,6 +3286,11 @@ impl Lowerer<'_> {
         out.locals = locals;
         out.blocks = blocks;
     }
+}
+
+/// Where a declaration starts: names in different files can share offsets.
+fn at(span: Span) -> (FileId, u32) {
+    (span.file, span.start)
 }
 
 /// A type-checker constant as the initial value of a global of type `ty`.

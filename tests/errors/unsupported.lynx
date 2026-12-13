@@ -4,11 +4,6 @@ annotation Player //~ ERROR E0014
 
 void main()
 {
-    try //~ ERROR E0014
-    {
-    }
-    finally
-    {
-    }
+    println(max<integer>(1, 2)); //~ ERROR E0014
     println(await 5); //~ ERROR E0014
 }

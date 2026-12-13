@@ -234,6 +234,7 @@ impl<'a> FnValidator<'a> {
                     ));
                 }
             }
+            Terminator::Throw(value) => self.expect(*value, Type::Object, "thrown value"),
             Terminator::Unreachable => {}
         }
     }
@@ -551,6 +552,14 @@ impl<'a> FnValidator<'a> {
                 self.expect(*dst, Type::Bool, "null test");
             }
             Inst::CheckNull { src } => self.nullable(*src, block),
+            Inst::TryEnter { handler } => self.block_exists(block, *handler),
+            Inst::TryExit => {}
+            Inst::CatchValue { dst } => self.expect(*dst, Type::Object, "caught exception"),
+            Inst::TypeName { dst, object } => {
+                self.expect(*object, Type::Object, "type name");
+                self.expect(*dst, Type::Str, "type name");
+            }
+            Inst::StackTrace { dst } => self.expect(*dst, Type::Str, "stack trace"),
             Inst::Wrap { dst, src } => match self.ty(*dst) {
                 Some(Type::Option(id)) => {
                     let value = self.program.option_value(id);

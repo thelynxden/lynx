@@ -313,10 +313,12 @@ pub enum Inst {
         op: StrOp,
         args: Vec<LocalId>,
     },
-    /// `print`/`println` of a string; `println()` has no `src`.
+    /// `print`/`println` of a string; `println()` has no `src`. `error` writes to standard
+    /// error instead of standard output.
     Print {
         src: Option<LocalId>,
         newline: bool,
+        error: bool,
     },
     Call {
         dst: Option<LocalId>,
@@ -442,6 +444,27 @@ pub enum Inst {
     CheckNull {
         src: LocalId,
     },
+    /// Starts a protected region: an exception thrown until the matching `TryExit` jumps to
+    /// `handler` (Specification §20.1). Regions nest, and every path out of one runs
+    /// `TryExit` first.
+    TryEnter {
+        handler: BlockId,
+    },
+    TryExit,
+    /// In a handler block: the exception that was thrown.
+    CatchValue {
+        dst: LocalId,
+    },
+    /// The name of an object's class.
+    TypeName {
+        dst: LocalId,
+        object: LocalId,
+    },
+    /// The running functions, innermost first, as `\n    at name` lines; empty when the
+    /// program does not record them.
+    StackTrace {
+        dst: LocalId,
+    },
     StoreGlobal {
         global: GlobalId,
         src: LocalId,
@@ -457,6 +480,9 @@ pub enum Terminator {
         otherwise: BlockId,
     },
     Return(Option<LocalId>),
+    /// Throws an exception object to the innermost enclosing handler, in this function or
+    /// a caller.
+    Throw(LocalId),
     /// The end of a block that control can never reach.
     Unreachable,
 }
@@ -566,6 +592,13 @@ pub struct Program {
     /// The value type of each option type.
     pub options: Vec<Type>,
     pub interfaces: Vec<InterfaceDef>,
+    /// `__raise(kind, message)` in `lynx:core`: throws the exception for a runtime error
+    /// (0 arithmetic, 1 overflow, 2 index out of bounds, 3 null, 4 cast).
+    pub raise: Option<FuncId>,
+    /// `__reportUncaught(error)` in `lynx:core`: prints an exception that reached the top.
+    pub uncaught: Option<FuncId>,
+    /// Record the running functions for stack traces (debug builds).
+    pub traces: bool,
     pub functions: Vec<Function>,
     pub globals: Vec<Global>,
     /// Runs the top-level variable initializers that are not constants, before `main`.

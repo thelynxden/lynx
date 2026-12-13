@@ -1,0 +1,221 @@
+// T11.1 to T11.5, T11.7, and T11.8: exceptions, try/catch/finally, try-with-resources,
+// stack traces, and runtime errors as exceptions.
+class ConfigException extends Exception
+{
+    public string file;
+
+    public ConfigException(string file, Exception? cause)
+    {
+        super("cannot read " + file, cause);
+        this.file = file;
+    }
+}
+
+class Resource implements Closeable
+{
+    private string name;
+    private boolean failOnClose;
+
+    public Resource(string name, boolean failOnClose)
+    {
+        this.name = name;
+        this.failOnClose = failOnClose;
+        println("open " + name);
+    }
+
+    @Override
+    public void close()
+    {
+        println("close " + name);
+        if (failOnClose)
+        {
+            throw new InvalidStateException("close failed: " + name);
+        }
+    }
+}
+
+void thrower(integer depth)
+{
+    if (depth == 0)
+    {
+        throw new InvalidStateException("deep");
+    }
+    thrower(depth - 1);
+}
+
+integer withFinally(integer value)
+{
+    try
+    {
+        if (value > 0)
+        {
+            return value * 2;
+        }
+        throw new InvalidStateException("negative");
+    }
+    catch (InvalidStateException error)
+    {
+        return -1;
+    }
+    finally
+    {
+        println("finally for " + value);
+    }
+}
+
+string classify(integer code)
+{
+    return switch (code)
+    {
+        case 1 -> "one";
+        case 2 -> "two";
+        default -> throw new InvalidStateException("unknown code " + code);
+    };
+}
+
+void main()
+{
+    // Constructing and inspecting.
+    Exception plain = new Exception();
+    Exception root = new IndexOutOfBoundsException("root cause");
+    ConfigException config = new ConfigException("app.json", root);
+    println("[" + plain.message + "] " + plain);
+    println(config.message + " / " + config.file + " / " + config.cause);
+    println(config);
+    Exception general = config;
+    println(general is ConfigException);
+
+    // Catch clauses in order, by subclass and with several types.
+    try
+    {
+        throw config;
+    }
+    catch (IndexOutOfBoundsException | NullException error)
+    {
+        println("not this one");
+    }
+    catch (Exception error)
+    {
+        println("caught " + error.message);
+    }
+
+    // A value changed in try is seen in catch and finally.
+    integer progress = 0;
+    try
+    {
+        progress = 1;
+        progress = 2;
+        thrower(3);
+        progress = 99;
+    }
+    catch (InvalidStateException error)
+    {
+        println("progress " + progress + ": " + error.message);
+        println(error.getStackTrace());
+    }
+    finally
+    {
+        progress++;
+    }
+    println(progress);
+
+    // finally on every path.
+    println(withFinally(5));
+    println(withFinally(-5));
+    for (integer i = 0; i < 4; i++)
+    {
+        try
+        {
+            if (i == 1)
+            {
+                continue;
+            }
+            if (i == 3)
+            {
+                break;
+            }
+            println("body " + i);
+        }
+        finally
+        {
+            println("finally " + i);
+        }
+    }
+
+    // Rethrowing, nesting, and exceptions thrown inside catch.
+    try
+    {
+        try
+        {
+            throw new NullException("inner");
+        }
+        catch (NullException error)
+        {
+            throw new ConfigException("nested.json", error);
+        }
+        finally
+        {
+            println("inner finally");
+        }
+    }
+    catch (ConfigException error)
+    {
+        println("outer caught " + error.message + " because " + error.cause);
+    }
+
+    // Runtime errors are exceptions too.
+    integer zero = 0;
+    integer big = 2147483647;
+    integer[] numbers = [1, 2, 3];
+    string? missing = null;
+    Object animal = new ConfigException("x", null);
+    try { println(1 / zero); } catch (ArithmeticException e) { println(e); }
+    try { println(big + 1); } catch (OverflowException e) { println(e); }
+    try { println(numbers[3]); } catch (IndexOutOfBoundsException e) { println(e); }
+    try { println(missing!!.length()); } catch (NullException e) { println(e); }
+    try { println((animal as Resource) == null); } catch (CastException e) { println(e); }
+    try { println("abc".substring(2, 1)); } catch (Exception e) { println(e); }
+    try { integer[] none = new integer[-1]; } catch (Exception e) { println(e); }
+    try { println(classify(2)); println(classify(7)); } catch (InvalidStateException e) { println(e); }
+
+    // try-with-resources: closed in reverse order, also after an exception.
+    try (Resource first = new Resource("a", false); Resource second = new Resource("b", false))
+    {
+        println("using both");
+    }
+    try
+    {
+        try (Resource only = new Resource("c", false))
+        {
+            throw new InvalidStateException("while using c");
+        }
+    }
+    catch (Exception e)
+    {
+        println("after c: " + e.message);
+    }
+    // The body's exception wins over the one close() throws.
+    try
+    {
+        try (Resource failing = new Resource("d", true))
+        {
+            throw new InvalidStateException("body failed");
+        }
+    }
+    catch (Exception e)
+    {
+        println("kept: " + e.message);
+    }
+    // Without one from the body, close()'s exception goes on.
+    try
+    {
+        try (Resource failing = new Resource("e", true))
+        {
+            println("body fine");
+        }
+    }
+    catch (Exception e)
+    {
+        println("from close: " + e.message);
+    }
+}

@@ -1,0 +1,49 @@
+[] Exception
+cannot read app.json / app.json / IndexOutOfBoundsException: root cause
+ConfigException: cannot read app.json
+true
+caught cannot read app.json
+progress 2: deep
+
+    at thrower
+    at thrower
+    at thrower
+    at thrower
+    at main
+3
+finally for 5
+10
+finally for -5
+-1
+body 0
+finally 0
+finally 1
+body 2
+finally 2
+finally 3
+inner finally
+outer caught cannot read nested.json because NullException: inner
+ArithmeticException: division by zero
+OverflowException: integer overflow
+IndexOutOfBoundsException: index 3 is out of range for an array of length 3
+NullException: the value is null
+CastException: ConfigException cannot be cast to Resource
+IndexOutOfBoundsException: substring(2, 1) is out of range for a string of length 3
+IndexOutOfBoundsException: array length -1 is negative
+two
+InvalidStateException: unknown code 7
+open a
+open b
+using both
+close b
+close a
+open c
+close c
+after c: while using c
+open d
+close d
+kept: body failed
+open e
+body fine
+close e
+from close: close failed: e

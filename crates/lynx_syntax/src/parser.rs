@@ -30,14 +30,37 @@ impl Parsed {
 
 /// Lexes and parses one file.
 pub fn parse(file: FileId, text: &str) -> Parsed {
-    let lexed = lex(file, text);
-    let mut parser = Parser::new(file, text, lexed);
-    let module = parser.module();
-    let mut diagnostics = parser.lexer_diagnostics;
-    diagnostics.extend(parser.diagnostics);
+    parse_with(file, text, &[])
+}
+
+/// Parses `text` and then `library` sources (such as `lynx:core`) into one module: the
+/// library's declarations come first, and every node lives in the same syntax tree.
+pub fn parse_with(file: FileId, text: &str, library: &[(FileId, &str)]) -> Parsed {
+    let mut ast = Ast::default();
+    let mut items = Vec::new();
+    let mut diagnostics = Vec::new();
+    let mut imports = Vec::new();
+    for &(source, source_text) in library.iter().chain(&[(file, text)]) {
+        let lexed = lex(source, source_text);
+        let mut parser = Parser::new(source, source_text, lexed);
+        parser.ast = std::mem::take(&mut ast);
+        let module = parser.module();
+        ast = module.ast;
+        items.extend(module.items);
+        if source == file {
+            imports = module.imports;
+        }
+        diagnostics.extend(parser.lexer_diagnostics);
+        diagnostics.extend(parser.diagnostics);
+    }
     diagnostics.sort_by_key(|d| d.primary_span().map_or(u32::MAX, |s| s.start));
     Parsed {
-        module,
+        module: Module {
+            file,
+            imports,
+            items,
+            ast,
+        },
         diagnostics,
     }
 }
