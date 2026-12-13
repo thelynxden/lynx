@@ -343,6 +343,10 @@ fn run(mut command: Command) -> Result<(), BuildError> {
     })
 }
 
+/// Collector settings: fatal errors go to stderr instead of a Windows message box, and the
+/// heap is not executable (macOS on Apple silicon refuses executable pages).
+const GC_DEFINES: [&str; 2] = ["NO_MSGBOX_ON_ERROR", "NO_EXECUTE_PERMISSION"];
+
 /// The runtime and garbage collector compiled by `compiler`: from the cache, or compiled
 /// now (a few seconds, once per compiler and runtime version).
 pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError> {
@@ -357,6 +361,7 @@ pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError>
     let key = fnv(&[
         lynx_runtime_build::RUNTIME_HASH.as_bytes(),
         compiler.program.to_string_lossy().as_bytes(),
+        GC_DEFINES.join(" ").as_bytes(),
     ]);
     let root = cache_dir().join("runtime");
     let dir = root.join(format!("{key:016x}"));
@@ -392,7 +397,8 @@ pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError>
                     if is_runtime {
                         command.arg("-std=c11");
                     }
-                    command.args(["-c", "-O2", "-w", "-DNO_MSGBOX_ON_ERROR"]);
+                    command.args(["-c", "-O2", "-w"]);
+                    command.args(GC_DEFINES.map(|d| format!("-D{d}")));
                     command.args(["-D_CRT_SECURE_NO_WARNINGS", "-Iinclude", "-Ibdwgc/include"]);
                     command.arg("-o").arg(out.join(object)).arg(source);
                 }
@@ -400,7 +406,8 @@ pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError>
                     if is_runtime {
                         command.arg("/std:c11");
                     }
-                    command.args(["/nologo", "/c", "/O2", "/w", "/DNO_MSGBOX_ON_ERROR"]);
+                    command.args(["/nologo", "/c", "/O2", "/w"]);
+                    command.args(GC_DEFINES.map(|d| format!("/D{d}")));
                     command.args(["/D_CRT_SECURE_NO_WARNINGS", "/Iinclude", "/Ibdwgc/include"]);
                     let mut fo = OsString::from("/Fo:");
                     fo.push(out.join(object));

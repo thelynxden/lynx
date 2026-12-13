@@ -176,7 +176,7 @@ Den reads `lynx.yaml`, so the compiler needs no YAML library.
 
 | Library | Used for |
 |---|---|
-| Boehm GC (`bdwgc`) | Garbage collection, stage 1. A git submodule at `runtime/bdwgc`, pinned to a release tag, so every platform uses the same version. `lynx_runtime_build` embeds its sources in `lynxc`, and the driver builds it from the single-file `extra/gc.c` with the program's own C compiler (no CMake needed), once per compiler; see Architecture §5. |
+| Boehm GC (`bdwgc`) | Garbage collection, stage 1. A git submodule at `runtime/bdwgc`, pinned to a release tag, so every platform uses the same version. `lynx_runtime_build` embeds its sources in `lynxc`, and the driver builds it from the single-file `extra/gc.c` with the program's own C compiler (no CMake needed), once per compiler, with `NO_MSGBOX_ON_ERROR` (fatal errors go to stderr) and `NO_EXECUTE_PERMISSION` (macOS on Apple silicon refuses executable heap pages); see Architecture §5. |
 
 ## 5. Repository layout
 
