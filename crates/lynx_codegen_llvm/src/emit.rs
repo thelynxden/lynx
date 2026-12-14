@@ -543,7 +543,18 @@ impl<'a> Gen<'a> {
             out.push_str(decl);
             out.push('\n');
         }
-        out.push_str("\nattributes #0 = { uwtable \"frame-pointer\"=\"non-leaf\" }\n");
+        // Frame pointers cost a push and a pop per call: kept where the platform ABI asks
+        // for them (Apple) and in debug builds, for debuggers and profilers.
+        let frame_pointer = if self.t.triple.contains("apple") || self.debug.is_some() {
+            "non-leaf"
+        } else {
+            "none"
+        };
+        writeln!(
+            out,
+            "\nattributes #0 = {{ uwtable \"frame-pointer\"=\"{frame_pointer}\" }}"
+        )
+        .unwrap();
         if let Some(debug) = self.debug.take() {
             out.push_str(&debug.finish(self.t));
         }
