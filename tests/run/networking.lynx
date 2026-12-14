@@ -1,0 +1,82 @@
+// T19.6 (Specification §21.4): a TCP echo server and its clients on the event loop,
+// over the loopback interface.
+import { TcpListener, TcpStream, NetworkException } from "lynx:networking";
+import { all } from "lynx:async";
+import { List } from "lynx:collections";
+
+async Task<void> serve(TcpListener listener, integer clients)
+{
+    List<Task<void>> handlers = new List<Task<void>>();
+    for (integer i = 0; i < clients; i++)
+    {
+        TcpStream connection = await listener.accept();
+        handlers.add(echo(connection));
+    }
+    await all(handlers);
+}
+
+async Task<void> echo(TcpStream connection)
+{
+    while (true)
+    {
+        string data = await connection.read(1024);
+        if (data.isEmpty())
+        {
+            break;
+        }
+        await connection.write(data.toUpperCase());
+    }
+    connection.close();
+}
+
+async Task<string> client(integer port, string message)
+{
+    TcpStream stream = await TcpStream.connect("127.0.0.1", port);
+    await stream.write(message);
+    string reply = "";
+    while (reply.length() < message.length())
+    {
+        reply = reply + await stream.read(1024);
+    }
+    stream.close();
+    return reply;
+}
+
+async Task<void> main()
+{
+    TcpListener listener = TcpListener.listen("127.0.0.1", 0);
+    Task<void> server = serve(listener, 3);
+
+    List<Task<string>> replies = new List<Task<string>>();
+    replies.add(client(listener.port(), "hello"));
+    replies.add(client(listener.port(), "from three"));
+    replies.add(client(listener.port(), "clients at once"));
+    println(await all(replies));
+
+    // A large message arrives in many reads.
+    string big = "";
+    for (integer i = 0; i < 2000; i++)
+    {
+        big = big + "abcdefghij";
+    }
+    Task<void> second = serve(listener, 1);
+    string echoed = await client(listener.port(), big);
+    println("large: " + echoed.length() + " bytes, intact: " + (echoed == big.toUpperCase()));
+    await server;
+    await second;
+    listener.close();
+
+    // Connecting to a port nobody listens on fails with an exception.
+    TcpListener closed = TcpListener.listen("127.0.0.1", 0);
+    integer unused = closed.port();
+    closed.close();
+    try
+    {
+        await TcpStream.connect("127.0.0.1", unused);
+        println("connected?");
+    }
+    catch (NetworkException error)
+    {
+        println("refused: " + !error.message.isEmpty());
+    }
+}

@@ -325,6 +325,7 @@ final class __Void
 
 native long lynx_time_ms();
 native void lynx_sleep_ms(long milliseconds);
+native long lynx_net_poll(long timeout);
 
 /// An event loop's state: state machines ready to run, and pending timers. A thread's loop
 /// is made the first time a task there needs it, so programs without tasks have none.
@@ -343,6 +344,12 @@ class __Loop
     private integer timerCount = 0;
     private long timersStarted = 0;
 
+    /// Socket operations in progress (lynx:networking): each one's id and the task it
+    /// finishes when it does.
+    private long[] ioOps = new long[4];
+    private Task<long>?[] ioTasks = new Task<long>?[4];
+    private integer ioCount = 0;
+
     public void schedule(__Resumable next)
     {
         if (readyCount == ready.length())
@@ -359,8 +366,8 @@ class __Loop
         readyCount++;
     }
 
-    /// Runs one step: a ready state machine, or else the next timer, after sleeping until
-    /// it is due. `false` when there is nothing left to do.
+    /// Runs one step: a ready state machine, or else waits for the next socket operation to
+    /// finish or the next timer to be due. `false` when there is nothing left to do.
     public boolean step()
     {
         if (readyCount > 0)
@@ -371,6 +378,33 @@ class __Loop
             readyCount--;
             next.resume();
             return true;
+        }
+        if (ioCount > 0)
+        {
+            // Wait for an operation, but no longer than until the next timer is due.
+            long timeout = -1;
+            if (timerCount > 0)
+            {
+                long left = timerDue[0] - lynx_time_ms();
+                timeout = left > 0 ? left : 0;
+            }
+            long done = lynx_net_poll(timeout);
+            if (done != 0)
+            {
+                for (integer i = 0; i < ioCount; i++)
+                {
+                    if (ioOps[i] == done)
+                    {
+                        Task<long> task = uncheckedValue(ioTasks[i]);
+                        ioCount--;
+                        ioOps[i] = ioOps[ioCount];
+                        ioTasks[i] = ioTasks[ioCount];
+                        ioTasks[ioCount] = null;
+                        task.complete(done);
+                        return true;
+                    }
+                }
+            }
         }
         if (timerCount > 0)
         {
@@ -407,6 +441,28 @@ class __Loop
             return true;
         }
         return false;
+    }
+
+    /// A task that finishes, with the operation's id, when the operation does.
+    public Task<long> waitForIo(long op)
+    {
+        if (ioCount == ioOps.length())
+        {
+            long[] ops = new long[ioCount * 2];
+            Task<long>?[] tasks = new Task<long>?[ioCount * 2];
+            for (integer i = 0; i < ioCount; i++)
+            {
+                ops[i] = ioOps[i];
+                tasks[i] = ioTasks[i];
+            }
+            ioOps = ops;
+            ioTasks = tasks;
+        }
+        Task<long> task = new Task<long>();
+        ioOps[ioCount] = op;
+        ioTasks[ioCount] = task;
+        ioCount++;
+        return task;
     }
 
     /// Finishes `task` after `milliseconds`.
@@ -474,6 +530,12 @@ __Loop __eventLoop()
     __Loop created = new __Loop();
     lynx_thread_set_loop(created);
     return created;
+}
+
+/// A task that finishes when a socket operation does (lynx:networking).
+export Task<long> __waitForIo(long op)
+{
+    return __eventLoop().waitForIo(op);
 }
 
 /// Finishes `task` after `milliseconds` (lynx:async's `delay`).

@@ -181,6 +181,18 @@ void lynx_atomic_set(void *cell, int64_t value);
 int64_t lynx_atomic_add(void *cell, int64_t delta);
 bool lynx_atomic_compare_set(void *cell, int64_t expected, int64_t value);
 
+/* Sockets (lynx:networking): operations start, then finish through lynx_net_poll. */
+int64_t lynx_net_listen(lynx_str host, int32_t port);
+int32_t lynx_net_port(int64_t socket);
+int64_t lynx_net_accept(int64_t listener);
+int64_t lynx_net_connect(lynx_str host, int32_t port);
+int64_t lynx_net_receive(int64_t socket, int32_t max);
+int64_t lynx_net_send(int64_t socket, lynx_str data);
+int64_t lynx_net_poll(int64_t timeout);
+lynx_str lynx_net_data(int64_t op);
+int64_t lynx_net_finish(int64_t op);
+void lynx_net_close(int64_t socket);
+
 /* Defined by the generated code: runs module initialization and `main`. */
 int lynx_program_main(int argc, char **argv);
 

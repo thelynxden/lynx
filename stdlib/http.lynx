@@ -1,0 +1,345 @@
+// lynx:http: an HTTP/1.1 client and server on lynx:networking (Specification §21.5).
+//
+// Plain HTTP for now: `https` URLs fail with a NetworkException until TLS arrives. Each
+// request uses its own connection, which closes after the response.
+import { TcpListener, TcpStream, NetworkException } from "lynx:networking";
+import { Map } from "lynx:collections";
+import { split, tryParseInteger } from "lynx:strings";
+
+export { NetworkException } from "lynx:networking";
+
+/// A request a server received.
+export class HttpRequest
+{
+    public string method;
+    /// The path and query, such as `/items?page=2`.
+    public string path;
+    /// Header values by lowercase name.
+    public Map<string, string> headers;
+    public string body;
+
+    public HttpRequest(string method, string path, Map<string, string> headers, string body)
+    {
+        this.method = method;
+        this.path = path;
+        this.headers = headers;
+        this.body = body;
+    }
+
+    /// A header's value, or `""`; names are not case-sensitive.
+    public string header(string name)
+    {
+        return headers.getOrDefault(name.toLowerCase(), "");
+    }
+}
+
+/// A response: what a server's handler returns, and what a client receives.
+export class HttpResponse
+{
+    public integer status;
+    /// Header values by lowercase name.
+    public Map<string, string> headers = new Map<string, string>();
+    public string body;
+
+    public HttpResponse(integer status, string body)
+    {
+        this.status = status;
+        this.body = body;
+    }
+
+    /// A header's value, or `""`; names are not case-sensitive.
+    public string header(string name)
+    {
+        return headers.getOrDefault(name.toLowerCase(), "");
+    }
+
+    /// Sets a header, returning the response, for `new HttpResponse(200, "").with(...)`.
+    public HttpResponse with(string name, string value)
+    {
+        headers.put(name.toLowerCase(), value);
+        return this;
+    }
+}
+
+/// HTTP requests from a client.
+export class Http
+{
+    public static Task<HttpResponse> get(string url)
+    {
+        return send("GET", url, "");
+    }
+
+    public static Task<HttpResponse> post(string url, string body)
+    {
+        return send("POST", url, body);
+    }
+
+    /// Sends a request and waits for the whole response.
+    public static async Task<HttpResponse> send(string method, string url, string body)
+    {
+        Url target = Url.parse(url);
+        TcpStream stream = await TcpStream.connect(target.host, target.port);
+        try
+        {
+            await stream.write(method + " " + target.path + " HTTP/1.1\r\nHost: " + target.authority
+                + "\r\nConnection: close\r\nContent-Length: " + body.length() + "\r\n\r\n" + body);
+            string raw = await stream.readAll();
+            Head? head = Head.parse(raw);
+            if (head == null)
+            {
+                throw new NetworkException("the server sent a malformed response");
+            }
+            string[] status = split(head.first, " ");
+            integer? code = status.length() >= 2 ? tryParseInteger(status[1]) : null;
+            if (code == null)
+            {
+                throw new NetworkException("the server sent a malformed status line: " + head.first);
+            }
+            HttpResponse response = new HttpResponse(code, head.body(head.rest));
+            response.headers = head.headers;
+            return response;
+        }
+        finally
+        {
+            stream.close();
+        }
+    }
+}
+
+/// Serves HTTP requests with a handler, each connection on its own task.
+export class HttpServer
+{
+    private TcpListener listener;
+    private Function<HttpRequest, HttpResponse> handler;
+    private boolean closed = false;
+    private Task<void> accepting;
+
+    private HttpServer(TcpListener listener, Function<HttpRequest, HttpResponse> handler)
+    {
+        this.listener = listener;
+        this.handler = handler;
+        accepting = acceptAll();
+    }
+
+    /// Listens on `host` and `port` (0 picks a free one, which `port()` gives).
+    public static HttpServer listen(string host, integer port, Function<HttpRequest, HttpResponse> handler)
+    {
+        return new HttpServer(TcpListener.listen(host, port), handler);
+    }
+
+    public integer port()
+    {
+        return listener.port();
+    }
+
+    /// Stops accepting connections; `stopped()` finishes once the server has stopped.
+    public void close()
+    {
+        closed = true;
+        listener.close();
+    }
+
+    public Task<void> stopped()
+    {
+        return accepting;
+    }
+
+    private async Task<void> acceptAll()
+    {
+        while (!closed)
+        {
+            try
+            {
+                serve(await listener.accept());
+            }
+            catch (NetworkException error)
+            {
+                return;
+            }
+        }
+    }
+
+    private async Task<void> serve(TcpStream connection)
+    {
+        try
+        {
+            string raw = "";
+            Head? head = null;
+            while (head == null)
+            {
+                string part = await connection.read(65536);
+                if (part.isEmpty())
+                {
+                    return;
+                }
+                raw = raw + part;
+                head = Head.parse(raw);
+            }
+            Head request = head!!;
+            integer length = request.length();
+            string body = request.rest;
+            while (body.length() < length)
+            {
+                string part = await connection.read(65536);
+                if (part.isEmpty())
+                {
+                    break;
+                }
+                body = body + part;
+            }
+            string[] line = split(request.first, " ");
+            if (line.length() < 2)
+            {
+                await connection.write(render(new HttpResponse(400, "Bad Request")));
+                return;
+            }
+            HttpResponse response = new HttpResponse(500, "Internal Server Error");
+            try
+            {
+                response = handler.apply(new HttpRequest(line[0], line[1], request.headers, request.body(body)));
+            }
+            catch (Exception error)
+            {
+                response = new HttpResponse(500, "Internal Server Error");
+            }
+            await connection.write(render(response));
+        }
+        catch (NetworkException error)
+        {
+            // The client went away; nothing is left to answer.
+        }
+        finally
+        {
+            connection.close();
+        }
+    }
+}
+
+string reason(integer status)
+{
+    return switch (status)
+    {
+        case 200 -> "OK";
+        case 201 -> "Created";
+        case 204 -> "No Content";
+        case 301 -> "Moved Permanently";
+        case 302 -> "Found";
+        case 400 -> "Bad Request";
+        case 403 -> "Forbidden";
+        case 404 -> "Not Found";
+        case 405 -> "Method Not Allowed";
+        case 500 -> "Internal Server Error";
+        case 503 -> "Service Unavailable";
+        default -> "Status";
+    };
+}
+
+string render(HttpResponse response)
+{
+    string head = "HTTP/1.1 " + response.status + " " + reason(response.status)
+        + "\r\nContent-Length: " + response.body.length() + "\r\nConnection: close\r\n";
+    for (string name : response.headers.keys())
+    {
+        if (name != "content-length" && name != "connection")
+        {
+            head = head + name + ": " + response.headers.getOrDefault(name, "") + "\r\n";
+        }
+    }
+    return head + "\r\n" + response.body;
+}
+
+/// The start of an HTTP message: its first line, headers, and what follows them.
+class Head
+{
+    public string first;
+    public Map<string, string> headers;
+    public string rest;
+
+    private Head(string first, Map<string, string> headers, string rest)
+    {
+        this.first = first;
+        this.headers = headers;
+        this.rest = rest;
+    }
+
+    /// The head of `raw`, or `null` while its end has not arrived.
+    public static Head? parse(string raw)
+    {
+        integer end = raw.indexOf("\r\n\r\n");
+        if (end < 0)
+        {
+            return null;
+        }
+        string[] lines = split(raw.substring(0, end), "\r\n");
+        Map<string, string> headers = new Map<string, string>();
+        for (integer i = 1; i < lines.length(); i++)
+        {
+            integer colon = lines[i].indexOf(":");
+            if (colon > 0)
+            {
+                string name = lines[i].substring(0, colon).trim().toLowerCase();
+                headers.put(name, lines[i].substring(colon + 1, lines[i].length()).trim());
+            }
+        }
+        return new Head(lines[0], headers, raw.substring(end + 4, raw.length()));
+    }
+
+    /// The Content-Length, or -1 without one.
+    public integer length()
+    {
+        integer? length = tryParseInteger(headers.getOrDefault("content-length", ""));
+        return length ?? -1;
+    }
+
+    /// The body in `data`: Content-Length bytes of it, or all of it without one.
+    public string body(string data)
+    {
+        integer length = length();
+        return length >= 0 && length < data.length() ? data.substring(0, length) : data;
+    }
+}
+
+/// An `http://host[:port]/path` URL.
+class Url
+{
+    public string host;
+    public integer port;
+    public string path;
+    /// `host` or `host:port`, for the Host header.
+    public string authority;
+
+    private Url(string host, integer port, string path, string authority)
+    {
+        this.host = host;
+        this.port = port;
+        this.path = path;
+        this.authority = authority;
+    }
+
+    public static Url parse(string url)
+    {
+        if (url.startsWith("https://"))
+        {
+            throw new NetworkException("https is not supported yet: " + url);
+        }
+        if (!url.startsWith("http://"))
+        {
+            throw new NetworkException("not an http URL: " + url);
+        }
+        string rest = url.substring(7, url.length());
+        integer slash = rest.indexOf("/");
+        string authority = slash < 0 ? rest : rest.substring(0, slash);
+        string path = slash < 0 ? "/" : rest.substring(slash, rest.length());
+        integer colon = authority.indexOf(":");
+        if (colon < 0)
+        {
+            return new Url(authority, 80, path, authority);
+        }
+        integer? port = tryParseInteger(authority.substring(colon + 1, authority.length()));
+        if (port == null)
+        {
+            throw new NetworkException("not a port number in " + url);
+        }
+        return new Url(authority.substring(0, colon), port, path, authority);
+    }
+}

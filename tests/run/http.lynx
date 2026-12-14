@@ -1,0 +1,64 @@
+// T19.7 (Specification §21.5): an HTTP server and client talking over the loopback
+// interface, on one event loop.
+import { Http, HttpServer, HttpRequest, HttpResponse, NetworkException } from "lynx:http";
+import { List } from "lynx:collections";
+import { all } from "lynx:async";
+
+HttpResponse route(HttpRequest request)
+{
+    if (request.path == "/hello")
+    {
+        return new HttpResponse(200, "Hello! Connection: " + request.header("Connection")).with("Content-Type", "text/plain");
+    }
+    if (request.path == "/echo" && request.method == "POST")
+    {
+        return new HttpResponse(201, "received " + request.body.length() + " bytes: " + request.body);
+    }
+    if (request.path == "/broken")
+    {
+        throw new InvalidStateException("the handler failed");
+    }
+    return new HttpResponse(404, "no page at " + request.path);
+}
+
+async Task<void> main()
+{
+    HttpServer server = HttpServer.listen("127.0.0.1", 0, (HttpRequest request) -> route(request));
+    string base = "http://127.0.0.1:" + server.port();
+
+    HttpResponse hello = await Http.get(base + "/hello");
+    println(hello.status + " " + hello.body + " (" + hello.header("content-type") + ")");
+
+    HttpResponse posted = await Http.post(base + "/echo", "a body with spaces");
+    println(posted.status + " " + posted.body);
+
+    HttpResponse missing = await Http.get(base + "/nowhere?x=1");
+    println(missing.status + " " + missing.body);
+
+    HttpResponse broken = await Http.get(base + "/broken");
+    println(broken.status + " " + broken.body);
+
+    // Several requests at once.
+    List<Task<HttpResponse>> many = new List<Task<HttpResponse>>();
+    for (integer i = 0; i < 5; i++)
+    {
+        many.add(Http.post(base + "/echo", "request " + i));
+    }
+    for (HttpResponse response : await all(many))
+    {
+        println(response.body);
+    }
+
+    try
+    {
+        await Http.get("https://example.com/");
+    }
+    catch (NetworkException error)
+    {
+        println(error.message);
+    }
+
+    server.close();
+    await server.stopped();
+    println("stopped");
+}

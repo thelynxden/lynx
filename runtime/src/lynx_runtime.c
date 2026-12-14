@@ -23,7 +23,9 @@
 #include "lynx.h"
 
 /* Threads (lynx:threading) register with the collector themselves. */
+#ifndef GC_THREADS
 #define GC_THREADS
+#endif
 #define GC_NO_THREAD_REDIRECTS
 #include "gc.h"
 
@@ -37,6 +39,9 @@
 #include <sys/stat.h>
 
 #if defined(_WIN32)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <mswsock.h>
 #include <direct.h>
 #include <fcntl.h>
 #include <io.h>
@@ -44,8 +49,18 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <pthread.h>
+#include <sys/socket.h>
 #include <unistd.h>
+#if defined(__APPLE__)
+#include <sys/event.h>
+#else
+#include <sys/epoll.h>
+#endif
 #endif
 
 #if defined(LYNX_UNWIND) && !defined(_WIN32)
@@ -73,6 +88,8 @@ typedef struct lynx_thread_state {
     lynx_str status_text;
     /* lynx:core's event loop for this thread (`__eventLoop`), made on first use. */
     void *loop;
+    /* The thread's sockets' pending operations (lynx:networking). */
+    struct lynx_io *io;
 #if defined(LYNX_UNWIND) && !defined(_WIN32)
     struct _Unwind_Exception unwind;
 #endif
@@ -1572,6 +1589,628 @@ bool lynx_atomic_compare_set(void *cell, int64_t expected, int64_t value) {
                                        __ATOMIC_SEQ_CST);
 #endif
 }
+
+
+/* ----- Sockets (lynx:networking, Specification 21.4) -----
+ * Operations are started, then finish: `lynx_net_poll` waits for the next one to finish on
+ * the running thread. Windows completes them through an I/O completion port; macOS and
+ * Linux try them when kqueue or epoll reports the socket ready. An operation's id is its
+ * address until `lynx_net_finish` frees it; a socket belongs to the thread that made it. */
+
+enum { LYNX_IO_ACCEPT, LYNX_IO_CONNECT, LYNX_IO_RECEIVE, LYNX_IO_SEND };
+
+#if defined(_WIN32)
+typedef SOCKET lynx_socket;
+#else
+typedef int lynx_socket;
+#endif
+
+typedef struct lynx_io_op {
+#if defined(_WIN32)
+    OVERLAPPED overlapped; /* first, so the completion leads back to the operation */
+    WSABUF wsabuf;
+    SOCKET accepted;
+    char addresses[2 * (sizeof(SOCKADDR_STORAGE) + 16)];
+#endif
+    int kind;
+    lynx_socket socket;
+    /* Received bytes, or a copy of the bytes to send. */
+    char *buffer;
+    size_t length;
+    size_t done;
+    int64_t result;
+    bool finished;
+    int32_t status;
+    char message[160];
+    struct lynx_io_op *next;
+} lynx_io_op;
+
+typedef struct lynx_io {
+#if defined(_WIN32)
+    HANDLE port;
+#else
+    int poller;
+#endif
+    lynx_io_op *pending;
+    lynx_io_op *finished_first;
+    lynx_io_op *finished_last;
+} lynx_io;
+
+static void net_error_text(lynx_io_op *op, int32_t status, const char *message) {
+    op->status = status;
+    snprintf(op->message, sizeof op->message, "%s", message);
+}
+
+#if defined(_WIN32)
+static void net_system_error(lynx_io_op *op, DWORD error) {
+    char text[140];
+    DWORD n = FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, error,
+                             MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), text, sizeof text, NULL);
+    while (n > 0 && (text[n - 1] == '\n' || text[n - 1] == '\r' || text[n - 1] == '.')) text[--n] = 0;
+    if (n == 0) snprintf(text, sizeof text, "network error %lu", (unsigned long)error);
+    net_error_text(op, LYNX_STATUS_OTHER, text);
+}
+#define NET_LAST_ERROR() ((DWORD)WSAGetLastError())
+#else
+static void net_system_error(lynx_io_op *op, int error) {
+    net_error_text(op, LYNX_STATUS_OTHER, strerror(error));
+}
+#define NET_LAST_ERROR() errno
+#endif
+
+/* The status of a platform call that did not start an operation. */
+static void net_status(int32_t status, const char *message) {
+    status_code = status;
+    status_text = lynx_str_copy(message, strlen(message));
+}
+
+static lynx_io *net_io(void) {
+    lynx_thread_state *state = lynx_this_thread();
+    if (state->io == NULL) {
+#if defined(_WIN32)
+        static LONG started = 0;
+        if (InterlockedCompareExchange(&started, 1, 0) == 0) {
+            WSADATA data;
+            WSAStartup(MAKEWORD(2, 2), &data);
+        }
+#endif
+        lynx_io *io = (lynx_io *)calloc(1, sizeof(lynx_io));
+        if (io == NULL) lynx_out_of_memory();
+#if defined(_WIN32)
+        io->port = CreateIoCompletionPort(INVALID_HANDLE_VALUE, NULL, 0, 1);
+#elif defined(__APPLE__)
+        io->poller = kqueue();
+#else
+        io->poller = epoll_create1(EPOLL_CLOEXEC);
+#endif
+        state->io = io;
+    }
+    return state->io;
+}
+
+static lynx_io_op *net_op(int kind, lynx_socket socket) {
+    lynx_io_op *op = (lynx_io_op *)calloc(1, sizeof(lynx_io_op));
+    if (op == NULL) lynx_out_of_memory();
+    op->kind = kind;
+    op->socket = socket;
+    return op;
+}
+
+static void net_unlink(lynx_io *io, lynx_io_op *op) {
+    for (lynx_io_op **link = &io->pending; *link != NULL; link = &(*link)->next) {
+        if (*link == op) {
+            *link = op->next;
+            op->next = NULL;
+            return;
+        }
+    }
+}
+
+/* Moves a finished operation to the queue `lynx_net_poll` hands out from. */
+static void net_finish(lynx_io *io, lynx_io_op *op) {
+    net_unlink(io, op);
+    op->finished = true;
+    op->next = NULL;
+    if (io->finished_last != NULL) {
+        io->finished_last->next = op;
+    } else {
+        io->finished_first = op;
+    }
+    io->finished_last = op;
+}
+
+static int64_t net_started(lynx_io *io, lynx_io_op *op) {
+    op->next = io->pending;
+    io->pending = op;
+    status_ok();
+    return (int64_t)(intptr_t)op;
+}
+
+/* The first address for host:port, or NULL with the status set. */
+static struct addrinfo *net_resolve(lynx_str host, int32_t port, bool passive) {
+    char name[256], service[16];
+    size_t length = host.len < (int64_t)sizeof name - 1 ? (size_t)host.len : sizeof name - 1;
+    memcpy(name, host.data, length);
+    name[length] = 0;
+    snprintf(service, sizeof service, "%d", (int)port);
+    struct addrinfo hints, *found = NULL;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_protocol = IPPROTO_TCP;
+    if (passive) hints.ai_flags = AI_PASSIVE;
+    if (getaddrinfo(length == 0 ? NULL : name, service, &hints, &found) != 0 || found == NULL) {
+        char message[300];
+        snprintf(message, sizeof message, "cannot find the address of %s", name);
+        net_status(LYNX_STATUS_NOT_FOUND, message);
+        return NULL;
+    }
+    return found;
+}
+
+static lynx_socket net_new_socket(lynx_io *io, int family) {
+#if defined(_WIN32)
+    SOCKET s = WSASocketW(family, SOCK_STREAM, IPPROTO_TCP, NULL, 0, WSA_FLAG_OVERLAPPED);
+    if (s == INVALID_SOCKET) return s;
+    CreateIoCompletionPort((HANDLE)s, io->port, 0, 0);
+    return s;
+#else
+    (void)io;
+    int s = socket(family, SOCK_STREAM, 0);
+    if (s < 0) return s;
+    fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+    fcntl(s, F_SETFD, FD_CLOEXEC);
+#if defined(__APPLE__)
+    int one = 1;
+    setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+    return s;
+#endif
+}
+
+#if defined(_WIN32)
+#define NET_INVALID INVALID_SOCKET
+#define net_close_socket closesocket
+#define NET_LENGTH(n) ((int)(n))
+#else
+#define NET_INVALID (-1)
+#define net_close_socket close
+#define NET_LENGTH(n) (n)
+#endif
+
+int64_t lynx_net_listen(lynx_str host, int32_t port) {
+    lynx_io *io = net_io();
+    struct addrinfo *address = net_resolve(host, port, true);
+    if (address == NULL) return -1;
+    lynx_socket s = net_new_socket(io, address->ai_family);
+    int one = 1;
+    if (s == NET_INVALID ||
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof one) != 0 ||
+        bind(s, address->ai_addr, NET_LENGTH(address->ai_addrlen)) != 0 || listen(s, SOMAXCONN) != 0) {
+        lynx_io_op scratch;
+        net_system_error(&scratch, NET_LAST_ERROR());
+        net_status(scratch.status, scratch.message);
+        if (s != NET_INVALID) net_close_socket(s);
+        freeaddrinfo(address);
+        return -1;
+    }
+    freeaddrinfo(address);
+    status_ok();
+    return (int64_t)s;
+}
+
+int32_t lynx_net_port(int64_t socket_id) {
+    struct sockaddr_storage address;
+    socklen_t length = sizeof address;
+    if (getsockname((lynx_socket)socket_id, (struct sockaddr *)&address, &length) != 0) return 0;
+    if (address.ss_family == AF_INET6) return ntohs(((struct sockaddr_in6 *)&address)->sin6_port);
+    return ntohs(((struct sockaddr_in *)&address)->sin_port);
+}
+
+void lynx_net_close(int64_t socket_id) {
+    lynx_io *io = net_io();
+    lynx_socket s = (lynx_socket)socket_id;
+#if !defined(_WIN32)
+    /* Operations still waiting on the socket fail: no readiness will ever come. */
+    for (lynx_io_op *op = io->pending, *next; op != NULL; op = next) {
+        next = op->next;
+        if (op->socket == s) {
+            net_error_text(op, LYNX_STATUS_OTHER, "the socket is closed");
+            net_finish(io, op);
+        }
+    }
+#if !defined(__APPLE__)
+    epoll_ctl(io->poller, EPOLL_CTL_DEL, s, NULL);
+#endif
+#else
+    (void)io;
+#endif
+    net_close_socket(s);
+    status_ok();
+}
+
+/* The data an operation received (valid until `lynx_net_finish`). */
+lynx_str lynx_net_data(int64_t op_id) {
+    lynx_io_op *op = (lynx_io_op *)(intptr_t)op_id;
+    if (op->kind != LYNX_IO_RECEIVE || op->status != LYNX_STATUS_OK) return lynx_str_lit("", 0);
+    return lynx_str_copy(op->buffer, (size_t)op->result);
+}
+
+/* A finished operation's result, with its status; frees the operation. */
+int64_t lynx_net_finish(int64_t op_id) {
+    lynx_io_op *op = (lynx_io_op *)(intptr_t)op_id;
+    int64_t result = op->result;
+    if (op->status == LYNX_STATUS_OK) {
+        status_ok();
+    } else {
+        net_status(op->status, op->message);
+        result = -1;
+    }
+    free(op->buffer);
+    free(op);
+    return result;
+}
+
+#if defined(_WIN32)
+
+static LPFN_ACCEPTEX net_accept_ex;
+static LPFN_CONNECTEX net_connect_ex;
+
+/* Loads a Winsock extension function into `function` (a pointer to the function pointer). */
+static void net_extension(SOCKET s, GUID guid, void *function, DWORD size) {
+    DWORD bytes = 0;
+    WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER, &guid, sizeof guid, function, size, &bytes,
+             NULL, NULL);
+}
+
+/* An operation that failed to start finishes at once, through the queue. */
+static int64_t net_start_failed(lynx_io *io, lynx_io_op *op, DWORD error) {
+    net_system_error(op, error);
+    net_started(io, op);
+    net_finish(io, op);
+    return (int64_t)(intptr_t)op;
+}
+
+int64_t lynx_net_accept(int64_t listener) {
+    lynx_io *io = net_io();
+    lynx_io_op *op = net_op(LYNX_IO_ACCEPT, (SOCKET)listener);
+    WSAPROTOCOL_INFOW info;
+    int size = sizeof info;
+    getsockopt((SOCKET)listener, SOL_SOCKET, SO_PROTOCOL_INFOW, (char *)&info, &size);
+    op->accepted = net_new_socket(io, info.iAddressFamily);
+    if (net_accept_ex == NULL) {
+        GUID guid = WSAID_ACCEPTEX;
+        net_extension(op->accepted, guid, &net_accept_ex, sizeof net_accept_ex);
+    }
+    DWORD bytes = 0;
+    DWORD space = sizeof(SOCKADDR_STORAGE) + 16;
+    if (!net_accept_ex((SOCKET)listener, op->accepted, op->addresses, 0, space, space, &bytes,
+                       &op->overlapped) &&
+        WSAGetLastError() != ERROR_IO_PENDING) {
+        DWORD error = (DWORD)WSAGetLastError();
+        closesocket(op->accepted);
+        return net_start_failed(io, op, error);
+    }
+    return net_started(io, op);
+}
+
+int64_t lynx_net_connect(lynx_str host, int32_t port) {
+    lynx_io *io = net_io();
+    struct addrinfo *address = net_resolve(host, port, false);
+    if (address == NULL) return -1;
+    SOCKET s = net_new_socket(io, address->ai_family);
+    lynx_io_op *op = net_op(LYNX_IO_CONNECT, s);
+    /* ConnectEx needs a bound socket: any local address and port of the same family. */
+    struct sockaddr_storage local;
+    memset(&local, 0, sizeof local);
+    memcpy(&local, address->ai_addr, address->ai_addrlen);
+    if (address->ai_family == AF_INET6) {
+        struct sockaddr_in6 *any = (struct sockaddr_in6 *)&local;
+        any->sin6_port = 0;
+        memset(&any->sin6_addr, 0, sizeof any->sin6_addr);
+    } else {
+        struct sockaddr_in *any = (struct sockaddr_in *)&local;
+        any->sin_port = 0;
+        any->sin_addr.s_addr = 0;
+    }
+    bind(s, (struct sockaddr *)&local, (int)address->ai_addrlen);
+    if (net_connect_ex == NULL) {
+        GUID guid = WSAID_CONNECTEX;
+        net_extension(s, guid, &net_connect_ex, sizeof net_connect_ex);
+    }
+    BOOL started = net_connect_ex(s, address->ai_addr, (int)address->ai_addrlen, NULL, 0, NULL,
+                                  &op->overlapped);
+    freeaddrinfo(address);
+    if (!started && WSAGetLastError() != ERROR_IO_PENDING) {
+        return net_start_failed(io, op, (DWORD)WSAGetLastError());
+    }
+    return net_started(io, op);
+}
+
+static bool net_issue_receive(lynx_io_op *op) {
+    DWORD flags = 0;
+    op->wsabuf.buf = op->buffer;
+    op->wsabuf.len = (ULONG)op->length;
+    return WSARecv(op->socket, &op->wsabuf, 1, NULL, &flags, &op->overlapped, NULL) == 0 ||
+           WSAGetLastError() == WSA_IO_PENDING;
+}
+
+static bool net_issue_send(lynx_io_op *op) {
+    memset(&op->overlapped, 0, sizeof op->overlapped);
+    op->wsabuf.buf = op->buffer + op->done;
+    op->wsabuf.len = (ULONG)(op->length - op->done);
+    return WSASend(op->socket, &op->wsabuf, 1, NULL, 0, &op->overlapped, NULL) == 0 ||
+           WSAGetLastError() == WSA_IO_PENDING;
+}
+
+int64_t lynx_net_receive(int64_t socket_id, int32_t max) {
+    lynx_io *io = net_io();
+    lynx_io_op *op = net_op(LYNX_IO_RECEIVE, (SOCKET)socket_id);
+    op->length = max > 0 ? (size_t)max : 1;
+    op->buffer = (char *)malloc(op->length);
+    if (op->buffer == NULL) lynx_out_of_memory();
+    if (!net_issue_receive(op)) return net_start_failed(io, op, (DWORD)WSAGetLastError());
+    return net_started(io, op);
+}
+
+int64_t lynx_net_send(int64_t socket_id, lynx_str data) {
+    lynx_io *io = net_io();
+    lynx_io_op *op = net_op(LYNX_IO_SEND, (SOCKET)socket_id);
+    op->length = (size_t)data.len;
+    op->buffer = (char *)malloc(op->length + 1);
+    if (op->buffer == NULL) lynx_out_of_memory();
+    memcpy(op->buffer, data.data, op->length);
+    if (op->length == 0) {
+        net_started(io, op);
+        net_finish(io, op);
+        return (int64_t)(intptr_t)op;
+    }
+    if (!net_issue_send(op)) return net_start_failed(io, op, (DWORD)WSAGetLastError());
+    return net_started(io, op);
+}
+
+int64_t lynx_net_poll(int64_t timeout) {
+    lynx_io *io = net_io();
+    for (;;) {
+        if (io->finished_first != NULL) {
+            lynx_io_op *op = io->finished_first;
+            io->finished_first = op->next;
+            if (io->finished_first == NULL) io->finished_last = NULL;
+            op->next = NULL;
+            return (int64_t)(intptr_t)op;
+        }
+        if (io->pending == NULL) return 0;
+        DWORD bytes = 0;
+        ULONG_PTR key = 0;
+        OVERLAPPED *overlapped = NULL;
+        BOOL ok = GetQueuedCompletionStatus(io->port, &bytes, &key, &overlapped,
+                                            timeout < 0 ? INFINITE : (DWORD)timeout);
+        if (overlapped == NULL) return 0; /* timed out */
+        lynx_io_op *op = (lynx_io_op *)overlapped;
+        if (!ok) {
+            net_system_error(op, GetLastError());
+            if (op->kind == LYNX_IO_ACCEPT) closesocket(op->accepted);
+            net_finish(io, op);
+            continue;
+        }
+        switch (op->kind) {
+        case LYNX_IO_ACCEPT: {
+            SOCKET listener = op->socket;
+            setsockopt(op->accepted, SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT, (const char *)&listener,
+                       sizeof listener);
+            op->result = (int64_t)op->accepted;
+            break;
+        }
+        case LYNX_IO_CONNECT:
+            setsockopt(op->socket, SOL_SOCKET, SO_UPDATE_CONNECT_CONTEXT, NULL, 0);
+            op->result = (int64_t)op->socket;
+            break;
+        case LYNX_IO_RECEIVE: op->result = (int64_t)bytes; break;
+        case LYNX_IO_SEND:
+            op->done += bytes;
+            if (op->done < op->length) {
+                if (!net_issue_send(op)) {
+                    net_system_error(op, (DWORD)WSAGetLastError());
+                    net_finish(io, op);
+                }
+                continue;
+            }
+            op->result = (int64_t)op->done;
+            break;
+        }
+        net_finish(io, op);
+    }
+}
+
+#else /* kqueue and epoll */
+
+/* Tries an operation now; true when it finished (successfully or not). */
+static bool net_attempt(lynx_io_op *op) {
+    switch (op->kind) {
+    case LYNX_IO_ACCEPT: {
+        int s = accept(op->socket, NULL, NULL);
+        if (s >= 0) {
+            fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+            fcntl(s, F_SETFD, FD_CLOEXEC);
+#if defined(__APPLE__)
+            int one = 1;
+            setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
+#endif
+            op->result = s;
+            return true;
+        }
+        break;
+    }
+    case LYNX_IO_CONNECT: {
+        int error = 0;
+        socklen_t length = sizeof error;
+        getsockopt(op->socket, SOL_SOCKET, SO_ERROR, &error, &length);
+        if (error == EINPROGRESS || error == EALREADY) return false;
+        if (error != 0) {
+            net_system_error(op, error);
+        } else {
+            op->result = op->socket;
+        }
+        return true;
+    }
+    case LYNX_IO_RECEIVE: {
+        ssize_t n = recv(op->socket, op->buffer, op->length, 0);
+        if (n >= 0) {
+            op->result = n;
+            return true;
+        }
+        break;
+    }
+    case LYNX_IO_SEND: {
+        while (op->done < op->length) {
+#if defined(MSG_NOSIGNAL)
+            ssize_t n = send(op->socket, op->buffer + op->done, op->length - op->done, MSG_NOSIGNAL);
+#else
+            ssize_t n = send(op->socket, op->buffer + op->done, op->length - op->done, 0);
+#endif
+            if (n < 0) break;
+            op->done += (size_t)n;
+        }
+        if (op->done == op->length) {
+            op->result = (int64_t)op->done;
+            return true;
+        }
+        break;
+    }
+    }
+    if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return false;
+    net_system_error(op, errno);
+    return true;
+}
+
+static bool net_wants_write(const lynx_io_op *op) {
+    return op->kind == LYNX_IO_SEND || op->kind == LYNX_IO_CONNECT;
+}
+
+/* Asks the poller to report when the operation's socket is ready for it. */
+static void net_watch(lynx_io *io, lynx_socket s) {
+#if defined(__APPLE__)
+    for (lynx_io_op *op = io->pending; op != NULL; op = op->next) {
+        if (op->socket != s) continue;
+        struct kevent change;
+        int16_t filter = (int16_t)(net_wants_write(op) ? EVFILT_WRITE : EVFILT_READ);
+        EV_SET(&change, (uintptr_t)s, filter, (uint16_t)(EV_ADD | EV_ONESHOT), 0, 0, NULL);
+        kevent(io->poller, &change, 1, NULL, 0, NULL);
+    }
+#else
+    uint32_t events = 0;
+    for (lynx_io_op *op = io->pending; op != NULL; op = op->next) {
+        if (op->socket == s) events |= net_wants_write(op) ? EPOLLOUT : EPOLLIN;
+    }
+    struct epoll_event event;
+    memset(&event, 0, sizeof event);
+    event.events = events;
+    event.data.fd = s;
+    if (events == 0) {
+        epoll_ctl(io->poller, EPOLL_CTL_DEL, s, NULL);
+    } else if (epoll_ctl(io->poller, EPOLL_CTL_MOD, s, &event) != 0) {
+        epoll_ctl(io->poller, EPOLL_CTL_ADD, s, &event);
+    }
+#endif
+}
+
+/* Starts an operation: finished at once if it can be, else watched. */
+static int64_t net_begin(lynx_io *io, lynx_io_op *op) {
+    net_started(io, op);
+    if (net_attempt(op)) {
+        net_finish(io, op);
+    } else {
+        net_watch(io, op->socket);
+    }
+    return (int64_t)(intptr_t)op;
+}
+
+int64_t lynx_net_accept(int64_t listener) {
+    return net_begin(net_io(), net_op(LYNX_IO_ACCEPT, (int)listener));
+}
+
+int64_t lynx_net_connect(lynx_str host, int32_t port) {
+    lynx_io *io = net_io();
+    struct addrinfo *address = net_resolve(host, port, false);
+    if (address == NULL) return -1;
+    int s = net_new_socket(io, address->ai_family);
+    lynx_io_op *op = net_op(LYNX_IO_CONNECT, s);
+    int started = connect(s, address->ai_addr, address->ai_addrlen);
+    int error = errno;
+    freeaddrinfo(address);
+    net_started(io, op);
+    if (started == 0) {
+        op->result = s;
+        net_finish(io, op);
+    } else if (error == EINPROGRESS) {
+        net_watch(io, s);
+    } else {
+        net_system_error(op, error);
+        net_finish(io, op);
+    }
+    return (int64_t)(intptr_t)op;
+}
+
+int64_t lynx_net_receive(int64_t socket_id, int32_t max) {
+    lynx_io_op *op = net_op(LYNX_IO_RECEIVE, (int)socket_id);
+    op->length = max > 0 ? (size_t)max : 1;
+    op->buffer = (char *)malloc(op->length);
+    if (op->buffer == NULL) lynx_out_of_memory();
+    return net_begin(net_io(), op);
+}
+
+int64_t lynx_net_send(int64_t socket_id, lynx_str data) {
+    lynx_io_op *op = net_op(LYNX_IO_SEND, (int)socket_id);
+    op->length = (size_t)data.len;
+    op->buffer = (char *)malloc(op->length + 1);
+    if (op->buffer == NULL) lynx_out_of_memory();
+    memcpy(op->buffer, data.data, op->length);
+    return net_begin(net_io(), op);
+}
+
+int64_t lynx_net_poll(int64_t timeout) {
+    lynx_io *io = net_io();
+    int64_t deadline = timeout < 0 ? -1 : lynx_time_ms() + timeout;
+    for (;;) {
+        if (io->finished_first != NULL) {
+            lynx_io_op *op = io->finished_first;
+            io->finished_first = op->next;
+            if (io->finished_first == NULL) io->finished_last = NULL;
+            op->next = NULL;
+            return (int64_t)(intptr_t)op;
+        }
+        if (io->pending == NULL) return 0;
+        int64_t left = deadline < 0 ? -1 : deadline - lynx_time_ms();
+        if (deadline >= 0 && left < 0) return 0;
+        int ready[64];
+        int count = 0;
+#if defined(__APPLE__)
+        struct kevent events[64];
+        struct timespec wait, *waiting = NULL;
+        if (left >= 0) {
+            wait.tv_sec = (time_t)(left / 1000);
+            wait.tv_nsec = (long)(left % 1000) * 1000000;
+            waiting = &wait;
+        }
+        int n = kevent(io->poller, NULL, 0, events, 64, waiting);
+        for (int i = 0; i < n; i++) ready[count++] = (int)events[i].ident;
+#else
+        struct epoll_event events[64];
+        int n = epoll_wait(io->poller, events, 64, left < 0 ? -1 : (int)left);
+        for (int i = 0; i < n; i++) ready[count++] = events[i].data.fd;
+#endif
+        if (n == 0 && deadline >= 0) return 0;
+        for (int i = 0; i < count; i++) {
+            for (lynx_io_op *op = io->pending, *next; op != NULL; op = next) {
+                next = op->next;
+                if (op->socket == ready[i] && net_attempt(op)) net_finish(io, op);
+            }
+            net_watch(io, ready[i]);
+        }
+    }
+}
+
+#endif
 
 int main(int argc, char **argv) {
     /* Substrings point into the middle of their text, which must keep it alive. */

@@ -1,0 +1,11 @@
+200 Hello! Connection: close (text/plain)
+201 received 18 bytes: a body with spaces
+404 no page at /nowhere?x=1
+500 Internal Server Error
+received 9 bytes: request 0
+received 9 bytes: request 1
+received 9 bytes: request 2
+received 9 bytes: request 3
+received 9 bytes: request 4
+https is not supported yet: https://example.com/
+stopped

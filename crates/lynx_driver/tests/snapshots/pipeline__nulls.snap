@@ -2273,7 +2273,7 @@ bb5:
 bb6:
   unreachable
 
-fn i32[][].toString(%0: i32[][]) -> str [lx__arrstr_A6]
+fn i32[][].toString(%0: i32[][]) -> str [lx__arrstr_A7]
   %1: str
   %2: str
   %3: i32
@@ -2351,7 +2351,7 @@ bb16:
 bb17:
   unreachable
 
-fn str?[].toString(%0: str?[]) -> str [lx__arrstr_A3]
+fn str?[].toString(%0: str?[]) -> str [lx__arrstr_A4]
   %1: str
   %2: str
   %3: i32
@@ -2490,7 +2490,7 @@ bb6:
 bb7:
   unreachable
 
-fn i32[].toString(%0: i32[]) -> str [lx__arrstr_A5]
+fn i32[].toString(%0: i32[]) -> str [lx__arrstr_A6]
   %1: str
   %2: str
   %3: i32

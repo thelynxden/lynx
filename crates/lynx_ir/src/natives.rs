@@ -28,6 +28,16 @@ pub mod status {
 
 /// The runtime functions the interpreter provides.
 const SUPPORTED: &[&str] = &[
+    "lynx_net_listen",
+    "lynx_net_port",
+    "lynx_net_accept",
+    "lynx_net_connect",
+    "lynx_net_receive",
+    "lynx_net_send",
+    "lynx_net_poll",
+    "lynx_net_data",
+    "lynx_net_finish",
+    "lynx_net_close",
     "lynx_thread_loop",
     "lynx_thread_set_loop",
     "lynx_thread_start",
@@ -99,6 +109,194 @@ pub(crate) struct Natives {
     temp_count: u32,
     /// lynx:core's event loop: the interpreter's one thread has one.
     event_loop: Option<Value>,
+    net: Net,
+}
+
+/// Sockets (lynx:networking), non-blocking: `lynx_net_poll` tries the pending operations
+/// until one finishes, like the runtime does when the system reports a socket ready.
+#[derive(Default)]
+struct Net {
+    sockets: std::collections::HashMap<i64, Socket>,
+    next_socket: i64,
+    ops: std::collections::HashMap<i64, Op>,
+    next_op: i64,
+    pending: Vec<i64>,
+    finished: std::collections::VecDeque<i64>,
+}
+
+enum Socket {
+    Listener(std::net::TcpListener),
+    Stream(std::net::TcpStream),
+}
+
+enum OpKind {
+    Accept,
+    Receive(usize),
+    Send(Vec<u8>),
+}
+
+struct Op {
+    kind: OpKind,
+    socket: i64,
+    data: Vec<u8>,
+    result: i64,
+    error: Option<(i32, String)>,
+}
+
+impl Net {
+    fn add_socket(&mut self, socket: Socket) -> i64 {
+        self.next_socket += 1;
+        self.sockets.insert(self.next_socket, socket);
+        self.next_socket
+    }
+
+    fn start(&mut self, kind: OpKind, socket: i64) -> i64 {
+        self.next_op += 1;
+        let id = self.next_op;
+        self.ops.insert(
+            id,
+            Op {
+                kind,
+                socket,
+                data: Vec::new(),
+                result: 0,
+                error: None,
+            },
+        );
+        if self.attempt(id) {
+            self.finished.push_back(id);
+        } else {
+            self.pending.push(id);
+        }
+        id
+    }
+
+    fn finish_now(&mut self, error: Option<(i32, String)>, result: i64) -> i64 {
+        self.next_op += 1;
+        let id = self.next_op;
+        self.ops.insert(
+            id,
+            Op {
+                kind: OpKind::Accept,
+                socket: 0,
+                data: Vec::new(),
+                result,
+                error,
+            },
+        );
+        self.finished.push_back(id);
+        id
+    }
+
+    /// Tries an operation; true when it finished.
+    fn attempt(&mut self, id: i64) -> bool {
+        use std::io::ErrorKind;
+        let op = self.ops.get_mut(&id).expect("an operation");
+        let Some(socket) = self.sockets.get_mut(&op.socket) else {
+            op.error = Some((status::OTHER, "the socket is closed".to_string()));
+            return true;
+        };
+        let outcome: std::io::Result<Option<i64>> = match (&mut op.kind, socket) {
+            (OpKind::Accept, Socket::Listener(listener)) => match listener.accept() {
+                Ok((stream, _)) => {
+                    let _ = stream.set_nonblocking(true);
+                    let _ = stream.set_nodelay(true);
+                    let new = Socket::Stream(stream);
+                    self.next_socket += 1;
+                    self.sockets.insert(self.next_socket, new);
+                    Ok(Some(self.next_socket))
+                }
+                Err(e) => Err(e),
+            },
+            (OpKind::Receive(max), Socket::Stream(stream)) => {
+                let mut buffer = vec![0u8; (*max).max(1)];
+                match stream.read(&mut buffer) {
+                    Ok(n) => {
+                        buffer.truncate(n);
+                        op.data = buffer;
+                        Ok(Some(n as i64))
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            (OpKind::Send(data), Socket::Stream(stream)) => {
+                let mut result = Ok(None);
+                while !data.is_empty() {
+                    match stream.write(data) {
+                        Ok(n) => {
+                            data.drain(..n);
+                            op.result += n as i64;
+                        }
+                        Err(e) => {
+                            result = Err(e);
+                            break;
+                        }
+                    }
+                }
+                if data.is_empty() {
+                    Ok(Some(op.result))
+                } else {
+                    result
+                }
+            }
+            _ => Err(std::io::Error::other("wrong kind of socket")),
+        };
+        let op = self.ops.get_mut(&id).expect("an operation");
+        match outcome {
+            Ok(Some(result)) => {
+                op.result = result;
+                true
+            }
+            Ok(None) => false,
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => false,
+            Err(e) => {
+                op.error = Some((status::OTHER, e.to_string()));
+                true
+            }
+        }
+    }
+
+    fn poll(&mut self, timeout: i64) -> i64 {
+        let deadline = (timeout >= 0)
+            .then(|| std::time::Instant::now() + std::time::Duration::from_millis(timeout as u64));
+        loop {
+            if let Some(id) = self.finished.pop_front() {
+                return id;
+            }
+            if self.pending.is_empty() {
+                return 0;
+            }
+            for id in std::mem::take(&mut self.pending) {
+                if self.attempt(id) {
+                    self.finished.push_back(id);
+                } else {
+                    self.pending.push(id);
+                }
+            }
+            if !self.finished.is_empty() {
+                continue;
+            }
+            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+                return 0;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+}
+
+/// `host:port` as the runtime resolves it: the first address found.
+fn address(host: &str, port: i128, passive: bool) -> Result<std::net::SocketAddr, String> {
+    use std::net::ToSocketAddrs;
+    let host = if host.is_empty() && passive {
+        "0.0.0.0"
+    } else {
+        host
+    };
+    (host, port as u16)
+        .to_socket_addrs()
+        .ok()
+        .and_then(|mut found| found.next())
+        .ok_or_else(|| format!("cannot find the address of {host}"))
 }
 
 fn text(value: &Value) -> Rc<str> {
@@ -200,6 +398,11 @@ impl Natives {
     fn ok(&mut self) {
         self.status = status::OK;
         self.message.clear();
+    }
+
+    fn fail_with(&mut self, code: i32, message: String) {
+        self.status = code;
+        self.message = message;
     }
 
     /// Runs the runtime function `symbol`.
@@ -452,6 +655,107 @@ impl Natives {
                 if let Some(slot) = self.files.get_mut(int(&args[0]) as usize - 1) {
                     *slot = None;
                 }
+                self.ok();
+                Value::Void
+            }
+            "lynx_net_listen" => match address(&text(&args[0]), int(&args[1]), true) {
+                Err(message) => {
+                    self.fail_with(status::NOT_FOUND, message);
+                    Value::Int(-1)
+                }
+                Ok(at) => match std::net::TcpListener::bind(at) {
+                    Ok(listener) => {
+                        let _ = listener.set_nonblocking(true);
+                        self.ok();
+                        Value::Int(i128::from(self.net.add_socket(Socket::Listener(listener))))
+                    }
+                    Err(e) => {
+                        self.fail_with(status::OTHER, e.to_string());
+                        Value::Int(-1)
+                    }
+                },
+            },
+            "lynx_net_port" => {
+                let port = match self.net.sockets.get(&(int(&args[0]) as i64)) {
+                    Some(Socket::Listener(l)) => l.local_addr().map(|a| a.port()).unwrap_or(0),
+                    Some(Socket::Stream(s)) => s.local_addr().map(|a| a.port()).unwrap_or(0),
+                    None => 0,
+                };
+                Value::Int(i128::from(port))
+            }
+            "lynx_net_accept" => {
+                self.ok();
+                Value::Int(i128::from(
+                    self.net.start(OpKind::Accept, int(&args[0]) as i64),
+                ))
+            }
+            "lynx_net_connect" => match address(&text(&args[0]), int(&args[1]), false) {
+                Err(message) => {
+                    self.fail_with(status::NOT_FOUND, message);
+                    Value::Int(-1)
+                }
+                Ok(at) => {
+                    self.ok();
+                    let id = match std::net::TcpStream::connect(at) {
+                        Ok(stream) => {
+                            let _ = stream.set_nonblocking(true);
+                            let _ = stream.set_nodelay(true);
+                            let socket = self.net.add_socket(Socket::Stream(stream));
+                            self.net.finish_now(None, socket)
+                        }
+                        Err(e) => self
+                            .net
+                            .finish_now(Some((status::OTHER, e.to_string())), -1),
+                    };
+                    Value::Int(i128::from(id))
+                }
+            },
+            "lynx_net_receive" => {
+                self.ok();
+                let max = int(&args[1]).max(1) as usize;
+                Value::Int(i128::from(
+                    self.net.start(OpKind::Receive(max), int(&args[0]) as i64),
+                ))
+            }
+            "lynx_net_send" => {
+                self.ok();
+                let data = text(&args[1]).as_bytes().to_vec();
+                Value::Int(i128::from(
+                    self.net.start(OpKind::Send(data), int(&args[0]) as i64),
+                ))
+            }
+            "lynx_net_poll" => Value::Int(i128::from(self.net.poll(int(&args[0]) as i64))),
+            "lynx_net_data" => {
+                let data = self
+                    .net
+                    .ops
+                    .get(&(int(&args[0]) as i64))
+                    .filter(|op| op.error.is_none())
+                    .map(|op| String::from_utf8_lossy(&op.data).into_owned())
+                    .unwrap_or_default();
+                string(&data)
+            }
+            "lynx_net_finish" => {
+                let op = self
+                    .net
+                    .ops
+                    .remove(&(int(&args[0]) as i64))
+                    .expect("an operation");
+                match op.error {
+                    None => {
+                        self.ok();
+                        Value::Int(i128::from(op.result))
+                    }
+                    Some((code, message)) => {
+                        self.fail_with(code, message);
+                        Value::Int(-1)
+                    }
+                }
+            }
+            "lynx_net_close" => {
+                let id = int(&args[0]) as i64;
+                self.net.sockets.remove(&id);
+                // Operations waiting on the socket finish with an error when tried next.
                 self.ok();
                 Value::Void
             }

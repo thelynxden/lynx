@@ -1060,8 +1060,11 @@ fn build_llvm(
                 .arg(&output)
                 .arg(&object_path)
                 .args(&runtime);
-            if !cfg!(windows) {
-                command.arg("-lm");
+            // Sockets (lynx:networking), math, and threads, for the target's system.
+            if windows {
+                command.arg("-lws2_32");
+            } else {
+                command.args(["-lm", "-pthread"]);
             }
         }
         Flavor::Msvc => {
@@ -1071,7 +1074,8 @@ fn build_llvm(
                 .arg("/nologo")
                 .arg(fe)
                 .arg(&object_path)
-                .args(&runtime);
+                .args(&runtime)
+                .arg("ws2_32.lib");
             if debug {
                 command.args(["/link", "/DEBUG"]);
             }
@@ -1126,7 +1130,10 @@ pub fn build_executable(
                 .arg(&output)
                 .arg(&source)
                 .args(&runtime);
-            if !cfg!(windows) {
+            // Sockets (lynx:networking), math, and threads.
+            if cfg!(windows) {
+                command.arg("-lws2_32");
+            } else {
                 command.args(["-lm", "-pthread"]);
             }
         }
@@ -1143,7 +1150,8 @@ pub fn build_executable(
                 .arg(&include)
                 .arg(fe)
                 .arg(&source)
-                .args(&runtime);
+                .args(&runtime)
+                .arg("ws2_32.lib");
         }
     }
     run(command)?;

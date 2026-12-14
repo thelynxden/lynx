@@ -1895,7 +1895,7 @@ bb0:
   println %2
   return
 
-fn Suit[].toString(%0: Suit[]) -> str [lx__arrstr_A13]
+fn Suit[].toString(%0: Suit[]) -> str [lx__arrstr_A14]
   %1: str
   %2: str
   %3: i32
@@ -1954,7 +1954,7 @@ bb10:
 bb11:
   unreachable
 
-fn str[][].toString(%0: str[][]) -> str [lx__arrstr_A9]
+fn str[][].toString(%0: str[][]) -> str [lx__arrstr_A10]
   %1: str
   %2: str
   %3: i32
@@ -2032,7 +2032,7 @@ bb16:
 bb17:
   unreachable
 
-fn Point[].toString(%0: Point[]) -> str [lx__arrstr_A8]
+fn Point[].toString(%0: Point[]) -> str [lx__arrstr_A9]
   %1: str
   %2: str
   %3: i32
@@ -2091,7 +2091,7 @@ bb10:
 bb11:
   unreachable
 
-fn bool[].toString(%0: bool[]) -> str [lx__arrstr_A7]
+fn bool[].toString(%0: bool[]) -> str [lx__arrstr_A8]
   %1: str
   %2: str
   %3: i32
@@ -2207,7 +2207,7 @@ bb10:
 bb11:
   unreachable
 
-fn f64[].toString(%0: f64[]) -> str [lx__arrstr_A6]
+fn f64[].toString(%0: f64[]) -> str [lx__arrstr_A7]
   %1: str
   %2: str
   %3: i32
@@ -2266,7 +2266,7 @@ bb10:
 bb11:
   unreachable
 
-fn i8[].toString(%0: i8[]) -> str [lx__arrstr_A5]
+fn i8[].toString(%0: i8[]) -> str [lx__arrstr_A6]
   %1: str
   %2: str
   %3: i32

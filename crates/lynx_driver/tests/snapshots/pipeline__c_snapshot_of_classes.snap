@@ -8,6 +8,10 @@ typedef struct lx_struct0 { /* Point */
     int32_t f0; /* x */
     int32_t f1; /* y */
 } lx_struct0;
+typedef struct lx_option0 { /* i64? */
+    bool has;
+    int64_t value;
+} lx_option0;
 typedef struct lx_class0 { /* Object */
     lynx_object header;
 } lx_class0;

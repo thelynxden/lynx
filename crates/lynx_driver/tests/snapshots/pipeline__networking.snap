@@ -1,0 +1,9236 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
+class Exception extends Object { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class ArithmeticException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class OverflowException extends ArithmeticException { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class NullException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class IndexOutOfBoundsException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class CastException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class InvalidStateException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class __Loop extends Object { ready: object[], readyFirst: i32, readyCount: i32, timerDue: i64[], timerOrder: i64[], timerTask: object[], timerCount: i32, timersStarted: i64, ioOps: i64[], ioTasks: object[], ioCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, __Loop.schedule, __Loop.step, __Loop.waitForIo, __Loop.startTimer]
+class NetworkException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class TcpListener extends Object { socket: i64 } vtable [Object.toString, Object.hashCode, Object.equals, TcpListener.port, TcpListener.accept.start, TcpListener.close]
+  implements Closeable [TcpListener.close]
+class TcpStream extends Object { socket: i64 } vtable [Object.toString, Object.hashCode, Object.equals, TcpStream.read.start, TcpStream.readAll.start, TcpStream.write.start, TcpStream.close]
+  implements Closeable [TcpStream.close]
+class List<Task<void>> extends Object { items: object[], count: i32 } vtable [List.toString<Task<void>>, Object.hashCode, Object.equals, List.size<Task<void>>, List.isEmpty<Task<void>>, List.add<Task<void>>, List.addAll<Task<void>>, List.insert<Task<void>>, List.get<Task<void>>, List.set<Task<void>>, List.removeAt<Task<void>>, List.remove<Task<void>>, List.indexOf<Task<void>>, List.contains<Task<void>>, List.clear<Task<void>>, List.first<Task<void>>, List.last<Task<void>>, List.filter<Task<void>>, List.iterator<Task<void>>]
+  implements Iterable [List.iterator<Task<void>>]
+class Task<void> extends Object { finished: bool, outcome: object, failure: object, waiting: object[], waitingCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Task.isDone<void>, Task.isFailed<void>, Task.complete<void>, Task.complete<void>, Task.fail<void>, Task.wait<void>, Task.__result<void>, Task.__then<void>]
+class serve.frame extends Object { task: object, state: i32, listener: object, clients: i32, handlers: object, l3: object, i: i32, l5: i32, l6: i32, l7: i32, l8: bool, connection: object, l10: object, l11: object, l12: object, l13: object, l14: object, l15: object, l16: i32, l17: i32, l18: i32, l19: object, l20: object, l21: object } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [serve]
+class echo.frame extends Object { task: object, state: i32, connection: object, l1: bool, data: str, l3: object, l4: i32, l5: object, l6: str, l7: str, l8: bool, l9: object, l10: str, l11: str, l12: object, l13: object, l14: object } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [echo]
+class Task<string> extends Object { finished: bool, outcome: str?, failure: object, waiting: object[], waitingCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Task.isDone<string>, Task.isFailed<string>, Task.complete<string>, Task.complete<string>, Task.fail<string>, Task.wait<string>, Task.__result<string>, Task.__then<string>]
+class client.frame extends Object { task: object, state: i32, port: i32, message: str, stream: object, l3: str, l4: i32, l5: object, l6: object, l7: object, l8: str, l9: object, l10: object, reply: str, l12: str, l13: str, l14: i32, l15: str, l16: i32, l17: bool, l18: str, l19: object, l20: i32, l21: object, l22: str, l23: str, l24: object, l25: str } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [client]
+class List<Task<string>> extends Object { items: object[], count: i32 } vtable [List.toString<Task<string>>, Object.hashCode, Object.equals, List.size<Task<string>>, List.isEmpty<Task<string>>, List.add<Task<string>>, List.addAll<Task<string>>, List.insert<Task<string>>, List.get<Task<string>>, List.set<Task<string>>, List.removeAt<Task<string>>, List.remove<Task<string>>, List.indexOf<Task<string>>, List.contains<Task<string>>, List.clear<Task<string>>, List.first<Task<string>>, List.last<Task<string>>, List.filter<Task<string>>, List.iterator<Task<string>>]
+  implements Iterable [List.iterator<Task<string>>]
+class main.frame extends Object { task: object, state: i32, listener: object, l1: str, l2: i32, l3: object, server: object, l5: object, l6: i32, l7: object, replies: object, l9: object, l10: object, l11: object, l12: i32, l13: str, l14: object, l15: object, l16: object, l17: i32, l18: str, l19: object, l20: object, l21: object, l22: i32, l23: str, l24: object, l25: object, l26: object, l27: object, big: str, l29: str, i: i32, l31: i32, l32: i32, l33: i32, l34: bool, l35: str, l36: str, l37: str, l38: i32, l39: i32, l40: i32, second: object, l42: object, l43: i32, l44: object, echoed: str, l46: object, l47: i32, l48: str, l49: object, l50: str, l51: str, l52: str, l53: i32, l54: str, l55: str, l56: str, l57: str, l58: str, l59: str, l60: str, l61: bool, l62: str, l63: str, l64: object, l65: object, l66: object, l67: object, l68: object, closed: object, l70: str, l71: i32, l72: object, unused: i32, l74: object, l75: i32, l76: object, l77: str, l78: i32, l79: object, l80: object, l81: str, l82: object, l83: bool, error: object, l85: str, l86: object, l87: str, l88: bool, l89: bool, l90: str, l91: str } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [main]
+class Task<long> extends Object { finished: bool, outcome: i64?, failure: object, waiting: object[], waitingCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Task.isDone<long>, Task.isFailed<long>, Task.complete<long>, Task.complete<long>, Task.fail<long>, Task.wait<long>, Task.__result<long>, Task.__then<long>]
+class finished.frame extends Object { task: object, state: i32, op: i64, l1: i64, l2: object, l3: i64, result: i64, l5: i64, l6: i64, l7: i64 } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [finished]
+class Task<TcpStream> extends Object { finished: bool, outcome: object, failure: object, waiting: object[], waitingCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Task.isDone<TcpStream>, Task.isFailed<TcpStream>, Task.complete<TcpStream>, Task.complete<TcpStream>, Task.fail<TcpStream>, Task.wait<TcpStream>, Task.__result<TcpStream>, Task.__then<TcpStream>]
+class TcpListener.accept.frame extends Object { task: object, state: i32, this: object, accepted: i64, l2: i64, l3: i64, l4: object, l5: i64, l6: i64, l7: object } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [TcpListener.accept]
+class TcpStream.connect.frame extends Object { task: object, state: i32, host: str, port: i32, socket: i64, l3: str, l4: i32, l5: i64, l6: object, l7: i64, l8: i64, l9: object } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [TcpStream.connect]
+class TcpStream.read.frame extends Object { task: object, state: i32, this: object, max: i32, op: i64, l3: i64, l4: i32, l5: i64, l6: i64, l7: object, l8: i64, data: str, l10: i64, l11: str, l12: i64, l13: i64, l14: str } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [TcpStream.read]
+class TcpStream.readAll.frame extends Object { task: object, state: i32, this: object, all: str, l2: str, l3: bool, part: str, l5: object, l6: i32, l7: object, l8: str, l9: str, l10: bool, l11: str, l12: str, l13: str, l14: str } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [TcpStream.readAll]
+class TcpStream.write.frame extends Object { task: object, state: i32, this: object, data: str, l2: i64, l3: str, l4: i64, l5: object, l6: i64 } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [TcpStream.write]
+class Task<List<string>> extends Object { finished: bool, outcome: object, failure: object, waiting: object[], waitingCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Task.isDone<List<string>>, Task.isFailed<List<string>>, Task.complete<List<string>>, Task.complete<List<string>>, Task.fail<List<string>>, Task.wait<List<string>>, Task.__result<List<string>>, Task.__then<List<string>>]
+class List<string> extends Object { items: str?[], count: i32 } vtable [List.toString<string>, Object.hashCode, Object.equals, List.size<string>, List.isEmpty<string>, List.add<string>, List.addAll<string>, List.insert<string>, List.get<string>, List.set<string>, List.removeAt<string>, List.remove<string>, List.indexOf<string>, List.contains<string>, List.clear<string>, List.first<string>, List.last<string>, List.filter<string>, List.iterator<string>]
+  implements Iterable [List.iterator<string>]
+class all<string>.frame extends Object { task: object, state: i32, tasks: object, values: object, l2: object, l3: object, task: object, l5: object, l6: bool, l7: object, l8: object, l9: object, l10: str, l11: object } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [all<string>]
+class ListIterator<string> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<string>, ListIterator.next<string>]
+  implements Iterator [ListIterator.hasNext<string>, ListIterator.next<string>]
+class ListIterator<Task<string>> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<Task<string>>, ListIterator.next<Task<string>>]
+  implements Iterator [ListIterator.hasNext<Task<string>>, ListIterator.next<Task<string>>]
+class Task<List<void>> extends Object { finished: bool, outcome: object, failure: object, waiting: object[], waitingCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Task.isDone<List<void>>, Task.isFailed<List<void>>, Task.complete<List<void>>, Task.complete<List<void>>, Task.fail<List<void>>, Task.wait<List<void>>, Task.__result<List<void>>, Task.__then<List<void>>]
+class List<void> extends Object { items: object[], count: i32 } vtable [List.toString<void>, Object.hashCode, Object.equals, List.size<void>, List.isEmpty<void>, List.add<void>, List.addAll<void>, List.insert<void>, List.get<void>, List.set<void>, List.removeAt<void>, List.remove<void>, List.indexOf<void>, List.contains<void>, List.clear<void>, List.first<void>, List.last<void>, List.filter<void>, List.iterator<void>]
+  implements Iterable [List.iterator<void>]
+class all<void>.frame extends Object { task: object, state: i32, tasks: object, values: object, l2: object, l3: object, task: object, l5: object, l6: bool, l7: object, l8: object, l9: object, l10: object, l11: object } vtable [Object.toString, Object.hashCode, Object.equals]
+  implements __Resumable [all<void>]
+class ListIterator<void> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<void>, ListIterator.next<void>]
+  implements Iterator [ListIterator.hasNext<void>, ListIterator.next<void>]
+class ListIterator<Task<void>> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<Task<void>>, ListIterator.next<Task<void>>]
+  implements Iterator [ListIterator.hasNext<Task<void>>, ListIterator.next<Task<void>>]
+
+fn Object.toString(%0: object) -> str [lx_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lx_6Object_new__]
+bb0:
+  return
+
+fn __raise(%0: i32, %1: str) -> void [lxm0___raise__i32_str]
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: str
+  %6: object
+  %7: i32
+  %8: bool
+  %9: str
+  %10: object
+  %11: i32
+  %12: bool
+  %13: str
+  %14: object
+  %15: i32
+  %16: bool
+  %17: str
+  %18: object
+  %19: str
+  %20: object
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = eq %2, %3
+  branch %4, bb2, bb7
+bb1:
+  return
+bb2:
+  %5 = %1
+  %6 = new ArithmeticException
+  call ArithmeticException.new(%6, %5)
+  throw %6
+bb3:
+  %9 = %1
+  %10 = new OverflowException
+  call OverflowException.new(%10, %9)
+  throw %10
+bb4:
+  %13 = %1
+  %14 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%14, %13)
+  throw %14
+bb5:
+  %17 = %1
+  %18 = new NullException
+  call NullException.new(%18, %17)
+  throw %18
+bb6:
+  unreachable
+bb7:
+  %7 = const 1
+  %8 = eq %2, %7
+  branch %8, bb3, bb11
+bb8:
+  unreachable
+bb9:
+  goto bb1
+bb10:
+  unreachable
+bb11:
+  %11 = const 2
+  %12 = eq %2, %11
+  branch %12, bb4, bb15
+bb12:
+  unreachable
+bb13:
+  goto bb1
+bb14:
+  unreachable
+bb15:
+  %15 = const 3
+  %16 = eq %2, %15
+  branch %16, bb5, bb19
+bb16:
+  unreachable
+bb17:
+  goto bb1
+bb18:
+  unreachable
+bb19:
+  %19 = %1
+  %20 = new CastException
+  call CastException.new(%20, %19)
+  throw %20
+bb20:
+  unreachable
+bb21:
+  goto bb1
+bb22:
+  unreachable
+bb23:
+  goto bb1
+bb24:
+  unreachable
+
+fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
+  %1: str
+  %2: object
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: str
+bb0:
+  %1 = const "Uncaught "
+  %2 = %0
+  %3 = call virtual #0(%2)
+  %4 = concat %1, %3
+  %5 = %0
+  %6 = call virtual #3(%5)
+  %7 = concat %4, %6
+  println_error %7
+  return
+
+native fn lynx_time_ms() -> i64 [lynx_time_ms]
+
+native fn lynx_sleep_ms(%0: i64) -> void [lynx_sleep_ms]
+
+native fn lynx_net_poll(%0: i64) -> i64 [lynx_net_poll]
+
+native fn lynx_thread_loop() -> object [lynx_thread_loop]
+
+native fn lynx_thread_set_loop(%0: object) -> void [lynx_thread_set_loop]
+
+fn __eventLoop() -> object [lxm0___eventLoop__]
+  %0: object (existing)
+  %1: object
+  %2: object
+  %3: bool
+  %4: bool
+  %5: object
+  %6: object (created)
+  %7: object
+  %8: object
+  %9: object
+bb0:
+  %1 = call lynx_thread_loop()
+  %0 = %1
+  %2 = %0
+  %3 = is_null %2
+  %4 = not %3
+  branch %4, bb1, bb2
+bb1:
+  %5 = %0
+  check %5 is __Loop
+  return %5
+bb2:
+  goto bb3
+bb3:
+  %7 = new __Loop
+  call __Loop.new(%7)
+  %6 = %7
+  %8 = %6
+  call lynx_thread_set_loop(%8)
+  %9 = %6
+  return %9
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn __waitForIo(%0: i64) -> object [lxm0___waitForIo__i64]
+  %1: object
+  %2: i64
+  %3: object
+bb0:
+  %1 = call __eventLoop()
+  %2 = %0
+  %3 = call virtual #5(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn serve.start(%0: object, %1: i32) -> object [lx_serve__C11TcpListener_i32]
+  %2: object
+  %3: object
+  %4: i32
+bb0:
+  %2 = new serve.frame
+  %3 = new Task<void>
+  call Task.new<void>(%3)
+  %2->task = %3
+  %4 = const 0
+  %2->state = %4
+  %2->listener = %0
+  %2->clients = %1
+  call serve(%2)
+  return %3
+
+fn echo.start(%0: object) -> object [lx_echo__C9TcpStream]
+  %1: object
+  %2: object
+  %3: i32
+bb0:
+  %1 = new echo.frame
+  %2 = new Task<void>
+  call Task.new<void>(%2)
+  %1->task = %2
+  %3 = const 0
+  %1->state = %3
+  %1->connection = %0
+  call echo(%1)
+  return %2
+
+fn client.start(%0: i32, %1: str) -> object [lx_client__i32_str]
+  %2: object
+  %3: object
+  %4: i32
+bb0:
+  %2 = new client.frame
+  %3 = new Task<string>
+  call Task.new<string>(%3)
+  %2->task = %3
+  %4 = const 0
+  %2->state = %4
+  %2->port = %0
+  %2->message = %1
+  call client(%2)
+  return %3
+
+fn main.start() -> object [lx_main__]
+  %0: object
+  %1: object
+  %2: i32
+bb0:
+  %0 = new main.frame
+  %1 = new Task<void>
+  call Task.new<void>(%1)
+  %0->task = %1
+  %2 = const 0
+  %0->state = %2
+  call main(%0)
+  return %1
+
+native fn lynx_status() -> i32 [lynx_status]
+
+native fn lynx_status_message() -> str [lynx_status_message]
+
+native fn lynx_net_listen(%0: str, %1: i32) -> i64 [lynx_net_listen]
+
+native fn lynx_net_port(%0: i64) -> i32 [lynx_net_port]
+
+native fn lynx_net_accept(%0: i64) -> i64 [lynx_net_accept]
+
+native fn lynx_net_connect(%0: str, %1: i32) -> i64 [lynx_net_connect]
+
+native fn lynx_net_receive(%0: i64, %1: i32) -> i64 [lynx_net_receive]
+
+native fn lynx_net_send(%0: i64, %1: str) -> i64 [lynx_net_send]
+
+native fn lynx_net_data(%0: i64) -> str [lynx_net_data]
+
+native fn lynx_net_finish(%0: i64) -> i64 [lynx_net_finish]
+
+native fn lynx_net_close(%0: i64) -> void [lynx_net_close]
+
+fn check() -> void [lxm4_check__]
+  %0: i32
+  %1: i32
+  %2: bool
+  %3: str
+  %4: object
+bb0:
+  %0 = call lynx_status()
+  %1 = const 0
+  %2 = ne %0, %1
+  branch %2, bb1, bb2
+bb1:
+  %3 = call lynx_status_message()
+  %4 = new NetworkException
+  call NetworkException.new(%4, %3)
+  throw %4
+bb2:
+  goto bb3
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn finished.start(%0: i64) -> object [lxm4_finished__i64]
+  %1: object
+  %2: object
+  %3: i32
+bb0:
+  %1 = new finished.frame
+  %2 = new Task<long>
+  call Task.new<long>(%2)
+  %1->task = %2
+  %3 = const 0
+  %1->state = %3
+  %1->op = %0
+  call finished(%1)
+  return %2
+
+fn Exception.new(%0: object, %1: str) -> void [lxm0_9Exception_new__str]
+  %2: str
+  %3: object
+bb0:
+  %2 = %1
+  %3 = null
+  call Exception.new(%0, %2, %3)
+  return
+
+fn Exception.new(%0: object, %1: str, %2: object) -> void [lxm0_9Exception_new__str_NC9Exception]
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: object
+  %8: object
+  %9: str
+bb0:
+  call Object.new(%0)
+  %3 = const ""
+  %0->message = %3
+  %4 = const ""
+  %0->trace = %4
+  %5 = %0
+  %6 = %1
+  %5->message = %6
+  %7 = %0
+  %8 = %2
+  %7->cause = %8
+  %9 = stack_trace
+  %0->trace = %9
+  return
+
+fn Exception.getStackTrace(%0: object) -> str [lxm0_9Exception_getStackTrace__]
+  %1: str
+bb0:
+  %1 = %0->trace
+  return %1
+bb1:
+  unreachable
+
+fn Exception.toString(%0: object) -> str [lxm0_9Exception_toString__]
+  %1: str (name)
+  %2: object
+  %3: str
+  %4: str
+  %5: str
+  %6: bool
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+bb0:
+  %2 = %0
+  %3 = type_name %2
+  %1 = %3
+  %5 = %0->message
+  %6 = str.is_empty %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = %1
+  %4 = %7
+  goto bb3
+bb2:
+  %8 = %1
+  %9 = const ": "
+  %10 = concat %8, %9
+  %11 = %0->message
+  %12 = concat %10, %11
+  %4 = %12
+  goto bb3
+bb3:
+  return %4
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn ArithmeticException.new(%0: object, %1: str) -> void [lxm0_19ArithmeticException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn OverflowException.new(%0: object, %1: str) -> void [lxm0_17OverflowException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call ArithmeticException.new(%0, %2)
+  return
+
+fn NullException.new(%0: object, %1: str) -> void [lxm0_13NullException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lxm0_25IndexOutOfBoundsException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn CastException.new(%0: object, %1: str) -> void [lxm0_13CastException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn InvalidStateException.new(%0: object, %1: str) -> void [lxm0_21InvalidStateException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn __Loop.schedule(%0: object, %1: object) -> void [lxm0_6__Loop_schedule__C11__Resumable]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object[] (larger)
+  %7: object[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: object[]
+  %12: i32 (i)
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: bool
+  %17: object[]
+  %18: i32
+  %19: object[]
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: object[]
+  %24: i32
+  %25: i32
+  %26: object
+  %27: i32
+  %28: i32
+  %29: i32
+  %30: object[]
+  %31: i32
+  %32: object[]
+  %33: i32
+  %34: i32
+  %35: i32
+  %36: object[]
+  %37: i32
+  %38: i32
+  %39: object
+  %40: i32
+  %41: i32
+  %42: i32
+bb0:
+  %2 = %0->readyCount
+  %3 = %0->ready
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %7 = %0->ready
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %11 = new object[%10]
+  %6 = %11
+  %13 = const 0
+  %12 = %13
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %32 = %0->ready
+  %33 = %0->readyFirst
+  %34 = %0->readyCount
+  %35 = add.trap %33, %34
+  %36 = %0->ready
+  %37 = length %36
+  %38 = rem.trap %35, %37
+  %39 = %1
+  %32[%38] = %39
+  %40 = %0->readyCount
+  %41 = const 1
+  %42 = add.trap %40, %41
+  %0->readyCount = %42
+  return
+bb4:
+  unreachable
+bb5:
+  %14 = %12
+  %15 = %0->readyCount
+  %16 = lt %14, %15
+  branch %16, bb6, bb8
+bb6:
+  %17 = %6
+  %18 = %12
+  %19 = %0->ready
+  %20 = %0->readyFirst
+  %21 = %12
+  %22 = add.trap %20, %21
+  %23 = %0->ready
+  %24 = length %23
+  %25 = rem.trap %22, %24
+  %26 = %19[%25]
+  %17[%18] = %26
+  goto bb7
+bb7:
+  %27 = %12
+  %28 = const 1
+  %29 = add.trap %27, %28
+  %12 = %29
+  goto bb5
+bb8:
+  %30 = %6
+  %0->ready = %30
+  %31 = const 0
+  %0->readyFirst = %31
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn __Loop.step(%0: object) -> bool [lxm0_6__Loop_step__]
+  %1: i32
+  %2: i32
+  %3: bool
+  %4: object (next)
+  %5: object[]
+  %6: i32
+  %7: object
+  %8: object[]
+  %9: i32
+  %10: object
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: object[]
+  %15: i32
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: object
+  %21: bool
+  %22: i32
+  %23: i32
+  %24: bool
+  %25: i64 (timeout)
+  %26: i64
+  %27: i32
+  %28: i32
+  %29: bool
+  %30: i64 (left)
+  %31: i64[]
+  %32: i32
+  %33: i64
+  %34: i64
+  %35: i64
+  %36: i64
+  %37: i64
+  %38: i64
+  %39: bool
+  %40: i64
+  %41: i64
+  %42: i64 (done)
+  %43: i64
+  %44: i64
+  %45: i64
+  %46: i64
+  %47: bool
+  %48: i32 (i)
+  %49: i32
+  %50: i32
+  %51: i32
+  %52: bool
+  %53: i64[]
+  %54: i32
+  %55: i64
+  %56: i64
+  %57: bool
+  %58: object (task)
+  %59: object[]
+  %60: i32
+  %61: object
+  %62: i32
+  %63: i32
+  %64: i32
+  %65: i64[]
+  %66: i32
+  %67: i64[]
+  %68: i32
+  %69: i64
+  %70: object[]
+  %71: i32
+  %72: object[]
+  %73: i32
+  %74: object
+  %75: object[]
+  %76: i32
+  %77: object
+  %78: object
+  %79: i64
+  %80: bool
+  %81: i32
+  %82: i32
+  %83: i32
+  %84: i32
+  %85: i32
+  %86: bool
+  %87: i64 (wait)
+  %88: i64[]
+  %89: i32
+  %90: i64
+  %91: i64
+  %92: i64
+  %93: i64
+  %94: i64
+  %95: bool
+  %96: i64
+  %97: object (task)
+  %98: object[]
+  %99: i32
+  %100: object
+  %101: i32
+  %102: i32
+  %103: i32
+  %104: object
+  %105: i32
+  %106: i32
+  %107: object[]
+  %108: i32
+  %109: object
+  %110: i32 (at)
+  %111: i32
+  %112: bool
+  %113: i32 (smallest)
+  %114: i32
+  %115: i32 (left)
+  %116: i32
+  %117: i32
+  %118: i32
+  %119: i32
+  %120: i32
+  %121: bool
+  %122: i32
+  %123: i32
+  %124: bool
+  %125: object
+  %126: i32
+  %127: i32
+  %128: bool
+  %129: i32
+  %130: bool
+  %131: i32
+  %132: i32
+  %133: i32
+  %134: i32
+  %135: bool
+  %136: object
+  %137: i32
+  %138: i32
+  %139: i32
+  %140: i32
+  %141: bool
+  %142: i32
+  %143: i32
+  %144: i32
+  %145: i32
+  %146: i32
+  %147: bool
+  %148: object
+  %149: i32
+  %150: i32
+  %151: i32
+  %152: object
+  %153: bool
+  %154: bool
+bb0:
+  %1 = %0->readyCount
+  %2 = const 0
+  %3 = gt %1, %2
+  branch %3, bb1, bb2
+bb1:
+  %5 = %0->ready
+  %6 = %0->readyFirst
+  %7 = %5[%6]
+  %4 = %7
+  %8 = %0->ready
+  %9 = %0->readyFirst
+  %10 = null
+  %8[%9] = %10
+  %11 = %0->readyFirst
+  %12 = const 1
+  %13 = add.trap %11, %12
+  %14 = %0->ready
+  %15 = length %14
+  %16 = rem.trap %13, %15
+  %0->readyFirst = %16
+  %17 = %0->readyCount
+  %18 = const 1
+  %19 = sub.trap %17, %18
+  %0->readyCount = %19
+  %20 = %4
+  call __Resumable#0(%20)
+  %21 = const true
+  return %21
+bb2:
+  goto bb3
+bb3:
+  %22 = %0->ioCount
+  %23 = const 0
+  %24 = gt %22, %23
+  branch %24, bb8, bb9
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %26 = const -1
+  %25 = %26
+  %27 = %0->timerCount
+  %28 = const 0
+  %29 = gt %27, %28
+  branch %29, bb12, bb13
+bb9:
+  goto bb10
+bb10:
+  %84 = %0->timerCount
+  %85 = const 0
+  %86 = gt %84, %85
+  branch %86, bb47, bb48
+bb11:
+  unreachable
+bb12:
+  %31 = %0->timerDue
+  %32 = const 0
+  %33 = %31[%32]
+  %34 = call lynx_time_ms()
+  %35 = sub.trap %33, %34
+  %30 = %35
+  %37 = %30
+  %38 = const 0
+  %39 = gt %37, %38
+  branch %39, bb16, bb17
+bb13:
+  goto bb14
+bb14:
+  %43 = %25
+  %44 = call lynx_net_poll(%43)
+  %42 = %44
+  %45 = %42
+  %46 = const 0
+  %47 = ne %45, %46
+  branch %47, bb24, bb25
+bb15:
+  unreachable
+bb16:
+  %40 = %30
+  %36 = %40
+  goto bb18
+bb17:
+  %41 = const 0
+  %36 = %41
+  goto bb18
+bb18:
+  %25 = %36
+  goto bb14
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+bb23:
+  unreachable
+bb24:
+  %49 = const 0
+  %48 = %49
+  goto bb28
+bb25:
+  goto bb26
+bb26:
+  goto bb10
+bb27:
+  unreachable
+bb28:
+  %50 = %48
+  %51 = %0->ioCount
+  %52 = lt %50, %51
+  branch %52, bb29, bb31
+bb29:
+  %53 = %0->ioOps
+  %54 = %48
+  %55 = %53[%54]
+  %56 = %42
+  %57 = eq %55, %56
+  branch %57, bb34, bb35
+bb30:
+  %81 = %48
+  %82 = const 1
+  %83 = add.trap %81, %82
+  %48 = %83
+  goto bb28
+bb31:
+  goto bb26
+bb32:
+  unreachable
+bb33:
+  unreachable
+bb34:
+  %59 = %0->ioTasks
+  %60 = %48
+  %61 = %59[%60]
+  %58 = %61
+  %62 = %0->ioCount
+  %63 = const 1
+  %64 = sub.trap %62, %63
+  %0->ioCount = %64
+  %65 = %0->ioOps
+  %66 = %48
+  %67 = %0->ioOps
+  %68 = %0->ioCount
+  %69 = %67[%68]
+  %65[%66] = %69
+  %70 = %0->ioTasks
+  %71 = %48
+  %72 = %0->ioTasks
+  %73 = %0->ioCount
+  %74 = %72[%73]
+  %70[%71] = %74
+  %75 = %0->ioTasks
+  %76 = %0->ioCount
+  %77 = null
+  %75[%76] = %77
+  %78 = %58
+  %79 = %42
+  call virtual #5(%78, %79)
+  %80 = const true
+  return %80
+bb35:
+  goto bb36
+bb36:
+  goto bb30
+bb37:
+  unreachable
+bb38:
+  goto bb36
+bb39:
+  unreachable
+bb40:
+  unreachable
+bb41:
+  unreachable
+bb42:
+  unreachable
+bb43:
+  unreachable
+bb44:
+  unreachable
+bb45:
+  unreachable
+bb46:
+  unreachable
+bb47:
+  %88 = %0->timerDue
+  %89 = const 0
+  %90 = %88[%89]
+  %91 = call lynx_time_ms()
+  %92 = sub.trap %90, %91
+  %87 = %92
+  %93 = %87
+  %94 = const 0
+  %95 = gt %93, %94
+  branch %95, bb51, bb52
+bb48:
+  goto bb49
+bb49:
+  %154 = const false
+  return %154
+bb50:
+  unreachable
+bb51:
+  %96 = %87
+  call lynx_sleep_ms(%96)
+  goto bb53
+bb52:
+  goto bb53
+bb53:
+  %98 = %0->timerTask
+  %99 = const 0
+  %100 = %98[%99]
+  %97 = %100
+  %101 = %0->timerCount
+  %102 = const 1
+  %103 = sub.trap %101, %102
+  %0->timerCount = %103
+  %104 = %0
+  %105 = const 0
+  %106 = %0->timerCount
+  call __Loop.swap(%104, %105, %106)
+  %107 = %0->timerTask
+  %108 = %0->timerCount
+  %109 = null
+  %107[%108] = %109
+  %111 = const 0
+  %110 = %111
+  goto bb57
+bb54:
+  unreachable
+bb55:
+  unreachable
+bb56:
+  unreachable
+bb57:
+  %112 = const true
+  branch %112, bb58, bb59
+bb58:
+  %114 = %110
+  %113 = %114
+  %116 = const 2
+  %117 = %110
+  %118 = mul.trap %116, %117
+  %119 = const 1
+  %120 = add.trap %118, %119
+  %115 = %120
+  %122 = %115
+  %123 = %0->timerCount
+  %124 = lt %122, %123
+  %121 = %124
+  branch %124, bb62, bb63
+bb59:
+  %152 = %97
+  call virtual #6(%152)
+  %153 = const true
+  return %153
+bb60:
+  unreachable
+bb61:
+  unreachable
+bb62:
+  %125 = %0
+  %126 = %115
+  %127 = %113
+  %128 = call __Loop.before(%125, %126, %127)
+  %121 = %128
+  goto bb63
+bb63:
+  branch %121, bb66, bb67
+bb64:
+  unreachable
+bb65:
+  unreachable
+bb66:
+  %129 = %115
+  %113 = %129
+  goto bb68
+bb67:
+  goto bb68
+bb68:
+  %131 = %115
+  %132 = const 1
+  %133 = add.trap %131, %132
+  %134 = %0->timerCount
+  %135 = lt %133, %134
+  %130 = %135
+  branch %135, bb72, bb73
+bb69:
+  unreachable
+bb70:
+  unreachable
+bb71:
+  unreachable
+bb72:
+  %136 = %0
+  %137 = %115
+  %138 = const 1
+  %139 = add.trap %137, %138
+  %140 = %113
+  %141 = call __Loop.before(%136, %139, %140)
+  %130 = %141
+  goto bb73
+bb73:
+  branch %130, bb76, bb77
+bb74:
+  unreachable
+bb75:
+  unreachable
+bb76:
+  %142 = %115
+  %143 = const 1
+  %144 = add.trap %142, %143
+  %113 = %144
+  goto bb78
+bb77:
+  goto bb78
+bb78:
+  %145 = %113
+  %146 = %110
+  %147 = eq %145, %146
+  branch %147, bb82, bb83
+bb79:
+  unreachable
+bb80:
+  unreachable
+bb81:
+  unreachable
+bb82:
+  goto bb59
+bb83:
+  goto bb84
+bb84:
+  %148 = %0
+  %149 = %110
+  %150 = %113
+  call __Loop.swap(%148, %149, %150)
+  %151 = %113
+  %110 = %151
+  goto bb57
+bb85:
+  unreachable
+bb86:
+  goto bb84
+bb87:
+  unreachable
+bb88:
+  unreachable
+bb89:
+  unreachable
+bb90:
+  goto bb49
+bb91:
+  unreachable
+bb92:
+  unreachable
+bb93:
+  unreachable
+
+fn __Loop.waitForIo(%0: object, %1: i64) -> object [lxm0_6__Loop_waitForIo__i64]
+  %2: i32
+  %3: i64[]
+  %4: i32
+  %5: bool
+  %6: i64[] (ops)
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: i64[]
+  %11: object[] (tasks)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: object[]
+  %16: i32 (i)
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: i64[]
+  %22: i32
+  %23: i64[]
+  %24: i32
+  %25: i64
+  %26: object[]
+  %27: i32
+  %28: object[]
+  %29: i32
+  %30: object
+  %31: i32
+  %32: i32
+  %33: i32
+  %34: i64[]
+  %35: object[]
+  %36: object (task)
+  %37: object
+  %38: i64[]
+  %39: i32
+  %40: i64
+  %41: object[]
+  %42: i32
+  %43: object
+  %44: i32
+  %45: i32
+  %46: i32
+  %47: object
+bb0:
+  %2 = %0->ioCount
+  %3 = %0->ioOps
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %7 = %0->ioCount
+  %8 = const 2
+  %9 = mul.trap %7, %8
+  %10 = new i64[%9]
+  %6 = %10
+  %12 = %0->ioCount
+  %13 = const 2
+  %14 = mul.trap %12, %13
+  %15 = new object[%14]
+  %11 = %15
+  %17 = const 0
+  %16 = %17
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %37 = new Task<long>
+  call Task.new<long>(%37)
+  %36 = %37
+  %38 = %0->ioOps
+  %39 = %0->ioCount
+  %40 = %1
+  %38[%39] = %40
+  %41 = %0->ioTasks
+  %42 = %0->ioCount
+  %43 = %36
+  %41[%42] = %43
+  %44 = %0->ioCount
+  %45 = const 1
+  %46 = add.trap %44, %45
+  %0->ioCount = %46
+  %47 = %36
+  return %47
+bb4:
+  unreachable
+bb5:
+  %18 = %16
+  %19 = %0->ioCount
+  %20 = lt %18, %19
+  branch %20, bb6, bb8
+bb6:
+  %21 = %6
+  %22 = %16
+  %23 = %0->ioOps
+  %24 = %16
+  %25 = %23[%24]
+  %21[%22] = %25
+  %26 = %11
+  %27 = %16
+  %28 = %0->ioTasks
+  %29 = %16
+  %30 = %28[%29]
+  %26[%27] = %30
+  goto bb7
+bb7:
+  %31 = %16
+  %32 = const 1
+  %33 = add.trap %31, %32
+  %16 = %33
+  goto bb5
+bb8:
+  %34 = %6
+  %0->ioOps = %34
+  %35 = %11
+  %0->ioTasks = %35
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn __Loop.startTimer(%0: object, %1: i64, %2: object) -> void [lxm0_6__Loop_startTimer__i64_C4TaskG_C6__Void_E]
+  %3: i32
+  %4: i64[]
+  %5: i32
+  %6: bool
+  %7: i64[] (due)
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i64[]
+  %12: i64[] (order)
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i64[]
+  %17: object[] (tasks)
+  %18: i32
+  %19: i32
+  %20: i32
+  %21: object[]
+  %22: i32 (i)
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: bool
+  %27: i64[]
+  %28: i32
+  %29: i64[]
+  %30: i32
+  %31: i64
+  %32: i64[]
+  %33: i32
+  %34: i64[]
+  %35: i32
+  %36: i64
+  %37: object[]
+  %38: i32
+  %39: object[]
+  %40: i32
+  %41: object
+  %42: i32
+  %43: i32
+  %44: i32
+  %45: i64[]
+  %46: i64[]
+  %47: object[]
+  %48: i32 (at)
+  %49: i32
+  %50: i64[]
+  %51: i32
+  %52: i64
+  %53: i64
+  %54: i64
+  %55: i64
+  %56: bool
+  %57: i64
+  %58: i64
+  %59: i64
+  %60: i64[]
+  %61: i32
+  %62: i64
+  %63: object[]
+  %64: i32
+  %65: object
+  %66: i64
+  %67: i64
+  %68: i64
+  %69: i32
+  %70: i32
+  %71: i32
+  %72: bool
+  %73: i32
+  %74: i32
+  %75: bool
+  %76: object
+  %77: i32
+  %78: i32
+  %79: i32
+  %80: i32
+  %81: i32
+  %82: i32
+  %83: bool
+  %84: object
+  %85: i32
+  %86: i32
+  %87: i32
+  %88: i32
+  %89: i32
+  %90: i32
+  %91: i32
+  %92: i32
+  %93: i32
+  %94: i32
+  %95: i32
+bb0:
+  %3 = %0->timerCount
+  %4 = %0->timerDue
+  %5 = length %4
+  %6 = eq %3, %5
+  branch %6, bb1, bb2
+bb1:
+  %8 = %0->timerCount
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %11 = new i64[%10]
+  %7 = %11
+  %13 = %0->timerCount
+  %14 = const 2
+  %15 = mul.trap %13, %14
+  %16 = new i64[%15]
+  %12 = %16
+  %18 = %0->timerCount
+  %19 = const 2
+  %20 = mul.trap %18, %19
+  %21 = new object[%20]
+  %17 = %21
+  %23 = const 0
+  %22 = %23
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %49 = %0->timerCount
+  %48 = %49
+  %50 = %0->timerDue
+  %51 = %48
+  %52 = call lynx_time_ms()
+  %54 = %1
+  %55 = const 0
+  %56 = gt %54, %55
+  branch %56, bb15, bb16
+bb4:
+  unreachable
+bb5:
+  %24 = %22
+  %25 = %0->timerCount
+  %26 = lt %24, %25
+  branch %26, bb6, bb8
+bb6:
+  %27 = %7
+  %28 = %22
+  %29 = %0->timerDue
+  %30 = %22
+  %31 = %29[%30]
+  %27[%28] = %31
+  %32 = %12
+  %33 = %22
+  %34 = %0->timerOrder
+  %35 = %22
+  %36 = %34[%35]
+  %32[%33] = %36
+  %37 = %17
+  %38 = %22
+  %39 = %0->timerTask
+  %40 = %22
+  %41 = %39[%40]
+  %37[%38] = %41
+  goto bb7
+bb7:
+  %42 = %22
+  %43 = const 1
+  %44 = add.trap %42, %43
+  %22 = %44
+  goto bb5
+bb8:
+  %45 = %7
+  %0->timerDue = %45
+  %46 = %12
+  %0->timerOrder = %46
+  %47 = %17
+  %0->timerTask = %47
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  %57 = %1
+  %53 = %57
+  goto bb17
+bb16:
+  %58 = const 0
+  %53 = %58
+  goto bb17
+bb17:
+  %59 = add.trap %52, %53
+  %50[%51] = %59
+  %60 = %0->timerOrder
+  %61 = %48
+  %62 = %0->timersStarted
+  %60[%61] = %62
+  %63 = %0->timerTask
+  %64 = %48
+  %65 = %2
+  %63[%64] = %65
+  %66 = %0->timersStarted
+  %67 = const 1
+  %68 = add.trap %66, %67
+  %0->timersStarted = %68
+  %69 = %0->timerCount
+  %70 = const 1
+  %71 = add.trap %69, %70
+  %0->timerCount = %71
+  goto bb21
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  %73 = %48
+  %74 = const 0
+  %75 = gt %73, %74
+  %72 = %75
+  branch %75, bb25, bb26
+bb22:
+  %84 = %0
+  %85 = %48
+  %86 = %48
+  %87 = const 1
+  %88 = sub.trap %86, %87
+  %89 = const 2
+  %90 = div.trap %88, %89
+  call __Loop.swap(%84, %85, %90)
+  %91 = %48
+  %92 = const 1
+  %93 = sub.trap %91, %92
+  %94 = const 2
+  %95 = div.trap %93, %94
+  %48 = %95
+  goto bb21
+bb23:
+  return
+bb24:
+  unreachable
+bb25:
+  %76 = %0
+  %77 = %48
+  %78 = %48
+  %79 = const 1
+  %80 = sub.trap %78, %79
+  %81 = const 2
+  %82 = div.trap %80, %81
+  %83 = call __Loop.before(%76, %77, %82)
+  %72 = %83
+  goto bb26
+bb26:
+  branch %72, bb22, bb23
+bb27:
+  unreachable
+bb28:
+  unreachable
+bb29:
+  unreachable
+bb30:
+  unreachable
+
+fn __Loop.before(%0: object, %1: i32, %2: i32) -> bool [lxm0_6__Loop_before__i32_i32]
+  %3: bool
+  %4: i64[]
+  %5: i32
+  %6: i64
+  %7: i64[]
+  %8: i32
+  %9: i64
+  %10: bool
+  %11: bool
+  %12: i64[]
+  %13: i32
+  %14: i64
+  %15: i64[]
+  %16: i32
+  %17: i64
+  %18: bool
+  %19: i64[]
+  %20: i32
+  %21: i64
+  %22: i64[]
+  %23: i32
+  %24: i64
+  %25: bool
+bb0:
+  %4 = %0->timerDue
+  %5 = %1
+  %6 = %4[%5]
+  %7 = %0->timerDue
+  %8 = %2
+  %9 = %7[%8]
+  %10 = lt %6, %9
+  %3 = %10
+  branch %10, bb2, bb1
+bb1:
+  %12 = %0->timerDue
+  %13 = %1
+  %14 = %12[%13]
+  %15 = %0->timerDue
+  %16 = %2
+  %17 = %15[%16]
+  %18 = eq %14, %17
+  %11 = %18
+  branch %18, bb4, bb5
+bb2:
+  return %3
+bb3:
+  unreachable
+bb4:
+  %19 = %0->timerOrder
+  %20 = %1
+  %21 = %19[%20]
+  %22 = %0->timerOrder
+  %23 = %2
+  %24 = %22[%23]
+  %25 = lt %21, %24
+  %11 = %25
+  goto bb5
+bb5:
+  %3 = %11
+  goto bb2
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn __Loop.swap(%0: object, %1: i32, %2: i32) -> void [lxm0_6__Loop_swap__i32_i32]
+  %3: i64 (due)
+  %4: i64[]
+  %5: i32
+  %6: i64
+  %7: i64[]
+  %8: i32
+  %9: i64[]
+  %10: i32
+  %11: i64
+  %12: i64[]
+  %13: i32
+  %14: i64
+  %15: i64 (order)
+  %16: i64[]
+  %17: i32
+  %18: i64
+  %19: i64[]
+  %20: i32
+  %21: i64[]
+  %22: i32
+  %23: i64
+  %24: i64[]
+  %25: i32
+  %26: i64
+  %27: object (task)
+  %28: object[]
+  %29: i32
+  %30: object
+  %31: object[]
+  %32: i32
+  %33: object[]
+  %34: i32
+  %35: object
+  %36: object[]
+  %37: i32
+  %38: object
+bb0:
+  %4 = %0->timerDue
+  %5 = %1
+  %6 = %4[%5]
+  %3 = %6
+  %7 = %0->timerDue
+  %8 = %1
+  %9 = %0->timerDue
+  %10 = %2
+  %11 = %9[%10]
+  %7[%8] = %11
+  %12 = %0->timerDue
+  %13 = %2
+  %14 = %3
+  %12[%13] = %14
+  %16 = %0->timerOrder
+  %17 = %1
+  %18 = %16[%17]
+  %15 = %18
+  %19 = %0->timerOrder
+  %20 = %1
+  %21 = %0->timerOrder
+  %22 = %2
+  %23 = %21[%22]
+  %19[%20] = %23
+  %24 = %0->timerOrder
+  %25 = %2
+  %26 = %15
+  %24[%25] = %26
+  %28 = %0->timerTask
+  %29 = %1
+  %30 = %28[%29]
+  %27 = %30
+  %31 = %0->timerTask
+  %32 = %1
+  %33 = %0->timerTask
+  %34 = %2
+  %35 = %33[%34]
+  %31[%32] = %35
+  %36 = %0->timerTask
+  %37 = %2
+  %38 = %27
+  %36[%37] = %38
+  return
+
+fn __Loop.new(%0: object) -> void [lxm0_6__Loop_new__]
+  %1: i32
+  %2: object[]
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: i64[]
+  %7: i32
+  %8: i64[]
+  %9: i32
+  %10: object[]
+  %11: i32
+  %12: i64
+  %13: i32
+  %14: i64[]
+  %15: i32
+  %16: object[]
+  %17: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 16
+  %2 = new object[%1]
+  %0->ready = %2
+  %3 = const 0
+  %0->readyFirst = %3
+  %4 = const 0
+  %0->readyCount = %4
+  %5 = const 8
+  %6 = new i64[%5]
+  %0->timerDue = %6
+  %7 = const 8
+  %8 = new i64[%7]
+  %0->timerOrder = %8
+  %9 = const 8
+  %10 = new object[%9]
+  %0->timerTask = %10
+  %11 = const 0
+  %0->timerCount = %11
+  %12 = const 0
+  %0->timersStarted = %12
+  %13 = const 4
+  %14 = new i64[%13]
+  %0->ioOps = %14
+  %15 = const 4
+  %16 = new object[%15]
+  %0->ioTasks = %16
+  %17 = const 0
+  %0->ioCount = %17
+  return
+
+fn NetworkException.new(%0: object, %1: str) -> void [lxm4_16NetworkException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn TcpListener.new(%0: object, %1: i64) -> void [lxm4_11TcpListener_new__i64]
+  %2: i64
+  %3: object
+  %4: i64
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->socket = %2
+  %3 = %0
+  %4 = %1
+  %3->socket = %4
+  return
+
+fn TcpListener.listen(%0: str, %1: i32) -> object [lxm4_11TcpListener_listen__str_i32]
+  %2: i64 (socket)
+  %3: str
+  %4: i32
+  %5: i64
+  %6: i64
+  %7: object
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call lynx_net_listen(%3, %4)
+  %2 = %5
+  call check()
+  %6 = %2
+  %7 = new TcpListener
+  call TcpListener.new(%7, %6)
+  return %7
+bb1:
+  unreachable
+
+fn TcpListener.port(%0: object) -> i32 [lxm4_11TcpListener_port__]
+  %1: i64
+  %2: i32
+bb0:
+  %1 = %0->socket
+  %2 = call lynx_net_port(%1)
+  return %2
+bb1:
+  unreachable
+
+fn TcpListener.accept.start(%0: object) -> object [lxm4_11TcpListener_accept__]
+  %1: object
+  %2: object
+  %3: i32
+bb0:
+  %1 = new TcpListener.accept.frame
+  %2 = new Task<TcpStream>
+  call Task.new<TcpStream>(%2)
+  %1->task = %2
+  %3 = const 0
+  %1->state = %3
+  %1->this = %0
+  call TcpListener.accept(%1)
+  return %2
+
+fn TcpListener.close(%0: object) -> void [lxm4_11TcpListener_close__]
+  %1: i64
+bb0:
+  %1 = %0->socket
+  call lynx_net_close(%1)
+  return
+
+fn TcpStream.new(%0: object, %1: i64) -> void [lxm4_9TcpStream_new__i64]
+  %2: i64
+  %3: object
+  %4: i64
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->socket = %2
+  %3 = %0
+  %4 = %1
+  %3->socket = %4
+  return
+
+fn TcpStream.connect.start(%0: str, %1: i32) -> object [lxm4_9TcpStream_connect__str_i32]
+  %2: object
+  %3: object
+  %4: i32
+bb0:
+  %2 = new TcpStream.connect.frame
+  %3 = new Task<TcpStream>
+  call Task.new<TcpStream>(%3)
+  %2->task = %3
+  %4 = const 0
+  %2->state = %4
+  %2->host = %0
+  %2->port = %1
+  call TcpStream.connect(%2)
+  return %3
+
+fn TcpStream.read.start(%0: object, %1: i32) -> object [lxm4_9TcpStream_read__i32]
+  %2: object
+  %3: object
+  %4: i32
+bb0:
+  %2 = new TcpStream.read.frame
+  %3 = new Task<string>
+  call Task.new<string>(%3)
+  %2->task = %3
+  %4 = const 0
+  %2->state = %4
+  %2->this = %0
+  %2->max = %1
+  call TcpStream.read(%2)
+  return %3
+
+fn TcpStream.readAll.start(%0: object) -> object [lxm4_9TcpStream_readAll__]
+  %1: object
+  %2: object
+  %3: i32
+bb0:
+  %1 = new TcpStream.readAll.frame
+  %2 = new Task<string>
+  call Task.new<string>(%2)
+  %1->task = %2
+  %3 = const 0
+  %1->state = %3
+  %1->this = %0
+  call TcpStream.readAll(%1)
+  return %2
+
+fn TcpStream.write.start(%0: object, %1: str) -> object [lxm4_9TcpStream_write__str]
+  %2: object
+  %3: object
+  %4: i32
+bb0:
+  %2 = new TcpStream.write.frame
+  %3 = new Task<void>
+  call Task.new<void>(%3)
+  %2->task = %3
+  %4 = const 0
+  %2->state = %4
+  %2->this = %0
+  %2->data = %1
+  call TcpStream.write(%2)
+  return %3
+
+fn TcpStream.close(%0: object) -> void [lxm4_9TcpStream_close__]
+  %1: i64
+bb0:
+  %1 = %0->socket
+  call lynx_net_close(%1)
+  return
+
+fn Task.wait<void>(%0: object) -> object [lxm0_4Task_wait____G_C6__Void]
+  %1: bool
+  %2: bool
+  %3: object
+  %4: bool
+  %5: bool
+  %6: str
+  %7: object
+  %8: object
+  %9: object
+bb0:
+  goto bb1
+bb1:
+  %1 = %0->finished
+  %2 = not %1
+  branch %2, bb2, bb3
+bb2:
+  %3 = call __eventLoop()
+  %4 = call virtual #4(%3)
+  %5 = not %4
+  branch %5, bb6, bb7
+bb3:
+  %8 = %0
+  %9 = call virtual #9(%8)
+  return %9
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %6 = const "the task can never finish: nothing is left that could finish it"
+  %7 = new InvalidStateException
+  call InvalidStateException.new(%7, %6)
+  throw %7
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn main() -> void [lx__async_main]
+  %0: object
+  %1: object
+bb0:
+  %0 = call main.start()
+  %1 = call Task.wait<void>(%0)
+  return
+
+fn List.new<Task<void>>(%0: object) -> void [lxm2_4List_new____G_C4TaskG_C6__Void_E]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<Task<void>>(%0: object) -> str [lxm2_4List_toString____G_C4TaskG_C6__Void_E]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: object[]
+  %16: i32
+  %17: object
+  %18: str
+  %19: bool
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %23 = %3
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %3 = %25
+  goto bb1
+bb4:
+  %26 = %1
+  %27 = const "]"
+  %28 = concat %26, %27
+  return %28
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %19 = is_null %17
+  branch %19, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %20 = const "null"
+  %18 = %20
+  goto bb15
+bb14:
+  %21 = call virtual #0(%17)
+  %18 = %21
+  goto bb15
+bb15:
+  %22 = concat %14, %18
+  %1 = %22
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn List.size<Task<void>>(%0: object) -> i32 [lxm2_4List_size____G_C4TaskG_C6__Void_E]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<Task<void>>(%0: object) -> bool [lxm2_4List_isEmpty____G_C4TaskG_C6__Void_E]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<Task<void>>(%0: object, %1: object) -> void [lxm2_4List_add__C4TaskG_C6__Void_E__G_C4TaskG_C6__Void_E]
+  %2: object
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: object[]
+  %7: i32
+  %8: object
+  %9: i32
+  %10: i32
+  %11: i32
+bb0:
+  %2 = %0
+  %3 = %0->count
+  %4 = const 1
+  %5 = add.trap %3, %4
+  call List.grow<Task<void>>(%2, %5)
+  %6 = %0->items
+  %7 = %0->count
+  %8 = %1
+  %6[%7] = %8
+  %9 = %0->count
+  %10 = const 1
+  %11 = add.trap %9, %10
+  %0->count = %11
+  return
+
+fn List.addAll<Task<void>>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_C4TaskG_C6__Void_E_E__G_C4TaskG_C6__Void_E]
+  %2: object
+  %3: object (item)
+  %4: object
+  %5: bool
+  %6: object
+  %7: object
+  %8: object
+bb0:
+  %2 = %1
+  %4 = call Iterable#0(%2)
+  goto bb1
+bb1:
+  %5 = call Iterator#0(%4)
+  branch %5, bb2, bb3
+bb2:
+  %6 = call Iterator#1(%4)
+  %3 = %6
+  %7 = %0
+  %8 = %3
+  call virtual #5(%7, %8)
+  goto bb1
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.insert<Task<void>>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_insert__i32_C4TaskG_C6__Void_E__G_C4TaskG_C6__Void_E]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: str
+  %11: i32
+  %12: str
+  %13: str
+  %14: str
+  %15: str
+  %16: i32
+  %17: str
+  %18: str
+  %19: object
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32 (i)
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: bool
+  %29: object[]
+  %30: i32
+  %31: object[]
+  %32: i32
+  %33: i32
+  %34: i32
+  %35: object
+  %36: i32
+  %37: i32
+  %38: i32
+  %39: object[]
+  %40: i32
+  %41: object
+  %42: i32
+  %43: i32
+  %44: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = const "index "
+  %11 = %1
+  %12 = to_string %11
+  %13 = concat %10, %12
+  %14 = const " is out of range for a list of size "
+  %15 = concat %13, %14
+  %16 = %0->count
+  %17 = to_string %16
+  %18 = concat %15, %17
+  %19 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%19, %18)
+  throw %19
+bb6:
+  goto bb7
+bb7:
+  %20 = %0
+  %21 = %0->count
+  %22 = const 1
+  %23 = add.trap %21, %22
+  call List.grow<Task<void>>(%20, %23)
+  %25 = %0->count
+  %24 = %25
+  goto bb12
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  %26 = %24
+  %27 = %1
+  %28 = gt %26, %27
+  branch %28, bb13, bb14
+bb13:
+  %29 = %0->items
+  %30 = %24
+  %31 = %0->items
+  %32 = %24
+  %33 = const 1
+  %34 = sub.trap %32, %33
+  %35 = %31[%34]
+  %29[%30] = %35
+  %36 = %24
+  %37 = const 1
+  %38 = sub.trap %36, %37
+  %24 = %38
+  goto bb12
+bb14:
+  %39 = %0->items
+  %40 = %1
+  %41 = %2
+  %39[%40] = %41
+  %42 = %0->count
+  %43 = const 1
+  %44 = add.trap %42, %43
+  %0->count = %44
+  return
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn List.get<Task<void>>(%0: object, %1: i32) -> object [lxm2_4List_get__i32__G_C4TaskG_C6__Void_E]
+  %2: object
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Task<void>>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<Task<void>>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_set__i32_C4TaskG_C6__Void_E__G_C4TaskG_C6__Void_E]
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+  %7: object
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<Task<void>>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<Task<void>>(%0: object, %1: i32) -> object [lxm2_4List_removeAt__i32__G_C4TaskG_C6__Void_E]
+  %2: object
+  %3: i32
+  %4: object (removed)
+  %5: object[]
+  %6: i32
+  %7: object
+  %8: i32 (i)
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: bool
+  %15: object[]
+  %16: i32
+  %17: object[]
+  %18: i32
+  %19: i32
+  %20: i32
+  %21: object
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: object[]
+  %29: i32
+  %30: object
+  %31: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Task<void>>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %9 = %1
+  %8 = %9
+  goto bb1
+bb1:
+  %10 = %8
+  %11 = %0->count
+  %12 = const 1
+  %13 = sub.trap %11, %12
+  %14 = lt %10, %13
+  branch %14, bb2, bb4
+bb2:
+  %15 = %0->items
+  %16 = %8
+  %17 = %0->items
+  %18 = %8
+  %19 = const 1
+  %20 = add.trap %18, %19
+  %21 = %17[%20]
+  %15[%16] = %21
+  goto bb3
+bb3:
+  %22 = %8
+  %23 = const 1
+  %24 = add.trap %22, %23
+  %8 = %24
+  goto bb1
+bb4:
+  %25 = %0->count
+  %26 = const 1
+  %27 = sub.trap %25, %26
+  %0->count = %27
+  %28 = %0->items
+  %29 = %0->count
+  %30 = null
+  %28[%29] = %30
+  %31 = %4
+  return %31
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn List.remove<Task<void>>(%0: object, %1: object) -> bool [lxm2_4List_remove__C4TaskG_C6__Void_E__G_C4TaskG_C6__Void_E]
+  %2: i32 (index)
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call virtual #12(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call virtual #10(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<Task<void>>(%0: object, %1: object) -> i32 [lxm2_4List_indexOf__C4TaskG_C6__Void_E__G_C4TaskG_C6__Void_E]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object
+  %11: bool
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %12 = is_null %9
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = is_null %10
+  goto bb9
+bb8:
+  %11 = call virtual #2(%9, %10)
+  goto bb9
+bb9:
+  branch %11, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %13 = %2
+  return %13
+bb14:
+  goto bb15
+bb15:
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn List.contains<Task<void>>(%0: object, %1: object) -> bool [lxm2_4List_contains__C4TaskG_C6__Void_E__G_C4TaskG_C6__Void_E]
+  %2: object
+  %3: object
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call virtual #12(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<Task<void>>(%0: object) -> void [lxm2_4List_clear____G_C4TaskG_C6__Void_E]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<Task<void>>(%0: object) -> object [lxm2_4List_first____G_C4TaskG_C6__Void_E]
+  %1: object
+  %2: i32
+  %3: object
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call virtual #8(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<Task<void>>(%0: object) -> object [lxm2_4List_last____G_C4TaskG_C6__Void_E]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: object
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call virtual #8(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<Task<void>>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_C4TaskG_C6__Void_E_E__G_C4TaskG_C6__Void_E]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: object (item)
+  %6: object
+  %7: bool
+  %8: object
+  %9: object
+  %10: object
+  %11: bool
+  %12: object
+  %13: object
+  %14: object
+bb0:
+  %3 = new List<Task<void>>
+  call List.new<Task<void>>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call virtual #5(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<Task<void>>(%0: object) -> object [lxm2_4List_iterator____G_C4TaskG_C6__Void_E]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<Task<void>>
+  call ListIterator.new<Task<void>>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn Task.isDone<TcpStream>(%0: object) -> bool [lxm0_4Task_isDone____G_C9TcpStream]
+  %1: bool
+bb0:
+  %1 = %0->finished
+  return %1
+bb1:
+  unreachable
+
+fn Task.__result<TcpStream>(%0: object) -> object [lxm0_4Task___result____G_C9TcpStream]
+  %1: object (error)
+  %2: object
+  %3: object
+  %4: bool
+  %5: bool
+  %6: object
+  %7: object
+bb0:
+  %2 = %0->failure
+  %1 = %2
+  %3 = %1
+  %4 = is_null %3
+  %5 = not %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %1
+  throw %6
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->outcome
+  return %7
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.__then<TcpStream>(%0: object, %1: object) -> void [lxm0_4Task___then__C11__Resumable__G_C9TcpStream]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object[] (larger)
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32 (i)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: object[]
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %2 = %0->waitingCount
+  %3 = %0->waiting
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %7 = %0->waitingCount
+  %8 = const 2
+  %9 = mul.trap %7, %8
+  %10 = new object[%9]
+  %6 = %10
+  %12 = const 0
+  %11 = %12
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %25 = %0->waiting
+  %26 = %0->waitingCount
+  %27 = %1
+  %25[%26] = %27
+  %28 = %0->waitingCount
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->waitingCount = %30
+  return
+bb4:
+  unreachable
+bb5:
+  %13 = %11
+  %14 = %0->waitingCount
+  %15 = lt %13, %14
+  branch %15, bb6, bb8
+bb6:
+  %16 = %6
+  %17 = %11
+  %18 = %0->waiting
+  %19 = %11
+  %20 = %18[%19]
+  %16[%17] = %20
+  goto bb7
+bb7:
+  %21 = %11
+  %22 = const 1
+  %23 = add.trap %21, %22
+  %11 = %23
+  goto bb5
+bb8:
+  %24 = %6
+  %0->waiting = %24
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn all<void>.start(%0: object) -> object [lxm3_all__C4ListG_C4TaskG_C6__Void_E_E__G_C6__Void]
+  %1: object
+  %2: object
+  %3: i32
+bb0:
+  %1 = new all<void>.frame
+  %2 = new Task<List<void>>
+  call Task.new<List<void>>(%2)
+  %1->task = %2
+  %3 = const 0
+  %1->state = %3
+  %1->tasks = %0
+  call all<void>(%1)
+  return %2
+
+fn Task.isDone<List<void>>(%0: object) -> bool [lxm0_4Task_isDone____G_C4ListG_C6__Void_E]
+  %1: bool
+bb0:
+  %1 = %0->finished
+  return %1
+bb1:
+  unreachable
+
+fn Task.__result<List<void>>(%0: object) -> object [lxm0_4Task___result____G_C4ListG_C6__Void_E]
+  %1: object (error)
+  %2: object
+  %3: object
+  %4: bool
+  %5: bool
+  %6: object
+  %7: object
+bb0:
+  %2 = %0->failure
+  %1 = %2
+  %3 = %1
+  %4 = is_null %3
+  %5 = not %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %1
+  throw %6
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->outcome
+  return %7
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.__then<List<void>>(%0: object, %1: object) -> void [lxm0_4Task___then__C11__Resumable__G_C4ListG_C6__Void_E]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object[] (larger)
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32 (i)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: object[]
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %2 = %0->waitingCount
+  %3 = %0->waiting
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %7 = %0->waitingCount
+  %8 = const 2
+  %9 = mul.trap %7, %8
+  %10 = new object[%9]
+  %6 = %10
+  %12 = const 0
+  %11 = %12
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %25 = %0->waiting
+  %26 = %0->waitingCount
+  %27 = %1
+  %25[%26] = %27
+  %28 = %0->waitingCount
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->waitingCount = %30
+  return
+bb4:
+  unreachable
+bb5:
+  %13 = %11
+  %14 = %0->waitingCount
+  %15 = lt %13, %14
+  branch %15, bb6, bb8
+bb6:
+  %16 = %6
+  %17 = %11
+  %18 = %0->waiting
+  %19 = %11
+  %20 = %18[%19]
+  %16[%17] = %20
+  goto bb7
+bb7:
+  %21 = %11
+  %22 = const 1
+  %23 = add.trap %21, %22
+  %11 = %23
+  goto bb5
+bb8:
+  %24 = %6
+  %0->waiting = %24
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn Task.isDone<void>(%0: object) -> bool [lxm0_4Task_isDone____G_C6__Void]
+  %1: bool
+bb0:
+  %1 = %0->finished
+  return %1
+bb1:
+  unreachable
+
+fn Task.isFailed<void>(%0: object) -> bool [lxm0_4Task_isFailed____G_C6__Void]
+  %1: object
+  %2: bool
+  %3: bool
+bb0:
+  %1 = %0->failure
+  %2 = is_null %1
+  %3 = not %2
+  return %3
+bb1:
+  unreachable
+
+fn Task.complete<void>(%0: object, %1: object) -> void [lxm0_4Task_complete__C6__Void__G_C6__Void]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<void>(%2)
+  %3 = %1
+  %0->outcome = %3
+  %4 = %0
+  call Task.wake<void>(%4)
+  return
+
+fn Task.complete<void>(%0: object) -> void [lxm0_4Task_complete____G_C6__Void]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  call Task.finish<void>(%1)
+  %2 = %0
+  call Task.wake<void>(%2)
+  return
+
+fn Task.fail<void>(%0: object, %1: object) -> void [lxm0_4Task_fail__C9Exception__G_C6__Void]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<void>(%2)
+  %3 = %1
+  %0->failure = %3
+  %4 = %0
+  call Task.wake<void>(%4)
+  return
+
+fn Task.__result<void>(%0: object) -> object [lxm0_4Task___result____G_C6__Void]
+  %1: object (error)
+  %2: object
+  %3: object
+  %4: bool
+  %5: bool
+  %6: object
+  %7: object
+bb0:
+  %2 = %0->failure
+  %1 = %2
+  %3 = %1
+  %4 = is_null %3
+  %5 = not %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %1
+  throw %6
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->outcome
+  return %7
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.__then<void>(%0: object, %1: object) -> void [lxm0_4Task___then__C11__Resumable__G_C6__Void]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object[] (larger)
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32 (i)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: object[]
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %2 = %0->waitingCount
+  %3 = %0->waiting
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %7 = %0->waitingCount
+  %8 = const 2
+  %9 = mul.trap %7, %8
+  %10 = new object[%9]
+  %6 = %10
+  %12 = const 0
+  %11 = %12
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %25 = %0->waiting
+  %26 = %0->waitingCount
+  %27 = %1
+  %25[%26] = %27
+  %28 = %0->waitingCount
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->waitingCount = %30
+  return
+bb4:
+  unreachable
+bb5:
+  %13 = %11
+  %14 = %0->waitingCount
+  %15 = lt %13, %14
+  branch %15, bb6, bb8
+bb6:
+  %16 = %6
+  %17 = %11
+  %18 = %0->waiting
+  %19 = %11
+  %20 = %18[%19]
+  %16[%17] = %20
+  goto bb7
+bb7:
+  %21 = %11
+  %22 = const 1
+  %23 = add.trap %21, %22
+  %11 = %23
+  goto bb5
+bb8:
+  %24 = %6
+  %0->waiting = %24
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn Task.new<void>(%0: object) -> void [lxm0_4Task_new____G_C6__Void]
+  %1: bool
+  %2: object
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+bb0:
+  call Object.new(%0)
+  %1 = const false
+  %0->finished = %1
+  %2 = null
+  %0->outcome = %2
+  %3 = null
+  %0->failure = %3
+  %4 = const 2
+  %5 = new object[%4]
+  %0->waiting = %5
+  %6 = const 0
+  %0->waitingCount = %6
+  return
+
+fn serve(%22: object) -> void [lx_serve__C11TcpListener_i32__resume]
+  %0: object (listener)
+  %1: i32 (clients)
+  %2: object (handlers)
+  %3: object
+  %4: i32 (i)
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: object (connection)
+  %10: object
+  %11: object
+  %12: object
+  %13: object
+  %14: object
+  %15: object
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: object
+  %20: object
+  %21: object
+  %23: object
+  %24: object
+  %25: object
+  %26: i32
+  %27: bool
+  %28: i32
+  %29: bool
+  %30: i32
+  %31: i32
+  %32: bool
+  %33: i32
+  %34: bool
+  %35: i32
+  %36: bool
+bb0:
+  %30 = %22->state
+  %31 = const 0
+  %32 = eq %30, %31
+  branch %32, bb17, bb18
+bb1:
+  %6 = %4
+  %7 = %1
+  %8 = lt %6, %7
+  branch %8, bb2, bb4
+bb2:
+  %10 = %0
+  %11 = call virtual #4(%10)
+  %27 = call Task.isDone<TcpStream>(%11)
+  branch %27, bb11, bb12
+bb3:
+  %16 = %4
+  %17 = const 1
+  %18 = add.trap %16, %17
+  %4 = %18
+  goto bb1
+bb4:
+  %19 = %2
+  %20 = call all<void>.start(%19)
+  %29 = call Task.isDone<List<void>>(%20)
+  branch %29, bb14, bb15
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %3 = new List<Task<void>>
+  call List.new<Task<void>>(%3)
+  %2 = %3
+  %5 = const 0
+  %4 = %5
+  goto bb1
+bb10:
+  %24 = caught
+  %25 = %22->task
+  call Task.fail<void>(%25, %24)
+  return
+bb11:
+  %12 = call Task.__result<TcpStream>(%11)
+  %9 = %12
+  %13 = %2
+  %14 = %9
+  %15 = call echo.start(%14)
+  call virtual #5(%13, %15)
+  goto bb3
+bb12:
+  %26 = const 1
+  %22->state = %26
+  %22->listener = %0
+  %22->clients = %1
+  %22->handlers = %2
+  %22->i = %4
+  %22->l11 = %11
+  call Task.__then<TcpStream>(%11, %22)
+  end_try
+  return
+bb13:
+  %0 = %22->listener
+  %1 = %22->clients
+  %2 = %22->handlers
+  %4 = %22->i
+  %11 = %22->l11
+  try bb10
+  goto bb11
+bb14:
+  %21 = call Task.__result<List<void>>(%20)
+  end_try
+  %23 = %22->task
+  call Task.complete<void>(%23)
+  return
+bb15:
+  %28 = const 2
+  %22->state = %28
+  %22->l20 = %20
+  call Task.__then<List<void>>(%20, %22)
+  end_try
+  return
+bb16:
+  %20 = %22->l20
+  try bb10
+  goto bb14
+bb17:
+  %0 = %22->listener
+  %1 = %22->clients
+  try bb10
+  goto bb9
+bb18:
+  %33 = const 1
+  %34 = eq %30, %33
+  branch %34, bb13, bb19
+bb19:
+  %35 = const 2
+  %36 = eq %30, %35
+  branch %36, bb16, bb20
+bb20:
+  unreachable
+
+fn Task.isDone<string>(%0: object) -> bool [lxm0_4Task_isDone____G_str]
+  %1: bool
+bb0:
+  %1 = %0->finished
+  return %1
+bb1:
+  unreachable
+
+fn Task.__result<string>(%0: object) -> str [lxm0_4Task___result____G_str]
+  %1: object (error)
+  %2: object
+  %3: object
+  %4: bool
+  %5: bool
+  %6: object
+  %7: str?
+  %8: str
+bb0:
+  %2 = %0->failure
+  %1 = %2
+  %3 = %1
+  %4 = is_null %3
+  %5 = not %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %1
+  throw %6
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->outcome
+  %8 = unwrap %7
+  return %8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.__then<string>(%0: object, %1: object) -> void [lxm0_4Task___then__C11__Resumable__G_str]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object[] (larger)
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32 (i)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: object[]
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %2 = %0->waitingCount
+  %3 = %0->waiting
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %7 = %0->waitingCount
+  %8 = const 2
+  %9 = mul.trap %7, %8
+  %10 = new object[%9]
+  %6 = %10
+  %12 = const 0
+  %11 = %12
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %25 = %0->waiting
+  %26 = %0->waitingCount
+  %27 = %1
+  %25[%26] = %27
+  %28 = %0->waitingCount
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->waitingCount = %30
+  return
+bb4:
+  unreachable
+bb5:
+  %13 = %11
+  %14 = %0->waitingCount
+  %15 = lt %13, %14
+  branch %15, bb6, bb8
+bb6:
+  %16 = %6
+  %17 = %11
+  %18 = %0->waiting
+  %19 = %11
+  %20 = %18[%19]
+  %16[%17] = %20
+  goto bb7
+bb7:
+  %21 = %11
+  %22 = const 1
+  %23 = add.trap %21, %22
+  %11 = %23
+  goto bb5
+bb8:
+  %24 = %6
+  %0->waiting = %24
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn echo(%15: object) -> void [lx_echo__C9TcpStream__resume]
+  %0: object (connection)
+  %1: bool
+  %2: str (data)
+  %3: object
+  %4: i32
+  %5: object
+  %6: str
+  %7: str
+  %8: bool
+  %9: object
+  %10: str
+  %11: str
+  %12: object
+  %13: object
+  %14: object
+  %16: object
+  %17: object
+  %18: object
+  %19: i32
+  %20: bool
+  %21: i32
+  %22: bool
+  %23: i32
+  %24: i32
+  %25: bool
+  %26: i32
+  %27: bool
+  %28: i32
+  %29: bool
+bb0:
+  %23 = %15->state
+  %24 = const 0
+  %25 = eq %23, %24
+  branch %25, bb22, bb23
+bb1:
+  %1 = const true
+  branch %1, bb2, bb3
+bb2:
+  %3 = %0
+  %4 = const 1024
+  %5 = call virtual #3(%3, %4)
+  %20 = call Task.isDone<string>(%5)
+  branch %20, bb16, bb17
+bb3:
+  %14 = %0
+  call virtual #6(%14)
+  end_try
+  %16 = %15->task
+  call Task.complete<void>(%16)
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  goto bb3
+bb7:
+  goto bb8
+bb8:
+  %9 = %0
+  %10 = %2
+  %11 = str.to_upper %10
+  %12 = call virtual #5(%9, %11)
+  %22 = call Task.isDone<void>(%12)
+  branch %22, bb19, bb20
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  goto bb1
+bb15:
+  %17 = caught
+  %18 = %15->task
+  call Task.fail<void>(%18, %17)
+  return
+bb16:
+  %6 = call Task.__result<string>(%5)
+  %2 = %6
+  %7 = %2
+  %8 = str.is_empty %7
+  branch %8, bb6, bb7
+bb17:
+  %19 = const 1
+  %15->state = %19
+  %15->connection = %0
+  %15->l5 = %5
+  call Task.__then<string>(%5, %15)
+  end_try
+  return
+bb18:
+  %0 = %15->connection
+  %5 = %15->l5
+  try bb15
+  goto bb16
+bb19:
+  %13 = call Task.__result<void>(%12)
+  goto bb1
+bb20:
+  %21 = const 2
+  %15->state = %21
+  %15->connection = %0
+  %15->l12 = %12
+  call Task.__then<void>(%12, %15)
+  end_try
+  return
+bb21:
+  %0 = %15->connection
+  %12 = %15->l12
+  try bb15
+  goto bb19
+bb22:
+  %0 = %15->connection
+  try bb15
+  goto bb14
+bb23:
+  %26 = const 1
+  %27 = eq %23, %26
+  branch %27, bb18, bb24
+bb24:
+  %28 = const 2
+  %29 = eq %23, %28
+  branch %29, bb21, bb25
+bb25:
+  unreachable
+
+fn Task.isFailed<string>(%0: object) -> bool [lxm0_4Task_isFailed____G_str]
+  %1: object
+  %2: bool
+  %3: bool
+bb0:
+  %1 = %0->failure
+  %2 = is_null %1
+  %3 = not %2
+  return %3
+bb1:
+  unreachable
+
+fn Task.complete<string>(%0: object, %1: str) -> void [lxm0_4Task_complete__str__G_str]
+  %2: object
+  %3: str
+  %4: str?
+  %5: object
+bb0:
+  %2 = %0
+  call Task.finish<string>(%2)
+  %3 = %1
+  %4 = wrap %3
+  %0->outcome = %4
+  %5 = %0
+  call Task.wake<string>(%5)
+  return
+
+fn Task.complete<string>(%0: object) -> void [lxm0_4Task_complete____G_str]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  call Task.finish<string>(%1)
+  %2 = %0
+  call Task.wake<string>(%2)
+  return
+
+fn Task.fail<string>(%0: object, %1: object) -> void [lxm0_4Task_fail__C9Exception__G_str]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<string>(%2)
+  %3 = %1
+  %0->failure = %3
+  %4 = %0
+  call Task.wake<string>(%4)
+  return
+
+fn Task.wait<string>(%0: object) -> str [lxm0_4Task_wait____G_str]
+  %1: bool
+  %2: bool
+  %3: object
+  %4: bool
+  %5: bool
+  %6: str
+  %7: object
+  %8: object
+  %9: str
+bb0:
+  goto bb1
+bb1:
+  %1 = %0->finished
+  %2 = not %1
+  branch %2, bb2, bb3
+bb2:
+  %3 = call __eventLoop()
+  %4 = call virtual #4(%3)
+  %5 = not %4
+  branch %5, bb6, bb7
+bb3:
+  %8 = %0
+  %9 = call virtual #9(%8)
+  return %9
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %6 = const "the task can never finish: nothing is left that could finish it"
+  %7 = new InvalidStateException
+  call InvalidStateException.new(%7, %6)
+  throw %7
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn Task.new<string>(%0: object) -> void [lxm0_4Task_new____G_str]
+  %1: bool
+  %2: str?
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+bb0:
+  call Object.new(%0)
+  %1 = const false
+  %0->finished = %1
+  %2 = null
+  %0->outcome = %2
+  %3 = null
+  %0->failure = %3
+  %4 = const 2
+  %5 = new object[%4]
+  %0->waiting = %5
+  %6 = const 0
+  %0->waitingCount = %6
+  return
+
+fn client(%26: object) -> void [lx_client__i32_str__resume]
+  %0: i32 (port)
+  %1: str (message)
+  %2: object (stream)
+  %3: str
+  %4: i32
+  %5: object
+  %6: object
+  %7: object
+  %8: str
+  %9: object
+  %10: object
+  %11: str (reply)
+  %12: str
+  %13: str
+  %14: i32
+  %15: str
+  %16: i32
+  %17: bool
+  %18: str
+  %19: object
+  %20: i32
+  %21: object
+  %22: str
+  %23: str
+  %24: object
+  %25: str
+  %27: object
+  %28: object
+  %29: object
+  %30: i32
+  %31: bool
+  %32: i32
+  %33: bool
+  %34: i32
+  %35: bool
+  %36: i32
+  %37: i32
+  %38: bool
+  %39: i32
+  %40: bool
+  %41: i32
+  %42: bool
+  %43: i32
+  %44: bool
+bb0:
+  %36 = %26->state
+  %37 = const 0
+  %38 = eq %36, %37
+  branch %38, bb19, bb20
+bb1:
+  %13 = %11
+  %14 = str.length %13
+  %15 = %1
+  %16 = str.length %15
+  %17 = lt %14, %16
+  branch %17, bb2, bb3
+bb2:
+  %18 = %11
+  %19 = %2
+  %20 = const 1024
+  %21 = call virtual #3(%19, %20)
+  %31 = call Task.isDone<string>(%21)
+  branch %31, bb10, bb11
+bb3:
+  %24 = %2
+  call virtual #6(%24)
+  %25 = %11
+  end_try
+  %27 = %26->task
+  call Task.complete<string>(%27, %25)
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %3 = const "127.0.0.1"
+  %4 = %0
+  %5 = call TcpStream.connect.start(%3, %4)
+  %33 = call Task.isDone<TcpStream>(%5)
+  branch %33, bb13, bb14
+bb9:
+  %28 = caught
+  %29 = %26->task
+  call Task.fail<string>(%29, %28)
+  return
+bb10:
+  %22 = call Task.__result<string>(%21)
+  %23 = concat %18, %22
+  %11 = %23
+  goto bb1
+bb11:
+  %30 = const 1
+  %26->state = %30
+  %26->message = %1
+  %26->stream = %2
+  %26->l18 = %18
+  %26->l21 = %21
+  call Task.__then<string>(%21, %26)
+  end_try
+  return
+bb12:
+  %1 = %26->message
+  %2 = %26->stream
+  %18 = %26->l18
+  %21 = %26->l21
+  try bb9
+  goto bb10
+bb13:
+  %6 = call Task.__result<TcpStream>(%5)
+  %2 = %6
+  %7 = %2
+  %8 = %1
+  %9 = call virtual #5(%7, %8)
+  %35 = call Task.isDone<void>(%9)
+  branch %35, bb16, bb17
+bb14:
+  %32 = const 2
+  %26->state = %32
+  %26->message = %1
+  %26->l5 = %5
+  call Task.__then<TcpStream>(%5, %26)
+  end_try
+  return
+bb15:
+  %1 = %26->message
+  %5 = %26->l5
+  try bb9
+  goto bb13
+bb16:
+  %10 = call Task.__result<void>(%9)
+  %12 = const ""
+  %11 = %12
+  goto bb1
+bb17:
+  %34 = const 3
+  %26->state = %34
+  %26->message = %1
+  %26->stream = %2
+  %26->l9 = %9
+  call Task.__then<void>(%9, %26)
+  end_try
+  return
+bb18:
+  %1 = %26->message
+  %2 = %26->stream
+  %9 = %26->l9
+  try bb9
+  goto bb16
+bb19:
+  %0 = %26->port
+  %1 = %26->message
+  try bb9
+  goto bb8
+bb20:
+  %39 = const 1
+  %40 = eq %36, %39
+  branch %40, bb12, bb21
+bb21:
+  %41 = const 2
+  %42 = eq %36, %41
+  branch %42, bb15, bb22
+bb22:
+  %43 = const 3
+  %44 = eq %36, %43
+  branch %44, bb18, bb23
+bb23:
+  unreachable
+
+fn List.new<Task<string>>(%0: object) -> void [lxm2_4List_new____G_C4TaskG_str_E]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<Task<string>>(%0: object) -> str [lxm2_4List_toString____G_C4TaskG_str_E]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: object[]
+  %16: i32
+  %17: object
+  %18: str
+  %19: bool
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %23 = %3
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %3 = %25
+  goto bb1
+bb4:
+  %26 = %1
+  %27 = const "]"
+  %28 = concat %26, %27
+  return %28
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %19 = is_null %17
+  branch %19, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %20 = const "null"
+  %18 = %20
+  goto bb15
+bb14:
+  %21 = call virtual #0(%17)
+  %18 = %21
+  goto bb15
+bb15:
+  %22 = concat %14, %18
+  %1 = %22
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn List.size<Task<string>>(%0: object) -> i32 [lxm2_4List_size____G_C4TaskG_str_E]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<Task<string>>(%0: object) -> bool [lxm2_4List_isEmpty____G_C4TaskG_str_E]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<Task<string>>(%0: object, %1: object) -> void [lxm2_4List_add__C4TaskG_str_E__G_C4TaskG_str_E]
+  %2: object
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: object[]
+  %7: i32
+  %8: object
+  %9: i32
+  %10: i32
+  %11: i32
+bb0:
+  %2 = %0
+  %3 = %0->count
+  %4 = const 1
+  %5 = add.trap %3, %4
+  call List.grow<Task<string>>(%2, %5)
+  %6 = %0->items
+  %7 = %0->count
+  %8 = %1
+  %6[%7] = %8
+  %9 = %0->count
+  %10 = const 1
+  %11 = add.trap %9, %10
+  %0->count = %11
+  return
+
+fn List.addAll<Task<string>>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_C4TaskG_str_E_E__G_C4TaskG_str_E]
+  %2: object
+  %3: object (item)
+  %4: object
+  %5: bool
+  %6: object
+  %7: object
+  %8: object
+bb0:
+  %2 = %1
+  %4 = call Iterable#0(%2)
+  goto bb1
+bb1:
+  %5 = call Iterator#0(%4)
+  branch %5, bb2, bb3
+bb2:
+  %6 = call Iterator#1(%4)
+  %3 = %6
+  %7 = %0
+  %8 = %3
+  call virtual #5(%7, %8)
+  goto bb1
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.insert<Task<string>>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_insert__i32_C4TaskG_str_E__G_C4TaskG_str_E]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: str
+  %11: i32
+  %12: str
+  %13: str
+  %14: str
+  %15: str
+  %16: i32
+  %17: str
+  %18: str
+  %19: object
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32 (i)
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: bool
+  %29: object[]
+  %30: i32
+  %31: object[]
+  %32: i32
+  %33: i32
+  %34: i32
+  %35: object
+  %36: i32
+  %37: i32
+  %38: i32
+  %39: object[]
+  %40: i32
+  %41: object
+  %42: i32
+  %43: i32
+  %44: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = const "index "
+  %11 = %1
+  %12 = to_string %11
+  %13 = concat %10, %12
+  %14 = const " is out of range for a list of size "
+  %15 = concat %13, %14
+  %16 = %0->count
+  %17 = to_string %16
+  %18 = concat %15, %17
+  %19 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%19, %18)
+  throw %19
+bb6:
+  goto bb7
+bb7:
+  %20 = %0
+  %21 = %0->count
+  %22 = const 1
+  %23 = add.trap %21, %22
+  call List.grow<Task<string>>(%20, %23)
+  %25 = %0->count
+  %24 = %25
+  goto bb12
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  %26 = %24
+  %27 = %1
+  %28 = gt %26, %27
+  branch %28, bb13, bb14
+bb13:
+  %29 = %0->items
+  %30 = %24
+  %31 = %0->items
+  %32 = %24
+  %33 = const 1
+  %34 = sub.trap %32, %33
+  %35 = %31[%34]
+  %29[%30] = %35
+  %36 = %24
+  %37 = const 1
+  %38 = sub.trap %36, %37
+  %24 = %38
+  goto bb12
+bb14:
+  %39 = %0->items
+  %40 = %1
+  %41 = %2
+  %39[%40] = %41
+  %42 = %0->count
+  %43 = const 1
+  %44 = add.trap %42, %43
+  %0->count = %44
+  return
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn List.get<Task<string>>(%0: object, %1: i32) -> object [lxm2_4List_get__i32__G_C4TaskG_str_E]
+  %2: object
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Task<string>>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<Task<string>>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_set__i32_C4TaskG_str_E__G_C4TaskG_str_E]
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+  %7: object
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<Task<string>>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<Task<string>>(%0: object, %1: i32) -> object [lxm2_4List_removeAt__i32__G_C4TaskG_str_E]
+  %2: object
+  %3: i32
+  %4: object (removed)
+  %5: object[]
+  %6: i32
+  %7: object
+  %8: i32 (i)
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: bool
+  %15: object[]
+  %16: i32
+  %17: object[]
+  %18: i32
+  %19: i32
+  %20: i32
+  %21: object
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: object[]
+  %29: i32
+  %30: object
+  %31: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Task<string>>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %9 = %1
+  %8 = %9
+  goto bb1
+bb1:
+  %10 = %8
+  %11 = %0->count
+  %12 = const 1
+  %13 = sub.trap %11, %12
+  %14 = lt %10, %13
+  branch %14, bb2, bb4
+bb2:
+  %15 = %0->items
+  %16 = %8
+  %17 = %0->items
+  %18 = %8
+  %19 = const 1
+  %20 = add.trap %18, %19
+  %21 = %17[%20]
+  %15[%16] = %21
+  goto bb3
+bb3:
+  %22 = %8
+  %23 = const 1
+  %24 = add.trap %22, %23
+  %8 = %24
+  goto bb1
+bb4:
+  %25 = %0->count
+  %26 = const 1
+  %27 = sub.trap %25, %26
+  %0->count = %27
+  %28 = %0->items
+  %29 = %0->count
+  %30 = null
+  %28[%29] = %30
+  %31 = %4
+  return %31
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn List.remove<Task<string>>(%0: object, %1: object) -> bool [lxm2_4List_remove__C4TaskG_str_E__G_C4TaskG_str_E]
+  %2: i32 (index)
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call virtual #12(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call virtual #10(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<Task<string>>(%0: object, %1: object) -> i32 [lxm2_4List_indexOf__C4TaskG_str_E__G_C4TaskG_str_E]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object
+  %11: bool
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %12 = is_null %9
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = is_null %10
+  goto bb9
+bb8:
+  %11 = call virtual #2(%9, %10)
+  goto bb9
+bb9:
+  branch %11, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %13 = %2
+  return %13
+bb14:
+  goto bb15
+bb15:
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn List.contains<Task<string>>(%0: object, %1: object) -> bool [lxm2_4List_contains__C4TaskG_str_E__G_C4TaskG_str_E]
+  %2: object
+  %3: object
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call virtual #12(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<Task<string>>(%0: object) -> void [lxm2_4List_clear____G_C4TaskG_str_E]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<Task<string>>(%0: object) -> object [lxm2_4List_first____G_C4TaskG_str_E]
+  %1: object
+  %2: i32
+  %3: object
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call virtual #8(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<Task<string>>(%0: object) -> object [lxm2_4List_last____G_C4TaskG_str_E]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: object
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call virtual #8(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<Task<string>>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_C4TaskG_str_E_E__G_C4TaskG_str_E]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: object (item)
+  %6: object
+  %7: bool
+  %8: object
+  %9: object
+  %10: object
+  %11: bool
+  %12: object
+  %13: object
+  %14: object
+bb0:
+  %3 = new List<Task<string>>
+  call List.new<Task<string>>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call virtual #5(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<Task<string>>(%0: object) -> object [lxm2_4List_iterator____G_C4TaskG_str_E]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<Task<string>>
+  call ListIterator.new<Task<string>>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn all<string>.start(%0: object) -> object [lxm3_all__C4ListG_C4TaskG_str_E_E__G_str]
+  %1: object
+  %2: object
+  %3: i32
+bb0:
+  %1 = new all<string>.frame
+  %2 = new Task<List<string>>
+  call Task.new<List<string>>(%2)
+  %1->task = %2
+  %3 = const 0
+  %1->state = %3
+  %1->tasks = %0
+  call all<string>(%1)
+  return %2
+
+fn Task.isDone<List<string>>(%0: object) -> bool [lxm0_4Task_isDone____G_C4ListG_str_E]
+  %1: bool
+bb0:
+  %1 = %0->finished
+  return %1
+bb1:
+  unreachable
+
+fn Task.__result<List<string>>(%0: object) -> object [lxm0_4Task___result____G_C4ListG_str_E]
+  %1: object (error)
+  %2: object
+  %3: object
+  %4: bool
+  %5: bool
+  %6: object
+  %7: object
+bb0:
+  %2 = %0->failure
+  %1 = %2
+  %3 = %1
+  %4 = is_null %3
+  %5 = not %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %1
+  throw %6
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->outcome
+  return %7
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.__then<List<string>>(%0: object, %1: object) -> void [lxm0_4Task___then__C11__Resumable__G_C4ListG_str_E]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object[] (larger)
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32 (i)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: object[]
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %2 = %0->waitingCount
+  %3 = %0->waiting
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %7 = %0->waitingCount
+  %8 = const 2
+  %9 = mul.trap %7, %8
+  %10 = new object[%9]
+  %6 = %10
+  %12 = const 0
+  %11 = %12
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %25 = %0->waiting
+  %26 = %0->waitingCount
+  %27 = %1
+  %25[%26] = %27
+  %28 = %0->waitingCount
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->waitingCount = %30
+  return
+bb4:
+  unreachable
+bb5:
+  %13 = %11
+  %14 = %0->waitingCount
+  %15 = lt %13, %14
+  branch %15, bb6, bb8
+bb6:
+  %16 = %6
+  %17 = %11
+  %18 = %0->waiting
+  %19 = %11
+  %20 = %18[%19]
+  %16[%17] = %20
+  goto bb7
+bb7:
+  %21 = %11
+  %22 = const 1
+  %23 = add.trap %21, %22
+  %11 = %23
+  goto bb5
+bb8:
+  %24 = %6
+  %0->waiting = %24
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn println<List<string>>(%0: object) -> void [lxm0_println__C4ListG_str_E__G_C4ListG_str_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<string>(%0: str) -> void [lxm0_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn main(%92: object) -> void [lx_main____resume]
+  %0: object (listener)
+  %1: str
+  %2: i32
+  %3: object
+  %4: object (server)
+  %5: object
+  %6: i32
+  %7: object
+  %8: object (replies)
+  %9: object
+  %10: object
+  %11: object
+  %12: i32
+  %13: str
+  %14: object
+  %15: object
+  %16: object
+  %17: i32
+  %18: str
+  %19: object
+  %20: object
+  %21: object
+  %22: i32
+  %23: str
+  %24: object
+  %25: object
+  %26: object
+  %27: object
+  %28: str (big)
+  %29: str
+  %30: i32 (i)
+  %31: i32
+  %32: i32
+  %33: i32
+  %34: bool
+  %35: str
+  %36: str
+  %37: str
+  %38: i32
+  %39: i32
+  %40: i32
+  %41: object (second)
+  %42: object
+  %43: i32
+  %44: object
+  %45: str (echoed)
+  %46: object
+  %47: i32
+  %48: str
+  %49: object
+  %50: str
+  %51: str
+  %52: str
+  %53: i32
+  %54: str
+  %55: str
+  %56: str
+  %57: str
+  %58: str
+  %59: str
+  %60: str
+  %61: bool
+  %62: str
+  %63: str
+  %64: object
+  %65: object
+  %66: object
+  %67: object
+  %68: object
+  %69: object (closed)
+  %70: str
+  %71: i32
+  %72: object
+  %73: i32 (unused)
+  %74: object
+  %75: i32
+  %76: object
+  %77: str
+  %78: i32
+  %79: object
+  %80: object
+  %81: str
+  %82: object
+  %83: bool
+  %84: object (error)
+  %85: str
+  %86: object
+  %87: str
+  %88: bool
+  %89: bool
+  %90: str
+  %91: str
+  %93: object
+  %94: object
+  %95: object
+  %96: i32
+  %97: bool
+  %98: i32
+  %99: bool
+  %100: i32
+  %101: bool
+  %102: i32
+  %103: bool
+  %104: i32
+  %105: bool
+  %106: i32
+  %107: i32
+  %108: bool
+  %109: i32
+  %110: bool
+  %111: i32
+  %112: bool
+  %113: i32
+  %114: bool
+  %115: i32
+  %116: bool
+  %117: i32
+  %118: bool
+bb0:
+  %106 = %92->state
+  %107 = const 0
+  %108 = eq %106, %107
+  branch %108, bb36, bb37
+bb1:
+  %32 = %30
+  %33 = const 2000
+  %34 = lt %32, %33
+  branch %34, bb2, bb4
+bb2:
+  %35 = %28
+  %36 = const "abcdefghij"
+  %37 = concat %35, %36
+  %28 = %37
+  goto bb3
+bb3:
+  %38 = %30
+  %39 = const 1
+  %40 = add.trap %38, %39
+  %30 = %40
+  goto bb1
+bb4:
+  %42 = %0
+  %43 = const 1
+  %44 = call serve.start(%42, %43)
+  %41 = %44
+  %46 = %0
+  %47 = call virtual #3(%46)
+  %48 = %28
+  %49 = call client.start(%47, %48)
+  %97 = call Task.isDone<string>(%49)
+  branch %97, bb21, bb22
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  end_try
+  %93 = %92->task
+  call Task.complete<void>(%93)
+  return
+bb10:
+  %82 = caught
+  %83 = %82 is NetworkException
+  branch %83, bb12, bb14
+bb11:
+  unreachable
+bb12:
+  %84 = %82
+  %85 = const "refused: "
+  %86 = %84
+  %87 = %86->message
+  %88 = str.is_empty %87
+  %89 = not %88
+  %90 = to_string %89
+  %91 = concat %85, %90
+  call println<string>(%91)
+  goto bb9
+bb13:
+  throw %82
+bb14:
+  goto bb13
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  %1 = const "127.0.0.1"
+  %2 = const 0
+  %3 = call TcpListener.listen(%1, %2)
+  %0 = %3
+  %5 = %0
+  %6 = const 3
+  %7 = call serve.start(%5, %6)
+  %4 = %7
+  %9 = new List<Task<string>>
+  call List.new<Task<string>>(%9)
+  %8 = %9
+  %10 = %8
+  %11 = %0
+  %12 = call virtual #3(%11)
+  %13 = const "hello"
+  %14 = call client.start(%12, %13)
+  call virtual #5(%10, %14)
+  %15 = %8
+  %16 = %0
+  %17 = call virtual #3(%16)
+  %18 = const "from three"
+  %19 = call client.start(%17, %18)
+  call virtual #5(%15, %19)
+  %20 = %8
+  %21 = %0
+  %22 = call virtual #3(%21)
+  %23 = const "clients at once"
+  %24 = call client.start(%22, %23)
+  call virtual #5(%20, %24)
+  %25 = %8
+  %26 = call all<string>.start(%25)
+  %99 = call Task.isDone<List<string>>(%26)
+  branch %99, bb24, bb25
+bb20:
+  %94 = caught
+  %95 = %92->task
+  call Task.fail<void>(%95, %94)
+  return
+bb21:
+  %50 = call Task.__result<string>(%49)
+  %45 = %50
+  %51 = const "large: "
+  %52 = %45
+  %53 = str.length %52
+  %54 = to_string %53
+  %55 = concat %51, %54
+  %56 = const " bytes, intact: "
+  %57 = concat %55, %56
+  %58 = %45
+  %59 = %28
+  %60 = str.to_upper %59
+  %61 = eq %58, %60
+  %62 = to_string %61
+  %63 = concat %57, %62
+  call println<string>(%63)
+  %64 = %4
+  %101 = call Task.isDone<void>(%64)
+  branch %101, bb27, bb28
+bb22:
+  %96 = const 1
+  %92->state = %96
+  %92->listener = %0
+  %92->server = %4
+  %92->big = %28
+  %92->second = %41
+  %92->l49 = %49
+  call Task.__then<string>(%49, %92)
+  end_try
+  return
+bb23:
+  %0 = %92->listener
+  %4 = %92->server
+  %28 = %92->big
+  %41 = %92->second
+  %49 = %92->l49
+  try bb20
+  goto bb21
+bb24:
+  %27 = call Task.__result<List<string>>(%26)
+  call println<List<string>>(%27)
+  %29 = const ""
+  %28 = %29
+  %31 = const 0
+  %30 = %31
+  goto bb1
+bb25:
+  %98 = const 2
+  %92->state = %98
+  %92->listener = %0
+  %92->server = %4
+  %92->l26 = %26
+  call Task.__then<List<string>>(%26, %92)
+  end_try
+  return
+bb26:
+  %0 = %92->listener
+  %4 = %92->server
+  %26 = %92->l26
+  try bb20
+  goto bb24
+bb27:
+  %65 = call Task.__result<void>(%64)
+  %66 = %41
+  %103 = call Task.isDone<void>(%66)
+  branch %103, bb30, bb31
+bb28:
+  %100 = const 3
+  %92->state = %100
+  %92->listener = %0
+  %92->second = %41
+  %92->l64 = %64
+  call Task.__then<void>(%64, %92)
+  end_try
+  return
+bb29:
+  %0 = %92->listener
+  %41 = %92->second
+  %64 = %92->l64
+  try bb20
+  goto bb27
+bb30:
+  %67 = call Task.__result<void>(%66)
+  %68 = %0
+  call virtual #5(%68)
+  %70 = const "127.0.0.1"
+  %71 = const 0
+  %72 = call TcpListener.listen(%70, %71)
+  %69 = %72
+  %74 = %69
+  %75 = call virtual #3(%74)
+  %73 = %75
+  %76 = %69
+  call virtual #5(%76)
+  try bb10
+  %77 = const "127.0.0.1"
+  %78 = %73
+  %79 = call TcpStream.connect.start(%77, %78)
+  %105 = call Task.isDone<TcpStream>(%79)
+  branch %105, bb33, bb34
+bb31:
+  %102 = const 4
+  %92->state = %102
+  %92->listener = %0
+  %92->l66 = %66
+  call Task.__then<void>(%66, %92)
+  end_try
+  return
+bb32:
+  %0 = %92->listener
+  %66 = %92->l66
+  try bb20
+  goto bb30
+bb33:
+  %80 = call Task.__result<TcpStream>(%79)
+  %81 = const "connected?"
+  call println<string>(%81)
+  end_try
+  goto bb9
+bb34:
+  %104 = const 5
+  %92->state = %104
+  %92->l79 = %79
+  call Task.__then<TcpStream>(%79, %92)
+  end_try
+  end_try
+  return
+bb35:
+  %79 = %92->l79
+  try bb20
+  try bb10
+  goto bb33
+bb36:
+  try bb20
+  goto bb19
+bb37:
+  %109 = const 1
+  %110 = eq %106, %109
+  branch %110, bb23, bb38
+bb38:
+  %111 = const 2
+  %112 = eq %106, %111
+  branch %112, bb26, bb39
+bb39:
+  %113 = const 3
+  %114 = eq %106, %113
+  branch %114, bb29, bb40
+bb40:
+  %115 = const 4
+  %116 = eq %106, %115
+  branch %116, bb32, bb41
+bb41:
+  %117 = const 5
+  %118 = eq %106, %117
+  branch %118, bb35, bb42
+bb42:
+  unreachable
+
+fn Task.isDone<long>(%0: object) -> bool [lxm0_4Task_isDone____G_i64]
+  %1: bool
+bb0:
+  %1 = %0->finished
+  return %1
+bb1:
+  unreachable
+
+fn Task.__result<long>(%0: object) -> i64 [lxm0_4Task___result____G_i64]
+  %1: object (error)
+  %2: object
+  %3: object
+  %4: bool
+  %5: bool
+  %6: object
+  %7: i64?
+  %8: i64
+bb0:
+  %2 = %0->failure
+  %1 = %2
+  %3 = %1
+  %4 = is_null %3
+  %5 = not %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %1
+  throw %6
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->outcome
+  %8 = unwrap %7
+  return %8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.__then<long>(%0: object, %1: object) -> void [lxm0_4Task___then__C11__Resumable__G_i64]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object[] (larger)
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32 (i)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: object[]
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %2 = %0->waitingCount
+  %3 = %0->waiting
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %7 = %0->waitingCount
+  %8 = const 2
+  %9 = mul.trap %7, %8
+  %10 = new object[%9]
+  %6 = %10
+  %12 = const 0
+  %11 = %12
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %25 = %0->waiting
+  %26 = %0->waitingCount
+  %27 = %1
+  %25[%26] = %27
+  %28 = %0->waitingCount
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->waitingCount = %30
+  return
+bb4:
+  unreachable
+bb5:
+  %13 = %11
+  %14 = %0->waitingCount
+  %15 = lt %13, %14
+  branch %15, bb6, bb8
+bb6:
+  %16 = %6
+  %17 = %11
+  %18 = %0->waiting
+  %19 = %11
+  %20 = %18[%19]
+  %16[%17] = %20
+  goto bb7
+bb7:
+  %21 = %11
+  %22 = const 1
+  %23 = add.trap %21, %22
+  %11 = %23
+  goto bb5
+bb8:
+  %24 = %6
+  %0->waiting = %24
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn Task.isFailed<long>(%0: object) -> bool [lxm0_4Task_isFailed____G_i64]
+  %1: object
+  %2: bool
+  %3: bool
+bb0:
+  %1 = %0->failure
+  %2 = is_null %1
+  %3 = not %2
+  return %3
+bb1:
+  unreachable
+
+fn Task.complete<long>(%0: object, %1: i64) -> void [lxm0_4Task_complete__i64__G_i64]
+  %2: object
+  %3: i64
+  %4: i64?
+  %5: object
+bb0:
+  %2 = %0
+  call Task.finish<long>(%2)
+  %3 = %1
+  %4 = wrap %3
+  %0->outcome = %4
+  %5 = %0
+  call Task.wake<long>(%5)
+  return
+
+fn Task.complete<long>(%0: object) -> void [lxm0_4Task_complete____G_i64]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  call Task.finish<long>(%1)
+  %2 = %0
+  call Task.wake<long>(%2)
+  return
+
+fn Task.fail<long>(%0: object, %1: object) -> void [lxm0_4Task_fail__C9Exception__G_i64]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<long>(%2)
+  %3 = %1
+  %0->failure = %3
+  %4 = %0
+  call Task.wake<long>(%4)
+  return
+
+fn Task.wait<long>(%0: object) -> i64 [lxm0_4Task_wait____G_i64]
+  %1: bool
+  %2: bool
+  %3: object
+  %4: bool
+  %5: bool
+  %6: str
+  %7: object
+  %8: object
+  %9: i64
+bb0:
+  goto bb1
+bb1:
+  %1 = %0->finished
+  %2 = not %1
+  branch %2, bb2, bb3
+bb2:
+  %3 = call __eventLoop()
+  %4 = call virtual #4(%3)
+  %5 = not %4
+  branch %5, bb6, bb7
+bb3:
+  %8 = %0
+  %9 = call virtual #9(%8)
+  return %9
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %6 = const "the task can never finish: nothing is left that could finish it"
+  %7 = new InvalidStateException
+  call InvalidStateException.new(%7, %6)
+  throw %7
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn Task.new<long>(%0: object) -> void [lxm0_4Task_new____G_i64]
+  %1: bool
+  %2: i64?
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+bb0:
+  call Object.new(%0)
+  %1 = const false
+  %0->finished = %1
+  %2 = null
+  %0->outcome = %2
+  %3 = null
+  %0->failure = %3
+  %4 = const 2
+  %5 = new object[%4]
+  %0->waiting = %5
+  %6 = const 0
+  %0->waitingCount = %6
+  return
+
+fn finished(%8: object) -> void [lxm4_finished__i64__resume]
+  %0: i64 (op)
+  %1: i64
+  %2: object
+  %3: i64
+  %4: i64 (result)
+  %5: i64
+  %6: i64
+  %7: i64
+  %9: object
+  %10: object
+  %11: object
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: bool
+  %17: i32
+  %18: bool
+bb0:
+  %14 = %8->state
+  %15 = const 0
+  %16 = eq %14, %15
+  branch %16, bb7, bb8
+bb1:
+  unreachable
+bb2:
+  call check()
+  %1 = %0
+  %2 = call __waitForIo(%1)
+  %13 = call Task.isDone<long>(%2)
+  branch %13, bb4, bb5
+bb3:
+  %10 = caught
+  %11 = %8->task
+  call Task.fail<long>(%11, %10)
+  return
+bb4:
+  %3 = call Task.__result<long>(%2)
+  %5 = %0
+  %6 = call lynx_net_finish(%5)
+  %4 = %6
+  call check()
+  %7 = %4
+  end_try
+  %9 = %8->task
+  call Task.complete<long>(%9, %7)
+  return
+bb5:
+  %12 = const 1
+  %8->state = %12
+  %8->op = %0
+  %8->l2 = %2
+  call Task.__then<long>(%2, %8)
+  end_try
+  return
+bb6:
+  %0 = %8->op
+  %2 = %8->l2
+  try bb3
+  goto bb4
+bb7:
+  %0 = %8->op
+  try bb3
+  goto bb2
+bb8:
+  %17 = const 1
+  %18 = eq %14, %17
+  branch %18, bb6, bb9
+bb9:
+  unreachable
+
+fn Task.isFailed<TcpStream>(%0: object) -> bool [lxm0_4Task_isFailed____G_C9TcpStream]
+  %1: object
+  %2: bool
+  %3: bool
+bb0:
+  %1 = %0->failure
+  %2 = is_null %1
+  %3 = not %2
+  return %3
+bb1:
+  unreachable
+
+fn Task.complete<TcpStream>(%0: object, %1: object) -> void [lxm0_4Task_complete__C9TcpStream__G_C9TcpStream]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<TcpStream>(%2)
+  %3 = %1
+  %0->outcome = %3
+  %4 = %0
+  call Task.wake<TcpStream>(%4)
+  return
+
+fn Task.complete<TcpStream>(%0: object) -> void [lxm0_4Task_complete____G_C9TcpStream]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  call Task.finish<TcpStream>(%1)
+  %2 = %0
+  call Task.wake<TcpStream>(%2)
+  return
+
+fn Task.fail<TcpStream>(%0: object, %1: object) -> void [lxm0_4Task_fail__C9Exception__G_C9TcpStream]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<TcpStream>(%2)
+  %3 = %1
+  %0->failure = %3
+  %4 = %0
+  call Task.wake<TcpStream>(%4)
+  return
+
+fn Task.wait<TcpStream>(%0: object) -> object [lxm0_4Task_wait____G_C9TcpStream]
+  %1: bool
+  %2: bool
+  %3: object
+  %4: bool
+  %5: bool
+  %6: str
+  %7: object
+  %8: object
+  %9: object
+bb0:
+  goto bb1
+bb1:
+  %1 = %0->finished
+  %2 = not %1
+  branch %2, bb2, bb3
+bb2:
+  %3 = call __eventLoop()
+  %4 = call virtual #4(%3)
+  %5 = not %4
+  branch %5, bb6, bb7
+bb3:
+  %8 = %0
+  %9 = call virtual #9(%8)
+  return %9
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %6 = const "the task can never finish: nothing is left that could finish it"
+  %7 = new InvalidStateException
+  call InvalidStateException.new(%7, %6)
+  throw %7
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn Task.new<TcpStream>(%0: object) -> void [lxm0_4Task_new____G_C9TcpStream]
+  %1: bool
+  %2: object
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+bb0:
+  call Object.new(%0)
+  %1 = const false
+  %0->finished = %1
+  %2 = null
+  %0->outcome = %2
+  %3 = null
+  %0->failure = %3
+  %4 = const 2
+  %5 = new object[%4]
+  %0->waiting = %5
+  %6 = const 0
+  %0->waitingCount = %6
+  return
+
+fn TcpListener.accept(%8: object) -> void [lxm4_11TcpListener_accept____resume]
+  %0: object (this)
+  %1: i64 (accepted)
+  %2: i64
+  %3: i64
+  %4: object
+  %5: i64
+  %6: i64
+  %7: object
+  %9: object
+  %10: object
+  %11: object
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: bool
+  %17: i32
+  %18: bool
+bb0:
+  %14 = %8->state
+  %15 = const 0
+  %16 = eq %14, %15
+  branch %16, bb7, bb8
+bb1:
+  unreachable
+bb2:
+  %2 = %0->socket
+  %3 = call lynx_net_accept(%2)
+  %4 = call finished.start(%3)
+  %13 = call Task.isDone<long>(%4)
+  branch %13, bb4, bb5
+bb3:
+  %10 = caught
+  %11 = %8->task
+  call Task.fail<TcpStream>(%11, %10)
+  return
+bb4:
+  %5 = call Task.__result<long>(%4)
+  %1 = %5
+  %6 = %1
+  %7 = new TcpStream
+  call TcpStream.new(%7, %6)
+  end_try
+  %9 = %8->task
+  call Task.complete<TcpStream>(%9, %7)
+  return
+bb5:
+  %12 = const 1
+  %8->state = %12
+  %8->l4 = %4
+  call Task.__then<long>(%4, %8)
+  end_try
+  return
+bb6:
+  %4 = %8->l4
+  try bb3
+  goto bb4
+bb7:
+  %0 = %8->this
+  try bb3
+  goto bb2
+bb8:
+  %17 = const 1
+  %18 = eq %14, %17
+  branch %18, bb6, bb9
+bb9:
+  unreachable
+
+fn TcpStream.connect(%10: object) -> void [lxm4_9TcpStream_connect__str_i32__resume]
+  %0: str (host)
+  %1: i32 (port)
+  %2: i64 (socket)
+  %3: str
+  %4: i32
+  %5: i64
+  %6: object
+  %7: i64
+  %8: i64
+  %9: object
+  %11: object
+  %12: object
+  %13: object
+  %14: i32
+  %15: bool
+  %16: i32
+  %17: i32
+  %18: bool
+  %19: i32
+  %20: bool
+bb0:
+  %16 = %10->state
+  %17 = const 0
+  %18 = eq %16, %17
+  branch %18, bb7, bb8
+bb1:
+  unreachable
+bb2:
+  %3 = %0
+  %4 = %1
+  %5 = call lynx_net_connect(%3, %4)
+  %6 = call finished.start(%5)
+  %15 = call Task.isDone<long>(%6)
+  branch %15, bb4, bb5
+bb3:
+  %12 = caught
+  %13 = %10->task
+  call Task.fail<TcpStream>(%13, %12)
+  return
+bb4:
+  %7 = call Task.__result<long>(%6)
+  %2 = %7
+  %8 = %2
+  %9 = new TcpStream
+  call TcpStream.new(%9, %8)
+  end_try
+  %11 = %10->task
+  call Task.complete<TcpStream>(%11, %9)
+  return
+bb5:
+  %14 = const 1
+  %10->state = %14
+  %10->l6 = %6
+  call Task.__then<long>(%6, %10)
+  end_try
+  return
+bb6:
+  %6 = %10->l6
+  try bb3
+  goto bb4
+bb7:
+  %0 = %10->host
+  %1 = %10->port
+  try bb3
+  goto bb2
+bb8:
+  %19 = const 1
+  %20 = eq %16, %19
+  branch %20, bb6, bb9
+bb9:
+  unreachable
+
+fn TcpStream.read(%15: object) -> void [lxm4_9TcpStream_read__i32__resume]
+  %0: object (this)
+  %1: i32 (max)
+  %2: i64 (op)
+  %3: i64
+  %4: i32
+  %5: i64
+  %6: i64
+  %7: object
+  %8: i64
+  %9: str (data)
+  %10: i64
+  %11: str
+  %12: i64
+  %13: i64
+  %14: str
+  %16: object
+  %17: object
+  %18: object
+  %19: i32
+  %20: bool
+  %21: i32
+  %22: i32
+  %23: bool
+  %24: i32
+  %25: bool
+bb0:
+  %21 = %15->state
+  %22 = const 0
+  %23 = eq %21, %22
+  branch %23, bb7, bb8
+bb1:
+  unreachable
+bb2:
+  %3 = %0->socket
+  %4 = %1
+  %5 = call lynx_net_receive(%3, %4)
+  %2 = %5
+  call check()
+  %6 = %2
+  %7 = call __waitForIo(%6)
+  %20 = call Task.isDone<long>(%7)
+  branch %20, bb4, bb5
+bb3:
+  %17 = caught
+  %18 = %15->task
+  call Task.fail<string>(%18, %17)
+  return
+bb4:
+  %8 = call Task.__result<long>(%7)
+  %10 = %2
+  %11 = call lynx_net_data(%10)
+  %9 = %11
+  %12 = %2
+  %13 = call lynx_net_finish(%12)
+  call check()
+  %14 = %9
+  end_try
+  %16 = %15->task
+  call Task.complete<string>(%16, %14)
+  return
+bb5:
+  %19 = const 1
+  %15->state = %19
+  %15->op = %2
+  %15->l7 = %7
+  call Task.__then<long>(%7, %15)
+  end_try
+  return
+bb6:
+  %2 = %15->op
+  %7 = %15->l7
+  try bb3
+  goto bb4
+bb7:
+  %0 = %15->this
+  %1 = %15->max
+  try bb3
+  goto bb2
+bb8:
+  %24 = const 1
+  %25 = eq %21, %24
+  branch %25, bb6, bb9
+bb9:
+  unreachable
+
+fn TcpStream.readAll(%15: object) -> void [lxm4_9TcpStream_readAll____resume]
+  %0: object (this)
+  %1: str (all)
+  %2: str
+  %3: bool
+  %4: str (part)
+  %5: object
+  %6: i32
+  %7: object
+  %8: str
+  %9: str
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %16: object
+  %17: object
+  %18: object
+  %19: i32
+  %20: bool
+  %21: i32
+  %22: i32
+  %23: bool
+  %24: i32
+  %25: bool
+bb0:
+  %21 = %15->state
+  %22 = const 0
+  %23 = eq %21, %22
+  branch %23, bb19, bb20
+bb1:
+  %3 = const true
+  branch %3, bb2, bb3
+bb2:
+  %5 = %0
+  %6 = const 65536
+  %7 = call virtual #3(%5, %6)
+  %20 = call Task.isDone<string>(%7)
+  branch %20, bb16, bb17
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %11 = %1
+  end_try
+  %16 = %15->task
+  call Task.complete<string>(%16, %11)
+  return
+bb7:
+  goto bb8
+bb8:
+  %12 = %1
+  %13 = %4
+  %14 = concat %12, %13
+  %1 = %14
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  %2 = const ""
+  %1 = %2
+  goto bb1
+bb15:
+  %17 = caught
+  %18 = %15->task
+  call Task.fail<string>(%18, %17)
+  return
+bb16:
+  %8 = call Task.__result<string>(%7)
+  %4 = %8
+  %9 = %4
+  %10 = str.is_empty %9
+  branch %10, bb6, bb7
+bb17:
+  %19 = const 1
+  %15->state = %19
+  %15->this = %0
+  %15->all = %1
+  %15->l7 = %7
+  call Task.__then<string>(%7, %15)
+  end_try
+  return
+bb18:
+  %0 = %15->this
+  %1 = %15->all
+  %7 = %15->l7
+  try bb15
+  goto bb16
+bb19:
+  %0 = %15->this
+  try bb15
+  goto bb14
+bb20:
+  %24 = const 1
+  %25 = eq %21, %24
+  branch %25, bb18, bb21
+bb21:
+  unreachable
+
+fn TcpStream.write(%7: object) -> void [lxm4_9TcpStream_write__str__resume]
+  %0: object (this)
+  %1: str (data)
+  %2: i64
+  %3: str
+  %4: i64
+  %5: object
+  %6: i64
+  %8: object
+  %9: object
+  %10: object
+  %11: i32
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: i32
+  %17: bool
+bb0:
+  %13 = %7->state
+  %14 = const 0
+  %15 = eq %13, %14
+  branch %15, bb6, bb7
+bb1:
+  %2 = %0->socket
+  %3 = %1
+  %4 = call lynx_net_send(%2, %3)
+  %5 = call finished.start(%4)
+  %12 = call Task.isDone<long>(%5)
+  branch %12, bb3, bb4
+bb2:
+  %9 = caught
+  %10 = %7->task
+  call Task.fail<void>(%10, %9)
+  return
+bb3:
+  %6 = call Task.__result<long>(%5)
+  end_try
+  %8 = %7->task
+  call Task.complete<void>(%8)
+  return
+bb4:
+  %11 = const 1
+  %7->state = %11
+  %7->l5 = %5
+  call Task.__then<long>(%5, %7)
+  end_try
+  return
+bb5:
+  %5 = %7->l5
+  try bb2
+  goto bb3
+bb6:
+  %0 = %7->this
+  %1 = %7->data
+  try bb2
+  goto bb1
+bb7:
+  %16 = const 1
+  %17 = eq %13, %16
+  branch %17, bb5, bb8
+bb8:
+  unreachable
+
+fn Task.finish<TcpStream>(%0: object) -> void [lxm0_4Task_finish____G_C9TcpStream]
+  %1: bool
+  %2: str
+  %3: object
+  %4: bool
+bb0:
+  %1 = %0->finished
+  branch %1, bb1, bb2
+bb1:
+  %2 = const "the task has already finished"
+  %3 = new InvalidStateException
+  call InvalidStateException.new(%3, %2)
+  throw %3
+bb2:
+  goto bb3
+bb3:
+  %4 = const true
+  %0->finished = %4
+  return
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Task.wake<TcpStream>(%0: object) -> void [lxm0_4Task_wake____G_C9TcpStream]
+  %1: i32 (i)
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: object
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+bb0:
+  %2 = const 0
+  %1 = %2
+  goto bb1
+bb1:
+  %3 = %1
+  %4 = %0->waitingCount
+  %5 = lt %3, %4
+  branch %5, bb2, bb4
+bb2:
+  %6 = call __eventLoop()
+  %7 = %0->waiting
+  %8 = %1
+  %9 = %7[%8]
+  call virtual #3(%6, %9)
+  %10 = %0->waiting
+  %11 = %1
+  %12 = null
+  %10[%11] = %12
+  goto bb3
+bb3:
+  %13 = %1
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %1 = %15
+  goto bb1
+bb4:
+  %16 = const 0
+  %0->waitingCount = %16
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.finish<long>(%0: object) -> void [lxm0_4Task_finish____G_i64]
+  %1: bool
+  %2: str
+  %3: object
+  %4: bool
+bb0:
+  %1 = %0->finished
+  branch %1, bb1, bb2
+bb1:
+  %2 = const "the task has already finished"
+  %3 = new InvalidStateException
+  call InvalidStateException.new(%3, %2)
+  throw %3
+bb2:
+  goto bb3
+bb3:
+  %4 = const true
+  %0->finished = %4
+  return
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Task.wake<long>(%0: object) -> void [lxm0_4Task_wake____G_i64]
+  %1: i32 (i)
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: object
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+bb0:
+  %2 = const 0
+  %1 = %2
+  goto bb1
+bb1:
+  %3 = %1
+  %4 = %0->waitingCount
+  %5 = lt %3, %4
+  branch %5, bb2, bb4
+bb2:
+  %6 = call __eventLoop()
+  %7 = %0->waiting
+  %8 = %1
+  %9 = %7[%8]
+  call virtual #3(%6, %9)
+  %10 = %0->waiting
+  %11 = %1
+  %12 = null
+  %10[%11] = %12
+  goto bb3
+bb3:
+  %13 = %1
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %1 = %15
+  goto bb1
+bb4:
+  %16 = const 0
+  %0->waitingCount = %16
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.isFailed<List<string>>(%0: object) -> bool [lxm0_4Task_isFailed____G_C4ListG_str_E]
+  %1: object
+  %2: bool
+  %3: bool
+bb0:
+  %1 = %0->failure
+  %2 = is_null %1
+  %3 = not %2
+  return %3
+bb1:
+  unreachable
+
+fn Task.complete<List<string>>(%0: object, %1: object) -> void [lxm0_4Task_complete__C4ListG_str_E__G_C4ListG_str_E]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<List<string>>(%2)
+  %3 = %1
+  %0->outcome = %3
+  %4 = %0
+  call Task.wake<List<string>>(%4)
+  return
+
+fn Task.complete<List<string>>(%0: object) -> void [lxm0_4Task_complete____G_C4ListG_str_E]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  call Task.finish<List<string>>(%1)
+  %2 = %0
+  call Task.wake<List<string>>(%2)
+  return
+
+fn Task.fail<List<string>>(%0: object, %1: object) -> void [lxm0_4Task_fail__C9Exception__G_C4ListG_str_E]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<List<string>>(%2)
+  %3 = %1
+  %0->failure = %3
+  %4 = %0
+  call Task.wake<List<string>>(%4)
+  return
+
+fn Task.wait<List<string>>(%0: object) -> object [lxm0_4Task_wait____G_C4ListG_str_E]
+  %1: bool
+  %2: bool
+  %3: object
+  %4: bool
+  %5: bool
+  %6: str
+  %7: object
+  %8: object
+  %9: object
+bb0:
+  goto bb1
+bb1:
+  %1 = %0->finished
+  %2 = not %1
+  branch %2, bb2, bb3
+bb2:
+  %3 = call __eventLoop()
+  %4 = call virtual #4(%3)
+  %5 = not %4
+  branch %5, bb6, bb7
+bb3:
+  %8 = %0
+  %9 = call virtual #9(%8)
+  return %9
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %6 = const "the task can never finish: nothing is left that could finish it"
+  %7 = new InvalidStateException
+  call InvalidStateException.new(%7, %6)
+  throw %7
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn Task.finish<List<string>>(%0: object) -> void [lxm0_4Task_finish____G_C4ListG_str_E]
+  %1: bool
+  %2: str
+  %3: object
+  %4: bool
+bb0:
+  %1 = %0->finished
+  branch %1, bb1, bb2
+bb1:
+  %2 = const "the task has already finished"
+  %3 = new InvalidStateException
+  call InvalidStateException.new(%3, %2)
+  throw %3
+bb2:
+  goto bb3
+bb3:
+  %4 = const true
+  %0->finished = %4
+  return
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Task.wake<List<string>>(%0: object) -> void [lxm0_4Task_wake____G_C4ListG_str_E]
+  %1: i32 (i)
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: object
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+bb0:
+  %2 = const 0
+  %1 = %2
+  goto bb1
+bb1:
+  %3 = %1
+  %4 = %0->waitingCount
+  %5 = lt %3, %4
+  branch %5, bb2, bb4
+bb2:
+  %6 = call __eventLoop()
+  %7 = %0->waiting
+  %8 = %1
+  %9 = %7[%8]
+  call virtual #3(%6, %9)
+  %10 = %0->waiting
+  %11 = %1
+  %12 = null
+  %10[%11] = %12
+  goto bb3
+bb3:
+  %13 = %1
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %1 = %15
+  goto bb1
+bb4:
+  %16 = const 0
+  %0->waitingCount = %16
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.new<string>(%0: object) -> void [lxm2_4List_new____G_str]
+  %1: i32
+  %2: str?[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new str?[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<string>(%0: object) -> str [lxm2_4List_toString____G_str]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: str?[]
+  %16: i32
+  %17: str?
+  %18: str
+  %19: str
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: str
+  %24: str
+  %25: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %20 = %3
+  %21 = const 1
+  %22 = add.trap %20, %21
+  %3 = %22
+  goto bb1
+bb4:
+  %23 = %1
+  %24 = const "]"
+  %25 = concat %23, %24
+  return %25
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %18 = unwrap %17
+  %19 = concat %14, %18
+  %1 = %19
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn List.size<string>(%0: object) -> i32 [lxm2_4List_size____G_str]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<string>(%0: object) -> bool [lxm2_4List_isEmpty____G_str]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<string>(%0: object, %1: str) -> void [lxm2_4List_add__str__G_str]
+  %2: object
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: str?[]
+  %7: i32
+  %8: str
+  %9: str?
+  %10: i32
+  %11: i32
+  %12: i32
+bb0:
+  %2 = %0
+  %3 = %0->count
+  %4 = const 1
+  %5 = add.trap %3, %4
+  call List.grow<string>(%2, %5)
+  %6 = %0->items
+  %7 = %0->count
+  %8 = %1
+  %9 = wrap %8
+  %6[%7] = %9
+  %10 = %0->count
+  %11 = const 1
+  %12 = add.trap %10, %11
+  %0->count = %12
+  return
+
+fn List.addAll<string>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_str_E__G_str]
+  %2: object
+  %3: str (item)
+  %4: object
+  %5: bool
+  %6: str
+  %7: object
+  %8: str
+bb0:
+  %2 = %1
+  %4 = call Iterable#0(%2)
+  goto bb1
+bb1:
+  %5 = call Iterator#0(%4)
+  branch %5, bb2, bb3
+bb2:
+  %6 = call Iterator#1(%4)
+  %3 = %6
+  %7 = %0
+  %8 = %3
+  call virtual #5(%7, %8)
+  goto bb1
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.insert<string>(%0: object, %1: i32, %2: str) -> void [lxm2_4List_insert__i32_str__G_str]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: str
+  %11: i32
+  %12: str
+  %13: str
+  %14: str
+  %15: str
+  %16: i32
+  %17: str
+  %18: str
+  %19: object
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32 (i)
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: bool
+  %29: str?[]
+  %30: i32
+  %31: str?[]
+  %32: i32
+  %33: i32
+  %34: i32
+  %35: str?
+  %36: i32
+  %37: i32
+  %38: i32
+  %39: str?[]
+  %40: i32
+  %41: str
+  %42: str?
+  %43: i32
+  %44: i32
+  %45: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = const "index "
+  %11 = %1
+  %12 = to_string %11
+  %13 = concat %10, %12
+  %14 = const " is out of range for a list of size "
+  %15 = concat %13, %14
+  %16 = %0->count
+  %17 = to_string %16
+  %18 = concat %15, %17
+  %19 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%19, %18)
+  throw %19
+bb6:
+  goto bb7
+bb7:
+  %20 = %0
+  %21 = %0->count
+  %22 = const 1
+  %23 = add.trap %21, %22
+  call List.grow<string>(%20, %23)
+  %25 = %0->count
+  %24 = %25
+  goto bb12
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  %26 = %24
+  %27 = %1
+  %28 = gt %26, %27
+  branch %28, bb13, bb14
+bb13:
+  %29 = %0->items
+  %30 = %24
+  %31 = %0->items
+  %32 = %24
+  %33 = const 1
+  %34 = sub.trap %32, %33
+  %35 = %31[%34]
+  %29[%30] = %35
+  %36 = %24
+  %37 = const 1
+  %38 = sub.trap %36, %37
+  %24 = %38
+  goto bb12
+bb14:
+  %39 = %0->items
+  %40 = %1
+  %41 = %2
+  %42 = wrap %41
+  %39[%40] = %42
+  %43 = %0->count
+  %44 = const 1
+  %45 = add.trap %43, %44
+  %0->count = %45
+  return
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn List.get<string>(%0: object, %1: i32) -> str [lxm2_4List_get__i32__G_str]
+  %2: object
+  %3: i32
+  %4: str?[]
+  %5: i32
+  %6: str?
+  %7: str
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<string>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  %7 = unwrap %6
+  return %7
+bb1:
+  unreachable
+
+fn List.set<string>(%0: object, %1: i32, %2: str) -> void [lxm2_4List_set__i32_str__G_str]
+  %3: object
+  %4: i32
+  %5: str?[]
+  %6: i32
+  %7: str
+  %8: str?
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<string>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %8 = wrap %7
+  %5[%6] = %8
+  return
+
+fn List.removeAt<string>(%0: object, %1: i32) -> str [lxm2_4List_removeAt__i32__G_str]
+  %2: object
+  %3: i32
+  %4: str (removed)
+  %5: str?[]
+  %6: i32
+  %7: str?
+  %8: str
+  %9: i32 (i)
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: bool
+  %16: str?[]
+  %17: i32
+  %18: str?[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: str?
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: i32
+  %29: str?[]
+  %30: i32
+  %31: str?
+  %32: str
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<string>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %8 = unwrap %7
+  %4 = %8
+  %10 = %1
+  %9 = %10
+  goto bb1
+bb1:
+  %11 = %9
+  %12 = %0->count
+  %13 = const 1
+  %14 = sub.trap %12, %13
+  %15 = lt %11, %14
+  branch %15, bb2, bb4
+bb2:
+  %16 = %0->items
+  %17 = %9
+  %18 = %0->items
+  %19 = %9
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %18[%21]
+  %16[%17] = %22
+  goto bb3
+bb3:
+  %23 = %9
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %9 = %25
+  goto bb1
+bb4:
+  %26 = %0->count
+  %27 = const 1
+  %28 = sub.trap %26, %27
+  %0->count = %28
+  %29 = %0->items
+  %30 = %0->count
+  %31 = null
+  %29[%30] = %31
+  %32 = %4
+  return %32
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn List.remove<string>(%0: object, %1: str) -> bool [lxm2_4List_remove__str__G_str]
+  %2: i32 (index)
+  %3: object
+  %4: str
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: str
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call virtual #12(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call virtual #10(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<string>(%0: object, %1: str) -> i32 [lxm2_4List_indexOf__str__G_str]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: str?[]
+  %8: i32
+  %9: str?
+  %10: str
+  %11: str
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = unwrap %9
+  %11 = %1
+  %12 = eq %10, %11
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %13 = %2
+  return %13
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  goto bb9
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+
+fn List.contains<string>(%0: object, %1: str) -> bool [lxm2_4List_contains__str__G_str]
+  %2: object
+  %3: str
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call virtual #12(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<string>(%0: object) -> void [lxm2_4List_clear____G_str]
+  %1: i32
+  %2: str?[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new str?[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<string>(%0: object) -> str [lxm2_4List_first____G_str]
+  %1: object
+  %2: i32
+  %3: str
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call virtual #8(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<string>(%0: object) -> str [lxm2_4List_last____G_str]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: str
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call virtual #8(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<string>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_str_E__G_str]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: str (item)
+  %6: object
+  %7: bool
+  %8: str
+  %9: object
+  %10: str
+  %11: bool
+  %12: object
+  %13: str
+  %14: object
+bb0:
+  %3 = new List<string>
+  call List.new<string>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call virtual #5(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<string>(%0: object) -> object [lxm2_4List_iterator____G_str]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<string>
+  call ListIterator.new<string>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn Task.new<List<string>>(%0: object) -> void [lxm0_4Task_new____G_C4ListG_str_E]
+  %1: bool
+  %2: object
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+bb0:
+  call Object.new(%0)
+  %1 = const false
+  %0->finished = %1
+  %2 = null
+  %0->outcome = %2
+  %3 = null
+  %0->failure = %3
+  %4 = const 2
+  %5 = new object[%4]
+  %0->waiting = %5
+  %6 = const 0
+  %0->waitingCount = %6
+  return
+
+fn all<string>(%12: object) -> void [lxm3_all__C4ListG_C4TaskG_str_E_E__G_str__resume]
+  %0: object (tasks)
+  %1: object (values)
+  %2: object
+  %3: object
+  %4: object (task)
+  %5: object
+  %6: bool
+  %7: object
+  %8: object
+  %9: object
+  %10: str
+  %11: object
+  %13: object
+  %14: object
+  %15: object
+  %16: i32
+  %17: bool
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: i32
+  %22: bool
+bb0:
+  %18 = %12->state
+  %19 = const 0
+  %20 = eq %18, %19
+  branch %20, bb13, bb14
+bb1:
+  %6 = call Iterator#0(%5)
+  branch %6, bb2, bb3
+bb2:
+  %7 = call Iterator#1(%5)
+  %4 = %7
+  %8 = %1
+  %9 = %4
+  %17 = call Task.isDone<string>(%9)
+  branch %17, bb10, bb11
+bb3:
+  %11 = %1
+  end_try
+  %13 = %12->task
+  call Task.complete<List<string>>(%13, %11)
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %2 = new List<string>
+  call List.new<string>(%2)
+  %1 = %2
+  %3 = %0
+  %5 = call Iterable#0(%3)
+  goto bb1
+bb9:
+  %14 = caught
+  %15 = %12->task
+  call Task.fail<List<string>>(%15, %14)
+  return
+bb10:
+  %10 = call Task.__result<string>(%9)
+  call virtual #5(%8, %10)
+  goto bb1
+bb11:
+  %16 = const 1
+  %12->state = %16
+  %12->values = %1
+  %12->l5 = %5
+  %12->l8 = %8
+  %12->l9 = %9
+  call Task.__then<string>(%9, %12)
+  end_try
+  return
+bb12:
+  %1 = %12->values
+  %5 = %12->l5
+  %8 = %12->l8
+  %9 = %12->l9
+  try bb9
+  goto bb10
+bb13:
+  %0 = %12->tasks
+  try bb9
+  goto bb8
+bb14:
+  %21 = const 1
+  %22 = eq %18, %21
+  branch %22, bb12, bb15
+bb15:
+  unreachable
+
+fn ListIterator.new<string>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_str_E__G_str]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<string>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_str]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call virtual #3(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<string>(%0: object) -> str [lxm2_12ListIterator_next____G_str]
+  %1: str (item)
+  %2: object
+  %3: i32
+  %4: str
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: str
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call virtual #8(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<string>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_str]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: str
+  %10: i32
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: i32
+  %16: str
+  %17: str
+  %18: object
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = const "index "
+  %10 = %1
+  %11 = to_string %10
+  %12 = concat %9, %11
+  %13 = const " is out of range for a list of size "
+  %14 = concat %12, %13
+  %15 = %0->count
+  %16 = to_string %15
+  %17 = concat %14, %16
+  %18 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%18, %17)
+  throw %18
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+
+fn List.grow<string>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_str]
+  %2: i32
+  %3: str?[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: str?[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: str?[] (larger)
+  %18: i32
+  %19: str?[]
+  %20: i32 (i)
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: bool
+  %25: str?[]
+  %26: i32
+  %27: str?[]
+  %28: i32
+  %29: str?
+  %30: i32
+  %31: i32
+  %32: i32
+  %33: str?[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new str?[%18]
+  %17 = %19
+  %21 = const 0
+  %20 = %21
+  goto bb14
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  %22 = %20
+  %23 = %0->count
+  %24 = lt %22, %23
+  branch %24, bb15, bb17
+bb15:
+  %25 = %17
+  %26 = %20
+  %27 = %0->items
+  %28 = %20
+  %29 = %27[%28]
+  %25[%26] = %29
+  goto bb16
+bb16:
+  %30 = %20
+  %31 = const 1
+  %32 = add.trap %30, %31
+  %20 = %32
+  goto bb14
+bb17:
+  %33 = %17
+  %0->items = %33
+  return
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn ListIterator.new<Task<string>>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_C4TaskG_str_E_E__G_C4TaskG_str_E]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<Task<string>>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_C4TaskG_str_E]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call virtual #3(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<Task<string>>(%0: object) -> object [lxm2_12ListIterator_next____G_C4TaskG_str_E]
+  %1: object (item)
+  %2: object
+  %3: i32
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: object
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call virtual #8(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<Task<string>>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_C4TaskG_str_E]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: str
+  %10: i32
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: i32
+  %16: str
+  %17: str
+  %18: object
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = const "index "
+  %10 = %1
+  %11 = to_string %10
+  %12 = concat %9, %11
+  %13 = const " is out of range for a list of size "
+  %14 = concat %12, %13
+  %15 = %0->count
+  %16 = to_string %15
+  %17 = concat %14, %16
+  %18 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%18, %17)
+  throw %18
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+
+fn List.grow<Task<string>>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_C4TaskG_str_E]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: object[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: object[] (larger)
+  %18: i32
+  %19: object[]
+  %20: i32 (i)
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: bool
+  %25: object[]
+  %26: i32
+  %27: object[]
+  %28: i32
+  %29: object
+  %30: i32
+  %31: i32
+  %32: i32
+  %33: object[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new object[%18]
+  %17 = %19
+  %21 = const 0
+  %20 = %21
+  goto bb14
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  %22 = %20
+  %23 = %0->count
+  %24 = lt %22, %23
+  branch %24, bb15, bb17
+bb15:
+  %25 = %17
+  %26 = %20
+  %27 = %0->items
+  %28 = %20
+  %29 = %27[%28]
+  %25[%26] = %29
+  goto bb16
+bb16:
+  %30 = %20
+  %31 = const 1
+  %32 = add.trap %30, %31
+  %20 = %32
+  goto bb14
+bb17:
+  %33 = %17
+  %0->items = %33
+  return
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn Task.finish<string>(%0: object) -> void [lxm0_4Task_finish____G_str]
+  %1: bool
+  %2: str
+  %3: object
+  %4: bool
+bb0:
+  %1 = %0->finished
+  branch %1, bb1, bb2
+bb1:
+  %2 = const "the task has already finished"
+  %3 = new InvalidStateException
+  call InvalidStateException.new(%3, %2)
+  throw %3
+bb2:
+  goto bb3
+bb3:
+  %4 = const true
+  %0->finished = %4
+  return
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Task.wake<string>(%0: object) -> void [lxm0_4Task_wake____G_str]
+  %1: i32 (i)
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: object
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+bb0:
+  %2 = const 0
+  %1 = %2
+  goto bb1
+bb1:
+  %3 = %1
+  %4 = %0->waitingCount
+  %5 = lt %3, %4
+  branch %5, bb2, bb4
+bb2:
+  %6 = call __eventLoop()
+  %7 = %0->waiting
+  %8 = %1
+  %9 = %7[%8]
+  call virtual #3(%6, %9)
+  %10 = %0->waiting
+  %11 = %1
+  %12 = null
+  %10[%11] = %12
+  goto bb3
+bb3:
+  %13 = %1
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %1 = %15
+  goto bb1
+bb4:
+  %16 = const 0
+  %0->waitingCount = %16
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.finish<void>(%0: object) -> void [lxm0_4Task_finish____G_C6__Void]
+  %1: bool
+  %2: str
+  %3: object
+  %4: bool
+bb0:
+  %1 = %0->finished
+  branch %1, bb1, bb2
+bb1:
+  %2 = const "the task has already finished"
+  %3 = new InvalidStateException
+  call InvalidStateException.new(%3, %2)
+  throw %3
+bb2:
+  goto bb3
+bb3:
+  %4 = const true
+  %0->finished = %4
+  return
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Task.wake<void>(%0: object) -> void [lxm0_4Task_wake____G_C6__Void]
+  %1: i32 (i)
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: object
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+bb0:
+  %2 = const 0
+  %1 = %2
+  goto bb1
+bb1:
+  %3 = %1
+  %4 = %0->waitingCount
+  %5 = lt %3, %4
+  branch %5, bb2, bb4
+bb2:
+  %6 = call __eventLoop()
+  %7 = %0->waiting
+  %8 = %1
+  %9 = %7[%8]
+  call virtual #3(%6, %9)
+  %10 = %0->waiting
+  %11 = %1
+  %12 = null
+  %10[%11] = %12
+  goto bb3
+bb3:
+  %13 = %1
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %1 = %15
+  goto bb1
+bb4:
+  %16 = const 0
+  %0->waitingCount = %16
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Task.isFailed<List<void>>(%0: object) -> bool [lxm0_4Task_isFailed____G_C4ListG_C6__Void_E]
+  %1: object
+  %2: bool
+  %3: bool
+bb0:
+  %1 = %0->failure
+  %2 = is_null %1
+  %3 = not %2
+  return %3
+bb1:
+  unreachable
+
+fn Task.complete<List<void>>(%0: object, %1: object) -> void [lxm0_4Task_complete__C4ListG_C6__Void_E__G_C4ListG_C6__Void_E]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<List<void>>(%2)
+  %3 = %1
+  %0->outcome = %3
+  %4 = %0
+  call Task.wake<List<void>>(%4)
+  return
+
+fn Task.complete<List<void>>(%0: object) -> void [lxm0_4Task_complete____G_C4ListG_C6__Void_E]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  call Task.finish<List<void>>(%1)
+  %2 = %0
+  call Task.wake<List<void>>(%2)
+  return
+
+fn Task.fail<List<void>>(%0: object, %1: object) -> void [lxm0_4Task_fail__C9Exception__G_C4ListG_C6__Void_E]
+  %2: object
+  %3: object
+  %4: object
+bb0:
+  %2 = %0
+  call Task.finish<List<void>>(%2)
+  %3 = %1
+  %0->failure = %3
+  %4 = %0
+  call Task.wake<List<void>>(%4)
+  return
+
+fn Task.wait<List<void>>(%0: object) -> object [lxm0_4Task_wait____G_C4ListG_C6__Void_E]
+  %1: bool
+  %2: bool
+  %3: object
+  %4: bool
+  %5: bool
+  %6: str
+  %7: object
+  %8: object
+  %9: object
+bb0:
+  goto bb1
+bb1:
+  %1 = %0->finished
+  %2 = not %1
+  branch %2, bb2, bb3
+bb2:
+  %3 = call __eventLoop()
+  %4 = call virtual #4(%3)
+  %5 = not %4
+  branch %5, bb6, bb7
+bb3:
+  %8 = %0
+  %9 = call virtual #9(%8)
+  return %9
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %6 = const "the task can never finish: nothing is left that could finish it"
+  %7 = new InvalidStateException
+  call InvalidStateException.new(%7, %6)
+  throw %7
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+
+fn Task.finish<List<void>>(%0: object) -> void [lxm0_4Task_finish____G_C4ListG_C6__Void_E]
+  %1: bool
+  %2: str
+  %3: object
+  %4: bool
+bb0:
+  %1 = %0->finished
+  branch %1, bb1, bb2
+bb1:
+  %2 = const "the task has already finished"
+  %3 = new InvalidStateException
+  call InvalidStateException.new(%3, %2)
+  throw %3
+bb2:
+  goto bb3
+bb3:
+  %4 = const true
+  %0->finished = %4
+  return
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Task.wake<List<void>>(%0: object) -> void [lxm0_4Task_wake____G_C4ListG_C6__Void_E]
+  %1: i32 (i)
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: object
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+bb0:
+  %2 = const 0
+  %1 = %2
+  goto bb1
+bb1:
+  %3 = %1
+  %4 = %0->waitingCount
+  %5 = lt %3, %4
+  branch %5, bb2, bb4
+bb2:
+  %6 = call __eventLoop()
+  %7 = %0->waiting
+  %8 = %1
+  %9 = %7[%8]
+  call virtual #3(%6, %9)
+  %10 = %0->waiting
+  %11 = %1
+  %12 = null
+  %10[%11] = %12
+  goto bb3
+bb3:
+  %13 = %1
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %1 = %15
+  goto bb1
+bb4:
+  %16 = const 0
+  %0->waitingCount = %16
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.new<void>(%0: object) -> void [lxm2_4List_new____G_C6__Void]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<void>(%0: object) -> str [lxm2_4List_toString____G_C6__Void]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: object[]
+  %16: i32
+  %17: object
+  %18: str
+  %19: bool
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %23 = %3
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %3 = %25
+  goto bb1
+bb4:
+  %26 = %1
+  %27 = const "]"
+  %28 = concat %26, %27
+  return %28
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %19 = is_null %17
+  branch %19, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %20 = const "null"
+  %18 = %20
+  goto bb15
+bb14:
+  %21 = call virtual #0(%17)
+  %18 = %21
+  goto bb15
+bb15:
+  %22 = concat %14, %18
+  %1 = %22
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn List.size<void>(%0: object) -> i32 [lxm2_4List_size____G_C6__Void]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<void>(%0: object) -> bool [lxm2_4List_isEmpty____G_C6__Void]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<void>(%0: object, %1: object) -> void [lxm2_4List_add__C6__Void__G_C6__Void]
+  %2: object
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: object[]
+  %7: i32
+  %8: object
+  %9: i32
+  %10: i32
+  %11: i32
+bb0:
+  %2 = %0
+  %3 = %0->count
+  %4 = const 1
+  %5 = add.trap %3, %4
+  call List.grow<void>(%2, %5)
+  %6 = %0->items
+  %7 = %0->count
+  %8 = %1
+  %6[%7] = %8
+  %9 = %0->count
+  %10 = const 1
+  %11 = add.trap %9, %10
+  %0->count = %11
+  return
+
+fn List.addAll<void>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_C6__Void_E__G_C6__Void]
+  %2: object
+  %3: object (item)
+  %4: object
+  %5: bool
+  %6: object
+  %7: object
+  %8: object
+bb0:
+  %2 = %1
+  %4 = call Iterable#0(%2)
+  goto bb1
+bb1:
+  %5 = call Iterator#0(%4)
+  branch %5, bb2, bb3
+bb2:
+  %6 = call Iterator#1(%4)
+  %3 = %6
+  %7 = %0
+  %8 = %3
+  call virtual #5(%7, %8)
+  goto bb1
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.insert<void>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_insert__i32_C6__Void__G_C6__Void]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: str
+  %11: i32
+  %12: str
+  %13: str
+  %14: str
+  %15: str
+  %16: i32
+  %17: str
+  %18: str
+  %19: object
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32 (i)
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: bool
+  %29: object[]
+  %30: i32
+  %31: object[]
+  %32: i32
+  %33: i32
+  %34: i32
+  %35: object
+  %36: i32
+  %37: i32
+  %38: i32
+  %39: object[]
+  %40: i32
+  %41: object
+  %42: i32
+  %43: i32
+  %44: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = const "index "
+  %11 = %1
+  %12 = to_string %11
+  %13 = concat %10, %12
+  %14 = const " is out of range for a list of size "
+  %15 = concat %13, %14
+  %16 = %0->count
+  %17 = to_string %16
+  %18 = concat %15, %17
+  %19 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%19, %18)
+  throw %19
+bb6:
+  goto bb7
+bb7:
+  %20 = %0
+  %21 = %0->count
+  %22 = const 1
+  %23 = add.trap %21, %22
+  call List.grow<void>(%20, %23)
+  %25 = %0->count
+  %24 = %25
+  goto bb12
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  %26 = %24
+  %27 = %1
+  %28 = gt %26, %27
+  branch %28, bb13, bb14
+bb13:
+  %29 = %0->items
+  %30 = %24
+  %31 = %0->items
+  %32 = %24
+  %33 = const 1
+  %34 = sub.trap %32, %33
+  %35 = %31[%34]
+  %29[%30] = %35
+  %36 = %24
+  %37 = const 1
+  %38 = sub.trap %36, %37
+  %24 = %38
+  goto bb12
+bb14:
+  %39 = %0->items
+  %40 = %1
+  %41 = %2
+  %39[%40] = %41
+  %42 = %0->count
+  %43 = const 1
+  %44 = add.trap %42, %43
+  %0->count = %44
+  return
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  unreachable
+
+fn List.get<void>(%0: object, %1: i32) -> object [lxm2_4List_get__i32__G_C6__Void]
+  %2: object
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<void>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<void>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_set__i32_C6__Void__G_C6__Void]
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+  %7: object
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<void>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<void>(%0: object, %1: i32) -> object [lxm2_4List_removeAt__i32__G_C6__Void]
+  %2: object
+  %3: i32
+  %4: object (removed)
+  %5: object[]
+  %6: i32
+  %7: object
+  %8: i32 (i)
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: bool
+  %15: object[]
+  %16: i32
+  %17: object[]
+  %18: i32
+  %19: i32
+  %20: i32
+  %21: object
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32
+  %27: i32
+  %28: object[]
+  %29: i32
+  %30: object
+  %31: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<void>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %9 = %1
+  %8 = %9
+  goto bb1
+bb1:
+  %10 = %8
+  %11 = %0->count
+  %12 = const 1
+  %13 = sub.trap %11, %12
+  %14 = lt %10, %13
+  branch %14, bb2, bb4
+bb2:
+  %15 = %0->items
+  %16 = %8
+  %17 = %0->items
+  %18 = %8
+  %19 = const 1
+  %20 = add.trap %18, %19
+  %21 = %17[%20]
+  %15[%16] = %21
+  goto bb3
+bb3:
+  %22 = %8
+  %23 = const 1
+  %24 = add.trap %22, %23
+  %8 = %24
+  goto bb1
+bb4:
+  %25 = %0->count
+  %26 = const 1
+  %27 = sub.trap %25, %26
+  %0->count = %27
+  %28 = %0->items
+  %29 = %0->count
+  %30 = null
+  %28[%29] = %30
+  %31 = %4
+  return %31
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn List.remove<void>(%0: object, %1: object) -> bool [lxm2_4List_remove__C6__Void__G_C6__Void]
+  %2: i32 (index)
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call virtual #12(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call virtual #10(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<void>(%0: object, %1: object) -> i32 [lxm2_4List_indexOf__C6__Void__G_C6__Void]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object
+  %11: bool
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %12 = is_null %9
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = is_null %10
+  goto bb9
+bb8:
+  %11 = call virtual #2(%9, %10)
+  goto bb9
+bb9:
+  branch %11, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %13 = %2
+  return %13
+bb14:
+  goto bb15
+bb15:
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn List.contains<void>(%0: object, %1: object) -> bool [lxm2_4List_contains__C6__Void__G_C6__Void]
+  %2: object
+  %3: object
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call virtual #12(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<void>(%0: object) -> void [lxm2_4List_clear____G_C6__Void]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<void>(%0: object) -> object [lxm2_4List_first____G_C6__Void]
+  %1: object
+  %2: i32
+  %3: object
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call virtual #8(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<void>(%0: object) -> object [lxm2_4List_last____G_C6__Void]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: object
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call virtual #8(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<void>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_C6__Void_E__G_C6__Void]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: object (item)
+  %6: object
+  %7: bool
+  %8: object
+  %9: object
+  %10: object
+  %11: bool
+  %12: object
+  %13: object
+  %14: object
+bb0:
+  %3 = new List<void>
+  call List.new<void>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call virtual #5(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<void>(%0: object) -> object [lxm2_4List_iterator____G_C6__Void]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<void>
+  call ListIterator.new<void>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn Task.new<List<void>>(%0: object) -> void [lxm0_4Task_new____G_C4ListG_C6__Void_E]
+  %1: bool
+  %2: object
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+bb0:
+  call Object.new(%0)
+  %1 = const false
+  %0->finished = %1
+  %2 = null
+  %0->outcome = %2
+  %3 = null
+  %0->failure = %3
+  %4 = const 2
+  %5 = new object[%4]
+  %0->waiting = %5
+  %6 = const 0
+  %0->waitingCount = %6
+  return
+
+fn all<void>(%12: object) -> void [lxm3_all__C4ListG_C4TaskG_C6__Void_E_E__G_C6__Void__resume]
+  %0: object (tasks)
+  %1: object (values)
+  %2: object
+  %3: object
+  %4: object (task)
+  %5: object
+  %6: bool
+  %7: object
+  %8: object
+  %9: object
+  %10: object
+  %11: object
+  %13: object
+  %14: object
+  %15: object
+  %16: i32
+  %17: bool
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: i32
+  %22: bool
+bb0:
+  %18 = %12->state
+  %19 = const 0
+  %20 = eq %18, %19
+  branch %20, bb13, bb14
+bb1:
+  %6 = call Iterator#0(%5)
+  branch %6, bb2, bb3
+bb2:
+  %7 = call Iterator#1(%5)
+  %4 = %7
+  %8 = %1
+  %9 = %4
+  %17 = call Task.isDone<void>(%9)
+  branch %17, bb10, bb11
+bb3:
+  %11 = %1
+  end_try
+  %13 = %12->task
+  call Task.complete<List<void>>(%13, %11)
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %2 = new List<void>
+  call List.new<void>(%2)
+  %1 = %2
+  %3 = %0
+  %5 = call Iterable#0(%3)
+  goto bb1
+bb9:
+  %14 = caught
+  %15 = %12->task
+  call Task.fail<List<void>>(%15, %14)
+  return
+bb10:
+  %10 = call Task.__result<void>(%9)
+  call virtual #5(%8, %10)
+  goto bb1
+bb11:
+  %16 = const 1
+  %12->state = %16
+  %12->values = %1
+  %12->l5 = %5
+  %12->l8 = %8
+  %12->l9 = %9
+  call Task.__then<void>(%9, %12)
+  end_try
+  return
+bb12:
+  %1 = %12->values
+  %5 = %12->l5
+  %8 = %12->l8
+  %9 = %12->l9
+  try bb9
+  goto bb10
+bb13:
+  %0 = %12->tasks
+  try bb9
+  goto bb8
+bb14:
+  %21 = const 1
+  %22 = eq %18, %21
+  branch %22, bb12, bb15
+bb15:
+  unreachable
+
+fn ListIterator.new<void>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_C6__Void_E__G_C6__Void]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<void>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_C6__Void]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call virtual #3(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<void>(%0: object) -> object [lxm2_12ListIterator_next____G_C6__Void]
+  %1: object (item)
+  %2: object
+  %3: i32
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: object
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call virtual #8(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<void>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_C6__Void]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: str
+  %10: i32
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: i32
+  %16: str
+  %17: str
+  %18: object
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = const "index "
+  %10 = %1
+  %11 = to_string %10
+  %12 = concat %9, %11
+  %13 = const " is out of range for a list of size "
+  %14 = concat %12, %13
+  %15 = %0->count
+  %16 = to_string %15
+  %17 = concat %14, %16
+  %18 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%18, %17)
+  throw %18
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+
+fn List.grow<void>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_C6__Void]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: object[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: object[] (larger)
+  %18: i32
+  %19: object[]
+  %20: i32 (i)
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: bool
+  %25: object[]
+  %26: i32
+  %27: object[]
+  %28: i32
+  %29: object
+  %30: i32
+  %31: i32
+  %32: i32
+  %33: object[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new object[%18]
+  %17 = %19
+  %21 = const 0
+  %20 = %21
+  goto bb14
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  %22 = %20
+  %23 = %0->count
+  %24 = lt %22, %23
+  branch %24, bb15, bb17
+bb15:
+  %25 = %17
+  %26 = %20
+  %27 = %0->items
+  %28 = %20
+  %29 = %27[%28]
+  %25[%26] = %29
+  goto bb16
+bb16:
+  %30 = %20
+  %31 = const 1
+  %32 = add.trap %30, %31
+  %20 = %32
+  goto bb14
+bb17:
+  %33 = %17
+  %0->items = %33
+  return
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn ListIterator.new<Task<void>>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_C4TaskG_C6__Void_E_E__G_C4TaskG_C6__Void_E]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<Task<void>>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_C4TaskG_C6__Void_E]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call virtual #3(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<Task<void>>(%0: object) -> object [lxm2_12ListIterator_next____G_C4TaskG_C6__Void_E]
+  %1: object (item)
+  %2: object
+  %3: i32
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: object
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call virtual #8(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<Task<void>>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_C4TaskG_C6__Void_E]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: str
+  %10: i32
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: i32
+  %16: str
+  %17: str
+  %18: object
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = const "index "
+  %10 = %1
+  %11 = to_string %10
+  %12 = concat %9, %11
+  %13 = const " is out of range for a list of size "
+  %14 = concat %12, %13
+  %15 = %0->count
+  %16 = to_string %15
+  %17 = concat %14, %16
+  %18 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%18, %17)
+  throw %18
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  goto bb7
+bb10:
+  unreachable
+bb11:
+  unreachable
+
+fn List.grow<Task<void>>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_C4TaskG_C6__Void_E]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: object[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: object[] (larger)
+  %18: i32
+  %19: object[]
+  %20: i32 (i)
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: bool
+  %25: object[]
+  %26: i32
+  %27: object[]
+  %28: i32
+  %29: object
+  %30: i32
+  %31: i32
+  %32: i32
+  %33: object[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new object[%18]
+  %17 = %19
+  %21 = const 0
+  %20 = %21
+  goto bb14
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  %22 = %20
+  %23 = %0->count
+  %24 = lt %22, %23
+  branch %24, bb15, bb17
+bb15:
+  %25 = %17
+  %26 = %20
+  %27 = %0->items
+  %28 = %20
+  %29 = %27[%28]
+  %25[%26] = %29
+  goto bb16
+bb16:
+  %30 = %20
+  %31 = const 1
+  %32 = add.trap %30, %31
+  %20 = %32
+  goto bb14
+bb17:
+  %33 = %17
+  %0->items = %33
+  return
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable

@@ -12,7 +12,7 @@ class NullException extends Exception { message: str, cause: object, trace: str 
 class IndexOutOfBoundsException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
 class CastException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
 class InvalidStateException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
-class __Loop extends Object { ready: object[], readyFirst: i32, readyCount: i32, timerDue: i64[], timerOrder: i64[], timerTask: object[], timerCount: i32, timersStarted: i64 } vtable [Object.toString, Object.hashCode, Object.equals, __Loop.schedule, __Loop.step, __Loop.startTimer]
+class __Loop extends Object { ready: object[], readyFirst: i32, readyCount: i32, timerDue: i64[], timerOrder: i64[], timerTask: object[], timerCount: i32, timersStarted: i64, ioOps: i64[], ioTasks: object[], ioCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, __Loop.schedule, __Loop.step, __Loop.waitForIo, __Loop.startTimer]
 class Counter extends Object { count: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Counter.addLater.start]
 class Timer extends Object { cancelled: bool, finished: object } vtable [Object.toString, Object.hashCode, Object.equals, Timer.cancel, Timer.stopped]
 class lambda#1 extends Object { runs: i32[], self: object[] } vtable [Object.toString, Object.hashCode, Object.equals, lambda#1.run]
@@ -223,6 +223,8 @@ native fn lynx_time_ms() -> i64 [lynx_time_ms]
 
 native fn lynx_sleep_ms(%0: i64) -> void [lynx_sleep_ms]
 
+native fn lynx_net_poll(%0: i64) -> i64 [lynx_net_poll]
+
 native fn lynx_thread_loop() -> object [lynx_thread_loop]
 
 native fn lynx_thread_set_loop(%0: object) -> void [lynx_thread_set_loop]
@@ -278,7 +280,7 @@ bb0:
   %2 = call __eventLoop()
   %3 = %0
   %4 = %1
-  call virtual #5(%2, %3, %4)
+  call virtual #6(%2, %3, %4)
   return
 
 fn twice.start(%0: i32) -> object [lx_twice__i32]
@@ -704,74 +706,136 @@ fn __Loop.step(%0: object) -> bool [lxm0_6__Loop_step__]
   %22: i32
   %23: i32
   %24: bool
-  %25: i64 (wait)
-  %26: i64[]
+  %25: i64 (timeout)
+  %26: i64
   %27: i32
-  %28: i64
-  %29: i64
-  %30: i64
-  %31: i64
-  %32: i64
-  %33: bool
+  %28: i32
+  %29: bool
+  %30: i64 (left)
+  %31: i64[]
+  %32: i32
+  %33: i64
   %34: i64
-  %35: object (task)
-  %36: object[]
-  %37: i32
-  %38: object
-  %39: i32
-  %40: i32
-  %41: i32
-  %42: object
-  %43: i32
-  %44: i32
-  %45: object[]
-  %46: i32
-  %47: object
-  %48: i32 (at)
+  %35: i64
+  %36: i64
+  %37: i64
+  %38: i64
+  %39: bool
+  %40: i64
+  %41: i64
+  %42: i64 (done)
+  %43: i64
+  %44: i64
+  %45: i64
+  %46: i64
+  %47: bool
+  %48: i32 (i)
   %49: i32
-  %50: bool
-  %51: i32 (smallest)
-  %52: i32
-  %53: i32 (left)
+  %50: i32
+  %51: i32
+  %52: bool
+  %53: i64[]
   %54: i32
-  %55: i32
-  %56: i32
-  %57: i32
-  %58: i32
-  %59: bool
+  %55: i64
+  %56: i64
+  %57: bool
+  %58: object (task)
+  %59: object[]
   %60: i32
-  %61: i32
-  %62: bool
-  %63: object
+  %61: object
+  %62: i32
+  %63: i32
   %64: i32
-  %65: i32
-  %66: bool
-  %67: i32
-  %68: bool
-  %69: i32
-  %70: i32
+  %65: i64[]
+  %66: i32
+  %67: i64[]
+  %68: i32
+  %69: i64
+  %70: object[]
   %71: i32
-  %72: i32
-  %73: bool
+  %72: object[]
+  %73: i32
   %74: object
-  %75: i32
+  %75: object[]
   %76: i32
-  %77: i32
-  %78: i32
-  %79: bool
-  %80: i32
+  %77: object
+  %78: object
+  %79: i64
+  %80: bool
   %81: i32
   %82: i32
   %83: i32
   %84: i32
-  %85: bool
-  %86: object
-  %87: i32
-  %88: i32
+  %85: i32
+  %86: bool
+  %87: i64 (wait)
+  %88: i64[]
   %89: i32
-  %90: object
-  %91: bool
-  %92: bool
+  %90: i64
+  %91: i64
+  %92: i64
+  %93: i64
+  %94: i64
+  %95: bool
+  %96: i64
+  %97: object (task)
+  %98: object[]
+  %99: i32
+  %100: object
+  %101: i32
+  %102: i32
+  %103: i32
+  %104: object
+  %105: i32
+  %106: i32
+  %107: object[]
+  %108: i32
+  %109: object
+  %110: i32 (at)
+  %111: i32
+  %112: bool
+  %113: i32 (smallest)
+  %114: i32
+  %115: i32 (left)
+  %116: i32
+  %117: i32
+  %118: i32
+  %119: i32
+  %120: i32
+  %121: bool
+  %122: i32
+  %123: i32
+  %124: bool
+  %125: object
+  %126: i32
+  %127: i32
+  %128: bool
+  %129: i32
+  %130: bool
+  %131: i32
+  %132: i32
+  %133: i32
+  %134: i32
+  %135: bool
+  %136: object
+  %137: i32
+  %138: i32
+  %139: i32
+  %140: i32
+  %141: bool
+  %142: i32
+  %143: i32
+  %144: i32
+  %145: i32
+  %146: i32
+  %147: bool
+  %148: object
+  %149: i32
+  %150: i32
+  %151: i32
+  %152: object
+  %153: bool
+  %154: bool
 bb0:
   %1 = %0->readyCount
   %2 = const 0
@@ -804,7 +868,7 @@ bb1:
 bb2:
   goto bb3
 bb3:
-  %22 = %0->timerCount
+  %22 = %0->ioCount
   %23 = const 0
   %24 = gt %22, %23
   branch %24, bb8, bb9
@@ -817,142 +881,139 @@ bb6:
 bb7:
   unreachable
 bb8:
-  %26 = %0->timerDue
-  %27 = const 0
-  %28 = %26[%27]
-  %29 = call lynx_time_ms()
-  %30 = sub.trap %28, %29
-  %25 = %30
-  %31 = %25
-  %32 = const 0
-  %33 = gt %31, %32
-  branch %33, bb12, bb13
+  %26 = const -1
+  %25 = %26
+  %27 = %0->timerCount
+  %28 = const 0
+  %29 = gt %27, %28
+  branch %29, bb12, bb13
 bb9:
   goto bb10
 bb10:
-  %92 = const false
-  return %92
+  %84 = %0->timerCount
+  %85 = const 0
+  %86 = gt %84, %85
+  branch %86, bb47, bb48
 bb11:
   unreachable
 bb12:
-  %34 = %25
-  call lynx_sleep_ms(%34)
-  goto bb14
+  %31 = %0->timerDue
+  %32 = const 0
+  %33 = %31[%32]
+  %34 = call lynx_time_ms()
+  %35 = sub.trap %33, %34
+  %30 = %35
+  %37 = %30
+  %38 = const 0
+  %39 = gt %37, %38
+  branch %39, bb16, bb17
 bb13:
   goto bb14
 bb14:
-  %36 = %0->timerTask
-  %37 = const 0
-  %38 = %36[%37]
-  %35 = %38
-  %39 = %0->timerCount
-  %40 = const 1
-  %41 = sub.trap %39, %40
-  %0->timerCount = %41
-  %42 = %0
-  %43 = const 0
-  %44 = %0->timerCount
-  call __Loop.swap(%42, %43, %44)
-  %45 = %0->timerTask
-  %46 = %0->timerCount
-  %47 = null
-  %45[%46] = %47
-  %49 = const 0
-  %48 = %49
-  goto bb18
+  %43 = %25
+  %44 = call lynx_net_poll(%43)
+  %42 = %44
+  %45 = %42
+  %46 = const 0
+  %47 = ne %45, %46
+  branch %47, bb24, bb25
 bb15:
   unreachable
 bb16:
-  unreachable
+  %40 = %30
+  %36 = %40
+  goto bb18
 bb17:
-  unreachable
+  %41 = const 0
+  %36 = %41
+  goto bb18
 bb18:
-  %50 = const true
-  branch %50, bb19, bb20
+  %25 = %36
+  goto bb14
 bb19:
-  %52 = %48
-  %51 = %52
-  %54 = const 2
-  %55 = %48
-  %56 = mul.trap %54, %55
-  %57 = const 1
-  %58 = add.trap %56, %57
-  %53 = %58
-  %60 = %53
-  %61 = %0->timerCount
-  %62 = lt %60, %61
-  %59 = %62
-  branch %62, bb23, bb24
+  unreachable
 bb20:
-  %90 = %35
-  call virtual #6(%90)
-  %91 = const true
-  return %91
+  unreachable
 bb21:
   unreachable
 bb22:
   unreachable
 bb23:
-  %63 = %0
-  %64 = %53
-  %65 = %51
-  %66 = call __Loop.before(%63, %64, %65)
-  %59 = %66
-  goto bb24
+  unreachable
 bb24:
-  branch %59, bb27, bb28
+  %49 = const 0
+  %48 = %49
+  goto bb28
 bb25:
-  unreachable
+  goto bb26
 bb26:
-  unreachable
+  goto bb10
 bb27:
-  %67 = %53
-  %51 = %67
-  goto bb29
+  unreachable
 bb28:
-  goto bb29
+  %50 = %48
+  %51 = %0->ioCount
+  %52 = lt %50, %51
+  branch %52, bb29, bb31
 bb29:
-  %69 = %53
-  %70 = const 1
-  %71 = add.trap %69, %70
-  %72 = %0->timerCount
-  %73 = lt %71, %72
-  %68 = %73
-  branch %73, bb33, bb34
+  %53 = %0->ioOps
+  %54 = %48
+  %55 = %53[%54]
+  %56 = %42
+  %57 = eq %55, %56
+  branch %57, bb34, bb35
 bb30:
-  unreachable
+  %81 = %48
+  %82 = const 1
+  %83 = add.trap %81, %82
+  %48 = %83
+  goto bb28
 bb31:
-  unreachable
+  goto bb26
 bb32:
   unreachable
 bb33:
-  %74 = %0
-  %75 = %53
-  %76 = const 1
-  %77 = add.trap %75, %76
-  %78 = %51
-  %79 = call __Loop.before(%74, %77, %78)
-  %68 = %79
-  goto bb34
+  unreachable
 bb34:
-  branch %68, bb37, bb38
+  %59 = %0->ioTasks
+  %60 = %48
+  %61 = %59[%60]
+  %58 = %61
+  %62 = %0->ioCount
+  %63 = const 1
+  %64 = sub.trap %62, %63
+  %0->ioCount = %64
+  %65 = %0->ioOps
+  %66 = %48
+  %67 = %0->ioOps
+  %68 = %0->ioCount
+  %69 = %67[%68]
+  %65[%66] = %69
+  %70 = %0->ioTasks
+  %71 = %48
+  %72 = %0->ioTasks
+  %73 = %0->ioCount
+  %74 = %72[%73]
+  %70[%71] = %74
+  %75 = %0->ioTasks
+  %76 = %0->ioCount
+  %77 = null
+  %75[%76] = %77
+  %78 = %58
+  %79 = %42
+  call virtual #5(%78, %79)
+  %80 = const true
+  return %80
 bb35:
-  unreachable
+  goto bb36
 bb36:
-  unreachable
+  goto bb30
 bb37:
-  %80 = %53
-  %81 = const 1
-  %82 = add.trap %80, %81
-  %51 = %82
-  goto bb39
+  unreachable
 bb38:
-  goto bb39
+  goto bb36
 bb39:
-  %83 = %51
-  %84 = %48
-  %85 = eq %83, %84
-  branch %85, bb43, bb44
+  unreachable
 bb40:
   unreachable
 bb41:
@@ -960,34 +1021,320 @@ bb41:
 bb42:
   unreachable
 bb43:
-  goto bb20
+  unreachable
 bb44:
-  goto bb45
+  unreachable
 bb45:
-  %86 = %0
-  %87 = %48
-  %88 = %51
-  call __Loop.swap(%86, %87, %88)
-  %89 = %51
-  %48 = %89
-  goto bb18
+  unreachable
 bb46:
   unreachable
 bb47:
-  goto bb45
+  %88 = %0->timerDue
+  %89 = const 0
+  %90 = %88[%89]
+  %91 = call lynx_time_ms()
+  %92 = sub.trap %90, %91
+  %87 = %92
+  %93 = %87
+  %94 = const 0
+  %95 = gt %93, %94
+  branch %95, bb51, bb52
 bb48:
-  unreachable
+  goto bb49
 bb49:
-  unreachable
+  %154 = const false
+  return %154
 bb50:
   unreachable
 bb51:
-  goto bb10
+  %96 = %87
+  call lynx_sleep_ms(%96)
+  goto bb53
 bb52:
-  unreachable
+  goto bb53
 bb53:
-  unreachable
+  %98 = %0->timerTask
+  %99 = const 0
+  %100 = %98[%99]
+  %97 = %100
+  %101 = %0->timerCount
+  %102 = const 1
+  %103 = sub.trap %101, %102
+  %0->timerCount = %103
+  %104 = %0
+  %105 = const 0
+  %106 = %0->timerCount
+  call __Loop.swap(%104, %105, %106)
+  %107 = %0->timerTask
+  %108 = %0->timerCount
+  %109 = null
+  %107[%108] = %109
+  %111 = const 0
+  %110 = %111
+  goto bb57
 bb54:
+  unreachable
+bb55:
+  unreachable
+bb56:
+  unreachable
+bb57:
+  %112 = const true
+  branch %112, bb58, bb59
+bb58:
+  %114 = %110
+  %113 = %114
+  %116 = const 2
+  %117 = %110
+  %118 = mul.trap %116, %117
+  %119 = const 1
+  %120 = add.trap %118, %119
+  %115 = %120
+  %122 = %115
+  %123 = %0->timerCount
+  %124 = lt %122, %123
+  %121 = %124
+  branch %124, bb62, bb63
+bb59:
+  %152 = %97
+  call virtual #6(%152)
+  %153 = const true
+  return %153
+bb60:
+  unreachable
+bb61:
+  unreachable
+bb62:
+  %125 = %0
+  %126 = %115
+  %127 = %113
+  %128 = call __Loop.before(%125, %126, %127)
+  %121 = %128
+  goto bb63
+bb63:
+  branch %121, bb66, bb67
+bb64:
+  unreachable
+bb65:
+  unreachable
+bb66:
+  %129 = %115
+  %113 = %129
+  goto bb68
+bb67:
+  goto bb68
+bb68:
+  %131 = %115
+  %132 = const 1
+  %133 = add.trap %131, %132
+  %134 = %0->timerCount
+  %135 = lt %133, %134
+  %130 = %135
+  branch %135, bb72, bb73
+bb69:
+  unreachable
+bb70:
+  unreachable
+bb71:
+  unreachable
+bb72:
+  %136 = %0
+  %137 = %115
+  %138 = const 1
+  %139 = add.trap %137, %138
+  %140 = %113
+  %141 = call __Loop.before(%136, %139, %140)
+  %130 = %141
+  goto bb73
+bb73:
+  branch %130, bb76, bb77
+bb74:
+  unreachable
+bb75:
+  unreachable
+bb76:
+  %142 = %115
+  %143 = const 1
+  %144 = add.trap %142, %143
+  %113 = %144
+  goto bb78
+bb77:
+  goto bb78
+bb78:
+  %145 = %113
+  %146 = %110
+  %147 = eq %145, %146
+  branch %147, bb82, bb83
+bb79:
+  unreachable
+bb80:
+  unreachable
+bb81:
+  unreachable
+bb82:
+  goto bb59
+bb83:
+  goto bb84
+bb84:
+  %148 = %0
+  %149 = %110
+  %150 = %113
+  call __Loop.swap(%148, %149, %150)
+  %151 = %113
+  %110 = %151
+  goto bb57
+bb85:
+  unreachable
+bb86:
+  goto bb84
+bb87:
+  unreachable
+bb88:
+  unreachable
+bb89:
+  unreachable
+bb90:
+  goto bb49
+bb91:
+  unreachable
+bb92:
+  unreachable
+bb93:
+  unreachable
+
+fn __Loop.waitForIo(%0: object, %1: i64) -> object [lxm0_6__Loop_waitForIo__i64]
+  %2: i32
+  %3: i64[]
+  %4: i32
+  %5: bool
+  %6: i64[] (ops)
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: i64[]
+  %11: object[] (tasks)
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: object[]
+  %16: i32 (i)
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: i64[]
+  %22: i32
+  %23: i64[]
+  %24: i32
+  %25: i64
+  %26: object[]
+  %27: i32
+  %28: object[]
+  %29: i32
+  %30: object
+  %31: i32
+  %32: i32
+  %33: i32
+  %34: i64[]
+  %35: object[]
+  %36: object (task)
+  %37: object
+  %38: i64[]
+  %39: i32
+  %40: i64
+  %41: object[]
+  %42: i32
+  %43: object
+  %44: i32
+  %45: i32
+  %46: i32
+  %47: object
+bb0:
+  %2 = %0->ioCount
+  %3 = %0->ioOps
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %7 = %0->ioCount
+  %8 = const 2
+  %9 = mul.trap %7, %8
+  %10 = new i64[%9]
+  %6 = %10
+  %12 = %0->ioCount
+  %13 = const 2
+  %14 = mul.trap %12, %13
+  %15 = new object[%14]
+  %11 = %15
+  %17 = const 0
+  %16 = %17
+  goto bb5
+bb2:
+  goto bb3
+bb3:
+  %37 = new Task<long>
+  call Task.new<long>(%37)
+  %36 = %37
+  %38 = %0->ioOps
+  %39 = %0->ioCount
+  %40 = %1
+  %38[%39] = %40
+  %41 = %0->ioTasks
+  %42 = %0->ioCount
+  %43 = %36
+  %41[%42] = %43
+  %44 = %0->ioCount
+  %45 = const 1
+  %46 = add.trap %44, %45
+  %0->ioCount = %46
+  %47 = %36
+  return %47
+bb4:
+  unreachable
+bb5:
+  %18 = %16
+  %19 = %0->ioCount
+  %20 = lt %18, %19
+  branch %20, bb6, bb8
+bb6:
+  %21 = %6
+  %22 = %16
+  %23 = %0->ioOps
+  %24 = %16
+  %25 = %23[%24]
+  %21[%22] = %25
+  %26 = %11
+  %27 = %16
+  %28 = %0->ioTasks
+  %29 = %16
+  %30 = %28[%29]
+  %26[%27] = %30
+  goto bb7
+bb7:
+  %31 = %16
+  %32 = const 1
+  %33 = add.trap %31, %32
+  %16 = %33
+  goto bb5
+bb8:
+  %34 = %6
+  %0->ioOps = %34
+  %35 = %11
+  %0->ioTasks = %35
+  goto bb3
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
   unreachable
 
 fn __Loop.startTimer(%0: object, %1: i64, %2: object) -> void [lxm0_6__Loop_startTimer__i64_C4TaskG_C6__Void_E]
@@ -1421,6 +1768,11 @@ fn __Loop.new(%0: object) -> void [lxm0_6__Loop_new__]
   %10: object[]
   %11: i32
   %12: i64
+  %13: i32
+  %14: i64[]
+  %15: i32
+  %16: object[]
+  %17: i32
 bb0:
   call Object.new(%0)
   %1 = const 16
@@ -1443,6 +1795,14 @@ bb0:
   %0->timerCount = %11
   %12 = const 0
   %0->timersStarted = %12
+  %13 = const 4
+  %14 = new i64[%13]
+  %0->ioOps = %14
+  %15 = const 4
+  %16 = new object[%15]
+  %0->ioTasks = %16
+  %17 = const 0
+  %0->ioCount = %17
   return
 
 fn Counter.addLater.start(%0: object, %1: i32) -> object [lx_7Counter_addLater__i32]
