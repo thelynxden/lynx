@@ -1,0 +1,12 @@
+Shop
+{"version":1,"project":{"name":"Shop","version":"2.1.0","description":"A \"quoted\" shop"},"compiler":{"target":"Native","optimization":"Release","output":"out/"},"output":{"entry":"src/shop.lynx","type":"Executable","name":"shop-server"},"dependencies":[{"name":"json","version":"1.2.0","path":"","git":"","tag":"","commit":""},{"name":"models","version":"","path":"../models","git":"","tag":"","commit":""},{"name":"http","version":"","path":"","git":"https://example.com/http.git","tag":"v3.0.0","commit":""}],"tasks":[{"name":"generate","dependsOn":[]},{"name":"check","dependsOn":["generate","lint"]},{"name":"fail","dependsOn":[]}]}
+{"version":1,"project":{"name":"Lib","version":"0.1.0","description":""},"compiler":{"target":"Native","optimization":"Debug","output":"build/"},"output":{"entry":"src/main.lynx","type":"Library","name":""},"dependencies":[],"tasks":[]}
+{"version":1,"project":{"name":"Lib","version":"0.1.0","description":""},"compiler":{"target":"Native","optimization":"Debug","output":"build/"},"output":{"entry":"src/main.lynx","type":"Library","name":""},"dependencies":[],"tasks":[]}
+0
+generating for Shop
+0
+task check runs
+0
+1
+2
+2

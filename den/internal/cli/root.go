@@ -46,7 +46,7 @@ func NewRootCommand(version string) *cobra.Command {
 		buildCommand(version),
 		runCommand(version),
 		testCommand(version),
-		cleanCommand(),
+		cleanCommand(version),
 		addCommand(),
 		removeCommand(),
 		updateCommand(),
@@ -138,7 +138,7 @@ func (s *session) builder(cmd *cobra.Command, version string, release bool) (*bu
 	if err != nil {
 		return nil, err
 	}
-	return &build.Builder{
+	b := &build.Builder{
 		Project:  s.project,
 		Storage:  s.storage,
 		Compiler: compiler,
@@ -146,7 +146,23 @@ func (s *session) builder(cmd *cobra.Command, version string, release bool) (*bu
 		Release:  release,
 		Stdout:   cmd.OutOrStdout(),
 		Stderr:   cmd.ErrOrStderr(),
-	}, nil
+	}
+	if s.project.Script != "" && s.project.Config == nil {
+		if err := b.Configure(); err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
+}
+
+// openYAML is `open` for the commands that edit or publish lynx.yaml, which a project
+// configured by a build file does not use.
+func openYAML(cmd *cobra.Command) (*session, error) {
+	s, err := open(cmd)
+	if err == nil && s.project.Script != "" {
+		return nil, fmt.Errorf("%s configures this project; `den %s` works with lynx.yaml, so make the change in the build file", project.BuildScript, cmd.Name())
+	}
+	return s, err
 }
 
 func buildCommand(version string) *cobra.Command {
@@ -308,7 +324,7 @@ func testCommand(version string) *cobra.Command {
 	return cmd
 }
 
-func cleanCommand() *cobra.Command {
+func cleanCommand(version string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "clean",
 		Short: "Delete the build output and cached build data",
@@ -319,6 +335,12 @@ func cleanCommand() *cobra.Command {
 				return err
 			}
 			b := &build.Builder{Project: s.project, Storage: s.storage}
+			if s.project.Script != "" {
+				// The output directory is the build file's to say.
+				if b, err = s.builder(cmd, version, false); err != nil {
+					return err
+				}
+			}
 			if err := b.Clean(); err != nil {
 				return err
 			}
@@ -365,7 +387,7 @@ func addCommand() *cobra.Command {
 		Short: "Add a dependency from the registry, a directory (--path), or git (--git)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := open(cmd)
+			s, err := openYAML(cmd)
 			if err != nil {
 				return err
 			}
@@ -413,7 +435,7 @@ func removeCommand() *cobra.Command {
 		Short: "Remove a dependency",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := open(cmd)
+			s, err := openYAML(cmd)
 			if err != nil {
 				return err
 			}
@@ -432,7 +454,7 @@ func updateCommand() *cobra.Command {
 		Short: "Move registry dependencies (or one) to their latest versions, and resolve again",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := open(cmd)
+			s, err := openYAML(cmd)
 			if err != nil {
 				return err
 			}
@@ -494,7 +516,7 @@ func publishCommand() *cobra.Command {
 		Short: "Publish this library to the registry (LYNX_REGISTRY)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := open(cmd)
+			s, err := openYAML(cmd)
 			if err != nil {
 				return err
 			}

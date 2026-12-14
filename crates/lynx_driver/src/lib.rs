@@ -326,6 +326,50 @@ pub fn test_front_end(
     finish_front_end(loaded, mode)
 }
 
+/// The Lynx source of the program a build file compiles into (Architecture §8.2), as a
+/// module in the build file's directory: its `main` calls lynx:build's `__runBuild` with
+/// the build file's `build` function, which need not be exported.
+pub fn build_runner_source(script: &Path) -> String {
+    let name = script
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!(
+        "import {{ build as __build }} from \"./{name}\";\nimport {{ __runBuild }} from \"lynx:build\";\n\ninteger main(string[] args)\n{{\n    return __runBuild(args, ctx -> __build(ctx));\n}}\n"
+    )
+}
+
+/// Compiles a build file (`lynx.build.lynx`) into its program: the build file sees
+/// lynx:build's exports without importing them.
+pub fn build_script_front_end(script: &Path, mode: Mode) -> Compiled {
+    let runner = script
+        .parent()
+        .unwrap_or(Path::new(""))
+        .join("lynx-build-runner.lynx");
+    let mut loaded = load_program_from(
+        &runner,
+        build_runner_source(script).into_bytes(),
+        &Packages::default(),
+    );
+    let module = &mut loaded.parsed.module;
+    module.test_runner = Some(module.file);
+    let (script, api) = (
+        canonical(script),
+        canonical(&stdlib_dir().join("build.lynx")),
+    );
+    let find = |path: &Path| {
+        loaded
+            .sources
+            .files()
+            .find(|(_, file)| canonical(Path::new(file.name())) == path)
+            .map(|(id, _)| id)
+    };
+    if let (Some(script), Some(api)) = (find(&script), find(&api)) {
+        loaded.parsed.module.build_script = Some((script, api));
+    }
+    finish_front_end(loaded, mode)
+}
+
 fn canonical(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }

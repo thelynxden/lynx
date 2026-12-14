@@ -110,7 +110,14 @@ impl Checker<'_> {
         if core == self.current {
             return None;
         }
-        self.export_of(core, name)
+        if let Some(found) = self.export_of(core, name) {
+            return Some(found);
+        }
+        // A build file sees lynx:build's exports after lynx:core's.
+        match self.build_script {
+            Some((script, api)) if script == self.current => self.export_of(api, name),
+            _ => None,
+        }
     }
 
     /// A struct, class, interface, or enum by name, as the current module sees it.
@@ -307,6 +314,11 @@ impl Checker<'_> {
                 names.extend(scope.exports.keys().cloned());
             }
         }
+        if let Some((_, api)) = self.build_script.filter(|&(s, _)| s == self.current)
+            && let Some(scope) = self.modules.get(&api)
+        {
+            names.extend(scope.exports.keys().cloned());
+        }
         names
     }
 
@@ -398,7 +410,7 @@ impl Checker<'_> {
                     ImportKind::Named(specs) => {
                         for spec in specs {
                             let local = spec.alias.as_ref().unwrap_or(&spec.name);
-                            // A generated test runner reaches tests that are not exported.
+                            // A generated test or build runner reaches declarations that are not exported.
                             let found = self.export_of(target, &spec.name.name).or_else(|| {
                                 (Some(unit.file) == module.test_runner)
                                     .then(|| self.own_entity(target, &spec.name.name))

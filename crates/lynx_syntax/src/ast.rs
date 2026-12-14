@@ -99,8 +99,12 @@ pub struct Module {
     /// The standard-library modules (`lynx:` specifiers, `lynx:core` included), which may
     /// use the compiler's library intrinsics.
     pub library: Vec<FileId>,
-    /// A generated test runner, which may import declarations that are not exported.
+    /// A generated test or build runner, which may import declarations that are not
+    /// exported.
     pub test_runner: Option<FileId>,
+    /// A build file (`lynx.build.lynx`) and lynx:build, whose exports the build file sees
+    /// like the prelude (Architecture §8).
+    pub build_script: Option<(FileId, FileId)>,
     /// The file each module specifier names, by the position of its string: from imports
     /// and re-exports.
     pub links: std::collections::HashMap<(FileId, u32), FileId>,

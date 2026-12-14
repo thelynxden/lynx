@@ -426,6 +426,7 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         modules: HashMap::new(),
         current: module.file,
         core: module.core,
+        build_script: module.build_script,
         ref_owner: None,
         annotation_decls: HashMap::new(),
         library: module.library.clone(),
@@ -621,6 +622,8 @@ struct Checker<'a> {
     current: lynx_diagnostics::FileId,
     /// `lynx:core`, whose exports every module sees (Specification §5.3).
     core: Option<lynx_diagnostics::FileId>,
+    /// A build file and lynx:build, whose exports it sees like the prelude.
+    build_script: Option<(lynx_diagnostics::FileId, lynx_diagnostics::FileId)>,
     /// The code whose uses of variables and functions are being recorded.
     ref_owner: Option<init::RefOwner>,
     /// The name of each annotation declaration, by its number.

@@ -3,34 +3,41 @@ package project
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/thelynxden/lynx/den/internal/config"
 )
 
-// Project is a directory with a lynx.yaml.
+// Project is a directory with a lynx.yaml or a lynx.build.lynx.
 type Project struct {
-	Dir    string
+	Dir string
+	// Config is the project's configuration; for a build file, once it has run.
 	Config *config.Config
+	// Script is the build file's path, when the project has one (Architecture §8).
+	Script string
+	// Tasks are the build file's tasks, and Program the program it was compiled into.
+	Tasks   []config.Task
+	Program string
 }
 
-// ErrNotFound means no lynx.yaml was found in the directory or above it.
-var ErrNotFound = errors.New("no lynx.yaml in this directory or any parent; create a project with `den new`")
+// ErrNotFound means no project was found in the directory or above it.
+var ErrNotFound = errors.New("no lynx.yaml or lynx.build.lynx in this directory or any parent; create a project with `den new`")
 
 // BuildScript is the programmatic configuration file (Architecture §8).
 const BuildScript = "lynx.build.lynx"
 
-// Find looks for lynx.yaml in `start` and its parents, and loads the first one.
+// Find looks for lynx.build.lynx or lynx.yaml in `start` and its parents, and loads the
+// first project; a directory's build file takes precedence over its lynx.yaml. A build
+// file's configuration comes from running it (build.Builder.Configure).
 func Find(start string) (*Project, error) {
 	dir, err := filepath.Abs(start)
 	if err != nil {
 		return nil, err
 	}
 	for {
-		if _, err := os.Stat(filepath.Join(dir, BuildScript)); err == nil {
-			return nil, fmt.Errorf("%s: programmatic builds with lynx.build.lynx arrive in Phase 20; use lynx.yaml for now", filepath.Join(dir, BuildScript))
+		if script := filepath.Join(dir, BuildScript); isFile(script) {
+			return &Project{Dir: dir, Script: script}, nil
 		}
 		if _, err := os.Stat(filepath.Join(dir, config.FileName)); err == nil {
 			return Load(dir)
@@ -41,6 +48,11 @@ func Find(start string) (*Project, error) {
 		}
 		dir = parent
 	}
+}
+
+func isFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }
 
 // Load reads the project in `dir`.

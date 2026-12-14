@@ -137,13 +137,7 @@ func Parse(file string, data []byte) (*Config, error) {
 		return nil, &Error{File: file, Line: yamlErrorLine(err), Message: cleanYAMLError(err)}
 	}
 	p := &parser{file: file}
-	cfg := &Config{
-		Compiler: Compiler{Target: "Native", Optimization: "Debug", Output: "build/"},
-		Source:   Source{Entry: "src/main.lynx", Directories: []string{"src/"}},
-		Storage:  Storage{Mode: "Global"},
-		Build:    Build{Warnings: true, Parallel: true},
-		Output:   Output{Type: "Executable"},
-	}
+	cfg := defaults()
 	if len(doc.Content) == 0 {
 		return nil, &Error{File: file, Message: "the file is empty; it needs at least a `Project` with a `Name` and `Version`"}
 	}
@@ -219,15 +213,32 @@ func Parse(file string, data []byte) (*Config, error) {
 	if p.err != nil {
 		return nil, p.err
 	}
+	return cfg, cfg.finish(file, root.Line)
+}
+
+// defaults is a configuration with every default filled in.
+func defaults() *Config {
+	return &Config{
+		Compiler: Compiler{Target: "Native", Optimization: "Debug", Output: "build/"},
+		Source:   Source{Entry: "src/main.lynx", Directories: []string{"src/"}},
+		Storage:  Storage{Mode: "Global"},
+		Build:    Build{Warnings: true, Parallel: true},
+		Output:   Output{Type: "Executable"},
+	}
+}
+
+// finish checks the project's name and version, and fills in the defaults that depend on
+// other settings. `line` is where errors about the project point.
+func (cfg *Config) finish(file string, line int) error {
 	switch {
 	case cfg.Project.Name == "":
-		return nil, &Error{File: file, Line: root.Line, Message: "`Project.Name` is required"}
+		return &Error{File: file, Line: line, Message: "`Project.Name` is required"}
 	case !PackageName.MatchString(strings.ToLower(cfg.Project.Name)):
-		return nil, &Error{File: file, Message: fmt.Sprintf("`Project.Name` %q must start with a letter and contain only letters, digits, `-`, and `_`", cfg.Project.Name)}
+		return &Error{File: file, Message: fmt.Sprintf("`Project.Name` %q must start with a letter and contain only letters, digits, `-`, and `_`", cfg.Project.Name)}
 	case cfg.Project.Version == "":
-		return nil, &Error{File: file, Line: root.Line, Message: "`Project.Version` is required"}
+		return &Error{File: file, Line: line, Message: "`Project.Version` is required"}
 	case !ValidVersion(cfg.Project.Version):
-		return nil, &Error{File: file, Message: fmt.Sprintf("`Project.Version` %q is not a version like 1.0.0", cfg.Project.Version)}
+		return &Error{File: file, Message: fmt.Sprintf("`Project.Version` %q is not a version like 1.0.0", cfg.Project.Version)}
 	}
 	if cfg.Output.Name == "" {
 		cfg.Output.Name = cfg.Project.Name
@@ -235,7 +246,7 @@ func Parse(file string, data []byte) (*Config, error) {
 	if cfg.Storage.Mode == "Project" && cfg.Storage.Directory == "" {
 		cfg.Storage.Directory = ".lynx"
 	}
-	return cfg, nil
+	return nil
 }
 
 // ValidVersion reports whether `v` is a semantic version without a `v`: 1.2.3.
@@ -353,21 +364,32 @@ func (p *parser) choice(n *yaml.Node, what string, options ...string) string {
 // relative is a path relative to the project; absolute paths would not move with it.
 func (p *parser) relative(n *yaml.Node, what string) string {
 	value := p.str(n, what)
-	if value != "" && (filepath.IsAbs(value) || strings.HasPrefix(value, "/") || strings.HasPrefix(value, "\\")) {
+	if !isRelative(value) {
 		p.fail(n, "`%s` must be relative to the project, not %q", what, value)
 	}
 	return value
+}
+
+func isRelative(path string) bool {
+	return path == "" || !(filepath.IsAbs(path) || strings.HasPrefix(path, "/") || strings.HasPrefix(path, "\\"))
 }
 
 func (p *parser) dependency(n *yaml.Node, dep *Dependency, earlier []Dependency) {
 	if p.err != nil {
 		return
 	}
+	if message := checkDependency(*dep, earlier); message != "" {
+		p.fail(n, "%s", message)
+	}
+}
+
+// checkDependency says what is wrong with a dependency, or "".
+func checkDependency(dep Dependency, earlier []Dependency) string {
 	switch {
 	case dep.Name == "":
-		p.fail(n, "a dependency needs a `Name`")
+		return "a dependency needs a `Name`"
 	case !PackageName.MatchString(dep.Name):
-		p.fail(n, "dependency name %q must be lowercase letters, digits, `-`, and `_`, starting with a letter", dep.Name)
+		return fmt.Sprintf("dependency name %q must be lowercase letters, digits, `-`, and `_`, starting with a letter", dep.Name)
 	}
 	sources := 0
 	for _, s := range []string{dep.Version, dep.Path, dep.Git} {
@@ -377,21 +399,25 @@ func (p *parser) dependency(n *yaml.Node, dep *Dependency, earlier []Dependency)
 	}
 	switch {
 	case sources == 0:
-		p.fail(n, "dependency `%s` needs a `Version`, a `Path`, or a `Git` repository", dep.Name)
+		return fmt.Sprintf("dependency `%s` needs a `Version`, a `Path`, or a `Git` repository", dep.Name)
 	case sources > 1:
-		p.fail(n, "dependency `%s` has more than one of `Version`, `Path`, and `Git`", dep.Name)
+		return fmt.Sprintf("dependency `%s` has more than one of `Version`, `Path`, and `Git`", dep.Name)
 	case dep.Version != "" && !ValidVersion(dep.Version):
-		p.fail(n, "dependency `%s`: %q is not a version like 1.0.0", dep.Name, dep.Version)
+		return fmt.Sprintf("dependency `%s`: %q is not a version like 1.0.0", dep.Name, dep.Version)
 	case dep.Git != "" && (dep.Tag == "") == (dep.Commit == ""):
-		p.fail(n, "git dependency `%s` needs exactly one of `Tag` and `Commit`", dep.Name)
+		return fmt.Sprintf("git dependency `%s` needs exactly one of `Tag` and `Commit`", dep.Name)
 	case dep.Git == "" && (dep.Tag != "" || dep.Commit != ""):
-		p.fail(n, "dependency `%s`: `Tag` and `Commit` go with `Git`", dep.Name)
+		return fmt.Sprintf("dependency `%s`: `Tag` and `Commit` go with `Git`", dep.Name)
 	}
 	for _, other := range earlier {
 		if other.Name == dep.Name {
-			p.fail(n, "dependency `%s` is listed twice (first on line %d)", dep.Name, other.Line)
+			if other.Line > 0 {
+				return fmt.Sprintf("dependency `%s` is listed twice (first on line %d)", dep.Name, other.Line)
+			}
+			return fmt.Sprintf("dependency `%s` is listed twice", dep.Name)
 		}
 	}
+	return ""
 }
 
 func isNull(n *yaml.Node) bool {

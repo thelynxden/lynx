@@ -126,6 +126,14 @@ enum Command {
         /// Build a program that runs the `@Test` functions and methods instead of `main`
         #[arg(long)]
         test: bool,
+        /// The file is a build file (`lynx.build.lynx`): build the program Den runs it as,
+        /// which prints its configuration as JSON or runs one of its tasks
+        #[arg(long, conflicts_with_all = ["plan", "test"])]
+        build_script: bool,
+        /// Write the paths of the build file and every file it imports to this file, one
+        /// per line, for Den to know when to build it again
+        #[arg(long, value_name = "PATH", requires = "build_script")]
+        dep_file: Option<PathBuf>,
         /// How to print diagnostics
         #[arg(long, value_enum, default_value_t = MessageFormat::Human)]
         message_format: MessageFormat,
@@ -256,6 +264,8 @@ fn run(command: Command) -> ExitCode {
             emit_obj,
             dump_ir,
             test,
+            build_script,
+            dep_file,
             message_format,
         } => {
             let (entry, output, mode, packages) = match plan {
@@ -288,6 +298,23 @@ fn run(command: Command) -> ExitCode {
             };
             if test {
                 return build_tests(&entry, &packages, &output, mode, &target, message_format);
+            }
+            if build_script {
+                let compiled = lynx_driver::build_script_front_end(&entry, mode);
+                if let Some(dep_file) = dep_file {
+                    let files: String = compiled
+                        .sources
+                        .files()
+                        .map(|(_, file)| file.name())
+                        .filter(|name| Path::new(name).is_file())
+                        .map(|name| format!("{name}\n"))
+                        .collect();
+                    if let Err(error) = std::fs::write(&dep_file, files) {
+                        error!("cannot write {}: {error}", dep_file.display());
+                        return ExitCode::from(1);
+                    }
+                }
+                return build_compiled(compiled, &output, mode, &target, message_format);
             }
             build(
                 &entry,
@@ -535,6 +562,17 @@ fn build_tests(
         return ExitCode::from(1);
     };
     let compiled = lynx_driver::test_front_end(entry, &tests, mode, packages);
+    build_compiled(compiled, output, mode, target, format)
+}
+
+/// Builds a generated program: a test runner or a build file's.
+fn build_compiled(
+    compiled: lynx_driver::Compiled,
+    output: &Path,
+    mode: Mode,
+    target: &Target,
+    format: MessageFormat,
+) -> ExitCode {
     report(&compiled.diagnostics, &compiled.sources, format);
     let options = BuildOptions {
         mode,

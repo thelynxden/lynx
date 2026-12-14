@@ -1,0 +1,361 @@
+// lynx:build: the build API of `lynx.build.lynx` files (Specification §24.2, Architecture §8).
+//
+// A build file defines `LynxBuildInformation build(LynxBuildContext ctx)`, which configures
+// the project and registers tasks. Den compiles it into a small program that either prints
+// the information as JSON or runs one task; Den runs the tasks in dependency order before
+// it compiles the project. Build files see this module's exports without importing them.
+import { JsonObject, JsonArray, JsonString, JsonNumber, stringify } from "lynx:json";
+import { List } from "lynx:collections";
+
+export enum CompilerTarget
+{
+    NATIVE
+}
+
+export enum Optimization
+{
+    DEBUG,
+    RELEASE
+}
+
+export enum OutputType
+{
+    EXECUTABLE,
+    LIBRARY
+}
+
+/// `Project` in lynx.yaml: the name, version, and description.
+export class ProjectSettings
+{
+    public string name = "";
+    public string version = "";
+    public string description = "";
+
+    public ProjectSettings setName(string name)
+    {
+        this.name = name;
+        return this;
+    }
+
+    public ProjectSettings setVersion(string version)
+    {
+        this.version = version;
+        return this;
+    }
+
+    public ProjectSettings setDescription(string description)
+    {
+        this.description = description;
+        return this;
+    }
+}
+
+/// `Compiler` in lynx.yaml.
+export class CompilerSettings
+{
+    public CompilerTarget target = CompilerTarget.NATIVE;
+    public Optimization optimization = Optimization.DEBUG;
+    /// The directory of the built program, relative to the project.
+    public string output = "build/";
+
+    public CompilerSettings setTarget(CompilerTarget target)
+    {
+        this.target = target;
+        return this;
+    }
+
+    public CompilerSettings setOptimization(Optimization optimization)
+    {
+        this.optimization = optimization;
+        return this;
+    }
+
+    public CompilerSettings setOutput(string directory)
+    {
+        output = directory;
+        return this;
+    }
+}
+
+/// `Source` and `Output` in lynx.yaml.
+export class OutputSettings
+{
+    /// The module with `main`, or the library's module.
+    public string entry = "src/main.lynx";
+    public OutputType type = OutputType.EXECUTABLE;
+    /// The executable's name; the project's name when empty.
+    public string name = "";
+
+    public OutputSettings setEntry(string entry)
+    {
+        this.entry = entry;
+        return this;
+    }
+
+    public OutputSettings setType(OutputType type)
+    {
+        this.type = type;
+        return this;
+    }
+
+    public OutputSettings setName(string name)
+    {
+        this.name = name;
+        return this;
+    }
+}
+
+/// A dependency (`Dependencies` in lynx.yaml): from the registry, a directory, or git.
+export class Dependency
+{
+    public string name;
+    public string version = "";
+    public string path = "";
+    public string git = "";
+    public string tag = "";
+    public string commit = "";
+
+    public Dependency(string name)
+    {
+        this.name = name;
+    }
+}
+
+/// What a task sees while it runs.
+export class BuildTaskContext
+{
+    private string task;
+    private string project;
+
+    public BuildTaskContext(string task, string project)
+    {
+        this.task = task;
+        this.project = project;
+    }
+
+    public string getName()
+    {
+        return task;
+    }
+
+    public string getProjectName()
+    {
+        return project;
+    }
+}
+
+/// A build task: a lambda or an anonymous class.
+export interface BuildTask
+{
+    void run(BuildTaskContext task);
+}
+
+/// A registered task, for declaring what must run before it.
+export class TaskHandle
+{
+    public string name;
+    public BuildTask task;
+    public List<string> dependencies = new List<string>();
+
+    public TaskHandle(string name, BuildTask task)
+    {
+        this.name = name;
+        this.task = task;
+    }
+
+    /// Runs after the task named `name`.
+    public TaskHandle dependsOn(string name)
+    {
+        dependencies.add(name);
+        return this;
+    }
+}
+
+/// The build being configured.
+export class LynxBuildContext
+{
+    private ProjectSettings projectSettings = new ProjectSettings();
+    private CompilerSettings compilerSettings = new CompilerSettings();
+    private OutputSettings outputSettings = new OutputSettings();
+    private List<Dependency> dependencies = new List<Dependency>();
+    private List<TaskHandle> tasks = new List<TaskHandle>();
+
+    public LynxBuildContext()
+    {
+    }
+
+    public ProjectSettings project()
+    {
+        return projectSettings;
+    }
+
+    public CompilerSettings compiler()
+    {
+        return compilerSettings;
+    }
+
+    public OutputSettings output()
+    {
+        return outputSettings;
+    }
+
+    /// A registry dependency on at least `version`.
+    public Dependency addDependency(string name, string version)
+    {
+        Dependency dependency = new Dependency(name);
+        dependency.version = version;
+        dependencies.add(dependency);
+        return dependency;
+    }
+
+    /// A dependency on a directory, relative to the project.
+    public Dependency addPathDependency(string name, string path)
+    {
+        Dependency dependency = new Dependency(name);
+        dependency.path = path;
+        dependencies.add(dependency);
+        return dependency;
+    }
+
+    /// A dependency on a git repository at a tag.
+    public Dependency addGitDependency(string name, string url, string tag)
+    {
+        Dependency dependency = new Dependency(name);
+        dependency.git = url;
+        dependency.tag = tag;
+        dependencies.add(dependency);
+        return dependency;
+    }
+
+    /// Registers a task; Den runs every task, each after the ones it depends on.
+    public TaskHandle addTask(string name, BuildTask task)
+    {
+        TaskHandle handle = new TaskHandle(name, task);
+        tasks.add(handle);
+        return handle;
+    }
+
+    /// The finished configuration.
+    public LynxBuildInformation createInformation()
+    {
+        return new LynxBuildInformation(projectSettings, compilerSettings, outputSettings, dependencies, tasks);
+    }
+}
+
+/// The configuration a build file returns, which Den reads.
+export class LynxBuildInformation
+{
+    private ProjectSettings project;
+    private CompilerSettings compiler;
+    private OutputSettings output;
+    private List<Dependency> dependencies;
+    private List<TaskHandle> tasks;
+
+    public LynxBuildInformation(ProjectSettings project, CompilerSettings compiler, OutputSettings output, List<Dependency> dependencies, List<TaskHandle> tasks)
+    {
+        this.project = project;
+        this.compiler = compiler;
+        this.output = output;
+        this.dependencies = dependencies;
+        this.tasks = tasks;
+    }
+
+    public string projectName()
+    {
+        return project.name;
+    }
+
+    /// The task named `name`, or null.
+    public TaskHandle? task(string name)
+    {
+        for (TaskHandle handle : tasks)
+        {
+            if (handle.name == name)
+            {
+                return handle;
+            }
+        }
+        return null;
+    }
+
+    /// The information as JSON (version 1), which Den reads.
+    public string toJson()
+    {
+        JsonObject projectJson = new JsonObject()
+            .put("name", new JsonString(project.name))
+            .put("version", new JsonString(project.version))
+            .put("description", new JsonString(project.description));
+        JsonObject compilerJson = new JsonObject()
+            .put("target", new JsonString("Native"))
+            .put("optimization", new JsonString(compiler.optimization == Optimization.RELEASE ? "Release" : "Debug"))
+            .put("output", new JsonString(compiler.output));
+        JsonObject outputJson = new JsonObject()
+            .put("entry", new JsonString(output.entry))
+            .put("type", new JsonString(output.type == OutputType.LIBRARY ? "Library" : "Executable"))
+            .put("name", new JsonString(output.name));
+        JsonArray dependencyJson = new JsonArray();
+        for (Dependency dependency : dependencies)
+        {
+            dependencyJson.add(new JsonObject()
+                .put("name", new JsonString(dependency.name))
+                .put("version", new JsonString(dependency.version))
+                .put("path", new JsonString(dependency.path))
+                .put("git", new JsonString(dependency.git))
+                .put("tag", new JsonString(dependency.tag))
+                .put("commit", new JsonString(dependency.commit)));
+        }
+        JsonArray taskJson = new JsonArray();
+        for (TaskHandle handle : tasks)
+        {
+            JsonArray after = new JsonArray();
+            for (string name : handle.dependencies)
+            {
+                after.add(new JsonString(name));
+            }
+            taskJson.add(new JsonObject()
+                .put("name", new JsonString(handle.name))
+                .put("dependsOn", after));
+        }
+        return stringify(new JsonObject()
+            .put("version", new JsonNumber(1.0))
+            .put("project", projectJson)
+            .put("compiler", compilerJson)
+            .put("output", outputJson)
+            .put("dependencies", dependencyJson)
+            .put("tasks", taskJson));
+    }
+}
+
+/// The build program's `main` (lynxc build --build-script): with no arguments it prints the
+/// information as JSON; with `run <task>` it runs that task alone, and exits with 1 if it
+/// throws. Den decides the order.
+export integer __runBuild(string[] args, Function<LynxBuildContext, LynxBuildInformation> build)
+{
+    LynxBuildInformation information = build.apply(new LynxBuildContext());
+    if (args.length() == 0)
+    {
+        println(information.toJson());
+        return 0;
+    }
+    if (args.length() == 2 && args[0] == "run")
+    {
+        TaskHandle? handle = information.task(args[1]);
+        if (handle == null)
+        {
+            __printError("error: the build file has no task `" + args[1] + "`");
+            return 2;
+        }
+        try
+        {
+            handle.task.run(new BuildTaskContext(args[1], information.projectName()));
+            return 0;
+        }
+        catch (Exception error)
+        {
+            __printError("error: task `" + args[1] + "` failed: " + error.toString());
+            return 1;
+        }
+    }
+    __printError("usage: (no arguments) | run <task>");
+    return 2;
+}

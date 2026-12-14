@@ -320,11 +320,11 @@ Can start once Phase 5 is complete.
 
 ## Phase 20 — Programmatic builds
 
-- [ ] **T20.1** Build API module (`LynxBuildContext`, `LynxBuildInformation`, `BuildTask`, `BuildTaskContext`). *Test:* library tests.
-- [ ] **T20.2** Den compiles `lynx.build.lynx`, caches the executable, runs it, and reads the JSON it prints (Architecture §8.2). *Test:* testscript.
-- [ ] **T20.3** Run tasks in dependency order, stopping on the first failure; detect dependency cycles. *Test:* testscript with failing and cyclic tasks.
-- [ ] **T20.4** Notice before running a build script for the first time; `lynx.build.lynx` takes precedence over `lynx.yaml`. *Test:* testscript.
-- [ ] **T20.5** Example 13 drives a real build. *Test:* testscript.
+- [x] **T20.1** Build API module (`LynxBuildContext`, `LynxBuildInformation`, `BuildTask`, `BuildTaskContext`). *Test:* library tests. *Done:* `lynx:build`, which build files see without importing it (`tests/run/build_api.lynx`).
+- [x] **T20.2** Den compiles `lynx.build.lynx`, caches the executable, runs it, and reads the JSON it prints (Architecture §8.2). *Test:* testscript. *Done:* `lynxc build --build-script` with `--dep-file`, so the program is built again when the build file or a module it imports changes (`build_script.txtar`).
+- [x] **T20.3** Run tasks in dependency order, stopping on the first failure; detect dependency cycles. *Test:* testscript with failing and cyclic tasks. *Done:* each task runs as `<program> run <task>` (`build_tasks.txtar`, and unit tests of the order).
+- [x] **T20.4** Notice before running a build script for the first time; `lynx.build.lynx` takes precedence over `lynx.yaml`. *Test:* testscript.
+- [x] **T20.5** Example 13 drives a real build. *Test:* testscript.
 
 ## Phase 21 — Installers and releases
 

@@ -99,3 +99,12 @@ Paths are strings with `/` between parts (Windows also accepts `\`).
 - `Http.get(url)`, `Http.post(url, body)`, `Http.send(method, url, body)`: an `HttpResponse` (`status`, `headers` by lowercase name, `body`, `header(name)`).
 - `HttpServer.listen(host, port, handler)`: the handler gives an `HttpResponse` for each `HttpRequest` (`method`, `path`, `headers`, `body`); `port()`, `close()`, `stopped()`.
 - Plain HTTP only: `https` throws `NetworkException` until TLS arrives (Specification §21.5).
+
+## `lynx:build`
+
+The API of build files, `lynx.build.lynx` (Specification §24.2, Architecture §8). A build file sees these names without importing them; other modules import them.
+
+- `LynxBuildContext`: `project()` (`ProjectSettings`: `setName`, `setVersion`, `setDescription`), `compiler()` (`CompilerSettings`: `setTarget(CompilerTarget.NATIVE)`, `setOptimization(Optimization.DEBUG | RELEASE)`, `setOutput(directory)`), `output()` (`OutputSettings`: `setEntry`, `setType(OutputType.EXECUTABLE | LIBRARY)`, `setName`), `addDependency(name, version)`, `addPathDependency(name, path)`, `addGitDependency(name, url, tag)`, `addTask(name, task)`, and `createInformation()`.
+- `BuildTask`: `void run(BuildTaskContext task)`, a lambda or an anonymous class. `BuildTaskContext`: `getName()`, `getProjectName()`.
+- `addTask` returns a `TaskHandle`; `dependsOn(name)` makes the task run after another, and can be repeated.
+- `LynxBuildInformation`: the finished configuration; `toJson()` is what Den reads.

@@ -1,6 +1,7 @@
 // lynx.build.lynx
 //
-// Illustrative API example. The exact Den build API is still to be specified.
+// A project's build file: Den runs it to configure the project, then runs its tasks,
+// each after the tasks it depends on (docs/StandardLibrary.md, lynx:build).
 
 LynxBuildInformation build(LynxBuildContext ctx)
 {

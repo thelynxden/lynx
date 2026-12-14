@@ -1437,7 +1437,7 @@ LynxBuildInformation build(LynxBuildContext ctx)
 }
 ```
 
-`BuildTask` is a functional interface with one method, `void run(BuildTaskContext task)`, so a task can be a lambda or an anonymous class. The full build API is defined together with Den.
+`BuildTask` is a functional interface with one method, `void run(BuildTaskContext task)`, so a task can be a lambda or an anonymous class. A build file sees the build API, the `lynx:build` module ([StandardLibrary.md](StandardLibrary.md)), without importing it; Den runs every task, each after the tasks it `dependsOn`, before it compiles the project.
 
 ## 25. Storage, Den, and project layout
 

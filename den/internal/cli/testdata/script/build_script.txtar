@@ -1,0 +1,75 @@
+[!lynxc] skip 'lynxc is not built'
+
+# docs/examples/13-build-script.lynx drives a real build: Den compiles the build file,
+# says it is about to run it the first time, runs its tasks in order, and builds the
+# project in Release, as the build file asks.
+cd app
+cp $EXAMPLES/13-build-script.lynx lynx.build.lynx
+exec den run
+stdout 'Compiling lynx.build.lynx'
+stderr 'note: Den runs lynx.build.lynx, a program'
+stdout 'Running task generate\nRunning a task implemented with a closure.\nRunning task prepare\nPreparing the project...'
+stdout 'Compiling ExampleApplication 1.0.0 \(release\)'
+stdout 'Hello from the build file''s project'
+
+# The build file's program is cached, and the notice comes only once.
+exec den build
+! stdout 'Compiling lynx.build.lynx'
+! stderr 'note:'
+stdout 'Running task generate'
+stdout 'ExampleApplication 1.0.0 is up to date'
+
+# lynx.build.lynx takes precedence over lynx.yaml.
+cp ../other.yaml lynx.yaml
+exec den build
+stdout 'Compiling ExampleApplication 1.0.0'
+! stdout 'other'
+
+# A build file can import its own modules; changing one builds the build file again,
+# and what `build` prints is shown.
+cp ../versioned.lynx lynx.build.lynx
+exec den build
+stdout 'Compiling lynx.build.lynx'
+stdout 'configuring version 2.0.0'
+stdout 'Compiling ExampleApplication 2.0.0 \(debug\)'
+cp ../version3.lynx version.lynx
+exec den build
+stdout 'Compiling lynx.build.lynx'
+stdout 'Compiling ExampleApplication 3.0.0'
+
+# The commands that edit lynx.yaml say to change the build file instead.
+! exec den add json --path ../json
+stderr 'lynx.build.lynx configures this project; `den add` works with lynx.yaml'
+
+# `den clean` removes the output directory the build file names.
+exec den clean
+! exists build
+
+-- app/src/main.lynx --
+void main()
+{
+    println("Hello from the build file's project");
+}
+-- other.yaml --
+Project:
+  Name: other
+  Version: 9.9.9
+-- versioned.lynx --
+import { version } from "./version.lynx";
+
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    println("configuring version " + version());
+    ctx.project().setName("ExampleApplication").setVersion(version());
+    return ctx.createInformation();
+}
+-- app/version.lynx --
+export string version()
+{
+    return "2.0.0";
+}
+-- version3.lynx --
+export string version()
+{
+    return "3.0.0";
+}

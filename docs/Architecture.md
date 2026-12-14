@@ -362,9 +362,13 @@ LynxBuildInformation build(LynxBuildContext ctx)
 
 ### 8.2 Running the build file
 
-Den compiles `lynx.build.lynx` with `lynxc` into a small executable, caches it in `.lynx`, and runs it. The executable serializes `LynxBuildInformation` to standard output as JSON for Den to read. This keeps Den simple: it never embeds the compiler or an interpreter.
+Den compiles `lynx.build.lynx` with `lynxc build --build-script` into a small executable, caches it in `.lynx`, and runs it. This keeps Den simple: it never embeds the compiler or an interpreter.
 
-Because the build file needs a working compiler, Den supports `lynx.yaml` first; `lynx.build.lynx` follows once the compiler is stable.
+- **The program.** `lynxc` generates its `main`, which calls the build file's `build` with a new `LynxBuildContext`. With no arguments, the program prints the returned `LynxBuildInformation` as one line of JSON (version 1), after anything `build` printed; Den shows the earlier lines and reads the last. With `run <task>`, it runs that task alone and exits with 1 if the task throws.
+- **Caching.** `--dep-file` makes `lynxc` list the build file and every module it imports. Den keys the cached program on their contents, the compiler's version, and `LYNX_CC`, `LYNX_STDLIB`, and `CC`, and builds it again when one changes.
+- **Configuration.** The JSON becomes the same configuration as `lynx.yaml`, with the same validation and defaults. Settings the build API has no methods for (`Storage`, `Build`, `Source.Directories`) keep their defaults, so a build file's project uses global storage.
+- **Tasks.** Den runs each task as `<program> run <task>`, in the project directory, after the tasks it depends on, in the build file's order otherwise. A duplicate name, a dependency on a task that is not registered, or a cycle is an error before any task runs; a failing task stops the build. Tasks run before every `den build`, `run`, and `test`, before Den decides whether the project is up to date.
+- **Limits.** A build file cannot import packages yet, and a project configured by one cannot be published or edited with `den add`, `remove`, or `update`; dependencies whose directory has only a build file are not supported.
 
 ### 8.3 Lifecycle
 
@@ -376,7 +380,7 @@ Because the build file needs a working compiler, Den supports `lynx.yaml` first;
 6. Pass the final configuration to the compiler.
 7. Store reusable artifacts and metadata in `.lynx`.
 
-Build scripts run arbitrary code, so they need a trust model. Den announces when a build script is about to run, and should eventually support restricted permissions or sandboxing.
+Build scripts run arbitrary code, so they need a trust model. The first time a project's build file runs, Den says that it runs a program that can do anything the user can; restricted permissions or sandboxing should follow.
 
 **Open:** task inputs and outputs for incremental builds, cancellation, logging, and asynchronous tasks.
 

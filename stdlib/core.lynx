@@ -296,6 +296,12 @@ void __raise(integer kind, string message)
     }
 }
 
+/// Prints a line to standard error, for library modules (`printError` is lynx:core's own).
+export void __printError(string text)
+{
+    printError(text);
+}
+
 /// Reports an exception that reached the top of the program (Specification §5.2).
 void __reportUncaught(Exception error)
 {

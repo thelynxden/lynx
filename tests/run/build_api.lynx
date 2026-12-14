@@ -1,0 +1,61 @@
+// The build-file API (docs/TASKS.md T20.1), from the lynx:build module. Build files see
+// it without importing it; other modules import it.
+import { LynxBuildContext, LynxBuildInformation, BuildTask, BuildTaskContext, Optimization, OutputType, __runBuild } from "lynx:build";
+
+LynxBuildInformation configure(LynxBuildContext ctx)
+{
+    ctx.project()
+        .setName("Shop")
+        .setVersion("2.1.0")
+        .setDescription("A \"quoted\" shop");
+    ctx.compiler()
+        .setOptimization(Optimization.RELEASE)
+        .setOutput("out/");
+    ctx.output()
+        .setEntry("src/shop.lynx")
+        .setName("shop-server");
+    ctx.addDependency("json", "1.2.0");
+    ctx.addPathDependency("models", "../models");
+    ctx.addGitDependency("http", "https://example.com/http.git", "v3.0.0");
+
+    ctx.addTask("generate", task ->
+    {
+        println("generating for " + task.getProjectName());
+    });
+    ctx.addTask("check", new BuildTask()
+    {
+        @Override
+        public void run(BuildTaskContext task)
+        {
+            println("task " + task.getName() + " runs");
+        }
+    }).dependsOn("generate").dependsOn("lint");
+    ctx.addTask("fail", task ->
+    {
+        throw new InvalidStateException("nothing to do");
+    });
+    return ctx.createInformation();
+}
+
+LynxBuildInformation library(LynxBuildContext ctx)
+{
+    ctx.project().setName("Lib").setVersion("0.1.0");
+    ctx.output().setType(OutputType.LIBRARY);
+    return ctx.createInformation();
+}
+
+void main()
+{
+    LynxBuildInformation info = configure(new LynxBuildContext());
+    println(info.projectName());
+    println(info.toJson());
+    println(library(new LynxBuildContext()).toJson());
+
+    string[] none = [];
+    println(__runBuild(none, ctx -> library(ctx)));
+    println(__runBuild(["run", "generate"], ctx -> configure(ctx)));
+    println(__runBuild(["run", "check"], ctx -> configure(ctx)));
+    println(__runBuild(["run", "fail"], ctx -> configure(ctx)));
+    println(__runBuild(["run", "missing"], ctx -> configure(ctx)));
+    println(__runBuild(["what"], ctx -> configure(ctx)));
+}

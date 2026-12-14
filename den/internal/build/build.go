@@ -32,6 +32,9 @@ type Builder struct {
 	Resolver *deps.Resolver
 	// Release overrides the project's `Compiler.Optimization` with Release.
 	Release bool
+	// prepared is set once the build file's tasks ran and the dependencies resolved.
+	prepared bool
+	packages []*deps.Package
 	// Stdout gets progress; Stderr gets diagnostics.
 	Stdout, Stderr io.Writer
 }
@@ -65,6 +68,22 @@ func (b *Builder) Dependencies() ([]*deps.Package, error) {
 	if err := lock.Write(b.Project.Dir); err != nil {
 		return nil, err
 	}
+	return packages, nil
+}
+
+// prepare runs the build file's tasks, once, and resolves the dependencies.
+func (b *Builder) prepare() ([]*deps.Package, error) {
+	if b.prepared {
+		return b.packages, nil
+	}
+	if err := b.runTasks(); err != nil {
+		return nil, err
+	}
+	packages, err := b.Dependencies()
+	if err != nil {
+		return nil, err
+	}
+	b.prepared, b.packages = true, packages
 	return packages, nil
 }
 
@@ -108,7 +127,7 @@ func (b *Builder) Build() (string, bool, error) {
 	if cfg.Output.Type == "Library" {
 		return "", false, fmt.Errorf("%s is a library; build the projects that use it, or check it with `den test`", cfg.Project.Name)
 	}
-	packages, err := b.Dependencies()
+	packages, err := b.prepare()
 	if err != nil {
 		return "", false, err
 	}
@@ -150,7 +169,7 @@ func (b *Builder) Build() (string, bool, error) {
 
 // BuildTests compiles a program that runs the project's `@Test` functions.
 func (b *Builder) BuildTests() (string, error) {
-	packages, err := b.Dependencies()
+	packages, err := b.prepare()
 	if err != nil {
 		return "", err
 	}
@@ -182,7 +201,7 @@ type Test struct {
 
 // ListTests asks lynxc for the project's tests.
 func (b *Builder) ListTests() ([]Test, error) {
-	packages, err := b.Dependencies()
+	packages, err := b.prepare()
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +263,7 @@ func (b *Builder) lynxc(args ...string) error {
 			fmt.Fprintln(b.Stdout, line)
 			continue
 		}
-		if d.Severity == "warning" && !b.Project.Config.Build.Warnings {
+		if d.Severity == "warning" && b.Project.Config != nil && !b.Project.Config.Build.Warnings {
 			continue
 		}
 		fmt.Fprint(b.Stderr, d.Render(b.Project.Dir, style.Err))

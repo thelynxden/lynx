@@ -246,6 +246,7 @@ lynx/
 
 - `--emit-llvm PATH` writes the LLVM IR, `--emit-c PATH` the C, `--dump-ir` prints Lynx IR.
 - `--target TRIPLE` builds for another target (x64 or ARM64 on Windows, Linux, or macOS). Linking for another target needs Clang and the target's C libraries; `--emit-obj PATH` writes the object file without linking.
+- `--build-script` builds a `lynx.build.lynx` into the program Den runs it as (Architecture §8.2); `--dep-file PATH` also lists the files it is made from.
 
 **Debugging (T18.6):** debug builds with the LLVM backend carry line tables and variable descriptions: DWARF on Linux and macOS, CodeView with a `.pdb` file on Windows. To check by hand:
 

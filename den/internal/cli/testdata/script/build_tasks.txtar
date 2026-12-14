@@ -1,0 +1,82 @@
+[!lynxc] skip 'lynxc is not built'
+
+# Tasks run after the tasks they depend on, whatever order they were added in.
+cd ordered
+exec den build
+stdout 'Running task clean\ncleaning\nRunning task generate\ngenerating\nRunning task compile\ncompiling'
+stdout 'Compiling ordered'
+
+# A failing task stops the build: later tasks do not run and nothing is compiled.
+cd ../failing
+! exec den build
+stderr 'error: task `generate` failed: .*no schema found'
+stderr 'task `generate` failed, so the build stopped'
+! stdout 'Running task compile'
+! stdout 'Compiling failing'
+
+# Tasks that depend on each other in a cycle are an error before any task runs.
+cd ../cyclic
+! exec den build
+stderr 'tasks depend on each other in a cycle: a -> b -> c -> a'
+! stdout 'Running task'
+
+# So is a dependency on a task the build file does not register.
+cd ../unknown
+! exec den build
+stderr 'task `a` depends on `missing`, which is not a task'
+
+# A build file with errors is reported like a program with errors.
+cd ../broken
+! exec den build
+stderr 'lynx.build.lynx'
+stderr 'error'
+
+-- ordered/lynx.build.lynx --
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    ctx.project().setName("ordered").setVersion("1.0.0");
+    ctx.addTask("compile", task -> println("compiling")).dependsOn("generate");
+    ctx.addTask("generate", task -> println("generating")).dependsOn("clean");
+    ctx.addTask("clean", task -> println("cleaning"));
+    return ctx.createInformation();
+}
+-- ordered/src/main.lynx --
+void main()
+{
+}
+-- failing/lynx.build.lynx --
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    ctx.project().setName("failing").setVersion("1.0.0");
+    ctx.addTask("generate", task ->
+    {
+        throw new InvalidStateException("no schema found");
+    });
+    ctx.addTask("compile", task -> println("compiling")).dependsOn("generate");
+    return ctx.createInformation();
+}
+-- failing/src/main.lynx --
+void main()
+{
+}
+-- cyclic/lynx.build.lynx --
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    ctx.project().setName("cyclic").setVersion("1.0.0");
+    ctx.addTask("a", task -> println("a")).dependsOn("b");
+    ctx.addTask("b", task -> println("b")).dependsOn("c");
+    ctx.addTask("c", task -> println("c")).dependsOn("a");
+    return ctx.createInformation();
+}
+-- unknown/lynx.build.lynx --
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    ctx.project().setName("unknown").setVersion("1.0.0");
+    ctx.addTask("a", task -> println("a")).dependsOn("missing");
+    return ctx.createInformation();
+}
+-- broken/lynx.build.lynx --
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    return 42;
+}
