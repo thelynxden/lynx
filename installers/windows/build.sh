@@ -17,7 +17,12 @@ if [ ! -f "$envar/Plugins/x86-unicode/EnVar.dll" ]; then
     rm -rf "$envar" && mkdir -p "$envar"
     curl -fsSL -o "$envar/EnVar.zip" "$envar_url"
     echo "$envar_sha256  $envar/EnVar.zip" | sha256sum -c -
-    unzip -q "$envar/EnVar.zip" -d "$envar"
+    # Git Bash on the CI runners has no unzip; PowerShell can extract it.
+    if command -v unzip >/dev/null; then
+        unzip -q "$envar/EnVar.zip" -d "$envar"
+    else
+        powershell -NoProfile -Command "Expand-Archive -Force -Path '$(cygpath -w "$envar/EnVar.zip")' -DestinationPath '$(cygpath -w "$envar")'"
+    fi
 fi
 
 win() { cygpath -w "$1" 2>/dev/null || echo "$1"; }

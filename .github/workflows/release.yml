@@ -92,8 +92,10 @@ jobs:
         if: runner.os == 'Windows'
         with:
           arch: ${{ matrix.msvc }}
+      # A first build from source takes about an hour; anything much longer is stuck.
       - name: Install LLVM
         id: llvm
+        timeout-minutes: 150
         run: bash .github/scripts/install-llvm.sh
       - uses: actions/cache/save@v4
         if: steps.llvm-cache.outputs.cache-hit != 'true' && steps.llvm.outputs.cache == 'true'

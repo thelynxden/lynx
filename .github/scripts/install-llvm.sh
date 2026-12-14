@@ -16,6 +16,10 @@ build_tools() {
     local tools="${LLVM_DIR:-$HOME/.lynx-llvm}/tools"
     export PATH="$tools/cmake/bin:$tools:$PATH"
     command -v cmake >/dev/null && command -v ninja >/dev/null && return
+    if [ "$(uname -s)" = Darwin ]; then
+        brew install cmake ninja
+        return
+    fi
     [ "$(uname -s)" = Linux ] || { echo "install CMake and Ninja" >&2; exit 1; }
     local arch cmake_arch ninja_zip
     arch="$(uname -m)"
@@ -85,30 +89,37 @@ case "$(uname -s)" in
 Darwin)
     # Homebrew's llvm is the newest release; llvm@23 once a newer major version ships.
     # Runner images can have an older llvm, and a Homebrew that does not update itself, so
-    # every candidate's version is checked, and LLVM is built when none is 23.1.
+    # every candidate's version is checked. Homebrew is used only where it has a prebuilt
+    # bottle: without one (Intel Macs), it would compile LLVM itself, for hours and without
+    # output. Otherwise LLVM is built from source like on Linux, once, and cached.
     version_of() { "$1/bin/llvm-config" --version 2>/dev/null || true; }
+    bottled() { brew ruby -e "exit(Formula['$1'].bottled? ? 0 : 1)" >/dev/null 2>&1; }
     prefix=""
+    case "$(version_of "$dir")" in
+    23.1.*) prefix="$dir" ;;
+    esac
     for formula in llvm@23 llvm; do
-        brew install "$formula" 2>&1 | tail -2 || true
+        [ -z "$prefix" ] || break
+        if ! brew list "$formula" >/dev/null 2>&1; then
+            bottled "$formula" || { echo "Homebrew $formula: no bottle here"; continue; }
+            brew install "$formula" || true
+        fi
         candidate="$(brew --prefix "$formula" 2>/dev/null || true)"
         found="$(version_of "$candidate")"
         echo "Homebrew $formula: ${found:-none} in ${candidate:-nowhere}"
         case "$found" in
-        23.1.*)
-            prefix="$candidate"
-            break
-            ;;
+        23.1.*) prefix="$candidate" ;;
         esac
     done
-    if [ -z "$prefix" ]; then
-        brew update >/dev/null 2>&1 && brew upgrade llvm 2>&1 | tail -2 || true
+    if [ -z "$prefix" ] && brew update >/dev/null 2>&1 && bottled llvm; then
+        brew upgrade llvm || true
         case "$(version_of "$(brew --prefix llvm 2>/dev/null)")" in
         23.1.*) prefix="$(brew --prefix llvm)" ;;
         esac
     fi
     if [ -z "$prefix" ]; then
-        echo "Homebrew has no LLVM 23.1 here; building it"
-        [ -x "$dir/bin/llvm-config" ] || build_from_source
+        echo "Homebrew has no LLVM 23.1 bottle here; building it"
+        build_from_source
         prefix="$dir"
     fi
     ;;
