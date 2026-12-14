@@ -9,15 +9,56 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Linux and macOS run on Namespace runners (profiles namespace-profile-lynxrunner and
+  # namespace-profile-lynx-macos) while Namespace reports them working, and on GitHub-hosted
+  # runners otherwise: when its status page shows a problem with GitHub runners or that
+  # machine type, or cannot be reached. Windows always uses GitHub's runner. Pull requests
+  # from forks use GitHub's runners, so outside code does not run on paid machines.
+  runners:
+    name: Pick runners
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.pick.outputs.os }}
+    steps:
+      - id: pick
+        env:
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          linux=ubuntu-latest
+          macos=macos-latest
+          if [ "$FORK" = true ]; then
+            echo "A pull request from a fork: GitHub-hosted runners"
+          elif summary=$(curl -fsSL -m 20 https://namespace-status.com/api/v2/summary.json); then
+            # Every named component must be operational.
+            up() {
+              for component in "$@"; do
+                status=$(jq -r --arg c "$component" '.components[] | select(.name == $c) | .status' <<<"$summary")
+                [ "$status" = operational ] || { echo "Namespace: $component is ${status:-missing}"; return 1; }
+              done
+            }
+            if up "GitHub Runners" "Linux amd64"; then
+              linux=namespace-profile-lynxrunner
+            else
+              echo "::notice::Namespace has issues with Linux runners: using ubuntu-latest"
+            fi
+            if up "GitHub Runners" "MacOS arm64"; then
+              macos=namespace-profile-lynx-macos
+            else
+              echo "::notice::Namespace has issues with macOS runners: using macos-latest"
+            fi
+          else
+            echo "::warning::Namespace's status page cannot be reached: using GitHub-hosted runners"
+          fi
+          echo "Linux: $linux; macOS: $macos; Windows: windows-latest"
+          echo "os=[\"windows-latest\", \"$macos\", \"$linux\"]" >> "$GITHUB_OUTPUT"
+
   rust:
     name: Rust (${{ matrix.os }})
+    needs: runners
     strategy:
       fail-fast: false
       matrix:
-        # Linux runs on GitHub-hosted Ubuntu while the self-hosted lynx-runner is offline. To
-        # bring it back, use '["windows-latest", "macos-latest", "lynx-runner"]' for pushes and
-        # keep ubuntu-latest for pull requests from forks, so outside code never runs there.
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: ${{ fromJSON(needs.runners.outputs.os) }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +67,7 @@ jobs:
       # Earlier versions of install-llvm.sh extracted LLVM's sources into /tmp and left them
       # behind when they failed, filling /tmp on the self-hosted runner.
       - name: Remove leftover LLVM sources from /tmp
-        if: runner.environment == 'self-hosted' && runner.os == 'Linux'
+        if: matrix.os == 'lynx-runner'
         shell: bash
         working-directory: .
         run: |
@@ -52,11 +93,11 @@ jobs:
           fi
           rustup show active-toolchain || rustup toolchain install
       # LLVM for the LLVM backend (T18.1), built from source on Windows and Linux the first
-      # time: GitHub-hosted runners cache it, the self-hosted runner keeps it in its home.
-      # The cache is saved right after the build, so a later failing step does not lose it.
+      # time, then cached (Namespace runners use the same cache). The cache is saved right
+      # after the build, so a later failing step does not lose it.
       - uses: actions/cache/restore@v4
         id: llvm-cache
-        if: runner.environment == 'github-hosted' && runner.os != 'macOS'
+        if: runner.os != 'macOS'
         with:
           path: ~/.lynx-llvm
           key: llvm-23.1.7-src-${{ runner.os }}-${{ runner.arch }}
@@ -66,7 +107,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/install-llvm.sh
       - uses: actions/cache/save@v4
-        if: runner.environment == 'github-hosted' && runner.os != 'macOS' && steps.llvm-cache.outputs.cache-hit != 'true'
+        if: runner.os != 'macOS' && steps.llvm-cache.outputs.cache-hit != 'true'
         with:
           path: ~/.lynx-llvm
           key: llvm-23.1.7-src-${{ runner.os }}-${{ runner.arch }}
@@ -116,13 +157,11 @@ jobs:
 
   den:
     name: Den (${{ matrix.os }})
+    needs: runners
     strategy:
       fail-fast: false
       matrix:
-        # Linux runs on GitHub-hosted Ubuntu while the self-hosted lynx-runner is offline. To
-        # bring it back, use '["windows-latest", "macos-latest", "lynx-runner"]' for pushes and
-        # keep ubuntu-latest for pull requests from forks, so outside code never runs there.
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: ${{ fromJSON(needs.runners.outputs.os) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -134,7 +173,7 @@ jobs:
       # Earlier versions of install-llvm.sh extracted LLVM's sources into /tmp and left them
       # behind when they failed, filling /tmp on the self-hosted runner.
       - name: Remove leftover LLVM sources from /tmp
-        if: runner.environment == 'self-hosted' && runner.os == 'Linux'
+        if: matrix.os == 'lynx-runner'
         shell: bash
         working-directory: .
         run: |
