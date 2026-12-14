@@ -71,8 +71,8 @@ fn test_all() -> Result<(), String> {
 
 /// How much slower than the C backend the LLVM backend may be on any benchmark.
 const BENCH_TOLERANCE: f64 = 1.25;
-/// Runs per build; the fastest counts.
-const BENCH_RUNS: usize = 5;
+/// Runs per build, alternating between the backends; the fastest counts.
+const BENCH_RUNS: usize = 7;
 
 /// Builds each program in benches/ with both backends in release mode, checks that they
 /// print the same, and fails when LLVM is more than `BENCH_TOLERANCE` times slower.
@@ -99,7 +99,7 @@ fn bench() -> Result<(), String> {
     );
     for program in &programs {
         let name = program.file_stem().unwrap().to_string_lossy().into_owned();
-        let mut results = Vec::new();
+        let mut exes = Vec::new();
         for backend in ["c", "llvm"] {
             let exe = out
                 .join(format!("{name}-{backend}"))
@@ -108,20 +108,22 @@ fn bench() -> Result<(), String> {
                 .args(["build", "--release", "--backend", backend, "-o"])
                 .arg(&exe)
                 .arg(program))?;
-            let mut best = f64::MAX;
-            let mut output = Vec::new();
-            for _ in 0..BENCH_RUNS {
+            exes.push((backend, exe));
+        }
+        // The backends take turns, so a slow moment on a shared machine hits both.
+        let mut results = vec![(f64::MAX, Vec::new()); exes.len()];
+        for _ in 0..BENCH_RUNS {
+            for ((backend, exe), (best, output)) in exes.iter().zip(results.iter_mut()) {
                 let start = std::time::Instant::now();
-                let result = Command::new(&exe)
+                let result = Command::new(exe)
                     .output()
                     .map_err(|e| format!("cannot run {}: {e}", exe.display()))?;
-                best = best.min(start.elapsed().as_secs_f64() * 1000.0);
+                *best = best.min(start.elapsed().as_secs_f64() * 1000.0);
                 if !result.status.success() {
                     return Err(format!("{name} ({backend}) failed: {result:?}"));
                 }
-                output = result.stdout;
+                *output = result.stdout;
             }
-            results.push((best, output));
         }
         if results[0].1 != results[1].1 {
             return Err(format!(

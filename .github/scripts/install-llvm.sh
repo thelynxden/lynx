@@ -49,7 +49,8 @@ build_from_source() {
     local base="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
     [ "$windows" = 1 ] && base="$(cygpath -u "$base")"
     work="$(mktemp -d "$base/llvm-src.XXXXXX")"
-    trap 'rm -rf "$work"' EXIT
+    # Keeping the exit status: macOS's bash 3.2 would otherwise exit with the trap's.
+    trap 'status=$?; rm -rf "$work"; exit $status' EXIT
     export TMPDIR="$work" TMP="$work" TEMP="$work"
     echo "Building LLVM $version from source into $dir (once per runner)"
     # Only what the LLVM build reads (it needs libc/ for shared headers). Three files in
@@ -73,7 +74,7 @@ build_from_source() {
         extra=(-DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
             -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL -DLLVM_ENABLE_DIA_SDK=OFF)
     fi
-    cmake -S "$work/llvm" -B "$work/build" -G Ninja "${extra[@]}" \
+    cmake -S "$work/llvm" -B "$work/build" -G Ninja ${extra[@]+"${extra[@]}"} \
         -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$dir" \
         -DLLVM_TARGETS_TO_BUILD="X86;AArch64" -DLLVM_ENABLE_PROJECTS="" \
         -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \

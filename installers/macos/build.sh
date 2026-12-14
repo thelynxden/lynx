@@ -18,7 +18,7 @@ case "$name" in
 *) echo "build.sh: unknown architecture in $name" >&2; exit 1 ;;
 esac
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+trap 'status=$?; rm -rf "$work"; exit $status' EXIT
 
 root="$work/root/usr/local/lynx"
 mkdir -p "$root"
@@ -37,5 +37,5 @@ sign=()
 if [ -n "${APPLE_INSTALLER_IDENTITY:-}" ]; then
     sign=(--sign "$APPLE_INSTALLER_IDENTITY" --timestamp)
 fi
-productbuild --distribution "$work/distribution.xml" --package-path "$work" "${sign[@]}" "$package"
+productbuild --distribution "$work/distribution.xml" --package-path "$work" ${sign[@]+"${sign[@]}"} "$package"
 echo "$package"

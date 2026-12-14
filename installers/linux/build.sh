@@ -15,7 +15,7 @@ case "$name" in
 *) echo "build.sh: unknown architecture in $name" >&2; exit 1 ;;
 esac
 config="$(mktemp)"
-trap 'rm -f "$config"' EXIT
+trap 'status=$?; rm -f "$config"; exit $status' EXIT
 sed -e "s|\${STAGE}|$STAGE|g" -e "s|\${VERSION}|$VERSION|g" -e "s|\${ARCH}|$ARCH|g" \
     "$(dirname "$0")/nfpm.yaml" >"$config"
 for packager in deb rpm apk archlinux; do

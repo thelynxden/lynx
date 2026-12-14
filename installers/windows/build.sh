@@ -33,5 +33,5 @@ if [ -n "${LYNX_SIGN_COMMAND:-}" ]; then
     sign=(-DSIGN="$LYNX_SIGN_COMMAND")
 fi
 makensis -V2 -DVERSION="$version" -DARCH="$arch" -DSTAGE="$(win "$stage")" \
-    -DENVAR="$(win "$envar")" -DOUTFILE="$(win "$setup")" "${sign[@]}" "$(win "$here/lynx.nsi")"
+    -DENVAR="$(win "$envar")" -DOUTFILE="$(win "$setup")" ${sign[@]+"${sign[@]}"} "$(win "$here/lynx.nsi")"
 echo "$setup"
