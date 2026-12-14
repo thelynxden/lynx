@@ -84,18 +84,25 @@ windows=0
 case "$(uname -s)" in
 Darwin)
     # Homebrew's llvm is the newest release; llvm@23 once a newer major version ships.
-    # Runner images can have an older llvm, and a Homebrew that does not update itself.
+    # Runner images can have an older llvm, and a Homebrew that does not update itself, so
+    # every candidate's version is checked, and LLVM is built when none is 23.1.
     version_of() { "$1/bin/llvm-config" --version 2>/dev/null || true; }
     prefix=""
-    if brew list llvm@23 >/dev/null 2>&1 || brew install llvm@23 2>/dev/null; then
-        prefix="$(brew --prefix llvm@23)"
-    else
-        brew list llvm >/dev/null 2>&1 || brew install llvm || true
-        case "$(version_of "$(brew --prefix llvm)")" in
-        23.1.*) ;;
-        *) brew update && brew upgrade llvm || true ;;
+    for formula in llvm@23 llvm; do
+        brew install "$formula" 2>&1 | tail -2 || true
+        candidate="$(brew --prefix "$formula" 2>/dev/null || true)"
+        found="$(version_of "$candidate")"
+        echo "Homebrew $formula: ${found:-none} in ${candidate:-nowhere}"
+        case "$found" in
+        23.1.*)
+            prefix="$candidate"
+            break
+            ;;
         esac
-        case "$(version_of "$(brew --prefix llvm)")" in
+    done
+    if [ -z "$prefix" ]; then
+        brew update >/dev/null 2>&1 && brew upgrade llvm 2>&1 | tail -2 || true
+        case "$(version_of "$(brew --prefix llvm 2>/dev/null)")" in
         23.1.*) prefix="$(brew --prefix llvm)" ;;
         esac
     fi
