@@ -92,22 +92,23 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
           rustup show active-toolchain || rustup toolchain install
-      # LLVM for the LLVM backend (T18.1), built from source on Windows and Linux the first
-      # time, then cached (Namespace runners use the same cache). The cache is saved right
-      # after the build, so a later failing step does not lose it.
+      # LLVM for the LLVM backend (T18.1), built from source on Windows and Linux (and on
+      # macOS when Homebrew cannot provide it) the first time, then cached; Namespace runners
+      # use the same cache. It is saved right after the build, so a later failing step does
+      # not lose it.
       - uses: actions/cache/restore@v4
         id: llvm-cache
-        if: runner.os != 'macOS'
         with:
           path: ~/.lynx-llvm
           key: llvm-23.1.7-src-${{ runner.os }}-${{ runner.arch }}
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - name: Install LLVM
+        id: llvm
         shell: bash
         run: bash .github/scripts/install-llvm.sh
       - uses: actions/cache/save@v4
-        if: runner.os != 'macOS' && steps.llvm-cache.outputs.cache-hit != 'true'
+        if: steps.llvm-cache.outputs.cache-hit != 'true' && steps.llvm.outputs.cache == 'true'
         with:
           path: ~/.lynx-llvm
           key: llvm-23.1.7-src-${{ runner.os }}-${{ runner.arch }}

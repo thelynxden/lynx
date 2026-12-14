@@ -84,15 +84,26 @@ windows=0
 case "$(uname -s)" in
 Darwin)
     # Homebrew's llvm is the newest release; llvm@23 once a newer major version ships.
-    # Runner images can have an older llvm installed, which `install` leaves alone.
-    if ! brew list llvm@23 >/dev/null 2>&1 && ! brew install llvm@23 2>/dev/null; then
-        brew list llvm >/dev/null 2>&1 || brew install llvm
-        case "$("$(brew --prefix llvm)/bin/llvm-config" --version)" in
+    # Runner images can have an older llvm, and a Homebrew that does not update itself.
+    version_of() { "$1/bin/llvm-config" --version 2>/dev/null || true; }
+    prefix=""
+    if brew list llvm@23 >/dev/null 2>&1 || brew install llvm@23 2>/dev/null; then
+        prefix="$(brew --prefix llvm@23)"
+    else
+        brew list llvm >/dev/null 2>&1 || brew install llvm || true
+        case "$(version_of "$(brew --prefix llvm)")" in
         23.1.*) ;;
-        *) brew upgrade llvm ;;
+        *) brew update && brew upgrade llvm || true ;;
+        esac
+        case "$(version_of "$(brew --prefix llvm)")" in
+        23.1.*) prefix="$(brew --prefix llvm)" ;;
         esac
     fi
-    prefix="$(brew --prefix llvm@23 2>/dev/null || brew --prefix llvm)"
+    if [ -z "$prefix" ]; then
+        echo "Homebrew has no LLVM 23.1 here; building it"
+        [ -x "$dir/bin/llvm-config" ] || build_from_source
+        prefix="$dir"
+    fi
     ;;
 MINGW* | MSYS* | CYGWIN*)
     windows=1
@@ -112,6 +123,10 @@ case "$found" in
 esac
 echo "LLVM $found in $prefix; system libraries: $("$prefix/bin/llvm-config" --system-libs)"
 echo "LLVM_SYS_231_PREFIX=$prefix" >> "$GITHUB_ENV"
+# Whether the LLVM directory (which CI caches) holds this LLVM.
+if [ "$prefix" = "$dir" ] || [ "$prefix" = "$(cygpath -w "$dir" 2>/dev/null)" ]; then
+    echo "cache=true" >> "${GITHUB_OUTPUT:-/dev/null}"
+fi
 
 # The self-hosted runner sets LLVM_SYS_231_FFI_WORKAROUND where cargo sees it (not in
 # this shell), so llvm-sys links libffi, which is installed there without the development
