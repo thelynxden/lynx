@@ -577,10 +577,28 @@ pub fn find_c_compiler_for(target: Option<&str>) -> Result<CCompiler, String> {
     let Some(target) = target.filter(|t| *t != host) else {
         return find_c_compiler();
     };
+    // On Windows, `LIB` and `INCLUDE` from a developer prompt name the host's libraries;
+    // Clang needs the target architecture's, which Visual Studio's own tools have.
+    #[cfg(windows)]
+    let target_envs: Vec<(OsString, OsString)> = if target.ends_with("windows-msvc") {
+        let arch = target.split('-').next().unwrap_or_default();
+        cc::windows_registry::find(arch, "cl.exe")
+            .map(|command| {
+                command
+                    .get_envs()
+                    .filter_map(|(k, v)| Some((k.to_owned(), v?.to_owned())))
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    #[cfg(not(windows))]
+    let target_envs: Vec<(OsString, OsString)> = Vec::new();
     let cross = |program: OsString| CCompiler {
         flavor: Flavor::Gnu,
         program,
-        envs: Vec::new(),
+        envs: target_envs.clone(),
         args: vec![format!("--target={target}").into()],
     };
     if let Some(program) = std::env::var_os("LYNX_CC") {
