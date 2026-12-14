@@ -247,7 +247,8 @@ jobs:
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           bash installers/packages/manifests.sh "$version" dist http://127.0.0.1:8765 manifests
-          (cd dist && nohup python3 -m http.server 8765 >/dev/null 2>&1 &) || (cd dist && nohup python -m http.server 8765 >/dev/null 2>&1 &)
+          for python in python3 python; do "$python" -c 'import http.server' 2>/dev/null && break; done
+          (cd dist && nohup "$python" -m http.server 8765 >/dev/null 2>&1 &)
           sleep 2
       - name: Scoop
         if: matrix.manager == 'scoop'
@@ -273,8 +274,31 @@ jobs:
           winget --version
           winget settings --enable LocalManifestFiles
           ./installers/smoke/windows.ps1 -Winget ./manifests/winget -Mode CurrentUser -Version ${{ steps.manifests.outputs.version }}
+
+  packages-homebrew:
+    name: Package managers (homebrew)
+    needs: [runners, build-linux, build-macos]
+    runs-on: ${{ needs.runners.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: installers
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Write manifests for a local server
+        id: manifests
+        run: |
+          mv dist/installers/* dist/
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          bash installers/packages/manifests.sh "$version" dist http://127.0.0.1:8765 manifests
+          for python in python3 python; do "$python" -c 'import http.server' 2>/dev/null && break; done
+          (cd dist && nohup "$python" -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
       - name: Homebrew
-        if: matrix.manager == 'homebrew'
         run: |
           brew tap-new --no-git lynx/local
           cp manifests/homebrew/lynx.rb "$(brew --repository)/Library/Taps/lynx/homebrew-local/Formula/"
@@ -283,11 +307,6 @@ jobs:
           sh installers/smoke/check.sh ${{ steps.manifests.outputs.version }}
           brew uninstall lynx/local/lynx
           ! command -v lynxc
-      - uses: actions/upload-artifact@v4
-        if: matrix.manager == 'homebrew'
-        with:
-          name: manifests-local
-          path: manifests
 
   publish:
     name: Publish
