@@ -1,6 +1,6 @@
 # Lynx — Standard Library
 
-**Status:** Draft 0.1 (Phase 16)  
+**Status:** Draft 0.2 (Phases 16 and 19)  
 **Language:** [Specification.md](Specification.md) · **Design:** [Architecture.md](Architecture.md) §2.3 · **Work plan:** [TASKS.md](TASKS.md)
 
 The modules that ship with Lynx, written in Lynx in `stdlib/`. Their declarations are the reference; this page summarizes them. Modules are imported with the `lynx:` prefix, except `lynx:core`, whose exports every module sees (Specification §5.3).
@@ -12,6 +12,7 @@ The modules that ship with Lynx, written in Lynx in `stdlib/`. Their declaration
 - `Iterable<T>` (`iterator()`) and `Iterator<T>` (`hasNext()`, `next()`), which for-each loops use (Specification §16.2).
 - Functional interfaces: `Action` (`run()`), `Function<T, R>` (`apply`), `Predicate<T>` (`test`), `Supplier<T>` (`get`), `Consumer<T>` (`accept`).
 - The annotations of Specification §22.4.
+- `Task<T>` (Specification §21.1): `new Task<T>()`, `complete`, `fail`, `isDone`, `isFailed`, `wait`. `async` functions return tasks, and each thread's event loop is part of lynx:core.
 
 Methods every value has (Specification §4.5):
 
@@ -73,3 +74,28 @@ Paths are strings with `/` between parts (Windows also accepts `\`).
 - `@Test` (Specification §22.4).
 - `assertEquals`, `assertNotEquals`, `assertTrue`, `assertFalse`, `assertNull`, `assertThrows` (returns the exception), and `fail`, which throw `AssertionException`. A failed `assertEquals` reports both values: `expected: 5, actual: 4`.
 - `TestRunner`: `run(name, test)` reports `PASS` or `FAIL` for each test, and `finish()` prints a summary and returns the exit code. `den test` will generate a program that uses it (T17.8).
+
+## `lynx:async`
+
+- `delay(milliseconds)`: a `Task<void>` that finishes after that long.
+- `all(tasks)`: a task of every task's value, as a `List`, in order; it fails with the first failure in order.
+- `Timer.every(milliseconds, action)`: runs `action` repeatedly until `cancel()`; `stopped()` finishes when it has stopped.
+
+## `lynx:threading`
+
+- `Thread.start(action)`, `join()` (rethrows what the action threw), `Thread.sleep(milliseconds)`; `ThreadException` when a thread cannot start.
+- `Mutex`: `lock`, `unlock`, `tryLock`, `withLock(action)`. Not reentrant.
+- `AtomicLong`: `get`, `set`, `add`, `increment`, `compareAndSet`, sequentially consistent.
+- The rules for sharing data between threads are in Specification §21.3.
+
+## `lynx:networking`
+
+- `TcpListener.listen(host, port)`, `port()`, `accept()`, `close()`.
+- `TcpStream.connect(host, port)`, `read(max)`, `readAll()`, `write(data)`, `close()`.
+- `NetworkException`. Reads and writes are `async`; Specification §21.4.
+
+## `lynx:http`
+
+- `Http.get(url)`, `Http.post(url, body)`, `Http.send(method, url, body)`: an `HttpResponse` (`status`, `headers` by lowercase name, `body`, `header(name)`).
+- `HttpServer.listen(host, port, handler)`: the handler gives an `HttpResponse` for each `HttpRequest` (`method`, `path`, `headers`, `body`); `port()`, `close()`, `stopped()`.
+- Plain HTTP only: `https` throws `NetworkException` until TLS arrives (Specification §21.5).

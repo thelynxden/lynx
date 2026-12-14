@@ -310,13 +310,13 @@ Can start once Phase 5 is complete.
 
 ## Phase 19 — Async and concurrency
 
-- [ ] **T19.1** `Task<T>`, `async` functions lowered to state machines, `await`, exceptions passing through `await`, and tasks starting immediately (§21.1). *Test:* run tests with a deterministic single-threaded executor.
-- [ ] **T19.2** Runtime executor: single-threaded first, then a thread pool; `async main`. Register threads with the GC. *Test:* stress test with 100,000 tasks.
-- [ ] **T19.3** `task.wait()`, and the warning for using it inside `async` functions. *Test:* run and warning tests.
-- [ ] **T19.4** `lynx:async`: `Task.all`, `Task.delay`, timers. *Test:* library tests.
-- [ ] **T19.5** `lynx:threading`: threads, mutexes, atomics. Write down the data-race rules (open in Spec §21.2) before this task. *Test:* library tests.
-- [ ] **T19.6** `lynx:networking`: non-blocking sockets on IOCP (Windows), kqueue (macOS), and epoll (Linux). *Test:* loopback echo-server tests on all three platforms.
-- [ ] **T19.7** `lynx:http` client and server. Decide how TLS is provided before starting. *Test:* tests against a local server; example 11 against a local endpoint.
+- [x] **T19.1** `Task<T>`, `async` functions lowered to state machines, `await`, exceptions passing through `await`, and tasks starting immediately (§21.1). *Test:* run tests with a deterministic single-threaded executor.
+- [x] **T19.2** Runtime executor: single-threaded first, then a thread pool; `async main`. Register threads with the GC. *Test:* stress test with 100,000 tasks. *Done as decided for Phase 19:* an event loop per thread (written in Lynx, in lynx:core) plus real threads (T19.5); a thread-pool executor stays open (Specification §21.5).
+- [x] **T19.3** `task.wait()`, and the warning for using it inside `async` functions. *Test:* run and warning tests.
+- [x] **T19.4** `lynx:async`: `Task.all`, `Task.delay`, timers. *Test:* library tests. *Done as* the functions `all` and `delay` and the class `Timer`, since `Task` itself is in lynx:core.
+- [x] **T19.5** `lynx:threading`: threads, mutexes, atomics. Write down the data-race rules (open in Spec §21.2) before this task. *Test:* library tests.
+- [x] **T19.6** `lynx:networking`: non-blocking sockets on IOCP (Windows), kqueue (macOS), and epoll (Linux). *Test:* loopback echo-server tests on all three platforms.
+- [x] **T19.7** `lynx:http` client and server. Decide how TLS is provided before starting. *Test:* tests against a local server; example 11 against a local endpoint.
 
 ## Phase 20 — Programmatic builds
 
@@ -381,8 +381,8 @@ Each must be settled, and the specification updated, before the task that needs 
 | Decision | Spec | Needed before |
 |---|---|---|
 | ~~Interface dispatch strategy~~ (decided: per-class interface tables, Architecture §4.1) | §12 | T8.8 |
-| Data-race memory model | §21.2 | T19.5 |
-| TLS provider for `lynx:http` | — | T19.7 |
+| ~~Data-race memory model~~ (decided: memory-safe races, §21.3) | §21.3 | T19.5 |
+| ~~TLS provider for `lynx:http`~~ (decided: a bundled library, later; HTTP only for now, §21.5) | §21.5 | T19.7 |
 | ~~Registry protocol~~ (decided: static files with `index.json`, [Registry.md](Registry.md)) | Architecture §2.2 | T17.15 |
 | Mutating struct methods | §13.3 | Optional: `lynx:collections` (T16.3) is built from classes and did not need them |
 | Enums with data and pattern matching | §14 | Optional; after Phase 16 |

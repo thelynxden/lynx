@@ -1194,17 +1194,49 @@ async Task<void> main()
 }
 ```
 
-- An `async` function's declared return type is `Task<T>`. Its body returns a `T`.
-- `await` can only be used inside an `async` function. It suspends the function until the task completes, then yields the task's value or rethrows its exception.
-- Calling an `async` function starts it immediately and returns a running `Task<T>`, as in C# and JavaScript (unlike Rust, where futures do nothing until awaited).
-- Synchronous code can block on a task with `task.wait()`. Doing so inside an `async` function produces a warning.
+- An `async` function's declared return type is `Task<T>`. Its body returns a `T`; for `Task<void>` it returns nothing. Methods (of classes and structs) and generic functions can be `async`; abstract methods and lambdas cannot.
+- `await` can only be used directly inside an `async` function (not in a lambda within one). It suspends the function until the task completes, then yields the task's value or rethrows its exception. `try`, `catch`, and `finally` work across `await`.
+- Calling an `async` function starts it immediately and returns a running `Task<T>`, as in C# and JavaScript (unlike Rust, where futures do nothing until awaited). It runs until its first `await` of an unfinished task.
+- Synchronous code can block on a task with `task.wait()`, which runs the event loop until the task finishes. Doing so inside an `async` function produces a warning (E0150).
 - The compiler turns each `async` function into a state machine; suspending does not block a thread.
+
+`Task<T>` (lynx:core):
+
+| Member | Meaning |
+|---|---|
+| `new Task<T>()` | A task that has not finished, for code that finishes it itself |
+| `complete(value)`, `complete()` | Finishes it with a value (`complete()` for `Task<void>`); finishing a finished task throws `InvalidStateException` |
+| `fail(exception)` | Finishes it with an exception |
+| `isDone()`, `isFailed()` | Whether it has finished, and whether by throwing |
+| `wait()` | Blocks until it finishes; returns its value or throws its exception |
 
 ### 21.2 Executor
 
-The runtime starts a default executor when the first task is created. An `async main` runs on it, and the program exits when `main`'s task completes. Combinators such as `Task.all` and `Task.delay` live in `lynx:async`.
+Each thread has an event loop, made the first time a task there needs it. It runs continuations in the order tasks finish, then waits for the next timer or network operation. An `async main` runs on the main thread's loop, and the program exits when `main`'s task completes, even if other tasks are still waiting; an exception that escapes it is reported like any uncaught exception (§5.2). `task.wait()` runs the same loop.
 
-**Open:** threads and thread pools, the data-race memory model, task cancellation, structured concurrency, and thread affinity.
+Tasks belong to the thread that made them: awaiting, waiting for, or finishing a task from another thread is a race (§21.3). lynx:async has `delay(milliseconds)`, `all(tasks)` (a task of every value, in order), and `Timer.every(milliseconds, action)`. Timers finish in the order they are due, and those due together in the order they started.
+
+### 21.3 Threads and data races
+
+lynx:threading starts threads (`Thread.start(action)`, `join()`, `Thread.sleep`), and has `Mutex` (`lock`, `unlock`, `tryLock`, `withLock`; not reentrant) and `AtomicLong` (`get`, `set`, `add`, `increment`, `compareAndSet`). `join()` rethrows what the thread's action threw.
+
+Threads share every object. The rules for sharing:
+
+- **Synchronization:** unlocking a mutex happens before the next lock of it; every atomic operation is sequentially consistent (all threads agree on one order of them); `Thread.start` happens after everything before it in the starting thread, and everything a thread did happens before `join()` returns. What one thread writes before such an edge, another reads after it.
+- **Data races** are two accesses to the same variable, field, or array element from different threads, at least one a write, with no such edge between them. A race is a bug, but it is not undefined behavior: the program stays memory-safe, as in Java and Go. A racy read returns some value that was written to that location. References and values up to 64 bits are never torn; a `string` or a struct can mix the parts of different writes.
+- The runtime's own state (exception handling, stack traces, the event loop, open files) is safe to use from every thread.
+
+### 21.4 Networking
+
+lynx:networking has TCP connections: `TcpListener.listen(host, port)` (port 0 picks one; `port()` tells which), `accept()`, `TcpStream.connect(host, port)`, `read(max)` (`""` once the other side has closed), `readAll()`, and `write(data)`. Reads and writes are asynchronous and run on the thread's event loop; failures throw `NetworkException`. Data is strings of bytes, and a read may end inside a multi-byte character that the next read completes. A socket belongs to the thread that made it.
+
+### 21.5 HTTP
+
+lynx:http has an HTTP/1.1 client (`Http.get(url)`, `Http.post(url, body)`, `Http.send(method, url, body)`, giving an `HttpResponse` with `status`, `headers`, and `body`) and a server (`HttpServer.listen(host, port, handler)`, where the handler turns an `HttpRequest` into an `HttpResponse`; an exception in it answers 500). Each request uses its own connection.
+
+**TLS is not provided yet:** `https` URLs throw `NetworkException`. The decision (TASKS T19.7): TLS will come from a TLS library bundled with the runtime and built like the garbage collector, with each system's certificate store, rather than from each system's own TLS.
+
+**Open:** task cancellation, structured concurrency, and a thread-pool executor.
 
 ## 22. Annotations
 

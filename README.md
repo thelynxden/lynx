@@ -68,6 +68,7 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 16: standard library (`lynx:collections`, `strings`, `math`, `filesystem`, `json`, `testing`)
 - [x] Phase 17: Den (`new`, `build`, `run`, `test`, `clean`, `add`, `remove`, `update`, `publish`; dependencies, `lynx.lock`, build cache)
 - [x] Phase 18: LLVM backend (release builds, zero-cost exceptions, debug information, cross-compilation)
+- [x] Phase 19: async/await, event loops, threads, TCP networking, and HTTP
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 
