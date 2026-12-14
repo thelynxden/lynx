@@ -110,7 +110,8 @@ echo "LLVM_SYS_231_PREFIX=$prefix" >> "$GITHUB_ENV"
 # this shell), so llvm-sys links libffi, which is installed there without the development
 # link. On Linux, give the linker one in LLVM_DIR whenever libffi is installed.
 if [ "$(uname -s)" = Linux ]; then
-    library="$(find /usr/lib /usr/lib64 /lib /lib64 -name 'libffi.so.*' 2>/dev/null | sort | tail -1)"
+    # Some of these directories may not exist; find then fails, which is fine.
+    library="$( (find /usr/lib /usr/lib64 /lib /lib64 -name 'libffi.so.*' 2>/dev/null || true) | sort | tail -1)"
     if [ -n "$library" ]; then
         link_dir="${LLVM_DIR:-$HOME/.lynx-llvm}/ffi"
         mkdir -p "$link_dir"
