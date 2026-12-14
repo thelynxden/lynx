@@ -63,7 +63,11 @@ pub fn dist(args: &[String]) -> Result<(), String> {
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--out" => out = PathBuf::from(args.next().ok_or("--out needs a directory")?),
+            // Absolute: Go builds Den from den/, so a relative path would land there.
+            "--out" => {
+                let dir = args.next().ok_or("--out needs a directory")?;
+                out = env::current_dir().map_err(|e| e.to_string())?.join(dir);
+            }
             other => return Err(format!("unknown option `{other}` for dist")),
         }
     }

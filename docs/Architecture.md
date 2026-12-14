@@ -226,7 +226,7 @@ Allocation, write barriers, and stack walking are emitted directly by the compil
 | Standard library | Strings, collections, filesystem, networking, HTTP, JSON, higher-level concurrency |
 | External packages | Reusable functionality outside the standard library |
 
-The runtime is a small C library (later possibly Lynx) linked into every program, together with the Boehm garbage collector (`runtime/bdwgc`). Both are embedded in `lynxc` as source. The first build with a given C compiler compiles them (a few seconds) into a per-user cache: `LYNX_CACHE_DIR` if set, otherwise `%LOCALAPPDATA%\lynx`, `~/Library/Caches/lynx`, or `$XDG_CACHE_HOME/lynx` (`~/.cache/lynx`). Later builds only link the cached objects. Compiling with the program's own compiler avoids mixing C runtimes and object formats, for example MSVC libraries with MinGW GCC. The cache key covers the runtime's sources and the compiler, so a new `lynxc` or compiler gets a fresh build. Installers may ship prebuilt objects for the default compiler in the same layout (Phase 21). Its startup sequence:
+The runtime is a small C library (later possibly Lynx) linked into every program, together with the Boehm garbage collector (`runtime/bdwgc`). Both are embedded in `lynxc` as source. The first build with a given C compiler compiles them (a few seconds) into a per-user cache: `LYNX_CACHE_DIR` if set, otherwise `%LOCALAPPDATA%\lynx`, `~/Library/Caches/lynx`, or `$XDG_CACHE_HOME/lynx` (`~/.cache/lynx`). Later builds only link the cached objects. Compiling with the program's own compiler avoids mixing C runtimes and object formats, for example MSVC libraries with MinGW GCC. The cache key covers the runtime's sources and the compiler, so a new `lynxc` or compiler gets a fresh build. Installers could ship prebuilt objects for the default compiler in the same layout; they do not yet. Its startup sequence:
 
 1. Initialize the garbage collector and the executor.
 2. Run module initializers in dependency order (Specification §19.6).
@@ -409,13 +409,16 @@ A Lynx release is one toolchain directory per platform, packaged with each platf
 lynx-<version>-<target>/
 ├── bin/
 │   ├── lynxc(.exe)
-│   └── den(.exe)
+│   ├── den(.exe)
+│   └── *.dll           # Windows: the Visual C++ runtime that lynxc needs
 ├── lib/
-│   ├── runtime/        # Lynx runtime and garbage collector, as static libraries
-│   └── stdlib/         # standard-library sources and precompiled metadata
-└── share/
-    └── doc/
+│   └── stdlib/         # standard-library sources
+├── share/
+│   └── doc/lynx/       # README and licenses
+└── install.sh          # Linux and macOS archives: installs to a prefix
 ```
+
+`cargo xtask dist` builds and stages this directory for the machine it runs on, checks that every file is there and that `lynxc --version` and `den --version` report the workspace's version, and archives it. The runtime and the garbage collector are embedded in `lynxc` as source and compiled into a per-user cache on first use (§5), so there is no `lib/runtime`.
 
 | Platform | Installer | Built with | Installs to | Puts tools on PATH by |
 |---|---|---|---|---|
@@ -426,8 +429,10 @@ lynx-<version>-<target>/
 
 - Every installer registers an uninstaller: Windows "Apps & features", the package manager on Linux, and an uninstall script on macOS.
 - Generated programs need a system linker and C runtime. Until Lynx ships its own linker, installers check for one and explain what to install: Build Tools for Visual Studio on Windows, Xcode Command Line Tools on macOS, and `gcc` or `clang` on Linux (declared as a package dependency).
-- Releases are built by CI on each operating system, because macOS packages can only be built on macOS.
-- Windows binaries and installers are signed with Authenticode. macOS packages are signed and notarized.
+- Releases are built by CI on each operating system, because macOS packages can only be built on macOS: `.github/workflows/release.yml`, on a `v*` tag. It smoke-tests every installer and package manager on clean runners before it publishes. Run by hand, it is a dry run.
+- Windows binaries and installers are signed with Authenticode. macOS packages are signed and notarized. Both happen when the signing secrets are configured; `LYNX_SIGN_COMMAND` is the hook for `cargo xtask dist` and the Windows installer.
+- Linux binaries are built on Ubuntu 22.04, so the packages need glibc 2.35 or newer. The `.apk` runs the glibc build through `gcompat`.
+- Package managers: `installers/packages/manifests.sh` writes a Homebrew formula, a Scoop manifest, and winget manifests for a release. The release workflow pushes the first two to a tap and a bucket, and submits the winget manifests, when their tokens are configured.
 
 ## 11. Open architecture decisions
 

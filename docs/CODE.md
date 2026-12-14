@@ -210,9 +210,12 @@ lynx/
 │   └── internal/
 ├── xtask/                       # cargo xtask: dist, test-all, release staging
 ├── installers/
-│   ├── windows/lynx.nsi
-│   ├── macos/                   # pkgbuild scripts, distribution.xml
-│   └── linux/nfpm.yaml
+│   ├── windows/                 # lynx.nsi and build.sh (NSIS)
+│   ├── macos/                   # build.sh (pkgbuild, productbuild), distribution.xml, scripts
+│   ├── linux/                   # nfpm.yaml and build.sh
+│   ├── unix/install.sh          # installs a .tar.gz archive
+│   ├── packages/manifests.sh    # Homebrew, Scoop, and winget listings
+│   └── smoke/                   # installer smoke tests (T21.8)
 ├── tests/
 │   ├── run/                     # programs with expected output
 │   ├── errors/                  # programs that must fail, with expected diagnostics
@@ -236,7 +239,7 @@ lynx/
 | `cargo insta review` | Review changed snapshots |
 | `go test ./...` (in `den/`) | All Den tests |
 | `cargo xtask test-all` | Rust tests, Den tests, then the example programs end to end |
-| `cargo xtask dist` | Release build of `lynxc`, runtime, and Den, staged into `dist/lynx-<version>-<target>/` |
+| `cargo xtask dist` | Release build of `lynxc` and Den, staged into `dist/lynx-<version>-<target>/`, checked, and archived (run it in a Visual Studio developer shell on Windows, for the C++ runtime DLLs) |
 | `cargo run -p lynxc -- run file.lynx` | Compile and run a program (`--release` for release mode; `--backend c`, `llvm`, or `interp`) |
 | `cargo xtask bench` | Release builds of `benches/` with the C and LLVM backends: same output, LLVM at most 25% slower |
 
@@ -262,6 +265,14 @@ lldb program            # or gdb, or Visual Studio / WinDbg with the .pdb
 ### 6.2 Which C compiler `lynxc` uses
 
 `lynxc build` and `lynxc run` compile the generated C with, in order: the compiler named by the `LYNX_CC` environment variable, `clang`, MSVC's `cl.exe` (Windows, found through the Visual Studio installation), then `gcc` or `cc`. The runtime (`runtime/`) is embedded in `lynxc` and compiled together with each program, so no library paths need to be configured.
+
+### 6.3 Making a release
+
+1. Set the version in the workspace `Cargo.toml`; `lynxc` and Den both take it from there.
+2. Run the release workflow by hand (Actions, "Release", "Run workflow") for a dry run: it builds every target and installer and smoke-tests them on clean machines, and publishes nothing.
+3. Push a tag `v<version>`: the same workflow publishes a GitHub Release with every archive, installer, and package, plus `SHA256SUMS`.
+
+To build an installer locally: `cargo xtask dist`, then `installers/windows/build.sh`, `installers/macos/build.sh`, or `installers/linux/build.sh` with the staged directory. Signing, notarization, the Homebrew tap, the Scoop bucket, and winget submission need the secrets listed at the top of `release.yml`.
 
 ## 7. What to do now
 
