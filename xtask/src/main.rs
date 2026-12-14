@@ -1,5 +1,7 @@
 //! Repository automation, run with `cargo xtask <command>`.
 
+mod dist;
+
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -10,7 +12,8 @@ Usage: cargo xtask <command>
 Commands:
   test-all   Run all Rust tests, then all Den (Go) tests
   bench      Compare the LLVM and C backends on the programs in benches/ (T18.5)
-  dist       Build and stage a release (not implemented until T21.1)
+  dist       Build a release of the toolchain for this machine, staged and archived
+             in dist/ (--out DIR to choose), and check it (T21.1)
 ";
 
 fn main() -> ExitCode {
@@ -18,7 +21,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("test-all") => test_all(),
         Some("bench") => bench(),
-        Some("dist") => Err("`cargo xtask dist` is planned for task T21.1".to_string()),
+        Some("dist") => dist::dist(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
             print!("{USAGE}");
             Ok(())

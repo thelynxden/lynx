@@ -1,0 +1,5 @@
+#!/bin/sh
+# Puts the Lynx tools on every user's PATH (docs/TASKS.md T21.4).
+echo /usr/local/lynx/bin > /etc/paths.d/lynx
+chmod 644 /etc/paths.d/lynx
+exit 0

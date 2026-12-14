@@ -1,0 +1,58 @@
+# Linux packages of the Lynx toolchain (docs/TASKS.md T21.5): .deb, .rpm, .apk, and Arch.
+# Built by build.sh, which fills in VERSION, ARCH (amd64 or arm64), and STAGE, the
+# toolchain directory `cargo xtask dist` staged.
+name: lynx
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: devel
+priority: optional
+maintainer: The Lynx project
+vendor: The Lynx project
+homepage: https://github.com/thelynxden/lynx
+license: MIT OR Apache-2.0
+description: |-
+  The Lynx programming language toolchain: the lynxc compiler, the Den package
+  manager and build tool, and the standard library.
+
+contents:
+  - src: ${STAGE}/bin/lynxc
+    dst: /usr/lib/lynx/bin/lynxc
+    file_info:
+      mode: 0755
+  - src: ${STAGE}/bin/den
+    dst: /usr/lib/lynx/bin/den
+    file_info:
+      mode: 0755
+  - src: ${STAGE}/lib/stdlib/
+    dst: /usr/lib/lynx/lib/stdlib/
+    type: tree
+  - src: ${STAGE}/share/doc/lynx/
+    dst: /usr/share/doc/lynx/
+    type: tree
+  - src: /usr/lib/lynx/bin/lynxc
+    dst: /usr/bin/lynxc
+    type: symlink
+  - src: /usr/lib/lynx/bin/den
+    dst: /usr/bin/den
+    type: symlink
+
+# Programs that Lynx builds are compiled and linked by the system's C compiler.
+overrides:
+  deb:
+    depends:
+      - gcc | clang
+      - libc6-dev
+  rpm:
+    depends:
+      - gcc
+  apk:
+    # lynxc is built against glibc; gcompat runs it on musl.
+    depends:
+      - gcc
+      - musl-dev
+      - gcompat
+      - libstdc++
+  archlinux:
+    depends:
+      - gcc

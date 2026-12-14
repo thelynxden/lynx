@@ -65,6 +65,10 @@ func majorMinor(version string) string {
 // Locate finds lynxc for this process and checks its version against Den's.
 func Locate(denVersion string) (*Compiler, error) {
 	denPath, _ := os.Executable()
+	// lynxc is next to the real den, not next to a symbolic link to it (/usr/bin/den).
+	if real, err := filepath.EvalSymlinks(denPath); err == nil {
+		denPath = real
+	}
 	path, err := Find(denPath, exec.LookPath)
 	if err != nil {
 		return nil, err

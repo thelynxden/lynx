@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Lynx installer package (docs/TASKS.md T21.4); build.sh fills in the version and
+     architecture. -->
+<installer-gui-script minSpecVersion="2">
+    <title>Lynx @VERSION@</title>
+    <options customize="never" require-scripts="false" hostArchitectures="@ARCH@"/>
+    <domains enable_localSystem="true"/>
+    <installation-check script="checkCompiler()"/>
+    <script>
+    // Programs that Lynx builds need a C compiler and linker: the Xcode Command Line
+    // Tools, or Xcode. Without them the installation goes on, with a warning.
+    function checkCompiler() {
+        if (system.files.fileExistsAtPath('/Library/Developer/CommandLineTools/usr/bin/clang') ||
+            system.files.fileExistsAtPath('/Applications/Xcode.app/Contents/Developer/usr/bin/clang')) {
+            return true;
+        }
+        my.result.type = 'Warning';
+        my.result.title = 'The Xcode Command Line Tools are missing';
+        my.result.message = 'Lynx needs a C compiler and linker to build programs. After installing Lynx, run "xcode-select --install" in Terminal.';
+        return false;
+    }
+    </script>
+    <choices-outline>
+        <line choice="default"/>
+    </choices-outline>
+    <choice id="default" title="Lynx">
+        <pkg-ref id="dev.lynx.toolchain"/>
+    </choice>
+    <pkg-ref id="dev.lynx.toolchain" version="@VERSION@">lynx.pkg</pkg-ref>
+</installer-gui-script>

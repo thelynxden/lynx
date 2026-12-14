@@ -100,7 +100,15 @@ pub fn stdlib_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("LYNX_STDLIB") {
         return PathBuf::from(dir);
     }
-    let installed = std::env::current_exe().ok().and_then(|exe| {
+    // Through any symbolic link to lynxc, such as /usr/bin/lynxc from a Linux package.
+    // (On Windows, canonical paths start with `\\?\`, which would show in diagnostics.)
+    let exe = std::env::current_exe();
+    let exe = if cfg!(windows) {
+        exe
+    } else {
+        exe.and_then(std::fs::canonicalize)
+    };
+    let installed = exe.ok().and_then(|exe| {
         exe.parent()?
             .parent()
             .map(|root| root.join("lib").join("stdlib"))

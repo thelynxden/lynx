@@ -1,0 +1,459 @@
+# Releases (docs/TASKS.md T21.7): builds the toolchain and its installers on each operating
+# system, smoke-tests every installer and package manager on clean machines (T21.8, T21.9),
+# and publishes a GitHub Release with SHA256SUMS.
+#
+# A `v*` tag publishes. Running it by hand (workflow_dispatch) is a dry run that builds and
+# tests everything without publishing, unless `publish` is set on a tag.
+#
+# Optional secrets (T21.6, T21.9); without them the matching step is skipped:
+#   WINDOWS_CERTIFICATE (base64 .pfx), WINDOWS_CERTIFICATE_PASSWORD: Authenticode.
+#   APPLE_CERTIFICATES (base64 .p12 with the Developer ID Application and Installer
+#   identities), APPLE_CERTIFICATES_PASSWORD, APPLE_APP_IDENTITY, APPLE_INSTALLER_IDENTITY:
+#   signing on macOS; APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD: notarization.
+#   PACKAGES_TOKEN with the HOMEBREW_TAP and SCOOP_BUCKET repository variables (owner/name):
+#   pushes the formula and manifest there. WINGET_TOKEN: submits to winget-pkgs.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub Release (only when run on a v* tag)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, msvc: x64, installer: windows, arch: x64 }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, msvc: arm64, installer: windows, arch: arm64 }
+          # Ubuntu 22.04's glibc (2.35), so the packages run on older distributions too.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, installer: linux }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, installer: linux }
+          - { os: macos-15, target: aarch64-apple-darwin, installer: macos }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, installer: macos }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Check the version
+        id: version
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]] && [ "${GITHUB_REF#refs/tags/v}" != "$version" ]; then
+            echo "::error::the tag ${GITHUB_REF#refs/tags/} does not match the workspace version $version"
+            exit 1
+          fi
+      - name: Install Rust
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            if [ "$RUNNER_OS" = Windows ]; then
+              arch=x86_64; [ "${{ matrix.arch }}" = arm64 ] && arch=aarch64
+              curl -fsSLo "$RUNNER_TEMP/rustup-init.exe" "https://static.rust-lang.org/rustup/dist/$arch-pc-windows-msvc/rustup-init.exe"
+              "$RUNNER_TEMP/rustup-init.exe" -y --profile minimal --default-toolchain none --no-modify-path
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup show active-toolchain || rustup toolchain install
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: den/go.mod
+          cache: false
+      - uses: actions/cache/restore@v4
+        id: llvm-cache
+        with:
+          path: ~/.lynx-llvm
+          key: llvm-23.1.7-release-${{ matrix.os }}
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: ${{ matrix.msvc }}
+      - name: Install LLVM
+        id: llvm
+        run: bash .github/scripts/install-llvm.sh
+      - uses: actions/cache/save@v4
+        if: steps.llvm-cache.outputs.cache-hit != 'true' && steps.llvm.outputs.cache == 'true'
+        with:
+          path: ~/.lynx-llvm
+          key: llvm-23.1.7-release-${{ matrix.os }}
+
+      # T21.6: signing identities, when the secrets are there.
+      - name: Set up Authenticode signing
+        if: runner.os == 'Windows'
+        env:
+          CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then echo "No WINDOWS_CERTIFICATE: the Windows files stay unsigned"; exit 0; fi
+          echo "$CERTIFICATE" | base64 -d > "$RUNNER_TEMP/lynx.pfx"
+          echo "::add-mask::$PASSWORD"
+          echo "LYNX_SIGN_COMMAND=signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f \"$(cygpath -w "$RUNNER_TEMP/lynx.pfx")\" /p \"$PASSWORD\"" >> "$GITHUB_ENV"
+          echo "SIGNED=1" >> "$GITHUB_ENV"
+      - name: Set up Developer ID signing
+        if: runner.os == 'macOS'
+        env:
+          CERTIFICATES: ${{ secrets.APPLE_CERTIFICATES }}
+          PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
+          APP_IDENTITY: ${{ secrets.APPLE_APP_IDENTITY }}
+          INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
+        run: |
+          if [ -z "$CERTIFICATES" ]; then echo "No APPLE_CERTIFICATES: the macOS files stay unsigned"; exit 0; fi
+          keychain="$RUNNER_TEMP/lynx.keychain-db"
+          key="$(openssl rand -hex 16)"
+          security create-keychain -p "$key" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$key" "$keychain"
+          echo "$CERTIFICATES" | base64 -d > "$RUNNER_TEMP/lynx.p12"
+          security import "$RUNNER_TEMP/lynx.p12" -P "$PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          rm "$RUNNER_TEMP/lynx.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$key" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "LYNX_SIGN_COMMAND=codesign --force --timestamp --options runtime --sign \"$APP_IDENTITY\"" >> "$GITHUB_ENV"
+          echo "APPLE_APP_IDENTITY=$APP_IDENTITY" >> "$GITHUB_ENV"
+          echo "APPLE_INSTALLER_IDENTITY=$INSTALLER_IDENTITY" >> "$GITHUB_ENV"
+          echo "SIGNED=1" >> "$GITHUB_ENV"
+
+      # T21.1. On Windows in PowerShell: in bash, Git's `link` comes before MSVC's linker.
+      - name: Stage the toolchain
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cargo xtask dist --out dist
+      - name: Stage the toolchain
+        if: runner.os != 'Windows'
+        run: cargo xtask dist --out dist
+
+      - name: Build the Windows installer
+        if: matrix.installer == 'windows'
+        run: |
+          if ! command -v makensis >/dev/null; then
+            nsis="/c/Program Files (x86)/NSIS"
+            [ -x "$nsis/makensis.exe" ] || choco install nsis -y --no-progress
+            export PATH="$nsis:$PATH"
+          fi
+          bash installers/windows/build.sh "dist/lynx-${{ steps.version.outputs.version }}-${{ matrix.target }}" ${{ matrix.arch }} dist/installers
+      - name: Build the Linux packages
+        if: matrix.installer == 'linux'
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          bash installers/linux/build.sh "dist/lynx-${{ steps.version.outputs.version }}-${{ matrix.target }}" dist/installers
+      - name: Build the macOS package
+        if: matrix.installer == 'macos'
+        run: bash installers/macos/build.sh "dist/lynx-${{ steps.version.outputs.version }}-${{ matrix.target }}" dist/installers
+      - name: Notarize the macOS package
+        if: matrix.installer == 'macos' && env.SIGNED == '1'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_ID" ]; then echo "No APPLE_ID: the package is signed but not notarized"; exit 0; fi
+          for pkg in dist/installers/*.pkg; do
+            xcrun notarytool submit "$pkg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+            xcrun stapler staple "$pkg"
+          done
+      # T21.6: signatures are checked whenever files were signed.
+      - name: Verify signatures
+        if: env.SIGNED == '1'
+        run: |
+          stage="dist/lynx-${{ steps.version.outputs.version }}-${{ matrix.target }}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            for file in "$stage"/bin/lynxc.exe "$stage"/bin/den.exe dist/installers/*.exe; do
+              signtool verify /pa /v "$(cygpath -w "$file")"
+            done
+          else
+            codesign --verify --strict --verbose=2 "$stage/bin/lynxc" "$stage/bin/den"
+            for pkg in dist/installers/*.pkg; do
+              pkgutil --check-signature "$pkg"
+              spctl --assess --type install --verbose "$pkg"
+            done
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/installers/*
+
+  # T21.8: each installer on a clean machine.
+  smoke-windows:
+    name: Smoke (Windows ${{ matrix.arch }}, ${{ matrix.mode }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: x64, target: x86_64-pc-windows-msvc, mode: CurrentUser }
+          - { os: windows-latest, arch: x64, target: x86_64-pc-windows-msvc, mode: AllUsers }
+          - { os: windows-11-arm, arch: arm64, target: aarch64-pc-windows-msvc, mode: CurrentUser }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: installers
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist
+      - name: Install, use, and uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Recurse -Filter "lynx-*-windows-${{ matrix.arch }}-setup.exe" | Select-Object -First 1
+          $version = ($setup.Name -split '-')[1]
+          ./installers/smoke/windows.ps1 -Setup $setup.FullName -Mode ${{ matrix.mode }} -Version $version
+
+  smoke-macos:
+    name: Smoke (macOS ${{ matrix.target }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: installers
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist
+      - name: Install, use, and uninstall
+        run: |
+          pkg="$(find dist -name 'lynx-*.pkg' | head -1)"
+          version="$(basename "$pkg" | cut -d- -f2)"
+          sudo installer -pkg "$pkg" -target /
+          test -f /etc/paths.d/lynx
+          # A new login shell, whose PATH comes from /etc/paths.d.
+          env -i HOME="$HOME" USER="$USER" /bin/bash -lc "sh '$PWD/installers/smoke/check.sh' $version"
+          sudo /usr/local/lynx/uninstall.sh
+          test ! -e /usr/local/lynx
+          test ! -e /etc/paths.d/lynx
+          ! pkgutil --pkgs | grep -q dev.lynx.toolchain
+
+  smoke-linux:
+    name: Smoke (Linux ${{ matrix.kind }}, ${{ matrix.target }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: deb }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, kind: deb }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: tar.gz }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: rpm, image: "fedora:latest" }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: apk, image: "alpine:latest" }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: archlinux, image: "archlinux:latest" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: installers
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: dist
+      - name: Install, use, and uninstall
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          check="sh /w/installers/smoke/check.sh $version"
+          gone='test ! -e /usr/lib/lynx && test ! -e /usr/bin/lynxc && test ! -e /usr/bin/den'
+          in_container() { docker run --rm -v "$PWD:/w" -w /w "${{ matrix.image }}" sh -c "$1"; }
+          case "${{ matrix.kind }}" in
+          deb)
+            sudo apt-get update -q
+            sudo apt-get install -y "$PWD/$(find dist -name 'lynx_*.deb' | head -1)"
+            bash -lc "sh installers/smoke/check.sh $version"
+            sudo apt-get remove -y lynx
+            sh -c "$gone" ;;
+          tar.gz)
+            tar -xzf "$(find dist -name 'lynx-*-linux-gnu.tar.gz' | head -1)" -C "$RUNNER_TEMP"
+            prefix="$HOME/lynx-prefix"
+            "$RUNNER_TEMP"/lynx-*/install.sh --prefix "$prefix"
+            PATH="$prefix/bin:$PATH" sh installers/smoke/check.sh "$version"
+            "$prefix/lib/lynx/install.sh" --uninstall --prefix "$prefix"
+            test ! -e "$prefix/lib/lynx" && test ! -e "$prefix/bin/lynxc" ;;
+          rpm)
+            in_container "dnf install -y /w/$(find dist -name 'lynx-*.rpm' | head -1) && $check && dnf remove -y lynx && $gone" ;;
+          apk)
+            in_container "apk add --no-cache --allow-untrusted /w/$(find dist -name 'lynx_*.apk' | head -1) && $check && apk del lynx && $gone" ;;
+          archlinux)
+            in_container "pacman -Sy --noconfirm && pacman -U --noconfirm /w/$(find dist -name 'lynx-*.pkg.tar.zst' | head -1) && $check && pacman -R --noconfirm lynx && $gone" ;;
+          esac
+
+  # T21.9: installs through each package manager, from manifests pointing at a local server.
+  packages:
+    name: Package managers (${{ matrix.manager }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, manager: scoop }
+          - { os: windows-latest, manager: winget }
+          - { os: macos-15, manager: homebrew }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: installers
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Write manifests for a local server
+        id: manifests
+        run: |
+          mv dist/installers/* dist/
+          version="$(ls dist/lynx-*-windows-x64-setup.exe | sed -E 's/.*lynx-([^-]+)-.*/\1/')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          bash installers/packages/manifests.sh "$version" dist http://127.0.0.1:8765 manifests
+          (cd dist && nohup python3 -m http.server 8765 >/dev/null 2>&1 &) || (cd dist && nohup python -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+      - name: Scoop
+        if: matrix.manager == 'scoop'
+        shell: pwsh
+        run: |
+          iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
+          $env:Path = "$HOME\scoop\shims;$env:Path"
+          scoop install ./manifests/scoop/lynx.json
+          if ($LASTEXITCODE -ne 0) { throw 'scoop install failed' }
+          bash installers/smoke/check.sh ${{ steps.manifests.outputs.version }}
+          if ($LASTEXITCODE -ne 0) { throw 'the smoke test failed' }
+          scoop uninstall lynx
+          if (Get-Command lynxc -ErrorAction SilentlyContinue) { throw 'lynxc is still there' }
+      - name: winget
+        if: matrix.manager == 'winget'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            Install-PackageProvider -Name NuGet -Force | Out-Null
+            Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery
+            Repair-WinGetPackageManager -AllUsers -Latest
+          }
+          winget --version
+          winget settings --enable LocalManifestFiles
+          ./installers/smoke/windows.ps1 -Winget ./manifests/winget -Mode CurrentUser -Version ${{ steps.manifests.outputs.version }}
+      - name: Homebrew
+        if: matrix.manager == 'homebrew'
+        run: |
+          brew tap-new --no-git lynx/local
+          cp manifests/homebrew/lynx.rb "$(brew --repository)/Library/Taps/lynx/homebrew-local/Formula/"
+          brew install lynx/local/lynx
+          brew test lynx/local/lynx
+          sh installers/smoke/check.sh ${{ steps.manifests.outputs.version }}
+          brew uninstall lynx/local/lynx
+          ! command -v lynxc
+      - uses: actions/upload-artifact@v4
+        if: matrix.manager == 'homebrew'
+        with:
+          name: manifests-local
+          path: manifests
+
+  publish:
+    name: Publish
+    needs: [build, smoke-windows, smoke-macos, smoke-linux, packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: installers
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums and manifests
+        id: files
+        run: |
+          mv dist/installers/* dist/ && rmdir dist/installers
+          version="$(ls dist/lynx-*-windows-x64-setup.exe | sed -E 's/.*lynx-([^-]+)-.*/\1/')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          bash installers/packages/manifests.sh "$version" dist \
+            "https://github.com/${{ github.repository }}/releases/download/v$version" manifests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            dist
+            manifests
+      - name: Publish the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF#refs/tags/}" --repo "${{ github.repository }}" \
+            --title "Lynx ${{ steps.files.outputs.version }}" --generate-notes dist/*
+      - name: Update the Homebrew tap and the Scoop bucket
+        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish)
+        env:
+          TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+          HOMEBREW_TAP: ${{ vars.HOMEBREW_TAP }}
+          SCOOP_BUCKET: ${{ vars.SCOOP_BUCKET }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "No PACKAGES_TOKEN: the tap and bucket are not updated"; exit 0; fi
+          push() { # push <repository> <file> <path in repository>
+            [ -n "$1" ] || return 0
+            git clone --depth 1 "https://x-access-token:$TOKEN@github.com/$1.git" "$RUNNER_TEMP/repo"
+            mkdir -p "$RUNNER_TEMP/repo/$(dirname "$3")" && cp "$2" "$RUNNER_TEMP/repo/$3"
+            git -C "$RUNNER_TEMP/repo" add "$3"
+            git -C "$RUNNER_TEMP/repo" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "lynx ${{ steps.files.outputs.version }}"
+            git -C "$RUNNER_TEMP/repo" push
+            rm -rf "$RUNNER_TEMP/repo"
+          }
+          push "$HOMEBREW_TAP" manifests/homebrew/lynx.rb Formula/lynx.rb
+          push "$SCOOP_BUCKET" manifests/scoop/lynx.json bucket/lynx.json
+
+  winget:
+    name: Submit to winget
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - name: Submit the manifests
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_TOKEN) { Write-Output 'No WINGET_TOKEN: nothing is submitted'; exit 0 }
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          ./wingetcreate.exe submit --token $env:WINGET_TOKEN manifests/winget
