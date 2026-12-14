@@ -1,0 +1,111 @@
+// T19.5 (Specification §21.3): threads, mutexes, and atomics. Each check's result does not
+// depend on how the threads interleave.
+import { Thread, Mutex, AtomicLong } from "lynx:threading";
+import { delay } from "lynx:async";
+import { List } from "lynx:collections";
+
+class Account
+{
+    private long balance = 0;
+    private Mutex mutex = new Mutex();
+
+    public void deposit(long amount)
+    {
+        mutex.lock();
+        balance += amount;
+        mutex.unlock();
+    }
+
+    public long total()
+    {
+        return balance;
+    }
+}
+
+async Task<integer> countdown(integer from)
+{
+    integer steps = 0;
+    for (integer i = from; i > 0; i--)
+    {
+        await delay(0);
+        steps++;
+    }
+    return steps;
+}
+
+void main()
+{
+    // Atomic increments from many threads add up exactly.
+    AtomicLong counter = new AtomicLong(0);
+    List<Thread> threads = new List<Thread>();
+    for (integer t = 0; t < 8; t++)
+    {
+        threads.add(Thread.start(() -> {
+            for (integer i = 0; i < 10000; i++)
+            {
+                counter.increment();
+            }
+        }));
+    }
+    for (Thread thread : threads)
+    {
+        thread.join();
+    }
+    println("atomic: " + counter);
+
+    // A mutex guards a plain field.
+    Account account = new Account();
+    Thread first = Thread.start(() -> {
+        for (integer i = 0; i < 5000; i++)
+        {
+            account.deposit(2);
+        }
+    });
+    Thread second = Thread.start(() -> {
+        for (integer i = 0; i < 5000; i++)
+        {
+            account.deposit(3);
+        }
+    });
+    first.join();
+    second.join();
+    println("mutex: " + account.total());
+
+    // withLock releases the lock when the action throws.
+    Mutex mutex = new Mutex();
+    try
+    {
+        mutex.withLock(() -> {
+            throw new InvalidStateException("inside the lock");
+        });
+    }
+    catch (InvalidStateException error)
+    {
+        println("caught: " + error.message + ", free again: " + mutex.tryLock());
+        mutex.unlock();
+    }
+
+    // compareAndSet changes the value only when it is the expected one.
+    AtomicLong flag = new AtomicLong(1);
+    println("swap 1 -> 5: " + flag.compareAndSet(1, 5) + ", swap 1 -> 7: " + flag.compareAndSet(1, 7) + ", now " + flag.get());
+
+    // join rethrows what the thread threw.
+    Thread failing = Thread.start(() -> {
+        throw new InvalidStateException("thrown on a thread");
+    });
+    try
+    {
+        failing.join();
+    }
+    catch (InvalidStateException error)
+    {
+        println("join: " + error.message);
+    }
+
+    // Each thread has its own event loop for its tasks.
+    integer[] steps = new integer[2];
+    Thread looping = Thread.start(() -> steps[0] = countdown(50).wait());
+    steps[1] = countdown(30).wait();
+    looping.join();
+    println("loops: " + steps[0] + " " + steps[1]);
+}

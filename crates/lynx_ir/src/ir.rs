@@ -642,6 +642,9 @@ pub struct Program {
     pub raise: Option<FuncId>,
     /// `__reportUncaught(error)` in `lynx:core`: prints an exception that reached the top.
     pub uncaught: Option<FuncId>,
+    /// `__runThread(thread)` in `lynx:threading`: what a new thread runs (Specification
+    /// §21.3), when the program uses threads.
+    pub run_thread: Option<FuncId>,
     /// Record the running functions for stack traces (debug builds).
     pub traces: bool,
     pub functions: Vec<Function>,

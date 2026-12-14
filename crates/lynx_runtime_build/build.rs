@@ -51,6 +51,7 @@ fn main() {
     for text in [
         std::fs::read(runtime.join("include/lynx.h")).unwrap(),
         std::fs::read(runtime.join("src/lynx_runtime.c")).unwrap(),
+        std::fs::read(runtime.join("msvc/atomic_ops.h")).unwrap(),
     ] {
         hash.write(&text);
     }

@@ -28,6 +28,19 @@ pub mod status {
 
 /// The runtime functions the interpreter provides.
 const SUPPORTED: &[&str] = &[
+    "lynx_thread_loop",
+    "lynx_thread_set_loop",
+    "lynx_thread_start",
+    "lynx_thread_join",
+    "lynx_mutex_new",
+    "lynx_mutex_lock",
+    "lynx_mutex_unlock",
+    "lynx_mutex_try_lock",
+    "lynx_atomic_new",
+    "lynx_atomic_get",
+    "lynx_atomic_set",
+    "lynx_atomic_add",
+    "lynx_atomic_compare_set",
     "lynx_time_ms",
     "lynx_sleep_ms",
     "lynx_status",
@@ -84,6 +97,8 @@ pub(crate) struct Natives {
     /// Open files; a handle is its index plus one.
     files: Vec<Option<Handle>>,
     temp_count: u32,
+    /// lynx:core's event loop: the interpreter's one thread has one.
+    event_loop: Option<Value>,
 }
 
 fn text(value: &Value) -> Rc<str> {
@@ -439,6 +454,47 @@ impl Natives {
                 }
                 self.ok();
                 Value::Void
+            }
+            "lynx_thread_loop" => self.event_loop.clone().unwrap_or(Value::Null),
+            "lynx_thread_set_loop" => {
+                self.event_loop = Some(args[0].clone());
+                Value::Void
+            }
+            // Threads run to the end when they start (crate::interp), so there is nothing to
+            // wait for and no other thread to lock out.
+            "lynx_thread_join" | "lynx_mutex_lock" | "lynx_mutex_unlock" => Value::Void,
+            "lynx_mutex_new" => Value::Null,
+            "lynx_mutex_try_lock" => Value::Bool(true),
+            // An atomic cell: an array of one `long`.
+            "lynx_atomic_new" => Value::Array(Rc::new(RefCell::new(vec![args[0].clone()]))),
+            "lynx_atomic_get"
+            | "lynx_atomic_set"
+            | "lynx_atomic_add"
+            | "lynx_atomic_compare_set" => {
+                let Value::Array(cell) = &args[0] else {
+                    unreachable!("validated: an atomic cell")
+                };
+                let mut cell = cell.borrow_mut();
+                let current = int(&cell[0]);
+                match symbol {
+                    "lynx_atomic_get" => Value::Int(current),
+                    "lynx_atomic_set" => {
+                        cell[0] = args[1].clone();
+                        Value::Void
+                    }
+                    "lynx_atomic_add" => {
+                        let next = (current as i64).wrapping_add(int(&args[1]) as i64);
+                        cell[0] = Value::Int(i128::from(next));
+                        Value::Int(i128::from(next))
+                    }
+                    _ => {
+                        let swap = current == int(&args[1]);
+                        if swap {
+                            cell[0] = args[2].clone();
+                        }
+                        Value::Bool(swap)
+                    }
+                }
             }
             // Milliseconds on a clock that never goes back (the event loop's timers).
             "lynx_time_ms" => {

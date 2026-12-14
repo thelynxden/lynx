@@ -15,6 +15,7 @@ pub fn prune(mut program: Program) -> Program {
         .iter()
         .map(|e| e.func)
         .chain(program.init)
+        .chain(program.run_thread)
         .collect();
     let mark_class = |class: ClassId, classes: &mut HashSet<ClassId>, program: &Program| {
         let mut current = Some(class);
@@ -191,6 +192,7 @@ pub fn prune(mut program: Program) -> Program {
     let keep = |hook: Option<FuncId>| hook.filter(|f| function_map[f.0 as usize].is_some());
     program.raise = keep(program.raise).map(func);
     program.uncaught = keep(program.uncaught).map(func);
+    program.run_thread = keep(program.run_thread).map(func);
     program
 }
 

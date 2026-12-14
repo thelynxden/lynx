@@ -280,6 +280,14 @@ impl Machine<'_> {
         }
         let f = &self.program.functions[func.0 as usize];
         if f.native {
+            // The interpreter has one thread: a new thread runs to the end at once
+            // (lynx:threading), so programs whose output does not depend on timing agree.
+            if f.symbol == "lynx_thread_start"
+                && let Some(run) = self.program.run_thread
+            {
+                self.call(run, args)?;
+                return Ok(Value::Null);
+            }
             return Ok(self.natives.call(&f.symbol, &args));
         }
         self.depth += 1;

@@ -15,9 +15,16 @@
 #elif !defined(_CRT_SECURE_NO_WARNINGS)
 #define _CRT_SECURE_NO_WARNINGS
 #endif
+#if defined(_WIN32)
+/* Before any header (gc.h includes windows.h): keeps out macros such as `interface`. */
+#define WIN32_LEAN_AND_MEAN
+#endif
 
 #include "lynx.h"
 
+/* Threads (lynx:threading) register with the collector themselves. */
+#define GC_THREADS
+#define GC_NO_THREAD_REDIRECTS
 #include "gc.h"
 
 #include <inttypes.h>
@@ -30,7 +37,6 @@
 #include <sys/stat.h>
 
 #if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
 #include <direct.h>
 #include <fcntl.h>
 #include <io.h>
@@ -38,7 +44,74 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <pthread.h>
 #include <unistd.h>
+#endif
+
+#if defined(LYNX_UNWIND) && !defined(_WIN32)
+#include <unwind.h>
+#endif
+
+#if defined(_MSC_VER)
+#define LYNX_THREAD_LOCAL __declspec(thread)
+#else
+#define LYNX_THREAD_LOCAL _Thread_local
+#endif
+
+/* ----- Each thread's own state (Specification 21.3) -----
+ * Exceptions, stack traces, the status of platform calls, and the event loop belong to a
+ * thread. The state is uncollectable memory, which the collector scans for the objects it
+ * refers to, and is freed when the thread ends. */
+
+#define LYNX_TRACE_MAX 4096
+
+typedef struct lynx_thread_state {
+    lynx_handler *handlers;
+    void *exception;
+    int32_t trace_depth;
+    int32_t status_code;
+    lynx_str status_text;
+    /* lynx:core's event loop for this thread (`__eventLoop`), made on first use. */
+    void *loop;
+#if defined(LYNX_UNWIND) && !defined(_WIN32)
+    struct _Unwind_Exception unwind;
+#endif
+    const char *trace[LYNX_TRACE_MAX];
+} lynx_thread_state;
+
+static LYNX_THREAD_LOCAL lynx_thread_state *lynx_state = NULL;
+
+static lynx_thread_state *lynx_this_thread(void) {
+    lynx_thread_state *state = lynx_state;
+    if (state == NULL) {
+        state = (lynx_thread_state *)GC_MALLOC_UNCOLLECTABLE(sizeof(lynx_thread_state));
+        if (state == NULL) {
+            fputs("Fatal error: out of memory\n", stderr);
+            exit(1);
+        }
+        state->status_text.data = "";
+        lynx_state = state;
+    }
+    return state;
+}
+
+#define lynx_handlers (lynx_this_thread()->handlers)
+#define lynx_exception (lynx_this_thread()->exception)
+#define lynx_trace (lynx_this_thread()->trace)
+#define lynx_trace_depth (lynx_this_thread()->trace_depth)
+#define status_code (lynx_this_thread()->status_code)
+#define status_text (lynx_this_thread()->status_text)
+#define lynx_unwind_exception (lynx_this_thread()->unwind)
+
+/* A lock for the runtime's own shared state (the table of open files). */
+#if defined(_WIN32)
+static SRWLOCK lynx_lock = SRWLOCK_INIT;
+#define LYNX_LOCK() AcquireSRWLockExclusive(&lynx_lock)
+#define LYNX_UNLOCK() ReleaseSRWLockExclusive(&lynx_lock)
+#else
+static pthread_mutex_t lynx_lock = PTHREAD_MUTEX_INITIALIZER;
+#define LYNX_LOCK() pthread_mutex_lock(&lynx_lock)
+#define LYNX_UNLOCK() pthread_mutex_unlock(&lynx_lock)
 #endif
 
 LYNX_NORETURN static void lynx_fatal(const char *message) {
@@ -93,8 +166,12 @@ static int32_t lynx_next_hash = 1;
 void *lynx_new(const lynx_class *klass) {
     lynx_object *object = (lynx_object *)lynx_alloc_object(klass->size);
     object->klass = klass;
-    object->hash = lynx_next_hash;
-    lynx_next_hash = (int32_t)((uint32_t)lynx_next_hash + 1u);
+    /* Numbers are handed out atomically: objects are made on every thread. */
+#if defined(_WIN32)
+    object->hash = (int32_t)InterlockedIncrement((volatile LONG *)&lynx_next_hash) - 1;
+#else
+    object->hash = __atomic_fetch_add(&lynx_next_hash, 1, __ATOMIC_RELAXED);
+#endif
     return object;
 }
 
@@ -599,13 +676,9 @@ void lynx_cast_interface(void *object, int32_t interface, lynx_str target) {
 
 /* ----- Exceptions (Specification 20): a stack of setjmp handlers ----- */
 
-static lynx_handler *lynx_handlers = NULL;
-static void *lynx_exception = NULL;
 
-/* The running functions, for stack traces; deeper calls are counted but not named. */
-#define LYNX_TRACE_MAX 4096
-static const char *lynx_trace[LYNX_TRACE_MAX];
-static int32_t lynx_trace_depth = 0;
+/* The running functions, for stack traces (each thread's own: `lynx_trace`); deeper calls
+ * are counted but not named. */
 
 void lynx_push_handler(lynx_handler *handler) {
     handler->previous = lynx_handlers;
@@ -648,12 +721,9 @@ LONG lynx_seh_filter(EXCEPTION_POINTERS *pointers, void *frame) {
  * C++ ABI's unwinder, with this personality function. Every landing pad the LLVM backend
  * emits catches every Lynx exception, so the personality only finds the landing pad of the
  * call site that threw; it never compares types. */
-#include <unwind.h>
-
 #define LYNX_EXCEPTION_CLASS 0x4C594E584C594E58ull /* "LYNXLYNX" */
 #define DW_EH_PE_omit 0xff
 
-static struct _Unwind_Exception lynx_unwind_exception;
 
 void lynx_throw(void *exception) {
     lynx_exception = exception;
@@ -813,8 +883,6 @@ void lynx_eprintln(lynx_str text) {
  * Runtime functions that standard-library modules declare `native`. They report errors
  * through lynx_status(); the interpreter mirrors them in crates/lynx_ir/src/natives.rs. */
 
-static int32_t status_code = LYNX_STATUS_OK;
-static lynx_str status_text = {"", 0};
 
 static void status_ok(void) {
     status_code = LYNX_STATUS_OK;
@@ -1222,21 +1290,26 @@ int32_t lynx_fs_open(lynx_str path, int32_t mode) {
         status_errno(errno);
         return 0;
     }
+    LYNX_LOCK();
     FILE **grown = realloc(files, ((size_t)file_count + 1) * sizeof(FILE *));
     if (grown == NULL) lynx_out_of_memory();
     files = grown;
     files[file_count++] = file;
+    int32_t handle = file_count;
+    LYNX_UNLOCK();
     status_ok();
-    return file_count;
+    return handle;
 }
 
 static FILE *file_of(int32_t handle) {
-    if (handle < 1 || handle > file_count || files[handle - 1] == NULL) {
+    LYNX_LOCK();
+    FILE *file = handle >= 1 && handle <= file_count ? files[handle - 1] : NULL;
+    LYNX_UNLOCK();
+    if (file == NULL) {
         status_code = LYNX_STATUS_OTHER;
         status_text = lynx_str_lit("the file is closed", 18);
-        return NULL;
     }
-    return files[handle - 1];
+    return file;
 }
 
 lynx_str lynx_fs_read_line(int32_t handle) {
@@ -1321,15 +1394,191 @@ void lynx_fs_close(int32_t handle) {
     FILE *file = file_of(handle);
     if (file != NULL) {
         fclose(file);
+        LYNX_LOCK();
         files[handle - 1] = NULL;
+        LYNX_UNLOCK();
     }
     status_ok();
+}
+
+/* ----- Threads, mutexes, and atomics (lynx:threading, Specification 21.3) ----- */
+
+/* lynx:core's event loop for the running thread. */
+void *lynx_thread_loop(void) { return lynx_this_thread()->loop; }
+void lynx_thread_set_loop(void *loop) { lynx_this_thread()->loop = loop; }
+
+typedef struct lynx_thread_handle {
+#if defined(_WIN32)
+    HANDLE handle;
+#else
+    pthread_t handle;
+#endif
+    /* The lynx:threading `Thread` it runs. */
+    void *thread;
+    bool joined;
+    /* The running threads, a list the collector sees (from `lynx_running`), so a thread's
+     * object stays alive until the thread has registered and holds it on its stack. */
+    struct lynx_thread_handle *next;
+} lynx_thread_handle;
+
+static lynx_thread_handle *lynx_running = NULL;
+
+static void lynx_thread_body(lynx_thread_handle *handle) {
+    struct GC_stack_base base;
+    GC_get_stack_base(&base);
+    GC_register_my_thread(&base);
+    lynx_run_thread(handle->thread);
+    LYNX_LOCK();
+    for (lynx_thread_handle **link = &lynx_running; *link != NULL; link = &(*link)->next) {
+        if (*link == handle) {
+            *link = handle->next;
+            break;
+        }
+    }
+    LYNX_UNLOCK();
+    lynx_thread_state *state = lynx_state;
+    lynx_state = NULL;
+    if (state != NULL) GC_FREE(state);
+    GC_unregister_my_thread();
+}
+
+#if defined(_WIN32)
+static DWORD WINAPI lynx_thread_entry(LPVOID handle) {
+    lynx_thread_body((lynx_thread_handle *)handle);
+    return 0;
+}
+#else
+static void *lynx_thread_entry(void *handle) {
+    lynx_thread_body((lynx_thread_handle *)handle);
+    return NULL;
+}
+#endif
+
+void *lynx_thread_start(void *thread) {
+    lynx_thread_handle *handle = (lynx_thread_handle *)GC_MALLOC(sizeof(lynx_thread_handle));
+    if (handle == NULL) lynx_out_of_memory();
+    handle->thread = thread;
+    LYNX_LOCK();
+    handle->next = lynx_running;
+    lynx_running = handle;
+    LYNX_UNLOCK();
+#if defined(_WIN32)
+    handle->handle = CreateThread(NULL, 0, lynx_thread_entry, handle, 0, NULL);
+    bool started = handle->handle != NULL;
+#else
+    bool started = pthread_create(&handle->handle, NULL, lynx_thread_entry, handle) == 0;
+#endif
+    if (!started) {
+        LYNX_LOCK();
+        lynx_running = handle->next;
+        LYNX_UNLOCK();
+        status_code = LYNX_STATUS_OTHER;
+        status_text = lynx_str_lit("cannot start a thread", 21);
+        return NULL;
+    }
+    status_ok();
+    return handle;
+}
+
+void lynx_thread_join(void *handle_object) {
+    lynx_thread_handle *handle = (lynx_thread_handle *)handle_object;
+    if (handle == NULL || handle->joined) return;
+#if defined(_WIN32)
+    WaitForSingleObject(handle->handle, INFINITE);
+    CloseHandle(handle->handle);
+#else
+    pthread_join(handle->handle, NULL);
+#endif
+    handle->joined = true;
+}
+
+/* Mutexes are not reentrant: a thread that locks one it holds waits forever. */
+void *lynx_mutex_new(void) {
+#if defined(_WIN32)
+    SRWLOCK *mutex = (SRWLOCK *)GC_MALLOC_ATOMIC(sizeof(SRWLOCK));
+    if (mutex == NULL) lynx_out_of_memory();
+    InitializeSRWLock(mutex);
+#else
+    pthread_mutex_t *mutex = (pthread_mutex_t *)GC_MALLOC_ATOMIC(sizeof(pthread_mutex_t));
+    if (mutex == NULL) lynx_out_of_memory();
+    pthread_mutex_init(mutex, NULL);
+#endif
+    return mutex;
+}
+
+void lynx_mutex_lock(void *mutex) {
+#if defined(_WIN32)
+    AcquireSRWLockExclusive((SRWLOCK *)mutex);
+#else
+    pthread_mutex_lock((pthread_mutex_t *)mutex);
+#endif
+}
+
+void lynx_mutex_unlock(void *mutex) {
+#if defined(_WIN32)
+    ReleaseSRWLockExclusive((SRWLOCK *)mutex);
+#else
+    pthread_mutex_unlock((pthread_mutex_t *)mutex);
+#endif
+}
+
+bool lynx_mutex_try_lock(void *mutex) {
+#if defined(_WIN32)
+    return TryAcquireSRWLockExclusive((SRWLOCK *)mutex) != 0;
+#else
+    return pthread_mutex_trylock((pthread_mutex_t *)mutex) == 0;
+#endif
+}
+
+/* An atomic cell: one 64-bit integer, read and changed with sequentially consistent
+ * operations. */
+void *lynx_atomic_new(int64_t value) {
+    int64_t *cell = (int64_t *)GC_MALLOC_ATOMIC(sizeof(int64_t));
+    if (cell == NULL) lynx_out_of_memory();
+    *cell = value;
+    return cell;
+}
+
+int64_t lynx_atomic_get(void *cell) {
+#if defined(_WIN32)
+    return InterlockedOr64((volatile LONG64 *)cell, 0);
+#else
+    return __atomic_load_n((int64_t *)cell, __ATOMIC_SEQ_CST);
+#endif
+}
+
+void lynx_atomic_set(void *cell, int64_t value) {
+#if defined(_WIN32)
+    InterlockedExchange64((volatile LONG64 *)cell, value);
+#else
+    __atomic_store_n((int64_t *)cell, value, __ATOMIC_SEQ_CST);
+#endif
+}
+
+/* Adds `delta`, wrapping; returns the new value. */
+int64_t lynx_atomic_add(void *cell, int64_t delta) {
+#if defined(_WIN32)
+    return (int64_t)((uint64_t)InterlockedExchangeAdd64((volatile LONG64 *)cell, delta) + (uint64_t)delta);
+#else
+    return __atomic_add_fetch((int64_t *)cell, delta, __ATOMIC_SEQ_CST);
+#endif
+}
+
+bool lynx_atomic_compare_set(void *cell, int64_t expected, int64_t value) {
+#if defined(_WIN32)
+    return InterlockedCompareExchange64((volatile LONG64 *)cell, value, expected) == expected;
+#else
+    return __atomic_compare_exchange_n((int64_t *)cell, &expected, value, false, __ATOMIC_SEQ_CST,
+                                       __ATOMIC_SEQ_CST);
+#endif
 }
 
 int main(int argc, char **argv) {
     /* Substrings point into the middle of their text, which must keep it alive. */
     GC_set_all_interior_pointers(1);
     GC_INIT();
+    /* Threads that lynx:threading starts register themselves. */
+    GC_allow_register_threads();
 #if defined(_WIN32)
     /* Same bytes on every platform: no "\n" to "\r\n" translation, UTF-8 console output. */
     _setmode(_fileno(stdout), _O_BINARY);

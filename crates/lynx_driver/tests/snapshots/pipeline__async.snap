@@ -77,8 +77,6 @@ class ListIterator<Task<void>> extends Object { list: object, position: i32 } vt
 class ListIterator<string> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<string>, ListIterator.next<string>]
   implements Iterator [ListIterator.hasNext<string>, ListIterator.next<string>]
 
-global __loop: object = default
-
 fn Object.toString(%0: object) -> str [lx_6Object_toString__]
   %1: str
 bb0:
@@ -225,8 +223,12 @@ native fn lynx_time_ms() -> i64 [lynx_time_ms]
 
 native fn lynx_sleep_ms(%0: i64) -> void [lynx_sleep_ms]
 
+native fn lynx_thread_loop() -> object [lynx_thread_loop]
+
+native fn lynx_thread_set_loop(%0: object) -> void [lynx_thread_set_loop]
+
 fn __eventLoop() -> object [lxm0___eventLoop__]
-  %0: object (loop)
+  %0: object (existing)
   %1: object
   %2: object
   %3: bool
@@ -237,7 +239,7 @@ fn __eventLoop() -> object [lxm0___eventLoop__]
   %8: object
   %9: object
 bb0:
-  %1 = load __loop
+  %1 = call lynx_thread_loop()
   %0 = %1
   %2 = %0
   %3 = is_null %2
@@ -245,6 +247,7 @@ bb0:
   branch %4, bb1, bb2
 bb1:
   %5 = %0
+  check %5 is __Loop
   return %5
 bb2:
   goto bb3
@@ -253,7 +256,7 @@ bb3:
   call __Loop.new(%7)
   %6 = %7
   %8 = %6
-  store __loop, %8
+  call lynx_thread_set_loop(%8)
   %9 = %6
   return %9
 bb4:

@@ -881,6 +881,19 @@ fn emit_entry(out: &mut String, program: &Program) {
     }
     out.push_str("    lynx_unreachable();\n}\n\n");
 
+    // The runtime calls this on each new thread (lynx:threading).
+    out.push_str("void lynx_run_thread(void *thread) {\n");
+    match program.run_thread {
+        Some(run) => writeln!(
+            out,
+            "    {}(thread);",
+            program.functions[run.0 as usize].symbol
+        )
+        .unwrap(),
+        None => out.push_str("    (void)thread;\n    lynx_unreachable();\n"),
+    }
+    out.push_str("}\n\n");
+
     out.push_str(
         "int lynx_program_main(int argc, char **argv) {\n    (void)argc;\n    (void)argv;\n",
     );

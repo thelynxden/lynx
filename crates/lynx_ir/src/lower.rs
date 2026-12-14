@@ -1078,6 +1078,11 @@ impl<'a> Lowerer<'a> {
         };
         self.program.raise = core_function("__raise");
         self.program.uncaught = core_function("__reportUncaught");
+        self.program.run_thread = checked
+            .functions
+            .iter()
+            .position(|f| f.name == "__runThread" && module.library.contains(&f.span.file))
+            .map(|index| FuncId(index as u32));
         self.program.traces = self.options.overflow_checks;
         self.program.entry = checked
             .functions

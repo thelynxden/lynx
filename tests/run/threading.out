@@ -1,0 +1,6 @@
+atomic: 80000
+mutex: 25000
+caught: inside the lock, free again: true
+swap 1 -> 5: true, swap 1 -> 7: false, now 5
+join: thrown on a thread
+loops: 50 30

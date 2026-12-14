@@ -163,6 +163,24 @@ void lynx_eprintln(lynx_str text);
 /* An integer as a character; invalid code points become U+FFFD. */
 uint32_t lynx_char_from_i64(int64_t value);
 
+/* Defined by the generated code: runs a lynx:threading `Thread` on a new thread. */
+void lynx_run_thread(void *thread);
+
+/* Threads, mutexes, atomics, and each thread's event loop (lynx:threading, lynx:core). */
+void *lynx_thread_loop(void);
+void lynx_thread_set_loop(void *loop);
+void *lynx_thread_start(void *thread);
+void lynx_thread_join(void *handle);
+void *lynx_mutex_new(void);
+void lynx_mutex_lock(void *mutex);
+void lynx_mutex_unlock(void *mutex);
+bool lynx_mutex_try_lock(void *mutex);
+void *lynx_atomic_new(int64_t value);
+int64_t lynx_atomic_get(void *cell);
+void lynx_atomic_set(void *cell, int64_t value);
+int64_t lynx_atomic_add(void *cell, int64_t delta);
+bool lynx_atomic_compare_set(void *cell, int64_t expected, int64_t value);
+
 /* Defined by the generated code: runs module initialization and `main`. */
 int lynx_program_main(int argc, char **argv);
 

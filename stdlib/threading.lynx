@@ -1,0 +1,175 @@
+// lynx:threading: threads, mutexes, and atomic numbers (Specification §21.3).
+//
+// Threads share every object. Two threads that use the same variable or field at the same
+// time, one of them writing, without a mutex or an atomic between them, race: the program
+// stays memory-safe, but which value a read sees is not defined (§21.3). Tasks and their
+// event loops belong to the thread that made them.
+
+native Object? lynx_thread_start(Thread thread);
+native void lynx_thread_join(Object? handle);
+native integer lynx_status();
+native void lynx_sleep_ms(long milliseconds);
+native Object lynx_mutex_new();
+native void lynx_mutex_lock(Object mutex);
+native void lynx_mutex_unlock(Object mutex);
+native boolean lynx_mutex_try_lock(Object mutex);
+native Object lynx_atomic_new(long value);
+native long lynx_atomic_get(Object cell);
+native void lynx_atomic_set(Object cell, long value);
+native long lynx_atomic_add(Object cell, long delta);
+native boolean lynx_atomic_compare_set(Object cell, long expected, long value);
+
+/// Thrown by `Thread.start` when the system cannot start another thread.
+export class ThreadException extends Exception
+{
+    public ThreadException(string message)
+    {
+        super(message);
+    }
+}
+
+/// A thread running an action.
+export class Thread
+{
+    private Action action;
+    private Exception? failure = null;
+    private Object? handle = null;
+
+    private Thread(Action action)
+    {
+        this.action = action;
+    }
+
+    /// Runs `action` on a new thread.
+    public static Thread start(Action action)
+    {
+        Thread thread = new Thread(action);
+        thread.handle = lynx_thread_start(thread);
+        if (lynx_status() != 0)
+        {
+            throw new ThreadException("cannot start a thread");
+        }
+        return thread;
+    }
+
+    /// Waits until the thread's action has finished; throws what it threw, if anything.
+    /// Everything the thread did happens before `join` returns.
+    public void join()
+    {
+        lynx_thread_join(handle);
+        Exception? error = failure;
+        if (error != null)
+        {
+            throw error;
+        }
+    }
+
+    /// Pauses the running thread.
+    public static void sleep(long milliseconds)
+    {
+        lynx_sleep_ms(milliseconds);
+    }
+
+    public void __run()
+    {
+        try
+        {
+            action.run();
+        }
+        catch (Exception error)
+        {
+            failure = error;
+        }
+    }
+}
+
+/// What a new thread runs (the runtime calls it).
+void __runThread(Thread thread)
+{
+    thread.__run();
+}
+
+/// Mutual exclusion: one thread at a time holds the lock. Not reentrant: a thread that
+/// locks a mutex it holds waits forever.
+export class Mutex
+{
+    private Object handle = lynx_mutex_new();
+
+    public Mutex()
+    {
+    }
+
+    public void lock()
+    {
+        lynx_mutex_lock(handle);
+    }
+
+    public void unlock()
+    {
+        lynx_mutex_unlock(handle);
+    }
+
+    /// Locks the mutex if no thread holds it; returns whether it did.
+    public boolean tryLock()
+    {
+        return lynx_mutex_try_lock(handle);
+    }
+
+    /// Runs `action` while holding the lock, which is released even if it throws.
+    public void withLock(Action action)
+    {
+        lock();
+        try
+        {
+            action.run();
+        }
+        finally
+        {
+            unlock();
+        }
+    }
+}
+
+/// A `long` that threads read and change atomically, in one order all threads agree on.
+export class AtomicLong
+{
+    private Object cell;
+
+    public AtomicLong(long value)
+    {
+        cell = lynx_atomic_new(value);
+    }
+
+    public long get()
+    {
+        return lynx_atomic_get(cell);
+    }
+
+    public void set(long value)
+    {
+        lynx_atomic_set(cell, value);
+    }
+
+    /// Adds `delta` (wrapping on overflow) and returns the new value.
+    public long add(long delta)
+    {
+        return lynx_atomic_add(cell, delta);
+    }
+
+    public long increment()
+    {
+        return lynx_atomic_add(cell, 1);
+    }
+
+    /// Sets `value` if the current value is `expected`; returns whether it did.
+    public boolean compareAndSet(long expected, long value)
+    {
+        return lynx_atomic_compare_set(cell, expected, value);
+    }
+
+    @Override
+    public string toString()
+    {
+        return "" + get();
+    }
+}

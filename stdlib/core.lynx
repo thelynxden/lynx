@@ -307,7 +307,7 @@ void __reportUncaught(Exception error)
 // Each `async` function compiles to a state machine that implements `__Resumable`. When
 // it awaits a task that is not finished, it asks the task to resume it; finishing a task
 // puts the waiting state machines in the ready queue, which the event loop runs one at a time.
-// The event loop is the program's main thread: `async main` and `Task.wait()` run it.
+// Each thread has its own event loop: `async main` and `Task.wait()` run the thread's.
 
 /// The state machine of an `async` function, waiting for a task.
 interface __Resumable
@@ -326,8 +326,8 @@ final class __Void
 native long lynx_time_ms();
 native void lynx_sleep_ms(long milliseconds);
 
-/// The event loop's state: state machines ready to run, and pending timers. It is made the
-/// first time a task needs it, so programs without tasks have none.
+/// An event loop's state: state machines ready to run, and pending timers. A thread's loop
+/// is made the first time a task there needs it, so programs without tasks have none.
 class __Loop
 {
     /// Ready state machines, first in, first out: a ring buffer.
@@ -459,19 +459,20 @@ class __Loop
     }
 }
 
-// Nullable globals start as `null`; written without an initializer, it needs no startup code.
-__Loop? __loop;
+/// The running thread's event loop, kept by the runtime (each thread has its own).
+native Object? lynx_thread_loop();
+native void lynx_thread_set_loop(Object loop);
 
-/// The event loop, made on first use.
+/// The running thread's event loop, made on first use.
 __Loop __eventLoop()
 {
-    __Loop? loop = __loop;
-    if (loop != null)
+    Object? existing = lynx_thread_loop();
+    if (existing != null)
     {
-        return loop;
+        return existing as __Loop;
     }
     __Loop created = new __Loop();
-    __loop = created;
+    lynx_thread_set_loop(created);
     return created;
 }
 

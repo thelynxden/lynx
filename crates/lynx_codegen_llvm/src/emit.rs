@@ -477,6 +477,18 @@ impl<'a> Gen<'a> {
         );
         self.functions.push_str(&text);
 
+        // void lynx_run_thread(void *thread): the runtime calls it on each new thread.
+        let body = match fg_run_thread(self.p) {
+            Some(symbol) => format!("  call void {}(ptr %thread)\n  ret void\n", quote(&symbol)),
+            None => {
+                self.declare_runtime("lynx_unreachable");
+                "  call void @\"lynx_unreachable\"()\n  unreachable\n".to_string()
+            }
+        };
+        self.functions.push_str(&format!(
+            "define void @lynx_run_thread(ptr %thread) #0 {{\nentry:\n{body}}}\n\n"
+        ));
+
         // int lynx_program_main(int argc, char **argv)
         let mut fg = FnGen::synthetic(self);
         let program = fg.g.p;
@@ -560,6 +572,13 @@ impl<'a> Gen<'a> {
         }
         out
     }
+}
+
+/// The symbol of lynx:threading's `__runThread`, when the program uses threads.
+fn fg_run_thread(program: &Program) -> Option<String> {
+    program
+        .run_thread
+        .map(|f| program.functions[f.0 as usize].symbol.clone())
 }
 
 /// The program's `__raise`: its id, symbol, and return type.

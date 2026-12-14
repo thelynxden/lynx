@@ -776,6 +776,11 @@ pub fn write_runtime_sources(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir.join("include"))?;
     std::fs::write(dir.join("include/lynx.h"), lynx_runtime_build::LYNX_H)?;
     std::fs::write(dir.join("lynx_runtime.c"), lynx_runtime_build::RUNTIME_C)?;
+    std::fs::create_dir_all(dir.join("msvc"))?;
+    std::fs::write(
+        dir.join("msvc/atomic_ops.h"),
+        lynx_runtime_build::MSVC_ATOMIC_OPS_H,
+    )?;
     for (relative, bytes) in lynx_runtime_build::BDWGC_FILES {
         let path = dir.join("bdwgc").join(relative);
         std::fs::create_dir_all(path.parent().expect("files are in a directory"))?;
@@ -831,9 +836,10 @@ fn run(mut command: Command) -> Result<(), BuildError> {
     })
 }
 
-/// Collector settings: fatal errors go to stderr instead of a Windows message box, and the
-/// heap is not executable (macOS on Apple silicon refuses executable pages).
-const GC_DEFINES: [&str; 2] = ["NO_MSGBOX_ON_ERROR", "NO_EXECUTE_PERMISSION"];
+/// Collector settings: fatal errors go to stderr instead of a Windows message box, the heap
+/// is not executable (macOS on Apple silicon refuses executable pages), and threads that
+/// lynx:threading starts register with the collector.
+const GC_DEFINES: [&str; 3] = ["NO_MSGBOX_ON_ERROR", "NO_EXECUTE_PERMISSION", "GC_THREADS"];
 
 /// The runtime and garbage collector compiled by `compiler`: from the cache, or compiled
 /// now (a few seconds, once per compiler and runtime version).
@@ -900,11 +906,16 @@ pub fn runtime_objects_for(compiler: &CCompiler, unwind: bool) -> Result<Vec<Pat
                         command.arg("-std=c11");
                     }
                     command.args(["-c", "-O2", "-w"]);
+                    if !cfg!(windows) {
+                        command.arg("-pthread");
+                    }
                     if unwind {
                         // Exceptions unwind through the runtime's frames.
                         command.args(["-DLYNX_UNWIND", "-funwind-tables"]);
                     }
                     command.args(GC_DEFINES.map(|d| format!("-D{d}")));
+                    // The collector's atomic operations from the compiler's builtins.
+                    command.arg("-DGC_BUILTIN_ATOMIC");
                     command.args(["-D_CRT_SECURE_NO_WARNINGS", "-Iinclude", "-Ibdwgc/include"]);
                     command.arg("-o").arg(out.join(object)).arg(source);
                 }
@@ -917,6 +928,9 @@ pub fn runtime_objects_for(compiler: &CCompiler, unwind: bool) -> Result<Vec<Pat
                         command.arg("/DLYNX_UNWIND");
                     }
                     command.args(GC_DEFINES.map(|d| format!("/D{d}")));
+                    // MSVC has no `__atomic` builtins: the collector's atomic operations
+                    // come from runtime/msvc/atomic_ops.h.
+                    command.arg("/Imsvc");
                     command.args(["/D_CRT_SECURE_NO_WARNINGS", "/Iinclude", "/Ibdwgc/include"]);
                     let mut fo = OsString::from("/Fo:");
                     fo.push(out.join(object));
@@ -1113,7 +1127,7 @@ pub fn build_executable(
                 .arg(&source)
                 .args(&runtime);
             if !cfg!(windows) {
-                command.arg("-lm");
+                command.args(["-lm", "-pthread"]);
             }
         }
         Flavor::Msvc => {
