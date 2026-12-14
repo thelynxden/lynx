@@ -84,7 +84,14 @@ windows=0
 case "$(uname -s)" in
 Darwin)
     # Homebrew's llvm is the newest release; llvm@23 once a newer major version ships.
-    brew list llvm@23 >/dev/null 2>&1 || brew install llvm@23 2>/dev/null || brew install llvm
+    # Runner images can have an older llvm installed, which `install` leaves alone.
+    if ! brew list llvm@23 >/dev/null 2>&1 && ! brew install llvm@23 2>/dev/null; then
+        brew list llvm >/dev/null 2>&1 || brew install llvm
+        case "$("$(brew --prefix llvm)/bin/llvm-config" --version)" in
+        23.1.*) ;;
+        *) brew upgrade llvm ;;
+        esac
+    fi
     prefix="$(brew --prefix llvm@23 2>/dev/null || brew --prefix llvm)"
     ;;
 MINGW* | MSYS* | CYGWIN*)
