@@ -12,6 +12,10 @@
  * the standard C functions without the CRT's `_s` variants' deprecation warnings. */
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L
+#if defined(__APPLE__)
+/* POSIX alone hides macOS's own socket options, such as SO_NOSIGPIPE. */
+#define _DARWIN_C_SOURCE
+#endif
 #elif !defined(_CRT_SECURE_NO_WARNINGS)
 #define _CRT_SECURE_NO_WARNINGS
 #endif
@@ -1760,7 +1764,7 @@ static lynx_socket net_new_socket(lynx_io *io, int family) {
     if (s < 0) return s;
     fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
     fcntl(s, F_SETFD, FD_CLOEXEC);
-#if defined(__APPLE__)
+#if defined(SO_NOSIGPIPE)
     int one = 1;
     setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
 #endif
@@ -2032,7 +2036,7 @@ static bool net_attempt(lynx_io_op *op) {
         if (s >= 0) {
             fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
             fcntl(s, F_SETFD, FD_CLOEXEC);
-#if defined(__APPLE__)
+#if defined(SO_NOSIGPIPE)
             int one = 1;
             setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one);
 #endif
