@@ -1,0 +1,13 @@
+finished before completing: false
+sum: 42
+try caught broken finally
+rethrown: again, failed: true
+timers: [first, second, third, fourth]
+counter: 12
+pair: 7
+echo: text 1.5
+all: [2, 4, 6]
+timer runs: 3
+chain: 500500
+100000 tasks: 399995
+wait: 99

@@ -181,7 +181,6 @@ impl Checker<'_> {
                 continue;
             }
             match modifier {
-                Modifier::Async => self.unsupported(span, "async methods", "Phase 19"),
                 Modifier::Protected if is_struct => self.push(
                     Diagnostic::error(format!("`protected` is not allowed on {what}"))
                         .with_code(codes::E0122)
@@ -322,6 +321,7 @@ impl Checker<'_> {
             access,
             this: None,
             is_abstract: false,
+            is_async: false,
             is_final: false,
             slot: None,
             implicit: false,
@@ -424,6 +424,14 @@ impl Checker<'_> {
                 Modifier::Static,
                 Modifier::Final,
                 Modifier::Abstract,
+                Modifier::Async,
+            ]
+        } else if kind == DefKind::Struct {
+            &[
+                Modifier::Public,
+                Modifier::Private,
+                Modifier::Static,
+                Modifier::Async,
             ]
         } else {
             &[Modifier::Public, Modifier::Private, Modifier::Static]
@@ -487,6 +495,18 @@ impl Checker<'_> {
             .map(|param| self.resolve_type(param.ty))
             .collect();
         let ret = self.resolve_type(method.return_type);
+        let is_async = method.modifiers.has(Modifier::Async);
+        if is_async {
+            if mods.is_abstract {
+                self.error(
+                    codes::E0149,
+                    method.name.span,
+                    "an `abstract` method cannot be `async`",
+                    "`async` describes a body, and this method has none",
+                );
+            }
+            self.async_return(ret, method.name.span);
+        }
         self.type_scope = saved_scope;
         let name = &method.name.name;
         let info = &self.out.defs[id.0 as usize];
@@ -528,6 +548,7 @@ impl Checker<'_> {
             access: mods.access,
             this: None,
             is_abstract: mods.is_abstract,
+            is_async,
             is_final: mods.is_final,
             slot: None,
             implicit: false,

@@ -1,4 +1,0 @@
-void main()
-{
-    println(await 5); //~ ERROR E0014
-}

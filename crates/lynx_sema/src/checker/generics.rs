@@ -163,6 +163,14 @@ impl Checker<'_> {
         if resolved.iter().any(|&t| self.is_error(t)) {
             return self.error_ty();
         }
+        let mut resolved = resolved;
+        // `Task<void>`: a task without a value, which holds lynx:core's `__Void`.
+        if self.is_task_def(def)
+            && self.out.types.is(resolved[0], P::Void)
+            && let Some(void) = self.void_struct()
+        {
+            resolved[0] = void;
+        }
         for (&arg, &written) in resolved.iter().zip(&written) {
             if self.out.types.is(arg, P::Void) {
                 self.error(

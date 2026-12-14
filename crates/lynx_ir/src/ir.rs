@@ -499,6 +499,16 @@ pub enum Inst {
         global: GlobalId,
         src: LocalId,
     },
+    /// `await task` in an `async` function, before the lowering turns the function into a
+    /// state machine (crate::asyncs); no finished program contains it. `is_done`, `result`,
+    /// and `then` are the task's methods `isDone`, `__result`, and `__then`.
+    Await {
+        dst: Option<LocalId>,
+        task: LocalId,
+        is_done: FuncId,
+        result: FuncId,
+        then: FuncId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

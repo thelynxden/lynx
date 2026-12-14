@@ -731,7 +731,8 @@ impl<'g, 'a> FnGen<'g, 'a> {
     }
 
     fn personality(&self) -> String {
-        if !self.invokes {
+        // Landing pads need one even when no call in their region can throw.
+        if !self.invokes && self.handlers.is_empty() {
             return String::new();
         }
         match self.g.t.eh {
@@ -1065,11 +1066,14 @@ impl<'g, 'a> FnGen<'g, 'a> {
         }
         let traces = self.g.p.traces;
         let regions = regions(f);
+        // One slot per handler, which an `async` state machine may enter in several places.
+        let mut marked = std::collections::BTreeSet::new();
         for (block, stack) in regions.iter().enumerate() {
             if stack.is_some() {
                 for inst in &f.blocks[block].insts {
                     if let Inst::TryEnter { handler } = inst
                         && traces
+                        && marked.insert(handler.0)
                     {
                         writeln!(self.entry, "  %trace.{} = alloca i32", handler.0).unwrap();
                     }
@@ -1621,6 +1625,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 self.fail_if(&null, "lynx_null_exception", &[])?;
             }
             Inst::TryEnter { .. } | Inst::TryExit => unreachable!("handled by the caller"),
+            Inst::Await { .. } => unreachable!("validated: the async lowering removes `await`"),
             Inst::CatchValue { dst } => {
                 let r = self.runtime_call("lynx_caught", &[])?;
                 self.set(*dst, &r.expect("an exception"));

@@ -1,0 +1,40 @@
+// T19.1 and T19.3: `async` functions, `await`, and blocking waits (Specification §21.1).
+async integer notTask() //~ ERROR E0149 an `async` function must return a `Task`
+{
+    return 1;
+}
+
+integer notAsync(Task<integer> task)
+{
+    return await task; //~ ERROR E0149 `await` is only allowed in `async` functions
+}
+
+async Task<integer> awaitsNumber()
+{
+    return await 5; //~ ERROR E0149 `await` needs a `Task`
+}
+
+async Task<string> wrongValue()
+{
+    return 5; //~ ERROR E0103 expected `string`, found `integer`
+}
+
+async Task<void> nothing()
+{
+    return 1; //~ ERROR E0109 a `void` function cannot return a value
+}
+
+abstract class Job
+{
+    public abstract async Task<void> run(); //~ ERROR E0149 an `abstract` method cannot be `async`
+}
+
+async Task<integer> blocks(Task<integer> task)
+{
+    Action later = () -> println(await task); //~ ERROR E0149 `await` is only allowed in `async` functions
+    return task.wait(); //~ WARNING E0150 `wait()` blocks inside an `async` function
+}
+
+void main()
+{
+}

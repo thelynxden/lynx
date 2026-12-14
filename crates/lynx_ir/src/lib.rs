@@ -6,6 +6,7 @@
 //! - [`print_program`]: text form for `--dump-ir`.
 //! - [`interp`]: the reference interpreter.
 
+mod asyncs;
 pub mod interp;
 pub mod ir;
 mod lower;

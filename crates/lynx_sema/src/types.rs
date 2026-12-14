@@ -235,6 +235,8 @@ impl Types {
                 let args: Vec<String> = args.iter().map(|&a| self.display(a)).collect();
                 format!("{name}<{}>", args.join(", "))
             }
+            // `Task<void>` is `Task<__Void>` inside (lynx:core).
+            TyKind::Class { name, .. } if name == "__Void" => "void".to_string(),
             TyKind::Struct { name, .. }
             | TyKind::Class { name, .. }
             | TyKind::Interface { name, .. }

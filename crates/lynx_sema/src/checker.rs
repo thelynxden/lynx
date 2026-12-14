@@ -4,6 +4,7 @@
 
 mod annotations;
 mod arrays;
+mod asyncs;
 mod classes;
 mod closures;
 mod exceptions;
@@ -242,6 +243,9 @@ pub struct FnSig {
     pub this: Option<LocalId>,
     /// Declared without a body, to be implemented by subclasses.
     pub is_abstract: bool,
+    /// An `async` function or method (Specification §21.1): its body returns the value of
+    /// the `Task` it is declared to return.
+    pub is_async: bool,
     pub is_final: bool,
     /// The vtable slot of a virtual method.
     pub slot: Option<u32>,
@@ -454,6 +458,8 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         flow: Flow::default(),
         loops: Vec::new(),
         return_type: None,
+        in_async: false,
+        async_bodies: Vec::new(),
     };
     checker.module(module, options);
     checker
@@ -666,6 +672,10 @@ struct Checker<'a> {
     flow: Flow,
     loops: Vec<LoopContext>,
     return_type: Option<Ty>,
+    /// Inside the body of an `async` function, where `await` is allowed.
+    in_async: bool,
+    /// The bodies of `async` functions, for the `wait()` warning.
+    async_bodies: Vec<Span>,
 }
 
 impl Checker<'_> {
@@ -859,6 +869,7 @@ impl Checker<'_> {
         }
         self.check_bounds();
         self.check_exposed_types(module);
+        self.blocking_wait_warnings();
         self.deprecation_warnings();
         self.init_order(module);
         if options.require_main {
@@ -880,7 +891,7 @@ impl Checker<'_> {
         for &(modifier, span) in &function.modifiers.list {
             match modifier {
                 Modifier::Native => {}
-                Modifier::Async => self.unsupported(span, "async functions", "Phase 19"),
+                Modifier::Async => {}
                 Modifier::Public | Modifier::Protected | Modifier::Private => self.push(
                     Diagnostic::error(format!(
                         "`{}` is not allowed on a top-level function",
@@ -921,6 +932,10 @@ impl Checker<'_> {
             .map(|param| self.resolve_type(param.ty))
             .collect();
         let ret = self.resolve_type(function.return_type);
+        let is_async = function.modifiers.has(Modifier::Async);
+        if is_async {
+            self.async_return(ret, function.name.span);
+        }
         self.type_scope.clear();
         let id = FnId(self.out.functions.len() as u32);
         self.out.functions.push(FnSig {
@@ -933,6 +948,7 @@ impl Checker<'_> {
             access: Access::Public,
             this: None,
             is_abstract: false,
+            is_async,
             is_final: false,
             slot: None,
             implicit: false,
@@ -1152,13 +1168,28 @@ impl Checker<'_> {
             );
         }
         for main in mains {
-            if main.modifiers.has(Modifier::Async) {
-                continue; // already reported as unsupported
-            }
-            let returns_ok = matches!(
-                self.ast[main.return_type].kind,
-                TypeKind::Primitive(P::Void | P::Integer)
-            );
+            // `async` versions return `Task<void>` or `Task<integer>`.
+            let returns_ok = if main.modifiers.has(Modifier::Async) {
+                match &self.ast[main.return_type].kind {
+                    TypeKind::Named { name, args }
+                        if name.parts.len() == 1 && name.parts[0].name == "Task" =>
+                    {
+                        args.as_ref().is_some_and(|args| {
+                            args.len() == 1
+                                && matches!(
+                                    self.ast[args[0]].kind,
+                                    TypeKind::Primitive(P::Void | P::Integer)
+                                )
+                        })
+                    }
+                    _ => false,
+                }
+            } else {
+                matches!(
+                    self.ast[main.return_type].kind,
+                    TypeKind::Primitive(P::Void | P::Integer)
+                )
+            };
             let params_ok = match main.params.as_slice() {
                 [] => true,
                 [param] => match &self.ast[param.ty].kind {
@@ -1276,6 +1307,15 @@ impl Checker<'_> {
         };
         self.enter_function(id);
         self.ref_owner = Some(init::RefOwner::Function(id));
+        // An `async` function's body returns the value of its task (Specification §21.1).
+        let is_async = self.out.functions[id.0 as usize].is_async;
+        let ret = if is_async {
+            self.async_bodies.push(body.span);
+            self.task_value(ret).unwrap_or_else(|| self.error_ty())
+        } else {
+            ret
+        };
+        self.in_async = is_async;
         self.return_type = Some(ret);
         self.flow = Flow::start();
         self.loops.clear();
@@ -1331,6 +1371,7 @@ impl Checker<'_> {
         }
         self.scopes.clear();
         self.return_type = None;
+        self.in_async = false;
         self.context = None;
     }
 
@@ -2067,10 +2108,7 @@ impl Checker<'_> {
                 self.error_ty()
             }
             UnaryOp::PreIncrement | UnaryOp::PreDecrement => self.increment(operand, op.as_str()),
-            UnaryOp::Await => {
-                self.unsupported(span, "`await`", "Phase 19");
-                self.error_ty()
-            }
+            UnaryOp::Await => self.await_expr(operand, span),
         }
     }
 

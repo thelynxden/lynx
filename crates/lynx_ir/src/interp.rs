@@ -514,6 +514,7 @@ impl Machine<'_> {
             Inst::StoreGlobal { global, src } => {
                 self.globals[global.0 as usize] = get(locals, *src)
             }
+            Inst::Await { .. } => unreachable!("validated: the async lowering removes `await`"),
             Inst::Struct { dst, fields } => {
                 let values = fields.iter().map(|&f| get(locals, f)).collect();
                 locals[dst.0 as usize] = Value::Struct(Rc::new(values));

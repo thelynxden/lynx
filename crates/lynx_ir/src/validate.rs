@@ -421,6 +421,9 @@ impl<'a> FnValidator<'a> {
                     )),
                 }
             }
+            Inst::Await { .. } => {
+                self.error(format!("bb{block}: `await` left after the async lowering"))
+            }
             Inst::LoadGlobal { dst, global } | Inst::StoreGlobal { global, src: dst } => {
                 match self.program.globals.get(global.0 as usize) {
                     Some(g) => {

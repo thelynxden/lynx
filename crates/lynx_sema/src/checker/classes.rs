@@ -95,6 +95,7 @@ impl Checker<'_> {
                 access: Access::Public,
                 this: None,
                 is_abstract: false,
+                is_async: false,
                 is_final: false,
                 slot: Some(slot as u32),
                 implicit: true,

@@ -404,7 +404,9 @@ fn reachable(f: &Function) -> (Vec<usize>, HashSet<usize>) {
 
 fn emit_function(out: &mut String, program: &Program, f: &Function) {
     // `longjmp` back into a function loses changes to locals that are not `volatile`.
-    let handlers: Vec<BlockId> = f
+    // A handler can be entered in several places: an `async` function's state machine
+    // enters its regions again when it resumes.
+    let mut handlers: Vec<BlockId> = f
         .blocks
         .iter()
         .flat_map(|block| &block.insts)
@@ -413,6 +415,8 @@ fn emit_function(out: &mut String, program: &Program, f: &Function) {
             _ => None,
         })
         .collect();
+    handlers.sort();
+    handlers.dedup();
     let qualifier = if handlers.is_empty() { "" } else { " volatile" };
     writeln!(out, "{} {{", signature_with(f, qualifier)).unwrap();
     for (index, local) in f.locals.iter().enumerate() {
@@ -593,6 +597,7 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
                 program.globals[global.0 as usize].symbol, src.0
             )
         }
+        Inst::Await { .. } => unreachable!("validated: the async lowering removes `await`"),
         Inst::Struct { dst, fields } => {
             let sets: Vec<String> = fields
                 .iter()

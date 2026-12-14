@@ -12,6 +12,9 @@ use std::rc::Rc;
 
 use crate::interp::Value;
 
+/// When the program started, for `lynx_time_ms`.
+static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
 /// Status codes, shared with the C runtime and the Lynx wrappers.
 pub mod status {
     pub const OK: i32 = 0;
@@ -25,6 +28,8 @@ pub mod status {
 
 /// The runtime functions the interpreter provides.
 const SUPPORTED: &[&str] = &[
+    "lynx_time_ms",
+    "lynx_sleep_ms",
     "lynx_status",
     "lynx_status_message",
     "lynx_str_join",
@@ -433,6 +438,16 @@ impl Natives {
                     *slot = None;
                 }
                 self.ok();
+                Value::Void
+            }
+            // Milliseconds on a clock that never goes back (the event loop's timers).
+            "lynx_time_ms" => {
+                let started = *START.get_or_init(std::time::Instant::now);
+                Value::Int(started.elapsed().as_millis() as i128)
+            }
+            "lynx_sleep_ms" => {
+                let ms = int(&args[0]).max(0) as u64;
+                std::thread::sleep(std::time::Duration::from_millis(ms));
                 Value::Void
             }
             other => unreachable!("lynxc checks that the interpreter has `{other}`"),

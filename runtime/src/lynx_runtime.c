@@ -1288,6 +1288,35 @@ void lynx_fs_write_handle(int32_t handle, lynx_str text) {
     status_ok();
 }
 
+/* ----- Time (the event loop's timers) ----- */
+
+#if !defined(_WIN32)
+#include <time.h>
+#endif
+
+int64_t lynx_time_ms(void) {
+#if defined(_WIN32)
+    return (int64_t)GetTickCount64();
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+#endif
+}
+
+void lynx_sleep_ms(int64_t milliseconds) {
+    if (milliseconds <= 0) return;
+#if defined(_WIN32)
+    Sleep((DWORD)milliseconds);
+#else
+    struct timespec wait;
+    wait.tv_sec = (time_t)(milliseconds / 1000);
+    wait.tv_nsec = (long)(milliseconds % 1000) * 1000000;
+    while (nanosleep(&wait, &wait) != 0 && errno == EINTR) {
+    }
+#endif
+}
+
 void lynx_fs_close(int32_t handle) {
     FILE *file = file_of(handle);
     if (file != NULL) {

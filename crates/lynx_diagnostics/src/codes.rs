@@ -97,6 +97,8 @@ error_codes! {
     E0146: "initialization cycle",
     E0147: "invalid annotation",
     E0148: "use of a deprecated declaration",
+    E0149: "invalid `async` function or `await`",
+    E0150: "blocking wait inside an `async` function",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

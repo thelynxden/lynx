@@ -235,6 +235,10 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
                 program.globals[global.0 as usize].name, src.0
             )
         }
+        Inst::Await { dst, task, .. } => match dst {
+            Some(dst) => format!("%{} = await %{}", dst.0, task.0),
+            None => format!("await %{}", task.0),
+        },
         Inst::Struct { dst, fields } => {
             let fields: Vec<String> = fields.iter().map(|a| format!("%{}", a.0)).collect();
             let name = program.type_name(f.local_type(*dst));

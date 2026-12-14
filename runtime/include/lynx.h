@@ -323,6 +323,9 @@ double lynx_math_pow(double x, double y);
 double lynx_math_floor(double x);
 double lynx_math_ceil(double x);
 double lynx_math_round(double x);
+/* Milliseconds on a monotonic clock, and sleeping (the event loop's timers). */
+int64_t lynx_time_ms(void);
+void lynx_sleep_ms(int64_t milliseconds);
 lynx_str lynx_fs_read(lynx_str path);
 void lynx_fs_write(lynx_str path, lynx_str text, bool append);
 bool lynx_fs_exists(lynx_str path);

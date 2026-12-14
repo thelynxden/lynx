@@ -301,3 +301,293 @@ void __reportUncaught(Exception error)
 {
     printError("Uncaught " + error.toString() + error.getStackTrace());
 }
+
+// ===== tasks and the event loop (Specification §21) ===================================
+//
+// Each `async` function compiles to a state machine that implements `__Resumable`. When
+// it awaits a task that is not finished, it asks the task to resume it; finishing a task
+// puts the waiting state machines in the ready queue, which the event loop runs one at a time.
+// The event loop is the program's main thread: `async main` and `Task.wait()` run it.
+
+/// The state machine of an `async` function, waiting for a task.
+interface __Resumable
+{
+    void resume();
+}
+
+/// The value of a `Task<void>`: it has none, so its tasks hold `null`.
+final class __Void
+{
+    private __Void()
+    {
+    }
+}
+
+native long lynx_time_ms();
+native void lynx_sleep_ms(long milliseconds);
+
+/// The event loop's state: state machines ready to run, and pending timers. It is made the
+/// first time a task needs it, so programs without tasks have none.
+class __Loop
+{
+    /// Ready state machines, first in, first out: a ring buffer.
+    private __Resumable?[] ready = new __Resumable?[16];
+    private integer readyFirst = 0;
+    private integer readyCount = 0;
+
+    /// Pending timers, a binary min-heap by when they are due, then by the order they
+    /// started: when each is due, its start number, and the task it finishes.
+    private long[] timerDue = new long[8];
+    private long[] timerOrder = new long[8];
+    private Task<void>?[] timerTask = new Task<void>?[8];
+    private integer timerCount = 0;
+    private long timersStarted = 0;
+
+    public void schedule(__Resumable next)
+    {
+        if (readyCount == ready.length())
+        {
+            __Resumable?[] larger = new __Resumable?[ready.length() * 2];
+            for (integer i = 0; i < readyCount; i++)
+            {
+                larger[i] = ready[(readyFirst + i) % ready.length()];
+            }
+            ready = larger;
+            readyFirst = 0;
+        }
+        ready[(readyFirst + readyCount) % ready.length()] = next;
+        readyCount++;
+    }
+
+    /// Runs one step: a ready state machine, or else the next timer, after sleeping until
+    /// it is due. `false` when there is nothing left to do.
+    public boolean step()
+    {
+        if (readyCount > 0)
+        {
+            __Resumable next = uncheckedValue(ready[readyFirst]);
+            ready[readyFirst] = null;
+            readyFirst = (readyFirst + 1) % ready.length();
+            readyCount--;
+            next.resume();
+            return true;
+        }
+        if (timerCount > 0)
+        {
+            long wait = timerDue[0] - lynx_time_ms();
+            if (wait > 0)
+            {
+                lynx_sleep_ms(wait);
+            }
+            Task<void> task = uncheckedValue(timerTask[0]);
+            timerCount--;
+            swap(0, timerCount);
+            timerTask[timerCount] = null;
+            integer at = 0;
+            while (true)
+            {
+                integer smallest = at;
+                integer left = 2 * at + 1;
+                if (left < timerCount && before(left, smallest))
+                {
+                    smallest = left;
+                }
+                if (left + 1 < timerCount && before(left + 1, smallest))
+                {
+                    smallest = left + 1;
+                }
+                if (smallest == at)
+                {
+                    break;
+                }
+                swap(at, smallest);
+                at = smallest;
+            }
+            task.complete();
+            return true;
+        }
+        return false;
+    }
+
+    /// Finishes `task` after `milliseconds`.
+    public void startTimer(long milliseconds, Task<void> task)
+    {
+        if (timerCount == timerDue.length())
+        {
+            long[] due = new long[timerCount * 2];
+            long[] order = new long[timerCount * 2];
+            Task<void>?[] tasks = new Task<void>?[timerCount * 2];
+            for (integer i = 0; i < timerCount; i++)
+            {
+                due[i] = timerDue[i];
+                order[i] = timerOrder[i];
+                tasks[i] = timerTask[i];
+            }
+            timerDue = due;
+            timerOrder = order;
+            timerTask = tasks;
+        }
+        integer at = timerCount;
+        timerDue[at] = lynx_time_ms() + (milliseconds > 0 ? milliseconds : 0);
+        timerOrder[at] = timersStarted;
+        timerTask[at] = task;
+        timersStarted++;
+        timerCount++;
+        while (at > 0 && before(at, (at - 1) / 2))
+        {
+            swap(at, (at - 1) / 2);
+            at = (at - 1) / 2;
+        }
+    }
+
+    private boolean before(integer a, integer b)
+    {
+        return timerDue[a] < timerDue[b] || (timerDue[a] == timerDue[b] && timerOrder[a] < timerOrder[b]);
+    }
+
+    private void swap(integer a, integer b)
+    {
+        long due = timerDue[a];
+        timerDue[a] = timerDue[b];
+        timerDue[b] = due;
+        long order = timerOrder[a];
+        timerOrder[a] = timerOrder[b];
+        timerOrder[b] = order;
+        Task<void>? task = timerTask[a];
+        timerTask[a] = timerTask[b];
+        timerTask[b] = task;
+    }
+}
+
+// Nullable globals start as `null`; written without an initializer, it needs no startup code.
+__Loop? __loop;
+
+/// The event loop, made on first use.
+__Loop __eventLoop()
+{
+    __Loop? loop = __loop;
+    if (loop != null)
+    {
+        return loop;
+    }
+    __Loop created = new __Loop();
+    __loop = created;
+    return created;
+}
+
+/// Finishes `task` after `milliseconds` (lynx:async's `delay`).
+export void __startTimer(long milliseconds, Task<void> task)
+{
+    __eventLoop().startTimer(milliseconds, task);
+}
+
+/// The result of an asynchronous operation (Specification §21.1). An `async` function's
+/// task finishes when the function returns or throws; other tasks finish when their
+/// owner calls `complete` or `fail`.
+export class Task<T>
+{
+    private boolean finished = false;
+    private T? outcome = null;
+    private Exception? failure = null;
+    private __Resumable?[] waiting = new __Resumable?[2];
+    private integer waitingCount = 0;
+
+    /// A task that has not finished.
+    public Task()
+    {
+    }
+
+    public boolean isDone()
+    {
+        return finished;
+    }
+
+    /// Whether the task finished by throwing.
+    public boolean isFailed()
+    {
+        return failure != null;
+    }
+
+    /// Finishes the task with a value. It must not be finished yet.
+    public void complete(T value)
+    {
+        finish();
+        outcome = value;
+        wake();
+    }
+
+    /// Finishes a `Task<void>`.
+    public void complete()
+    {
+        finish();
+        wake();
+    }
+
+    /// Finishes the task with an exception, which waiting code receives.
+    public void fail(Exception error)
+    {
+        finish();
+        failure = error;
+        wake();
+    }
+
+    /// Runs the event loop until the task finishes, then returns its value or throws its
+    /// exception. Inside `async` functions, `await` the task instead.
+    public T wait()
+    {
+        while (!finished)
+        {
+            if (!__eventLoop().step())
+            {
+                throw new InvalidStateException("the task can never finish: nothing is left that could finish it");
+            }
+        }
+        return __result();
+    }
+
+    /// The value of a finished task, or its exception thrown again.
+    public T __result()
+    {
+        Exception? error = failure;
+        if (error != null)
+        {
+            throw error;
+        }
+        return uncheckedValue(outcome);
+    }
+
+    /// Resumes `next` when the task finishes.
+    public void __then(__Resumable next)
+    {
+        if (waitingCount == waiting.length())
+        {
+            __Resumable?[] larger = new __Resumable?[waitingCount * 2];
+            for (integer i = 0; i < waitingCount; i++)
+            {
+                larger[i] = waiting[i];
+            }
+            waiting = larger;
+        }
+        waiting[waitingCount] = next;
+        waitingCount++;
+    }
+
+    private void finish()
+    {
+        if (finished)
+        {
+            throw new InvalidStateException("the task has already finished");
+        }
+        finished = true;
+    }
+
+    private void wake()
+    {
+        for (integer i = 0; i < waitingCount; i++)
+        {
+            __eventLoop().schedule(uncheckedValue(waiting[i]));
+            waiting[i] = null;
+        }
+        waitingCount = 0;
+    }
+}

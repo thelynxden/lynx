@@ -711,6 +711,100 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// The program's real entry for `async main`: it calls `main` and waits for its task,
+    /// running the event loop until the task finishes (Specification §21.2).
+    fn async_main(&mut self, main: FuncId, ret: Ty) -> (FuncId, bool) {
+        let task = self.concrete(ret);
+        let value = self.task_value(task);
+        let wait = self.task_method(task, "wait", 0);
+        let declared = &self.program.functions[main.0 as usize];
+        let params = declared.params.clone();
+        let mut locals: Vec<LocalDecl> = declared.locals[..params.len()].to_vec();
+        locals.push(LocalDecl {
+            ty: Type::Object,
+            name: None,
+        });
+        let task_local = LocalId(locals.len() as u32 - 1);
+        // `wait()` returns `__Void` for `Task<void>`, which the wrapper does not return.
+        locals.push(LocalDecl {
+            ty: self.program.functions[wait.0 as usize].ret,
+            name: None,
+        });
+        let raw = LocalId(locals.len() as u32 - 1);
+        let result = (value != Type::Void).then_some(raw);
+        let wrapper = FuncId(self.program.functions.len() as u32);
+        self.program.functions.push(Function {
+            name: "main".to_string(),
+            symbol: "lx__async_main".to_string(),
+            params: params.clone(),
+            ret: value,
+            locals,
+            blocks: vec![Block {
+                insts: vec![
+                    Inst::Call {
+                        dst: Some(task_local),
+                        func: main,
+                        args: params,
+                    },
+                    Inst::Call {
+                        dst: Some(raw),
+                        func: wait,
+                        args: vec![task_local],
+                    },
+                ],
+                terminator: Terminator::Return(result),
+                spans: Vec::new(),
+            }],
+            native: false,
+            is_abstract: false,
+            span: None,
+        });
+        (wrapper, value == Type::I32)
+    }
+
+    /// A class, interface, or struct that lynx:core declares.
+    fn core_def(&self, name: &str) -> DefId {
+        let index = self
+            .checked
+            .defs
+            .iter()
+            .position(|d| d.name == name && Some(d.span.file) == self.core)
+            .unwrap_or_else(|| panic!("lynx:core declares `{name}`"));
+        DefId(index as u32)
+    }
+
+    /// A method of lynx:core's `Task<T>`, for the task type `task` (Specification §21).
+    fn task_method(&mut self, task: Ty, name: &str, params: usize) -> FuncId {
+        let def = self.core_def("Task");
+        let info = &self.checked.defs[def.0 as usize];
+        let candidates = if name == "Task" {
+            info.constructors.clone()
+        } else {
+            info.methods.get(name).cloned().unwrap_or_default()
+        };
+        let f = candidates
+            .into_iter()
+            .find(|f| self.checked.functions[f.0 as usize].params.len() == params)
+            .unwrap_or_else(|| panic!("lynx:core's `Task` has `{name}` with {params} parameters"));
+        self.method_for(task, f)
+            .expect("`Task`'s methods have bodies")
+    }
+
+    /// The IR type of a task's value: `Void` for `Task<void>`.
+    fn task_value(&mut self, task: Ty) -> Type {
+        let task = self.concrete(task);
+        let arg = match self.types.kind(task) {
+            TyKind::Class { args, .. } => args[0],
+            other => unreachable!("checked: a task, found {other:?}"),
+        };
+        match self.types.kind(arg) {
+            TyKind::Class { name, .. } if name == "__Void" => Type::Void,
+            _ => self
+                .ir_type(arg)
+                .expect("checked task values have supported types"),
+        }
+    }
+
     fn ir_interface(&self, def: DefId) -> InterfaceId {
         match self.def_ir[def.0 as usize] {
             DefIr::Interface(id) => id,
@@ -945,6 +1039,18 @@ impl<'a> Lowerer<'a> {
 
         self.globals();
 
+        // `async main` runs under a synchronous `main` that waits for its task.
+        let async_main = checked
+            .functions
+            .iter()
+            .position(|f| {
+                f.name == "main"
+                    && f.kind == FnKind::Function
+                    && f.span.file == module.file
+                    && f.is_async
+            })
+            .map(|index| self.async_main(FuncId(index as u32), checked.functions[index].ret));
+
         for id in bodies {
             if self.diagnostics.is_empty() {
                 self.function(id, FuncId(id.0), Vec::new());
@@ -979,10 +1085,17 @@ impl<'a> Lowerer<'a> {
             .position(|f| {
                 f.name == "main" && f.kind == FnKind::Function && f.span.file == module.file
             })
-            .map(|index| Entry {
-                func: FuncId(index as u32),
-                returns_exit_code: self.program.functions[index].ret == Type::I32,
-                takes_args: !self.program.functions[index].params.is_empty(),
+            .map(|index| match async_main {
+                Some((wrapper, exit_code)) => Entry {
+                    func: wrapper,
+                    returns_exit_code: exit_code,
+                    takes_args: !self.program.functions[index].params.is_empty(),
+                },
+                None => Entry {
+                    func: FuncId(index as u32),
+                    returns_exit_code: self.program.functions[index].ret == Type::I32,
+                    takes_args: !self.program.functions[index].params.is_empty(),
+                },
             });
         std::mem::take(&mut self.program)
     }
@@ -1337,7 +1450,14 @@ impl<'a> Lowerer<'a> {
             }
             None => {} // an implicit constructor: the initialization above is all of it
         }
-        let ret = self.program.functions[func.0 as usize].ret;
+        // An `async` function's body returns its task's value (Specification §21.1).
+        let task = self.checked.functions[id.0 as usize]
+            .is_async
+            .then(|| self.concrete(self.checked.functions[id.0 as usize].ret));
+        let ret = match task {
+            Some(task) => self.task_value(task),
+            None => self.program.functions[func.0 as usize].ret,
+        };
         let fallthrough = if self.constructor {
             Terminator::Return(self.this)
         } else if ret == Type::Void {
@@ -1347,11 +1467,24 @@ impl<'a> Lowerer<'a> {
             Terminator::Unreachable
         };
         let (locals, blocks) = std::mem::take(&mut self.fb).finish(fallthrough);
-        self.subst.clear();
         let out = &mut self.program.functions[func.0 as usize];
         out.params = params;
         out.locals = locals;
         out.blocks = blocks;
+        if let Some(task) = task {
+            let info = crate::asyncs::AsyncFn {
+                func,
+                value: ret,
+                task_class: self.class_for(task),
+                task_new: self.task_method(task, "Task", 0),
+                complete: self.task_method(task, "complete", usize::from(ret != Type::Void)),
+                fail: self.task_method(task, "fail", 1),
+                resumable: self.ir_interface(self.core_def("__Resumable")),
+                object: self.object_class(),
+            };
+            crate::asyncs::asyncify(&mut self.program, info);
+        }
+        self.subst.clear();
     }
 
     /// `Some(true)` for a `super(...)` statement, `Some(false)` for `this(...)`.
@@ -2835,7 +2968,29 @@ impl<'a> Lowerer<'a> {
                 self.write_place(&place, new);
                 return Some(new);
             }
-            ast::UnaryOp::Await => unreachable!("rejected by the type checker"),
+            ast::UnaryOp::Await => {
+                // Turned into the state machine's suspension by crate::asyncs.
+                let task_ty = self.concrete(self.checked.expr_types[&operand]);
+                let task = self.value(operand);
+                let value = self.task_value(task_ty);
+                let is_done = self.task_method(task_ty, "isDone", 0);
+                let result = self.task_method(task_ty, "__result", 0);
+                let then = self.task_method(task_ty, "__then", 1);
+                // A `Task<void>`'s result is lynx:core's `__Void`, which nothing reads.
+                let raw = self.program.functions[result.0 as usize].ret;
+                let dst = self.temp(raw);
+                self.fb.emit(Inst::Await {
+                    dst: Some(dst),
+                    task,
+                    is_done,
+                    result,
+                    then,
+                });
+                // Generic code awaiting a `Task<T>` with `T` = `void` still has a value.
+                let _ = value;
+                let written_void = self.types.is(self.checked.expr_types[&id], P::Void);
+                return (!written_void).then_some(dst);
+            }
         };
         let src = self.value(operand);
         let dst_ty = self.expr_type(id);

@@ -1,0 +1,67 @@
+// lynx:async: waiting for time and for several tasks (Specification §21.2).
+//
+// Everything here runs on the event loop: `async main` and `Task.wait()` run it. A delay
+// lets other tasks run while it waits.
+import { List } from "lynx:collections";
+
+/// A task that finishes after `milliseconds` (at once for zero or less).
+export Task<void> delay(long milliseconds)
+{
+    Task<void> task = new Task<void>();
+    __startTimer(milliseconds, task);
+    return task;
+}
+
+/// A task that finishes with every task's value, in order, once all have finished; it
+/// fails with the exception of the first task, in order, that failed.
+export async Task<List<T>> all<T>(List<Task<T>> tasks)
+{
+    List<T> values = new List<T>();
+    for (Task<T> task : tasks)
+    {
+        values.add(await task);
+    }
+    return values;
+}
+
+/// Runs an action again and again with a pause between runs, until cancelled.
+export class Timer
+{
+    private boolean cancelled = false;
+    private Task<void> finished;
+
+    private Timer(long milliseconds, Action action)
+    {
+        finished = repeat(milliseconds, action);
+    }
+
+    /// Runs `action` every `milliseconds`, first after one pause.
+    public static Timer every(long milliseconds, Action action)
+    {
+        return new Timer(milliseconds, action);
+    }
+
+    /// Stops the timer: the action does not run again.
+    public void cancel()
+    {
+        cancelled = true;
+    }
+
+    /// Finishes when the timer has stopped after `cancel()`, or when the action threw.
+    public Task<void> stopped()
+    {
+        return finished;
+    }
+
+    private async Task<void> repeat(long milliseconds, Action action)
+    {
+        while (!cancelled)
+        {
+            await delay(milliseconds);
+            if (!cancelled)
+            {
+                action.run();
+            }
+        }
+    }
+}

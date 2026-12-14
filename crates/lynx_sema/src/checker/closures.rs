@@ -21,6 +21,7 @@ struct Saved {
     return_type: Option<Ty>,
     context: Option<StructContext>,
     finally_depth: u32,
+    in_async: bool,
 }
 
 impl Checker<'_> {
@@ -122,6 +123,8 @@ impl Checker<'_> {
             return_type: self.return_type.replace(return_type),
             context: self.context.clone(),
             finally_depth: std::mem::replace(&mut self.finally_depth, 0),
+            // A lambda's body is not `async`, even inside an `async` function.
+            in_async: std::mem::replace(&mut self.in_async, false),
         };
         // The body may run later, after the enclosing code changed its locals, so none of
         // them stays narrowed inside it.
@@ -142,6 +145,7 @@ impl Checker<'_> {
         self.return_type = saved.return_type;
         self.context = saved.context;
         self.finally_depth = saved.finally_depth;
+        self.in_async = saved.in_async;
         frame.captures
     }
 
@@ -361,6 +365,7 @@ impl Checker<'_> {
             access: Access::Public,
             this: None,
             is_abstract: false,
+            is_async: false,
             is_final: false,
             slot: None,
             implicit: false,

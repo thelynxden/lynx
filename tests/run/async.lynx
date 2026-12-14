@@ -1,0 +1,180 @@
+// T19.1 to T19.4 (Specification §21): async functions, await, exceptions through
+// await, the event loop, and the delay, all, and Timer of the async library.
+import { delay, all, Timer } from "lynx:async";
+import { List } from "lynx:collections";
+
+async Task<integer> twice(integer x)
+{
+    return x * 2;
+}
+
+async Task<integer> add(Task<integer> a, Task<integer> b)
+{
+    integer first = await a;
+    integer second = await b;
+    return first + second;
+}
+
+async Task<string> failing(string why)
+{
+    await delay(1);
+    throw new InvalidStateException(why);
+}
+
+async Task<string> recovers()
+{
+    string log = "";
+    try
+    {
+        log = log + "try ";
+        string never = await failing("broken");
+        log = log + never;
+    }
+    catch (InvalidStateException error)
+    {
+        log = log + "caught " + error.message + " ";
+    }
+    finally
+    {
+        log = log + "finally";
+    }
+    return log;
+}
+
+async Task<void> after(long pause, string name, List<string> order)
+{
+    await delay(pause);
+    order.add(name);
+}
+
+class Counter
+{
+    private integer count = 0;
+
+    public async Task<integer> addLater(integer amount)
+    {
+        await delay(1);
+        count += amount;
+        return count;
+    }
+}
+
+struct Pair
+{
+    integer left;
+    integer right;
+
+    public async Task<integer> sum()
+    {
+        return await twice(left) / 2 + right;
+    }
+}
+
+async Task<T> echo<T>(T value)
+{
+    await delay(0);
+    return value;
+}
+
+async Task<integer> waitFor(Task<integer> gate, integer i)
+{
+    integer opened = await gate;
+    return opened + i % 7;
+}
+
+async Task<long> chain(integer depth)
+{
+    if (depth == 0)
+    {
+        return 0;
+    }
+    long rest = await chain(depth - 1);
+    return rest + depth;
+}
+
+async Task<void> main()
+{
+    // Tasks start at once and finish when what they wait for does.
+    Task<integer> pending = new Task<integer>();
+    Task<integer> sum = add(twice(20), pending);
+    println("finished before completing: " + sum.isDone());
+    pending.complete(2);
+    println("sum: " + await sum);
+
+    // Exceptions pass through await, and try/catch/finally works across it.
+    println(await recovers());
+    Task<string> broken = failing("again");
+    try
+    {
+        await broken;
+    }
+    catch (InvalidStateException error)
+    {
+        println("rethrown: " + error.message + ", failed: " + broken.isFailed());
+    }
+
+    // Timers finish in the order they are due, whenever the tasks started.
+    List<string> order = new List<string>();
+    List<Task<void>> sleepers = new List<Task<void>>();
+    sleepers.add(after(40, "fourth", order));
+    sleepers.add(after(10, "first", order));
+    sleepers.add(after(30, "third", order));
+    sleepers.add(after(20, "second", order));
+    await all(sleepers);
+    println("timers: " + order);
+
+    // Methods, struct methods, and generic functions can be async.
+    Counter counter = new Counter();
+    await counter.addLater(5);
+    println("counter: " + await counter.addLater(7));
+    Pair pair = Pair { left: 3, right: 4 };
+    println("pair: " + await pair.sum());
+    println("echo: " + await echo("text") + " " + await echo(1.5));
+
+    // all() collects values in order.
+    List<Task<integer>> parts = new List<Task<integer>>();
+    parts.add(twice(1));
+    parts.add(twice(2));
+    parts.add(twice(3));
+    List<integer> values = await all(parts);
+    println("all: " + values);
+
+    // A repeating timer that cancels itself on its third run.
+    integer[] runs = new integer[1];
+    Timer?[] self = new Timer?[1];
+    Timer timer = Timer.every(5, () -> {
+        runs[0]++;
+        if (runs[0] == 3)
+        {
+            self[0]!!.cancel();
+        }
+    });
+    self[0] = timer;
+    await timer.stopped();
+    println("timer runs: " + runs[0]);
+
+    // Deep chains of awaits, and many tasks at once.
+    println("chain: " + await chain(1000));
+    // 100,000 tasks suspended at once, all resumed by one completion.
+    Task<integer> gate = new Task<integer>();
+    List<Task<integer>> many = new List<Task<integer>>();
+    for (integer i = 0; i < 100000; i++)
+    {
+        many.add(waitFor(gate, i));
+    }
+    gate.complete(1);
+    long total = 0;
+    for (Task<integer> task : many)
+    {
+        total += await task;
+    }
+    println("100000 tasks: " + total);
+
+    // wait() runs the event loop from synchronous code.
+    println("wait: " + syncCaller());
+}
+
+integer syncCaller()
+{
+    return echo(99).wait();
+}

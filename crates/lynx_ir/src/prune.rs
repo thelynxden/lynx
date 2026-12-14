@@ -1,5 +1,6 @@
-//! Removes functions and classes a program never uses: everything not reachable from the
-//! entry point and module initialization. `Object` is in every program but only kept when a
+//! Removes functions, classes, and globals a program never uses: everything not reachable
+//! from the entry point and module initialization (a global that only initialization
+//! writes is unused too, such as lynx:core's event loop in programs without tasks). `Object` is in every program but only kept when a
 //! class is used, and unused helpers never reach the C compiler as unused static functions.
 
 use std::collections::HashSet;
@@ -91,6 +92,47 @@ pub fn prune(mut program: Program) -> Program {
         &|i| classes.contains(&ClassId(i as u32)),
         program.classes.len(),
     );
+    // Globals that kept code reads, or writes outside module initialization.
+    let mut globals: HashSet<GlobalId> = HashSet::new();
+    for &f in &functions {
+        for inst in program.functions[f.0 as usize]
+            .blocks
+            .iter()
+            .flat_map(|b| &b.insts)
+        {
+            match inst {
+                Inst::LoadGlobal { global, .. } => {
+                    globals.insert(*global);
+                }
+                Inst::StoreGlobal { global, .. } if Some(f) != program.init => {
+                    globals.insert(*global);
+                }
+                _ => {}
+            }
+        }
+    }
+    let global_map = renumber(
+        &|i| globals.contains(&GlobalId(i as u32)),
+        program.globals.len(),
+    );
+    if let Some(init) = program.init {
+        for block in &mut program.functions[init.0 as usize].blocks {
+            let spans = std::mem::take(&mut block.spans);
+            let insts = std::mem::take(&mut block.insts);
+            for (index, inst) in insts.into_iter().enumerate() {
+                if let Inst::StoreGlobal { global, .. } = &inst
+                    && global_map[global.0 as usize].is_none()
+                {
+                    continue;
+                }
+                if let Some(span) = spans.get(index) {
+                    block.spans.push(*span);
+                }
+                block.insts.push(inst);
+            }
+        }
+    }
+    let global = |g: GlobalId| GlobalId(global_map[g.0 as usize].expect("global in use"));
     let func = |f: FuncId| FuncId(function_map[f.0 as usize].expect("reachable function"));
     let class = |c: ClassId| ClassId(class_map[c.0 as usize].expect("class in use"));
 
@@ -103,6 +145,9 @@ pub fn prune(mut program: Program) -> Program {
             for inst in &mut block.insts {
                 match inst {
                     Inst::Call { func: f, .. } => *f = func(*f),
+                    Inst::LoadGlobal { global: g, .. } | Inst::StoreGlobal { global: g, .. } => {
+                        *g = global(*g)
+                    }
                     Inst::New { class: c, .. }
                     | Inst::GetField { class: c, .. }
                     | Inst::PutField { class: c, .. }
@@ -132,6 +177,13 @@ pub fn prune(mut program: Program) -> Program {
         }
         program.classes.push(def);
     }
+    let old_globals = std::mem::take(&mut program.globals);
+    program.globals = old_globals
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| global_map[*index].is_some())
+        .map(|(_, g)| g)
+        .collect();
     if let Some(entry) = &mut program.entry {
         entry.func = func(entry.func);
     }

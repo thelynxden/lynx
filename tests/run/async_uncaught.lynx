@@ -1,0 +1,23 @@
+// exit-code: 1
+// stderr-contains: Uncaught InvalidStateException: lost after await
+// stderr-contains: at check
+// An exception that escapes `async main` is reported like any uncaught exception, after
+// the code that ran before it (Specification §21.2).
+import { delay } from "lynx:async";
+
+async Task<integer> check(integer value)
+{
+    await delay(1);
+    if (value > 1)
+    {
+        throw new InvalidStateException("lost after await");
+    }
+    return value;
+}
+
+async Task<integer> main()
+{
+    println("first: " + await check(1));
+    println("second: " + await check(2));
+    return 0;
+}
