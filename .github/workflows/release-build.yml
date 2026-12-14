@@ -1,0 +1,206 @@
+# One release build (docs/TASKS.md T21.7): stages the toolchain for a target, builds its
+# installer, signs when the secrets are there (T21.6), and uploads them as the artifact
+# release-<target>. Called by release.yml for each target.
+name: Release build
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        type: string
+        required: true
+      target:
+        type: string
+        required: true
+      installer:
+        description: windows, linux, or macos
+        type: string
+        required: true
+      arch:
+        description: x64 or arm64, for the Windows installer
+        type: string
+        default: ""
+      msvc:
+        description: The MSVC host and target architecture (Windows)
+        type: string
+        default: ""
+      container:
+        description: A container image to build in, or none
+        type: string
+        default: ""
+      llvm-cache:
+        description: The name of this build's LLVM cache (built LLVM differs per image)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ inputs.target }}
+    runs-on: ${{ inputs.runs-on }}
+    container: ${{ inputs.container }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # A bare Ubuntu container has none of a runner's tools.
+      - name: Install build tools in the container
+        if: inputs.container != ''
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            ca-certificates curl git xz-utils zstd build-essential python3 binutils jq file
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Check the version
+        id: version
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]] && [ "${GITHUB_REF#refs/tags/v}" != "$version" ]; then
+            echo "::error::the tag ${GITHUB_REF#refs/tags/} does not match the workspace version $version"
+            exit 1
+          fi
+      - name: Install Rust
+        run: |
+          if ! command -v rustup >/dev/null 2>&1; then
+            if [ "$RUNNER_OS" = Windows ]; then
+              arch=x86_64; [ "${{ inputs.arch }}" = arm64 ] && arch=aarch64
+              curl -fsSLo "$RUNNER_TEMP/rustup-init.exe" "https://static.rust-lang.org/rustup/dist/$arch-pc-windows-msvc/rustup-init.exe"
+              "$RUNNER_TEMP/rustup-init.exe" -y --profile minimal --default-toolchain none --no-modify-path
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup show active-toolchain || rustup toolchain install
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: den/go.mod
+          cache: false
+      - uses: actions/cache/restore@v4
+        id: llvm-cache
+        with:
+          path: ~/.lynx-llvm
+          key: llvm-23.1.7-release-${{ inputs.llvm-cache }}
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: ${{ inputs.msvc }}
+      # A first build from source takes about an hour; anything much longer is stuck.
+      - name: Install LLVM
+        id: llvm
+        timeout-minutes: 150
+        run: bash .github/scripts/install-llvm.sh
+      - uses: actions/cache/save@v4
+        if: steps.llvm-cache.outputs.cache-hit != 'true' && steps.llvm.outputs.cache == 'true'
+        with:
+          path: ~/.lynx-llvm
+          key: llvm-23.1.7-release-${{ inputs.llvm-cache }}
+
+      # T21.6: signing identities, when the secrets are there.
+      - name: Set up Authenticode signing
+        if: runner.os == 'Windows'
+        env:
+          CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE" ]; then echo "No WINDOWS_CERTIFICATE: the Windows files stay unsigned"; exit 0; fi
+          echo "$CERTIFICATE" | base64 -d > "$RUNNER_TEMP/lynx.pfx"
+          echo "::add-mask::$PASSWORD"
+          echo "LYNX_SIGN_COMMAND=signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f \"$(cygpath -w "$RUNNER_TEMP/lynx.pfx")\" /p \"$PASSWORD\"" >> "$GITHUB_ENV"
+          echo "SIGNED=1" >> "$GITHUB_ENV"
+      - name: Set up Developer ID signing
+        if: runner.os == 'macOS'
+        env:
+          CERTIFICATES: ${{ secrets.APPLE_CERTIFICATES }}
+          PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
+          APP_IDENTITY: ${{ secrets.APPLE_APP_IDENTITY }}
+          INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
+        run: |
+          if [ -z "$CERTIFICATES" ]; then echo "No APPLE_CERTIFICATES: the macOS files stay unsigned"; exit 0; fi
+          keychain="$RUNNER_TEMP/lynx.keychain-db"
+          key="$(openssl rand -hex 16)"
+          security create-keychain -p "$key" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$key" "$keychain"
+          echo "$CERTIFICATES" | base64 -d > "$RUNNER_TEMP/lynx.p12"
+          security import "$RUNNER_TEMP/lynx.p12" -P "$PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          rm "$RUNNER_TEMP/lynx.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$key" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "LYNX_SIGN_COMMAND=codesign --force --timestamp --options runtime --sign \"$APP_IDENTITY\"" >> "$GITHUB_ENV"
+          echo "APPLE_APP_IDENTITY=$APP_IDENTITY" >> "$GITHUB_ENV"
+          echo "APPLE_INSTALLER_IDENTITY=$INSTALLER_IDENTITY" >> "$GITHUB_ENV"
+          echo "SIGNED=1" >> "$GITHUB_ENV"
+
+      # T21.1. On Windows in PowerShell: in bash, Git's `link` comes before MSVC's linker.
+      - name: Stage the toolchain
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: cargo xtask dist --out dist
+      - name: Stage the toolchain
+        if: runner.os != 'Windows'
+        run: cargo xtask dist --out dist
+
+      - name: Build the Windows installer
+        if: inputs.installer == 'windows'
+        run: |
+          if ! command -v makensis >/dev/null; then
+            nsis="/c/Program Files (x86)/NSIS"
+            [ -x "$nsis/makensis.exe" ] || choco install nsis -y --no-progress
+            export PATH="$nsis:$PATH"
+          fi
+          bash installers/windows/build.sh "dist/lynx-${{ steps.version.outputs.version }}-${{ inputs.target }}" ${{ inputs.arch }} dist/installers
+      - name: Build the Linux packages
+        if: inputs.installer == 'linux'
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          bash installers/linux/build.sh "dist/lynx-${{ steps.version.outputs.version }}-${{ inputs.target }}" dist/installers
+      - name: Build the macOS package
+        if: inputs.installer == 'macos'
+        run: bash installers/macos/build.sh "dist/lynx-${{ steps.version.outputs.version }}-${{ inputs.target }}" dist/installers
+      - name: Notarize the macOS package
+        if: inputs.installer == 'macos' && env.SIGNED == '1'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_ID" ]; then echo "No APPLE_ID: the package is signed but not notarized"; exit 0; fi
+          for pkg in dist/installers/*.pkg; do
+            xcrun notarytool submit "$pkg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+            xcrun stapler staple "$pkg"
+          done
+      # T21.6: signatures are checked whenever files were signed.
+      - name: Verify signatures
+        if: env.SIGNED == '1'
+        run: |
+          stage="dist/lynx-${{ steps.version.outputs.version }}-${{ inputs.target }}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            for file in "$stage"/bin/lynxc.exe "$stage"/bin/den.exe dist/installers/*.exe; do
+              signtool verify /pa /v "$(cygpath -w "$file")"
+            done
+          else
+            codesign --verify --strict --verbose=2 "$stage/bin/lynxc" "$stage/bin/den"
+            for pkg in dist/installers/*.pkg; do
+              pkgutil --check-signature "$pkg"
+              spctl --assess --type install --verbose "$pkg"
+            done
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ inputs.target }}
+          if-no-files-found: error
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/installers/*

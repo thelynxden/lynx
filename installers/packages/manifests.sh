@@ -4,6 +4,8 @@
 # will be downloaded from <base url>:
 #
 #   manifests.sh <version> <dist dir> <base url> <output dir>
+#
+# A manifest whose files are not all in <dist dir> is skipped, with a note.
 set -euo pipefail
 version="$1"
 dist="$(cd "$2" && pwd)"
@@ -12,7 +14,14 @@ mkdir -p "$4"
 out="$(cd "$4" && pwd)"
 
 hash() { sha256sum "$dist/$1" | cut -d' ' -f1; }
-need() { [ -f "$dist/$1" ] || { echo "manifests.sh: missing $1" >&2; exit 1; }; }
+# have <manifest> <file>...: whether every file is there; says which is missing.
+have() {
+    local manifest="$1" file
+    shift
+    for file in "$@"; do
+        [ -f "$dist/$file" ] || { echo "manifests.sh: no $manifest manifest: $file is missing" >&2; return 1; }
+    done
+}
 mac_arm="lynx-$version-aarch64-apple-darwin.tar.gz"
 mac_intel="lynx-$version-x86_64-apple-darwin.tar.gz"
 linux_arm="lynx-$version-aarch64-unknown-linux-gnu.tar.gz"
@@ -21,11 +30,9 @@ win_x64="lynx-$version-x86_64-pc-windows-msvc"
 win_arm="lynx-$version-aarch64-pc-windows-msvc"
 setup_x64="lynx-$version-windows-x64-setup.exe"
 setup_arm="lynx-$version-windows-arm64-setup.exe"
-for file in "$mac_arm" "$mac_intel" "$linux_arm" "$linux_intel" "$win_x64.zip" "$win_arm.zip" "$setup_x64" "$setup_arm"; do
-    need "$file"
-done
 description="The Lynx programming language: the lynxc compiler and the Den build tool"
 
+if have Homebrew "$mac_arm" "$mac_intel" "$linux_arm" "$linux_intel"; then
 mkdir -p "$out/homebrew"
 cat >"$out/homebrew/lynx.rb" <<RUBY
 # Homebrew formula for the Lynx toolchain, written by installers/packages/manifests.sh.
@@ -75,7 +82,9 @@ class Lynx < Formula
   end
 end
 RUBY
+fi
 
+if have Scoop "$win_x64.zip" "$win_arm.zip"; then
 mkdir -p "$out/scoop"
 cat >"$out/scoop/lynx.json" <<JSON
 {
@@ -99,7 +108,9 @@ cat >"$out/scoop/lynx.json" <<JSON
     "bin": ["bin\\\\lynxc.exe", "bin\\\\den.exe"]
 }
 JSON
+fi
 
+if have winget "$setup_x64" "$setup_arm"; then
 id="TheLynxDen.Lynx"
 winget="$out/winget"
 mkdir -p "$winget"
@@ -157,4 +168,5 @@ Tags:
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
 YAML
+fi
 find "$out" -type f

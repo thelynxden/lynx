@@ -35,178 +35,83 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
-    name: Build (${{ matrix.target }})
+  # Linux x64 and macOS arm64 build on Namespace while it works, else on GitHub-hosted
+  # runners (.github/scripts/pick-runners.sh). The other targets have no Namespace runner.
+  runners:
+    name: Pick runners
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.pick.outputs.linux }}
+      macos: ${{ steps.pick.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: pick
+        run: bash .github/scripts/pick-runners.sh
+
+  # One build job per operating system, so each system's tests start when its own builds
+  # are done instead of waiting for the slowest build of all.
+  build-windows:
+    name: Build
+    needs: runners
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, msvc: x64, installer: windows, arch: x64 }
-          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, msvc: arm64, installer: windows, arch: arm64 }
-          # Ubuntu 22.04's glibc (2.35), so the packages run on older distributions too.
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, installer: linux }
-          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, installer: linux }
-          - { os: macos-15, target: aarch64-apple-darwin, installer: macos }
-          - { os: macos-15-intel, target: x86_64-apple-darwin, installer: macos }
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: true
-      - name: Check the version
-        id: version
-        run: |
-          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]] && [ "${GITHUB_REF#refs/tags/v}" != "$version" ]; then
-            echo "::error::the tag ${GITHUB_REF#refs/tags/} does not match the workspace version $version"
-            exit 1
-          fi
-      - name: Install Rust
-        run: |
-          if ! command -v rustup >/dev/null 2>&1; then
-            if [ "$RUNNER_OS" = Windows ]; then
-              arch=x86_64; [ "${{ matrix.arch }}" = arm64 ] && arch=aarch64
-              curl -fsSLo "$RUNNER_TEMP/rustup-init.exe" "https://static.rust-lang.org/rustup/dist/$arch-pc-windows-msvc/rustup-init.exe"
-              "$RUNNER_TEMP/rustup-init.exe" -y --profile minimal --default-toolchain none --no-modify-path
-            else
-              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
-            fi
-            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-            export PATH="$HOME/.cargo/bin:$PATH"
-          fi
-          rustup show active-toolchain || rustup toolchain install
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: den/go.mod
-          cache: false
-      - uses: actions/cache/restore@v4
-        id: llvm-cache
-        with:
-          path: ~/.lynx-llvm
-          key: llvm-23.1.7-release-${{ matrix.os }}
-      - uses: ilammy/msvc-dev-cmd@v1
-        if: runner.os == 'Windows'
-        with:
-          arch: ${{ matrix.msvc }}
-      # A first build from source takes about an hour; anything much longer is stuck.
-      - name: Install LLVM
-        id: llvm
-        timeout-minutes: 150
-        run: bash .github/scripts/install-llvm.sh
-      - uses: actions/cache/save@v4
-        if: steps.llvm-cache.outputs.cache-hit != 'true' && steps.llvm.outputs.cache == 'true'
-        with:
-          path: ~/.lynx-llvm
-          key: llvm-23.1.7-release-${{ matrix.os }}
+          - { runs-on: windows-latest, target: x86_64-pc-windows-msvc, msvc: x64, arch: x64, llvm-cache: windows-latest }
+          - { runs-on: windows-11-arm, target: aarch64-pc-windows-msvc, msvc: arm64, arch: arm64, llvm-cache: windows-11-arm }
+    uses: ./.github/workflows/release-build.yml
+    secrets: inherit
+    with:
+      runs-on: ${{ matrix.runs-on }}
+      target: ${{ matrix.target }}
+      installer: windows
+      arch: ${{ matrix.arch }}
+      msvc: ${{ matrix.msvc }}
+      llvm-cache: ${{ matrix.llvm-cache }}
 
-      # T21.6: signing identities, when the secrets are there.
-      - name: Set up Authenticode signing
-        if: runner.os == 'Windows'
-        env:
-          CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: |
-          if [ -z "$CERTIFICATE" ]; then echo "No WINDOWS_CERTIFICATE: the Windows files stay unsigned"; exit 0; fi
-          echo "$CERTIFICATE" | base64 -d > "$RUNNER_TEMP/lynx.pfx"
-          echo "::add-mask::$PASSWORD"
-          echo "LYNX_SIGN_COMMAND=signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f \"$(cygpath -w "$RUNNER_TEMP/lynx.pfx")\" /p \"$PASSWORD\"" >> "$GITHUB_ENV"
-          echo "SIGNED=1" >> "$GITHUB_ENV"
-      - name: Set up Developer ID signing
-        if: runner.os == 'macOS'
-        env:
-          CERTIFICATES: ${{ secrets.APPLE_CERTIFICATES }}
-          PASSWORD: ${{ secrets.APPLE_CERTIFICATES_PASSWORD }}
-          APP_IDENTITY: ${{ secrets.APPLE_APP_IDENTITY }}
-          INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
-        run: |
-          if [ -z "$CERTIFICATES" ]; then echo "No APPLE_CERTIFICATES: the macOS files stay unsigned"; exit 0; fi
-          keychain="$RUNNER_TEMP/lynx.keychain-db"
-          key="$(openssl rand -hex 16)"
-          security create-keychain -p "$key" "$keychain"
-          security set-keychain-settings -lut 3600 "$keychain"
-          security unlock-keychain -p "$key" "$keychain"
-          echo "$CERTIFICATES" | base64 -d > "$RUNNER_TEMP/lynx.p12"
-          security import "$RUNNER_TEMP/lynx.p12" -P "$PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
-          rm "$RUNNER_TEMP/lynx.p12"
-          security set-key-partition-list -S apple-tool:,apple: -k "$key" "$keychain"
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          echo "LYNX_SIGN_COMMAND=codesign --force --timestamp --options runtime --sign \"$APP_IDENTITY\"" >> "$GITHUB_ENV"
-          echo "APPLE_APP_IDENTITY=$APP_IDENTITY" >> "$GITHUB_ENV"
-          echo "APPLE_INSTALLER_IDENTITY=$INSTALLER_IDENTITY" >> "$GITHUB_ENV"
-          echo "SIGNED=1" >> "$GITHUB_ENV"
+  build-linux:
+    name: Build
+    needs: runners
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # In Ubuntu 22.04 (glibc 2.35), so the packages run on older distributions too.
+          - { runs-on: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, container: "ubuntu:22.04", llvm-cache: ubuntu-22.04-container }
+          - { runs-on: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, container: "", llvm-cache: ubuntu-22.04-arm }
+    uses: ./.github/workflows/release-build.yml
+    secrets: inherit
+    with:
+      runs-on: ${{ matrix.runs-on }}
+      target: ${{ matrix.target }}
+      installer: linux
+      container: ${{ matrix.container }}
+      llvm-cache: ${{ matrix.llvm-cache }}
 
-      # T21.1. On Windows in PowerShell: in bash, Git's `link` comes before MSVC's linker.
-      - name: Stage the toolchain
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: cargo xtask dist --out dist
-      - name: Stage the toolchain
-        if: runner.os != 'Windows'
-        run: cargo xtask dist --out dist
-
-      - name: Build the Windows installer
-        if: matrix.installer == 'windows'
-        run: |
-          if ! command -v makensis >/dev/null; then
-            nsis="/c/Program Files (x86)/NSIS"
-            [ -x "$nsis/makensis.exe" ] || choco install nsis -y --no-progress
-            export PATH="$nsis:$PATH"
-          fi
-          bash installers/windows/build.sh "dist/lynx-${{ steps.version.outputs.version }}-${{ matrix.target }}" ${{ matrix.arch }} dist/installers
-      - name: Build the Linux packages
-        if: matrix.installer == 'linux'
-        run: |
-          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
-          export PATH="$(go env GOPATH)/bin:$PATH"
-          bash installers/linux/build.sh "dist/lynx-${{ steps.version.outputs.version }}-${{ matrix.target }}" dist/installers
-      - name: Build the macOS package
-        if: matrix.installer == 'macos'
-        run: bash installers/macos/build.sh "dist/lynx-${{ steps.version.outputs.version }}-${{ matrix.target }}" dist/installers
-      - name: Notarize the macOS package
-        if: matrix.installer == 'macos' && env.SIGNED == '1'
-        env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-        run: |
-          if [ -z "$APPLE_ID" ]; then echo "No APPLE_ID: the package is signed but not notarized"; exit 0; fi
-          for pkg in dist/installers/*.pkg; do
-            xcrun notarytool submit "$pkg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-            xcrun stapler staple "$pkg"
-          done
-      # T21.6: signatures are checked whenever files were signed.
-      - name: Verify signatures
-        if: env.SIGNED == '1'
-        run: |
-          stage="dist/lynx-${{ steps.version.outputs.version }}-${{ matrix.target }}"
-          if [ "$RUNNER_OS" = Windows ]; then
-            for file in "$stage"/bin/lynxc.exe "$stage"/bin/den.exe dist/installers/*.exe; do
-              signtool verify /pa /v "$(cygpath -w "$file")"
-            done
-          else
-            codesign --verify --strict --verbose=2 "$stage/bin/lynxc" "$stage/bin/den"
-            for pkg in dist/installers/*.pkg; do
-              pkgutil --check-signature "$pkg"
-              spctl --assess --type install --verbose "$pkg"
-            done
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-${{ matrix.target }}
-          if-no-files-found: error
-          path: |
-            dist/*.zip
-            dist/*.tar.gz
-            dist/installers/*
+  build-macos:
+    name: Build
+    needs: runners
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runs-on: "${{ needs.runners.outputs.macos }}", target: aarch64-apple-darwin, llvm-cache: macos-15 }
+          # Homebrew has no LLVM bottle for Intel Macs: LLVM is built from source once.
+          - { runs-on: macos-15-intel, target: x86_64-apple-darwin, llvm-cache: macos-15-intel }
+    uses: ./.github/workflows/release-build.yml
+    secrets: inherit
+    with:
+      runs-on: ${{ matrix.runs-on }}
+      target: ${{ matrix.target }}
+      installer: macos
+      llvm-cache: ${{ matrix.llvm-cache }}
 
   # T21.8: each installer on a clean machine.
   smoke-windows:
     name: Smoke (Windows ${{ matrix.arch }}, ${{ matrix.mode }})
-    needs: build
+    needs: build-windows
     strategy:
       fail-fast: false
       matrix:
@@ -232,12 +137,12 @@ jobs:
 
   smoke-macos:
     name: Smoke (macOS ${{ matrix.target }})
-    needs: build
+    needs: [runners, build-macos]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, target: aarch64-apple-darwin }
+          - { os: "${{ needs.runners.outputs.macos }}", target: aarch64-apple-darwin }
           - { os: macos-15-intel, target: x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     steps:
@@ -263,17 +168,18 @@ jobs:
 
   smoke-linux:
     name: Smoke (Linux ${{ matrix.kind }}, ${{ matrix.target }})
-    needs: build
+    needs: [runners, build-linux]
     strategy:
       fail-fast: false
       matrix:
         include:
+          # A GitHub-hosted Ubuntu for the .deb, whose installation changes the machine.
           - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: deb }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, kind: deb }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: tar.gz }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: rpm, image: "fedora:latest" }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: apk, image: "alpine:latest" }
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, kind: archlinux, image: "archlinux:latest" }
+          - { os: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, kind: tar.gz }
+          - { os: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, kind: rpm, image: "fedora:latest" }
+          - { os: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, kind: apk, image: "alpine:latest" }
+          - { os: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, kind: archlinux, image: "archlinux:latest" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -312,16 +218,15 @@ jobs:
           esac
 
   # T21.9: installs through each package manager, from manifests pointing at a local server.
-  packages:
+  packages-windows:
     name: Package managers (${{ matrix.manager }})
-    needs: build
+    needs: build-windows
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: windows-latest, manager: scoop }
           - { os: windows-latest, manager: winget }
-          - { os: macos-15, manager: homebrew }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -339,7 +244,7 @@ jobs:
         id: manifests
         run: |
           mv dist/installers/* dist/
-          version="$(ls dist/lynx-*-windows-x64-setup.exe | sed -E 's/.*lynx-([^-]+)-.*/\1/')"
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           bash installers/packages/manifests.sh "$version" dist http://127.0.0.1:8765 manifests
           (cd dist && nohup python3 -m http.server 8765 >/dev/null 2>&1 &) || (cd dist && nohup python -m http.server 8765 >/dev/null 2>&1 &)
@@ -386,7 +291,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [build, smoke-windows, smoke-macos, smoke-linux, packages]
+    needs: [smoke-windows, smoke-macos, smoke-linux, packages-windows, packages-homebrew]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -403,11 +308,14 @@ jobs:
         id: files
         run: |
           mv dist/installers/* dist/ && rmdir dist/installers
-          version="$(ls dist/lynx-*-windows-x64-setup.exe | sed -E 's/.*lynx-([^-]+)-.*/\1/')"
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
           bash installers/packages/manifests.sh "$version" dist \
             "https://github.com/${{ github.repository }}/releases/download/v$version" manifests
+          for manifest in homebrew/lynx.rb scoop/lynx.json winget/TheLynxDen.Lynx.installer.yaml; do
+            test -f "manifests/$manifest" || { echo "::error::manifests/$manifest is missing"; exit 1; }
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: release
