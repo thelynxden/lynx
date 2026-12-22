@@ -49,7 +49,7 @@ fn int(value: u64, suffix: IntSuffix) -> TokenKind {
     TokenKind::Int { value, suffix }
 }
 
-// ----- T1.1 tokens -----------------------------------------------------------
+// T1.1 tokens
 
 #[test]
 fn every_token_kind() {
@@ -110,7 +110,7 @@ fn longest_match_for_operators() {
     assert_eq!(kinds_ok("x<<=1"), [Ident, ShlEq, int(1, IntSuffix::None)]);
 }
 
-// ----- T1.6 `>` is always a single token --------------------------------------
+// T1.6 `>` is always a single token
 
 #[test]
 fn greater_than_is_never_combined() {
@@ -158,7 +158,7 @@ fn spaced_greater_than_signs_are_not_joined() {
     assert!(!lexed.tokens[1].is_joined_to(&lexed.tokens[2]));
 }
 
-// ----- T1.2 integers ---------------------------------------------------------
+// T1.2 integers
 
 #[test]
 fn integer_literals() {
@@ -255,7 +255,7 @@ fn integer_errors() {
     );
 }
 
-// ----- T1.3 floats -----------------------------------------------------------
+// T1.3 floats
 
 #[test]
 fn float_literals() {
@@ -295,7 +295,7 @@ fn float_errors() {
     );
 }
 
-// ----- T1.4 characters and strings ---------------------------------------------
+// T1.4 characters and strings
 
 #[test]
 fn character_literals_and_escapes() {
@@ -380,7 +380,7 @@ fn character_and_string_errors() {
     );
 }
 
-// ----- T1.5 comments ---------------------------------------------------------
+// T1.5 comments
 
 #[test]
 fn comments_are_skipped_and_doc_comments_recorded() {
@@ -416,7 +416,7 @@ fn unterminated_block_comment() {
     );
 }
 
-// ----- T1.7 recovery -----------------------------------------------------------
+// T1.7 recovery
 
 #[test]
 fn separate_unknown_characters_each_report_one_error() {
@@ -449,7 +449,7 @@ fn errors_render_with_source_snippets() {
     insta::assert_snapshot!(rendered.join("\n"));
 }
 
-// ----- T1.8 encodings ----------------------------------------------------------
+// T1.8 encodings
 
 #[test]
 fn byte_order_mark_is_skipped() {
@@ -485,7 +485,7 @@ fn invalid_utf8_is_reported_at_the_first_bad_byte() {
     assert!(ok.is_ok());
 }
 
-// ----- T1.9 robustness (portable stand-in for the nightly fuzz target) ---------
+// T1.9 robustness (portable stand-in for the nightly fuzz target)
 
 #[test]
 fn never_panics_on_random_input() {
@@ -523,7 +523,7 @@ fn never_panics_on_random_input() {
     }
 }
 
-// ----- T1.10 every example lexes -----------------------------------------------
+// T1.10 every example lexes
 
 #[test]
 fn every_docs_example_lexes_without_errors() {

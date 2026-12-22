@@ -39,7 +39,7 @@ LYNX_NORETURN void lynx_null_exception(void);
 /* Zeroed, garbage-collected memory for objects and boxed values. */
 void *lynx_alloc_object(size_t size);
 
-/* ----- Objects (Specification 11): a header, then the fields, the superclass's first ----- */
+/* Objects (Specification 11): a header, then the fields, the superclass's first. */
 
 /* Any function, as stored in a vtable; calls cast it back to the method's real type. */
 typedef void (*lynx_fn)(void);
@@ -79,7 +79,7 @@ lynx_fn lynx_interface_method(void *object, int32_t interface, int32_t slot);
 /* `object is T` for a class (or its subclasses) and for an interface. */
 bool lynx_is_class(void *object, const lynx_class *klass);
 bool lynx_is_interface(void *object, int32_t interface);
-/* ----- Arrays (Specification 17.1): a header, then the elements ----- */
+/* Arrays (Specification 17.1): a header, then the elements. */
 
 typedef struct lynx_array {
     int32_t length;
@@ -100,7 +100,7 @@ static inline int32_t lynx_index(const lynx_array *array, int32_t index) {
     return index;
 }
 
-/* ----- Exceptions (Specification 20) ----- */
+/* Exceptions (Specification 20). */
 
 /* A `try` region's handler: where a throw jumps back to. */
 typedef struct lynx_handler {
@@ -196,7 +196,7 @@ void lynx_net_close(int64_t socket);
 /* Defined by the generated code: runs module initialization and `main`. */
 int lynx_program_main(int argc, char **argv);
 
-/* ----- 8-, 16-, and 32-bit signed integers: computed exactly in 64 bits ----- */
+/* 8-, 16-, and 32-bit signed integers: computed exactly in 64 bits. */
 
 #define LYNX_SMALL_SIGNED(N, T, UT, MIN, MAX)                                                    \
     static inline T lynx_add_##N(T a, T b) {                                                      \
@@ -248,7 +248,7 @@ LYNX_SMALL_SIGNED(i8, int8_t, uint8_t, INT8_MIN, INT8_MAX)
 LYNX_SMALL_SIGNED(i16, int16_t, uint16_t, INT16_MIN, INT16_MAX)
 LYNX_SMALL_SIGNED(i32, int32_t, uint32_t, INT32_MIN, INT32_MAX)
 
-/* ----- 64-bit signed integers: checked before the operation ----- */
+/* 64-bit signed integers: checked before the operation. */
 
 static inline int64_t lynx_add_i64(int64_t a, int64_t b) {
     if ((b > 0 && a > INT64_MAX - b) || (b < 0 && a < INT64_MIN - b)) lynx_overflow();
@@ -294,7 +294,7 @@ static inline int64_t lynx_shl_i64(int64_t a, int64_t count) {
 }
 static inline int64_t lynx_shr_i64(int64_t a, int64_t count) { return a >> ((uint64_t)count & 63u); }
 
-/* ----- Hashing (hashCode() of values that are not objects; the interpreter matches) ----- */
+/* Hashing (hashCode() of values that are not objects; the interpreter matches). */
 
 static inline int32_t lynx_hash_u64(uint64_t bits) { return (int32_t)(uint32_t)(bits ^ (bits >> 32)); }
 static inline int32_t lynx_hash_i64(int64_t value) { return lynx_hash_u64((uint64_t)value); }
@@ -318,7 +318,7 @@ static inline int32_t lynx_hash_str(lynx_str s) {
     return (int32_t)hash;
 }
 
-/* ----- Platform layer: runtime functions the standard library declares `native` -----
+/* Platform layer: runtime functions the standard library declares `native`.
  * They set a status instead of throwing; the Lynx wrappers turn it into exceptions. The
  * interpreter has the same functions (crates/lynx_ir/src/natives.rs). */
 
@@ -374,7 +374,7 @@ void lynx_fs_close(int32_t handle);
 /* string.chars(): a new character[]. */
 lynx_array *lynx_str_chars(lynx_str s);
 
-/* ----- Checked arithmetic: the wrapped result, and whether it overflowed ----- */
+/* Checked arithmetic: the wrapped result, and whether it overflowed. */
 
 #define LYNX_CHECKED_SMALL(N, T, WIDE, MIN, MAX)                                                 \
     static inline T lynx_cadd_##N(T a, T b, bool *o) { WIDE r = (WIDE)a + (WIDE)b; *o = r < MIN || r > MAX; return (T)r; } \
@@ -410,7 +410,7 @@ static inline uint64_t lynx_cadd_u64(uint64_t a, uint64_t b, bool *o) { uint64_t
 static inline uint64_t lynx_csub_u64(uint64_t a, uint64_t b, bool *o) { *o = b > a; return a - b; }
 static inline uint64_t lynx_cmul_u64(uint64_t a, uint64_t b, bool *o) { *o = a != 0 && b > UINT64_MAX / a; return a * b; }
 
-/* ----- unsigned integers ----- */
+/* Unsigned integers. */
 
 #define LYNX_UNSIGNED(N, T, MAX)                                                                  \
     static inline T lynx_add_##N(T a, T b) {                                                      \
@@ -450,7 +450,7 @@ LYNX_UNSIGNED(u16, uint16_t, UINT16_MAX)
 LYNX_UNSIGNED(u32, uint32_t, UINT32_MAX)
 LYNX_UNSIGNED(u64, uint64_t, UINT64_MAX)
 
-/* ----- floating point to integer: truncate toward zero, saturate, NaN becomes 0 ----- */
+/* Floating point to integer: truncate toward zero, saturate, NaN becomes 0. */
 
 #define LYNX_F2I(N, T, MIN, MAX)                                                                   \
     static inline T lynx_f2i_##N(double v) {                                                      \

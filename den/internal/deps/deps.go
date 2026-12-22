@@ -448,8 +448,6 @@ func TreeHash(dir, output string) (string, error) {
 	return "sha256:" + hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-// ===== lynx.lock ===========================================================================
-
 // LockFile is the lock file's name. It belongs in source control.
 const LockFile = "lynx.lock"
 

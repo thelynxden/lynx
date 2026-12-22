@@ -864,8 +864,6 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    // ===== program ===============================================================
-
     /// A type's part of a mangled symbol. Struct, class, and enum names get a prefix and
     /// length, so they never look like a primitive's code or run into the next part.
     fn type_code(&mut self, ty: Ty) -> String {
@@ -1625,8 +1623,6 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    // ===== statements ============================================================
-
     fn block(&mut self, block: &ast::Block) {
         for &stmt in &block.stmts {
             self.stmt(stmt);
@@ -2109,8 +2105,6 @@ impl<'a> Lowerer<'a> {
         }
         dst
     }
-
-    // ===== expressions ===========================================================
 
     fn temp(&mut self, ty: Type) -> LocalId {
         self.fb.local(ty, None)
@@ -4302,8 +4296,6 @@ impl<'a> Lowerer<'a> {
         self.fb.switch_to(done);
         result
     }
-
-    // ===== generated functions ===================================================
 
     /// The generated function for `which`, declared now and built at the end.
     fn generated(&mut self, which: Generated) -> FuncId {

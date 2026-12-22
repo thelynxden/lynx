@@ -491,8 +491,6 @@ fn regions(f: &Function, entry: BlockId) -> Vec<Option<Vec<BlockId>>> {
     at
 }
 
-// ===== liveness ========================================================================
-
 /// The locals an instruction reads, and the ones it sets entirely. Instructions that change
 /// part of a value (a struct field, an option's flag) read it too.
 fn operands(inst: &Inst) -> (Vec<LocalId>, Vec<LocalId>) {

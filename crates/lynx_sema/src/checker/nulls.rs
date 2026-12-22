@@ -105,8 +105,6 @@ impl Checker<'_> {
         self.inner_of(ty).unwrap_or(ty)
     }
 
-    // ===== narrowing =============================================================
-
     /// The nullable local a plain name refers to, if any.
     fn nullable_local(&self, expr: ExprId) -> Option<LocalId> {
         let ExprKind::Name { .. } = self.ast[expr].kind else {

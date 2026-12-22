@@ -569,8 +569,6 @@ impl Printer<'_> {
         self.fmt.is_some()
     }
 
-    // ===== module ================================================================
-
     fn module(&mut self, module: &Module) {
         if self.formatting() {
             for (index, import) in module.imports.iter().enumerate() {
@@ -663,8 +661,6 @@ impl Printer<'_> {
             }
         }
     }
-
-    // ===== declarations ==========================================================
 
     /// Annotations on their own lines, then `prefix` and the modifier keywords.
     fn modifiers(&mut self, modifiers: &Modifiers, prefix: &str) {
@@ -919,8 +915,6 @@ impl Printer<'_> {
         };
         self.var_decl(&without_annotations, "", false);
     }
-
-    // ===== statements ============================================================
 
     fn block(&mut self, block: &Block) {
         self.header_comments(block.span.start);
@@ -1195,8 +1189,6 @@ impl Printer<'_> {
             }
         }
     }
-
-    // ===== expressions ===========================================================
 
     fn expr_list(&mut self, exprs: &[ExprId]) {
         for (index, expr) in exprs.iter().enumerate() {
@@ -1525,8 +1517,6 @@ impl Printer<'_> {
         }
         self.push("\"");
     }
-
-    // ===== types =================================================================
 
     fn qualified(&mut self, name: &QualifiedName) {
         for (index, part) in name.parts.iter().enumerate() {

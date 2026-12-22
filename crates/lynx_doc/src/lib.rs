@@ -51,8 +51,6 @@ pub fn generate(
     Ok(written)
 }
 
-// ===== what is documented =================================================================
-
 struct Page<'a> {
     /// The module as imports name it, without `.lynx`: `models/user`.
     name: String,
@@ -242,8 +240,6 @@ impl Links {
         self.urls.get(name).map(String::as_str)
     }
 }
-
-// ===== pages ==============================================================================
 
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -551,8 +547,6 @@ fn doc_html(out: &mut String, doc: &Doc, links: &Links) {
     }
 }
 
-// ===== Markdown ===========================================================================
-
 /// `{@link}` and `{@code}` as Markdown: a link where the name is documented, else code.
 fn resolve_inline(text: &str, links: &Links) -> String {
     let mut out = String::new();
@@ -631,8 +625,6 @@ fn markdown_inline(text: &str, links: &Links) -> String {
         _ => html,
     }
 }
-
-// ===== highlighting =======================================================================
 
 /// Lynx code as HTML: keywords, types, literals, comments, and annotations in their own
 /// classes, and documented names linked, except `own`, the declaration being shown.

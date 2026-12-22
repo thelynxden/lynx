@@ -85,8 +85,6 @@ impl Lexer<'_> {
         }
     }
 
-    // ----- helpers -------------------------------------------------------------
-
     fn peek(&self) -> Option<char> {
         self.text[self.pos..].chars().next()
     }
@@ -130,8 +128,6 @@ impl Lexer<'_> {
     fn error(&mut self, diagnostic: Diagnostic) {
         self.out.diagnostics.push(diagnostic);
     }
-
-    // ----- trivia --------------------------------------------------------------
 
     fn skip_trivia(&mut self) {
         loop {
@@ -199,15 +195,11 @@ impl Lexer<'_> {
         );
     }
 
-    // ----- identifiers and keywords --------------------------------------------
-
     fn ident(&mut self, start: usize) {
         let text = self.eat_while(|c| c.is_ascii_alphanumeric() || c == '_');
         let kind = Keyword::from_ident(text).map_or(TokenKind::Ident, TokenKind::Keyword);
         self.push(kind, start);
     }
-
-    // ----- numbers -------------------------------------------------------------
 
     fn number(&mut self, start: usize) {
         let radix = match (self.peek(), self.peek_nth(1)) {
@@ -395,8 +387,6 @@ impl Lexer<'_> {
         );
     }
 
-    // ----- strings and characters ----------------------------------------------
-
     fn string(&mut self, start: usize) {
         self.bump(); // opening quote
         let mut value = String::new();
@@ -546,8 +536,6 @@ impl Lexer<'_> {
         );
         None
     }
-
-    // ----- punctuation ---------------------------------------------------------
 
     fn punctuation(&mut self) -> Option<TokenKind> {
         use TokenKind::*;

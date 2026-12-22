@@ -548,8 +548,6 @@ fn finish_front_end(loaded: Loaded, mode: Mode) -> Compiled {
     }
 }
 
-// ===== build plans (Architecture §2.2) =============================================
-
 /// The build plan Den writes for `lynxc build --plan` (schemas/build-plan.schema.json).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -588,8 +586,6 @@ impl BuildPlan {
         Ok(plan)
     }
 }
-
-// ===== C compiler ======================================================================
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flavor {

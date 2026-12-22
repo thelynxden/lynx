@@ -684,8 +684,6 @@ struct Checker<'a> {
 }
 
 impl Checker<'_> {
-    // ===== diagnostics ===========================================================
-
     fn push(&mut self, diagnostic: Diagnostic) {
         self.out.diagnostics.push(diagnostic);
     }
@@ -731,8 +729,6 @@ impl Checker<'_> {
     fn is_error(&self, ty: Ty) -> bool {
         self.out.types.is_error(ty)
     }
-
-    // ===== module ================================================================
 
     fn module(&mut self, module: &Module, options: Options) {
         self.declare_exports(module);
@@ -1221,8 +1217,6 @@ impl Checker<'_> {
         }
     }
 
-    // ===== types =================================================================
-
     fn resolve_type(&mut self, id: TypeId) -> Ty {
         let ty = self.resolve_type_uncached(id);
         self.out.resolved_types.insert(id, ty);
@@ -1301,8 +1295,6 @@ impl Checker<'_> {
             TypeKind::Error => self.error_ty(),
         }
     }
-
-    // ===== functions and statements ==============================================
 
     fn check_function(&mut self, function: &Function, id: FnId) {
         let Some(body) = &function.body else {
@@ -1797,8 +1789,6 @@ impl Checker<'_> {
         ty
     }
 
-    // ===== names =================================================================
-
     fn lookup(&self, name: &str) -> Option<Resolution> {
         for &local in self.scopes.iter().flatten().rev() {
             if self.out.locals[local.0 as usize].name == name {
@@ -1852,8 +1842,6 @@ impl Checker<'_> {
         }
         self.push(diagnostic);
     }
-
-    // ===== expressions ===========================================================
 
     /// Types an expression. `expected` is a hint for literals; callers that need the
     /// result to have a type call [`Checker::coerce`].
@@ -2737,8 +2725,6 @@ impl Checker<'_> {
         to
     }
 
-    // ===== calls =================================================================
-
     fn call(&mut self, callee: ExprId, args: &[ExprId], span: Span) -> Ty {
         let ast = self.ast;
         let (name, explicit) = match &ast[callee].kind {
@@ -3448,8 +3434,6 @@ impl Checker<'_> {
         }
         self.push(diagnostic);
     }
-
-    // ===== conversions ===========================================================
 
     /// The constant value of an already-checked expression, if it is one.
     fn constant(&self, expr: ExprId) -> Option<Const> {

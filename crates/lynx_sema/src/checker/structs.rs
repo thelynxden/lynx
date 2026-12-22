@@ -29,8 +29,6 @@ const METHODS_CANNOT_CHANGE_THIS: &str = "methods that change a struct are an op
      question (Specification §13.3); return a changed copy instead, or use a constructor";
 
 impl Checker<'_> {
-    // ===== declarations ==========================================================
-
     pub(super) fn type_ref_span(&self, found: TypeRef) -> Span {
         match found {
             TypeRef::Def(d) => self.out.defs[d.0 as usize].span,
@@ -781,8 +779,6 @@ impl Checker<'_> {
         );
     }
 
-    // ===== `this` ================================================================
-
     /// The `this` local, or `None` after reporting that there is none here.
     pub(super) fn this_local(&mut self, span: Span, what: &str) -> Option<(LocalId, Ty)> {
         match &self.context {
@@ -922,8 +918,6 @@ impl Checker<'_> {
             self.check_this_complete(name.span, &format!("`{}` is called", name.name));
         }
     }
-
-    // ===== member access =========================================================
 
     /// The struct or enum a member access goes through, for `Type.member`. A variable with
     /// the same name wins.
@@ -1618,8 +1612,6 @@ impl Checker<'_> {
         ret
     }
 
-    // ===== assignment ============================================================
-
     /// `object.name = ...`
     pub(super) fn member_target(
         &mut self,
@@ -1905,8 +1897,6 @@ impl Checker<'_> {
             }),
         }
     }
-
-    // ===== creating values =======================================================
 
     /// `Name { field: value, ... }`
     pub(super) fn struct_literal(

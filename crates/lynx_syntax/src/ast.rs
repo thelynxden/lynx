@@ -68,8 +68,6 @@ impl Index<TypeId> for Ast {
     }
 }
 
-// ----- names -----------------------------------------------------------------------
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ident {
     pub name: String,
@@ -82,8 +80,6 @@ pub struct QualifiedName {
     pub parts: Vec<Ident>,
     pub span: Span,
 }
-
-// ----- module ----------------------------------------------------------------------
 
 #[derive(Debug)]
 pub struct Module {
@@ -191,8 +187,6 @@ pub enum Export {
     Named,
     Default,
 }
-
-// ----- declarations ----------------------------------------------------------------
 
 #[derive(Debug)]
 pub enum Decl {
@@ -391,8 +385,6 @@ pub struct VarDecl {
     pub span: Span,
 }
 
-// ----- statements ------------------------------------------------------------------
-
 #[derive(Debug)]
 pub struct Block {
     pub stmts: Vec<StmtId>,
@@ -501,8 +493,6 @@ pub enum ArmBody {
     Block(Block),
     Throw(ExprId),
 }
-
-// ----- expressions -----------------------------------------------------------------
 
 #[derive(Debug)]
 pub struct Expr {
@@ -776,8 +766,6 @@ pub enum LambdaBody {
     Expr(ExprId),
     Block(Block),
 }
-
-// ----- types -----------------------------------------------------------------------
 
 #[derive(Debug)]
 pub struct TypeExpr {

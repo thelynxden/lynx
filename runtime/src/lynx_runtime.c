@@ -77,7 +77,7 @@
 #define LYNX_THREAD_LOCAL _Thread_local
 #endif
 
-/* ----- Each thread's own state (Specification 21.3) -----
+/* Each thread's own state (Specification 21.3).
  * Exceptions, stack traces, the status of platform calls, and the event loop belong to a
  * thread. The state is uncollectable memory, which the collector scans for the objects it
  * refers to, and is freed when the thread ends. */
@@ -527,7 +527,7 @@ uint32_t lynx_char_from_i64(int64_t value) {
     return valid ? (uint32_t)value : 0xFFFDu;
 }
 
-/* ----- String methods: same behaviour as string_op in crates/lynx_ir/src/interp.rs ----- */
+/* String methods: same behaviour as string_op in crates/lynx_ir/src/interp.rs. */
 
 int32_t lynx_str_length(lynx_str s) { return (int32_t)s.len; }
 
@@ -695,7 +695,7 @@ void lynx_cast_interface(void *object, int32_t interface, lynx_str target) {
     if (!lynx_is_interface(object, interface)) lynx_cast_failed(object, target);
 }
 
-/* ----- Exceptions (Specification 20): a stack of setjmp handlers ----- */
+/* Exceptions (Specification 20): a stack of setjmp handlers. */
 
 
 /* The running functions, for stack traces (each thread's own: `lynx_trace`); deeper calls
@@ -900,7 +900,7 @@ void lynx_eprintln(lynx_str text) {
 }
 
 
-/* ===== Platform layer (Architecture 2.3) =================================================
+/* Platform layer (Architecture 2.3).
  * Runtime functions that standard-library modules declare `native`. They report errors
  * through lynx_status(); the interpreter mirrors them in crates/lynx_ir/src/natives.rs. */
 
@@ -1046,7 +1046,7 @@ double lynx_math_floor(double x) { return floor(x); }
 double lynx_math_ceil(double x) { return ceil(x); }
 double lynx_math_round(double x) { return round(x); }
 
-/* ----- files ----- */
+/* Files. */
 
 #if defined(_WIN32)
 /* Paths are UTF-8 in Lynx and UTF-16 in Windows. The caller frees the result. */
@@ -1382,7 +1382,7 @@ void lynx_fs_write_handle(int32_t handle, lynx_str text) {
     status_ok();
 }
 
-/* ----- Time (the event loop's timers) ----- */
+/* Time (the event loop's timers). */
 
 #if !defined(_WIN32)
 #include <time.h>
@@ -1422,7 +1422,7 @@ void lynx_fs_close(int32_t handle) {
     status_ok();
 }
 
-/* ----- Threads, mutexes, and atomics (lynx:threading, Specification 21.3) ----- */
+/* Threads, mutexes, and atomics (lynx:threading, Specification 21.3). */
 
 /* lynx:core's event loop for the running thread. */
 void *lynx_thread_loop(void) { return lynx_this_thread()->loop; }
@@ -1595,7 +1595,7 @@ bool lynx_atomic_compare_set(void *cell, int64_t expected, int64_t value) {
 }
 
 
-/* ----- Sockets (lynx:networking, Specification 21.4) -----
+/* Sockets (lynx:networking, Specification 21.4).
  * Operations are started, then finish: `lynx_net_poll` waits for the next one to finish on
  * the running thread. Windows completes them through an I/O completion port; macOS and
  * Linux try them when kqueue or epoll reports the socket ready. An operation's id is its

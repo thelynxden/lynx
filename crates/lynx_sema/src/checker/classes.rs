@@ -110,8 +110,6 @@ impl Checker<'_> {
         self.type_names.insert("Object".to_string());
     }
 
-    // ===== the class hierarchy ===================================================
-
     /// The struct, class, or interface a type names.
     pub(super) fn def_of(&self, ty: Ty) -> Option<DefId> {
         match self.out.types.kind(ty) {

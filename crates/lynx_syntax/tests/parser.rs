@@ -51,7 +51,7 @@ fn clean_sources() -> Vec<PathBuf> {
     files
 }
 
-// ----- T2.3-T2.9: snapshots of each grammar area -----------------------------------------
+// T2.3-T2.9: snapshots of each grammar area
 
 #[test]
 fn fixture_snapshots() {
@@ -62,7 +62,7 @@ fn fixture_snapshots() {
     }
 }
 
-// ----- T2.10: printing round-trips ------------------------------------------------------------
+// T2.10: printing round-trips
 
 #[test]
 fn print_then_parse_gives_the_same_tree() {
@@ -93,7 +93,7 @@ fn print_then_parse_gives_the_same_tree() {
     }
 }
 
-// ----- T2.11: error recovery --------------------------------------------------------------------
+// T2.11: error recovery
 
 #[test]
 fn each_error_fixture_reports_exactly_its_three_errors() {
@@ -214,7 +214,7 @@ fn doc_comments_attach_before_export_annotations_and_enum_constants() {
     assert_eq!(parsed.module.docs.len(), 4);
 }
 
-// ----- robustness -----------------------------------------------------------------------------------
+// robustness
 
 #[test]
 fn nesting_beyond_the_limit_is_an_error_not_a_crash() {

@@ -236,8 +236,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // ===== token helpers =========================================================
-
     fn peek(&self) -> T {
         self.tokens[self.pos].kind
     }
@@ -339,8 +337,6 @@ impl<'a> Parser<'a> {
         self.rewind(checkpoint);
         ok
     }
-
-    // ===== diagnostics ===========================================================
 
     fn describe(&self, token: Token) -> String {
         match token.kind {
@@ -461,8 +457,6 @@ impl<'a> Parser<'a> {
         result
     }
 
-    // ===== recovery ==============================================================
-
     /// Skips to the end of the current statement: past a `;`, or up to a `}` that closes
     /// the enclosing block. Nested braces are skipped whole.
     fn sync_statement(&mut self) {
@@ -548,8 +542,6 @@ impl<'a> Parser<'a> {
         self.recovering = false;
     }
 
-    // ===== names and literals ====================================================
-
     fn ident(&mut self) -> Ident {
         let token = self.token();
         if token.kind == T::Ident {
@@ -600,8 +592,6 @@ impl<'a> Parser<'a> {
             }
         }
     }
-
-    // ===== module ================================================================
 
     fn module(&mut self) -> Module {
         let mut imports = Vec::new();
@@ -758,8 +748,6 @@ impl<'a> Parser<'a> {
         let decl = self.declaration()?;
         Some(Item::Decl { export, decl })
     }
-
-    // ===== declarations ==========================================================
 
     fn declaration(&mut self) -> Option<Decl> {
         let start = self.start();
@@ -1232,8 +1220,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // ===== types =================================================================
-
     fn ty(&mut self, options: TypeOptions) -> TypeId {
         self.nested(
             |p| p.ty_inner(options),
@@ -1306,8 +1292,6 @@ impl<'a> Parser<'a> {
         self.expect_close(T::Gt, "`>`", open);
         args
     }
-
-    // ===== statements ============================================================
 
     fn block(&mut self) -> Block {
         let start = self.start();
@@ -1720,8 +1704,6 @@ impl<'a> Parser<'a> {
             }
         }
     }
-
-    // ===== expressions ===========================================================
 
     fn expr(&mut self) -> ExprId {
         self.nested(
