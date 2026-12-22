@@ -3,13 +3,18 @@
 //! Error tests run once. Run and example tests run under every backend, in debug and release
 //! builds, which must all produce the expected output (differential testing, T18.7):
 //! `run::name@interp`, `run::name@c`, and `run::name@llvm`.
+//!
+//! `explain::E0103` checks the ```lynx examples of an error code's explanation (T22.3).
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
+use libtest_mimic::Trial;
+use lynx_diagnostics::codes::{self, ErrorCode};
 use lynx_testkit::{
-    Compiler, Mode, Reported, RunOutput, TestKind, discover, parse_json_diagnostics, trials,
+    Compiler, Mode, Reported, RunOutput, TestKind, check_errors, discover, parse_expectations,
+    parse_json_diagnostics, trials,
 };
 
 struct Lynxc {
@@ -111,5 +116,62 @@ fn main() {
             backend,
         ));
     }
+    all.extend(codes::ALL.iter().map(|&code| {
+        Trial::test(format!("explain::{}", code.code), move || {
+            check_explanation(code).map_err(Into::into)
+        })
+    }));
     libtest_mimic::run(&args, all).exit();
+}
+
+/// Codes whose example cannot be a short program: invalid UTF-8, and code nested hundreds
+/// of levels deep.
+const NO_EXAMPLE: &[&str] = &["E0001", "E0013"];
+
+/// The first ```lynx example must report `code` where its `//~` annotations say; every
+/// other example, the corrected code, must compile without errors or warnings.
+fn check_explanation(code: ErrorCode) -> Result<(), String> {
+    let text = codes::explanation(code);
+    if text.contains("TODO") {
+        return Err(format!("explanations/{}.md is not written yet", code.code));
+    }
+    let mut examples = Vec::new();
+    let mut current: Option<String> = None;
+    for line in text.lines() {
+        match &mut current {
+            None if line.trim_end() == "```lynx" => current = Some(String::new()),
+            Some(_) if line.trim_end() == "```" => examples.push(current.take().unwrap()),
+            Some(example) => {
+                example.push_str(line);
+                example.push('\n');
+            }
+            None => {}
+        }
+    }
+    if examples.is_empty() && !NO_EXAMPLE.contains(&code.code) {
+        return Err("no ```lynx example".to_string());
+    }
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("explain")
+        .join(code.code);
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let compiler = Lynxc { backend: "c" };
+    for (index, example) in examples.iter().enumerate() {
+        let expected = parse_expectations(example)?;
+        let shows_code = expected
+            .iter()
+            .any(|e| e.code.as_deref() == Some(code.code));
+        if index == 0 && !shows_code {
+            return Err(format!(
+                "the first example must be annotated with `//~ ERROR {}` (or WARNING)",
+                code.code
+            ));
+        }
+        let path = dir.join(format!("example{}.lynx", index + 1));
+        std::fs::write(&path, example).map_err(|error| error.to_string())?;
+        let reported = compiler.check(&path)?;
+        check_errors(&expected, &reported)
+            .map_err(|problems| format!("example {}:\n{problems}", index + 1))?;
+    }
+    Ok(())
 }

@@ -3,7 +3,8 @@
 //! Every user-facing error and warning has a stable code. Rules:
 //! - Add new codes at the end, with the next free number.
 //! - Never remove, renumber, or reuse a code. Retire one by starting its title with "retired:".
-//! - Every code needs a test in `tests/errors/`.
+//! - Every code needs a test in `tests/errors/`, and an explanation in
+//!   `explanations/<code>.md` for `lynxc --explain` (the crate does not build without it).
 
 use std::fmt;
 
@@ -29,6 +30,15 @@ macro_rules! error_codes {
 
         /// Every registered code, in order.
         pub const ALL: &[ErrorCode] = &[$($name,)*];
+
+        /// The long explanation of a code, in Markdown, for `lynxc --explain`. Its ```lynx
+        /// examples are checked by the language tests.
+        pub fn explanation(code: ErrorCode) -> &'static str {
+            match code.code {
+                $(stringify!($name) => include_str!(concat!("../explanations/", stringify!($name), ".md")),)*
+                _ => unreachable!("every code is registered by this macro"),
+            }
+        }
     };
 }
 
@@ -106,6 +116,16 @@ pub fn lookup(code: &str) -> Option<ErrorCode> {
     ALL.iter().copied().find(|entry| entry.code == code)
 }
 
+/// Looks up a code as a person might type it: `E0001`, `e0001`, or `0001`.
+pub fn lookup_loose(code: &str) -> Option<ErrorCode> {
+    let code = code.trim();
+    let digits = code
+        .strip_prefix('E')
+        .or_else(|| code.strip_prefix('e'))
+        .unwrap_or(code);
+    lookup(&format!("E{digits}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,5 +174,34 @@ mod tests {
     fn lookup_finds_registered_codes() {
         assert_eq!(lookup("E0002"), Some(E0002));
         assert_eq!(lookup("E9999"), None);
+        assert_eq!(lookup_loose("e0103"), Some(E0103));
+        assert_eq!(lookup_loose("0103"), Some(E0103));
+        assert_eq!(lookup_loose("x0103"), None);
+    }
+
+    #[test]
+    fn every_explanation_starts_with_its_code_and_title() {
+        for entry in ALL {
+            let first = explanation(*entry).lines().next().unwrap_or("");
+            assert_eq!(
+                first,
+                format!("# {}: {}", entry.code, entry.title),
+                "explanations/{}.md must start with its code and title",
+                entry.code
+            );
+        }
+    }
+
+    #[test]
+    fn every_explanation_file_is_a_registered_code() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("explanations");
+        for file in std::fs::read_dir(dir).unwrap() {
+            let name = file.unwrap().file_name().into_string().unwrap();
+            let code = name.strip_suffix(".md").unwrap_or(&name);
+            assert!(
+                lookup(code).is_some(),
+                "explanations/{name} is not a registered code"
+            );
+        }
     }
 }

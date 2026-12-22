@@ -17,15 +17,19 @@ use lynx_ir::ir::Program;
     name = "lynxc",
     version,
     about = "The Lynx compiler",
-    arg_required_else_help = true
+    arg_required_else_help = true,
+    args_conflicts_with_subcommands = true
 )]
 struct Cli {
     /// When to color messages: `auto` colors them on a terminal, unless `NO_COLOR` is set
     /// (`CLICOLOR_FORCE` colors them anywhere)
     #[arg(long, global = true, value_enum, default_value_t = ColorWhen::Auto)]
     color: ColorWhen,
+    /// Explain an error code, such as E0103, with examples
+    #[arg(long, value_name = "CODE")]
+    explain: Option<String>,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -239,15 +243,39 @@ const STACK_SIZE: usize = 64 * 1024 * 1024;
 fn main() -> ExitCode {
     let cli = Cli::parse();
     COLOR.get_or_init(|| decide_color(cli.color));
+    let Some(command) = cli.command else {
+        return match cli.explain {
+            Some(code) => explain(&code),
+            None => {
+                // Only options such as `--color` were given.
+                let _ = <Cli as clap::CommandFactory>::command().print_help();
+                ExitCode::from(1)
+            }
+        };
+    };
     let worker = std::thread::Builder::new()
         .name("lynxc".to_string())
         .stack_size(STACK_SIZE)
-        .spawn(move || run(cli.command))
+        .spawn(move || run(command))
         .expect("the compiler thread starts");
     worker.join().unwrap_or_else(|_| {
         error!("internal compiler error (the compiler panicked); please report this bug");
         ExitCode::from(2)
     })
+}
+
+/// `lynxc --explain CODE`: the explanation, with the test annotations of its examples
+/// turned into plain comments.
+fn explain(code: &str) -> ExitCode {
+    let Some(code) = lynx_diagnostics::codes::lookup_loose(code) else {
+        error!("`{code}` is not a Lynx error code; codes look like E0103");
+        return ExitCode::from(1);
+    };
+    let text = lynx_diagnostics::codes::explanation(code)
+        .replace("//~ ERROR", "// error")
+        .replace("//~ WARNING", "// warning");
+    print!("{text}");
+    ExitCode::SUCCESS
 }
 
 fn run(command: Command) -> ExitCode {
