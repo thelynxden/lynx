@@ -7,9 +7,59 @@ expression: capabilities
   "hoverProvider": true,
   "completionProvider": {
     "triggerCharacters": [
-      "."
+      ".",
+      "{",
+      "\"",
+      ":",
+      "/"
+    ]
+  },
+  "signatureHelpProvider": {
+    "triggerCharacters": [
+      "(",
+      ","
+    ],
+    "retriggerCharacters": [
+      ")"
     ]
   },
   "definitionProvider": true,
-  "documentFormattingProvider": true
+  "typeDefinitionProvider": true,
+  "referencesProvider": true,
+  "documentHighlightProvider": true,
+  "documentSymbolProvider": true,
+  "workspaceSymbolProvider": true,
+  "codeActionProvider": true,
+  "documentFormattingProvider": true,
+  "renameProvider": {
+    "prepareProvider": true
+  },
+  "foldingRangeProvider": true,
+  "semanticTokensProvider": {
+    "legend": {
+      "tokenTypes": [
+        "namespace",
+        "type",
+        "class",
+        "enum",
+        "interface",
+        "struct",
+        "typeParameter",
+        "parameter",
+        "variable",
+        "property",
+        "enumMember",
+        "function",
+        "method"
+      ],
+      "tokenModifiers": [
+        "declaration",
+        "readonly",
+        "static",
+        "defaultLibrary"
+      ]
+    },
+    "full": true
+  },
+  "inlayHintProvider": true
 }

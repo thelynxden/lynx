@@ -259,11 +259,11 @@ expression: recording
     "range": {
       "end": {
         "character": 19,
-        "line": 72
+        "line": 140
       },
       "start": {
         "character": 12,
-        "line": 72
+        "line": 140
       }
     },
     "uri": "${REPO}/stdlib/core.lynx"

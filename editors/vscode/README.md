@@ -3,7 +3,13 @@
 Support for the [Lynx](https://github.com/thelynxden/lynx) programming language:
 
 - **Highlighting** of `.lynx` files.
-- **Language features** from `lynx-lsp`, the Lynx language server: errors as you type, go to definition, hover types, completion, and formatting (`lynxc fmt`).
+- **Language features** from `lynx-lsp`, the Lynx language server:
+  - errors as you type, with quick fixes that add a missing import;
+  - hover with types and documentation; go to definition and type definition;
+  - completion of members, names, module exports inside `import { }`, and module paths, with auto-import from the standard library;
+  - signature help, references, highlights, and rename;
+  - the outline, workspace symbol search, folding, semantic highlighting, and type hints for `var`;
+  - formatting (`lynxc fmt`).
 - **Running and debugging** programs: the Run and Debug buttons in the editor's title bar, or F5. Breakpoints, stepping, the call stack, and variables work on Lynx source lines.
 
 ## Requirements

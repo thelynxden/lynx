@@ -1,0 +1,157 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/semanticTokens/full (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": {
+    "data": [
+      0,
+      5,
+      5,
+      3,
+      1,
+      2,
+      4,
+      3,
+      10,
+      3,
+      3,
+      6,
+      3,
+      2,
+      1,
+      0,
+      4,
+      1,
+      6,
+      1,
+      2,
+      17,
+      1,
+      6,
+      0,
+      0,
+      2,
+      5,
+      9,
+      3,
+      2,
+      11,
+      3,
+      2,
+      1,
+      0,
+      4,
+      1,
+      6,
+      0,
+      0,
+      2,
+      5,
+      7,
+      1,
+      2,
+      13,
+      5,
+      9,
+      2,
+      0,
+      8,
+      5,
+      7,
+      0,
+      4,
+      5,
+      4,
+      11,
+      1,
+      2,
+      8,
+      3,
+      8,
+      1,
+      0,
+      10,
+      3,
+      2,
+      0,
+      1,
+      8,
+      5,
+      8,
+      1,
+      0,
+      14,
+      3,
+      10,
+      2,
+      1,
+      12,
+      1,
+      8,
+      1,
+      0,
+      4,
+      3,
+      8,
+      0,
+      0,
+      4,
+      5,
+      9,
+      2,
+      1,
+      4,
+      7,
+      11,
+      8,
+      0,
+      8,
+      1,
+      8,
+      0,
+      0,
+      2,
+      8,
+      12,
+      8
+    ]
+  }
+}
+--> textDocument/inlayHint (2)
+<-- {
+  "id": 2,
+  "result": [
+    {
+      "kind": 1,
+      "label": ": Box<integer>",
+      "position": {
+        "character": 11,
+        "line": 17
+      }
+    },
+    {
+      "kind": 1,
+      "label": ": Color",
+      "position": {
+        "character": 13,
+        "line": 18
+      }
+    }
+  ]
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

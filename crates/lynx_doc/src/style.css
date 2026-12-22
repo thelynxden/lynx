@@ -75,13 +75,22 @@ pre {
 
 .top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.75rem;
   padding: 0.9rem 1.5rem;
   border-bottom: 1px solid var(--line);
 }
 
-.top .project { color: var(--fg); font-weight: 600; }
+.top .project {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.top .project:hover { text-decoration: none; }
+.top .logo { display: block; }
 .top .what { color: var(--muted); font-size: 0.875rem; }
 
 /* Layout */

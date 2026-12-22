@@ -37,6 +37,10 @@ function at(document, text, offset = 0) {
   return document.positionAt(index + offset);
 }
 
+function label(item) {
+  return typeof item.label === "string" ? item.label : item.label.label;
+}
+
 function hoverText(hovers) {
   return (hovers || [])
     .flatMap((hover) => hover.contents)
@@ -136,6 +140,130 @@ const tests = {
     edit.set(document.uri, edits);
     await vscode.workspace.applyEdit(edit);
     assert.strictEqual(document.getText(), "void main()\n{\n    print(1);\n}\n");
+  },
+
+  async "completion inside import braces lists what the module exports"() {
+    const document = await untitled('import {  } from "lynx:collections";\n\nvoid main()\n{\n}\n');
+    const labels = await waitFor("import completions", async () => {
+      const list = await vscode.commands.executeCommand(
+        "vscode.executeCompletionItemProvider",
+        document.uri,
+        at(document, "{  }", 2)
+      );
+      const found = list.items.map(label);
+      return found.includes("List") && found;
+    });
+    for (const name of ["Map", "Set", "sort"]) assert.ok(labels.includes(name), labels.join(", "));
+    assert.ok(!labels.includes("main"), "only the module's exports");
+  },
+
+  async "completion in an import's string lists the modules"() {
+    const document = await untitled('import { List } from "lynx:";\n\nvoid main()\n{\n}\n');
+    const labels = await waitFor("module completions", async () => {
+      const list = await vscode.commands.executeCommand(
+        "vscode.executeCompletionItemProvider",
+        document.uri,
+        at(document, 'lynx:"', 5)
+      );
+      const found = list.items.map(label);
+      return found.includes("lynx:collections") && found;
+    });
+    assert.ok(labels.includes("lynx:math"), labels.join(", "));
+  },
+
+  async "completing a standard-library name adds its import"() {
+    const document = await untitled("void main()\n{\n    Lis\n}\n");
+    const item = await waitFor("an auto-import", async () => {
+      const list = await vscode.commands.executeCommand(
+        "vscode.executeCompletionItemProvider",
+        document.uri,
+        at(document, "Lis", 3)
+      );
+      return list.items.find((i) => label(i) === "List");
+    });
+    const edits = item.additionalTextEdits || [];
+    assert.strictEqual(edits.length, 1);
+    assert.strictEqual(edits[0].newText, 'import { List } from "lynx:collections";\n');
+  },
+
+  async "signature help shows the parameters"() {
+    const document = await untitled(
+      "/**\n * Adds.\n * @param a the first\n * @param b the second\n */\ninteger add(integer a, integer b)\n{\n    return a + b;\n}\n\nvoid main()\n{\n    println(add(1, 2));\n}\n"
+    );
+    const help = await waitFor("signature help", async () => {
+      const found = await vscode.commands.executeCommand(
+        "vscode.executeSignatureHelpProvider",
+        document.uri,
+        at(document, "add(1, 2)", 7)
+      );
+      return found && found.signatures.length > 0 && found;
+    });
+    assert.strictEqual(help.signatures[0].label, "integer add(integer a, integer b)");
+    assert.strictEqual(help.activeParameter, 1);
+  },
+
+  async "references and rename find every use"() {
+    const document = await untitled(
+      "integer twice(integer n)\n{\n    return n * 2;\n}\n\nvoid main()\n{\n    println(twice(twice(1)));\n}\n"
+    );
+    const references = await waitFor("references", async () => {
+      const found = await vscode.commands.executeCommand(
+        "vscode.executeReferenceProvider",
+        document.uri,
+        at(document, "twice(integer", 1)
+      );
+      return found && found.length > 0 && found;
+    });
+    assert.strictEqual(references.length, 3, "the declaration and two calls");
+    const edit = await vscode.commands.executeCommand(
+      "vscode.executeDocumentRenameProvider",
+      document.uri,
+      at(document, "twice(integer", 1),
+      "doubled"
+    );
+    assert.strictEqual(edit.get(document.uri).length, 3);
+  },
+
+  async "the outline lists declarations and their members"() {
+    const document = await open("hello.lynx");
+    const symbols = await waitFor("symbols", async () => {
+      const found = await vscode.commands.executeCommand("vscode.executeDocumentSymbolProvider", document.uri);
+      return found && found.length > 0 && found;
+    });
+    const names = symbols.map((s) => s.name);
+    for (const name of ["Point", "sum", "main"]) assert.ok(names.includes(name), names.join(", "));
+    const point = symbols.find((s) => s.name === "Point");
+    assert.deepStrictEqual(point.children.map((c) => c.name), ["x", "y"]);
+  },
+
+  async "semantic tokens and type hints are provided"() {
+    const document = await untitled("void main()\n{\n    var count = 3;\n    println(count);\n}\n");
+    const tokens = await waitFor("semantic tokens", async () => {
+      const found = await vscode.commands.executeCommand("vscode.provideDocumentSemanticTokens", document.uri);
+      return found && found.data.length > 0 && found;
+    });
+    assert.ok(tokens.data.length >= 10, "at least main, count, println, count");
+    const hints = await vscode.commands.executeCommand(
+      "vscode.executeInlayHintProvider",
+      document.uri,
+      new vscode.Range(0, 0, 5, 0)
+    );
+    const labels = hints.map((h) => (typeof h.label === "string" ? h.label : h.label.map((p) => p.value).join("")));
+    assert.deepStrictEqual(labels, [": integer"]);
+  },
+
+  async "a quick fix imports an unknown name"() {
+    const document = await untitled("void main()\n{\n    Map<string, integer> counts = new Map<string, integer>();\n}\n");
+    const diagnostic = await waitFor("an unknown-type error", () =>
+      vscode.languages.getDiagnostics(document.uri).find((d) => d.code === "E0119")
+    );
+    const actions = await vscode.commands.executeCommand(
+      "vscode.executeCodeActionProvider",
+      document.uri,
+      diagnostic.range
+    );
+    const titles = actions.map((a) => a.title);
+    assert.ok(titles.includes('Import `Map` from "lynx:collections"'), titles.join(", "));
   },
 
   async "run and debug commands and the lynx debugger are there"() {

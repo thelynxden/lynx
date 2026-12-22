@@ -1,0 +1,112 @@
+{
+  "files": {},
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "class Counter\n{\n    public integer count;\n\n    public Counter()\n    {\n        count = 0;\n    }\n\n    public void bump()\n    {\n        count += 1;\n    }\n}\n\nvoid main()\n{\n    Counter c = new Counter();\n    c.bump();\n    c.bump();\n    integer total = c.count;\n    println(total);\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/references",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 9,
+          "character": 16
+        },
+        "context": {
+          "includeDeclaration": true
+        }
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/documentHighlight",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 18,
+          "character": 4
+        }
+      }
+    },
+    {
+      "id": 3,
+      "method": "textDocument/prepareRename",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 17,
+          "character": 4
+        }
+      }
+    },
+    {
+      "id": 4,
+      "method": "textDocument/rename",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 17,
+          "character": 4
+        },
+        "newName": "Tally"
+      }
+    },
+    {
+      "id": 5,
+      "method": "textDocument/prepareRename",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 21,
+          "character": 7
+        }
+      }
+    },
+    {
+      "id": 6,
+      "method": "textDocument/rename",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 9,
+          "character": 16
+        },
+        "newName": "2bump"
+      }
+    },
+    {
+      "id": 7,
+      "method": "textDocument/typeDefinition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 18,
+          "character": 4
+        }
+      }
+    }
+  ]
+}

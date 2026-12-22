@@ -8,10 +8,11 @@ expression: geometry
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>shapes/geometry - Shapes</title>
+<link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top"><a class="project" href="index.html">Shapes</a><span class="what">API reference</span></header>
+<header class="top"><a class="project" href="index.html"><img class="logo" src="logo.png" alt="" width="24" height="24">Shapes</a><span class="what">API reference</span></header>
 <div class="layout">
 <nav class="side">
 <h2>Modules</h2>
@@ -58,7 +59,7 @@ println(unit.area());</code></pre></div>
 <div class="description"><p>The radius; never negative.</p></div>
 </section>
 <section class="member" id="Circle.Circle">
-<pre class="sig"><code><span class="kw">public</span> <a href="shapes.geometry.html#Circle" class="ty">Circle</a>(<a href="shapes.geometry.html#Point" class="ty">Point</a> center, <span class="ty">double</span> radius)</code></pre>
+<pre class="sig"><code><span class="kw">public</span> <span class="ty">Circle</span>(<a href="shapes.geometry.html#Point" class="ty">Point</a> center, <span class="ty">double</span> radius)</code></pre>
 <div class="description"><p>Makes a circle.</p></div>
 <dl class="tags">
 <dt>Parameters</dt><dd><ul class="params"><li><code>center</code>its center</li><li><code>radius</code>its radius</li></ul></dd>

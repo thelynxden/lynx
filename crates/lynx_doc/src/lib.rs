@@ -15,6 +15,8 @@ use lynx_syntax::doc::{Doc, Inline, inline};
 use lynx_syntax::{Keyword, TokenKind};
 
 const STYLE: &str = include_str!("style.css");
+/// The Lynx logo (assets/lynx.png, made small), in the header and as the icon.
+const LOGO: &[u8] = include_bytes!("logo.png");
 
 pub struct Options {
     /// The project's name, at the top of every page.
@@ -48,6 +50,7 @@ pub fn generate(
         written.push(path);
     }
     std::fs::write(out.join("style.css"), STYLE)?;
+    std::fs::write(out.join("logo.png"), LOGO)?;
     Ok(written)
 }
 
@@ -210,34 +213,84 @@ fn collect<'a>(
 /// Where each documented name's section is: `Point`, `Point.move`, and `Point#move` (as
 /// `{@link}` may write it).
 struct Links {
-    urls: HashMap<String, String>,
+    /// Every place each name is documented.
+    urls: HashMap<String, Vec<String>>,
 }
 
 impl Links {
     fn new(pages: &[Page]) -> Links {
-        let mut urls = HashMap::new();
+        let mut urls: HashMap<String, Vec<String>> = HashMap::new();
+        let mut add = |name: String, url: String| {
+            let list = urls.entry(name).or_default();
+            if !list.contains(&url) {
+                list.push(url);
+            }
+        };
         for page in pages {
             for entry in &page.entries {
-                urls.entry(entry.name.clone())
-                    .or_insert_with(|| format!("{}#{}", page.file, entry.anchor));
+                add(
+                    entry.name.clone(),
+                    format!("{}#{}", page.file, entry.anchor),
+                );
                 for member in &entry.members {
                     let url = format!("{}#{}", page.file, member.anchor);
-                    urls.entry(format!("{}.{}", entry.name, member.name))
-                        .or_insert_with(|| url.clone());
-                    urls.entry(format!("{}#{}", entry.name, member.name))
-                        .or_insert(url);
+                    add(format!("{}.{}", entry.name, member.name), url.clone());
+                    add(format!("{}#{}", entry.name, member.name), url);
                 }
                 for (constant, _) in &entry.constants {
-                    urls.entry(format!("{}.{constant}", entry.name))
-                        .or_insert_with(|| format!("{}#{}.{constant}", page.file, entry.anchor));
+                    let url = format!("{}#{}.{constant}", page.file, entry.anchor);
+                    add(format!("{}.{constant}", entry.name), url);
                 }
             }
         }
         Links { urls }
     }
 
+    /// The place `name` is documented, if there is exactly one.
     fn get(&self, name: &str) -> Option<&str> {
-        self.urls.get(name).map(String::as_str)
+        match self.urls.get(name).map(Vec::as_slice) {
+            Some([url]) => Some(url),
+            _ => None,
+        }
+    }
+
+    fn scope<'a>(&'a self, page: &'a str, owner: Option<&'a str>) -> Scope<'a> {
+        Scope {
+            links: self,
+            page,
+            owner,
+        }
+    }
+}
+
+/// Where a name is looked up from: a page, and the type being documented on it.
+#[derive(Clone, Copy)]
+struct Scope<'a> {
+    links: &'a Links,
+    page: &'a str,
+    owner: Option<&'a str>,
+}
+
+impl<'a> Scope<'a> {
+    /// A member of the type being documented, then a declaration on this page, then the
+    /// only declaration of that name anywhere. An ambiguous name gets no link.
+    fn get(&self, name: &str) -> Option<&'a str> {
+        // (The type's own name is the type, not its constructor.)
+        if let Some(owner) = self.owner
+            && owner != name
+            && !name.contains(['.', '#'])
+            && let Some(url) = self.links.get(&format!("{owner}.{name}"))
+        {
+            return Some(url);
+        }
+        let candidates = self.links.urls.get(name)?;
+        let here = format!("{}#", self.page);
+        let local: Vec<&String> = candidates.iter().filter(|u| u.starts_with(&here)).collect();
+        match (local.as_slice(), candidates.as_slice()) {
+            ([url], _) => Some(url),
+            (_, [url]) => Some(url),
+            _ => None,
+        }
     }
 }
 
@@ -259,14 +312,16 @@ fn head(title: &str) -> String {
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-         <title>{}</title>\n<link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n",
+         <title>{}</title>\n<link rel=\"icon\" href=\"logo.png\" type=\"image/png\">\n\
+         <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n",
         escape(title)
     )
 }
 
 fn header(options: &Options) -> String {
     format!(
-        "<header class=\"top\"><a class=\"project\" href=\"index.html\">{}</a>\
+        "<header class=\"top\"><a class=\"project\" href=\"index.html\">\
+         <img class=\"logo\" src=\"logo.png\" alt=\"\" width=\"24\" height=\"24\">{}</a>\
          <span class=\"what\">API reference</span></header>\n",
         escape(&options.title)
     )
@@ -396,7 +451,7 @@ fn module_page(
         }
         writeln!(out, "<h2 id=\"{kind}-section\">{title}</h2>").unwrap();
         for entry in entries {
-            entry_html(&mut out, entry, links, module);
+            entry_html(&mut out, entry, links, &page.file, module);
         }
     }
     out.push_str(&footer(options));
@@ -404,7 +459,10 @@ fn module_page(
     out
 }
 
-fn entry_html(out: &mut String, entry: &Entry, links: &Links, module: &Module) {
+fn entry_html(out: &mut String, entry: &Entry, links: &Links, page: &str, module: &Module) {
+    let owner =
+        (!entry.members.is_empty() || !entry.constants.is_empty()).then_some(entry.name.as_str());
+    let links = &links.scope(page, owner);
     let anchor = escape(&entry.anchor);
     writeln!(out, "<section class=\"decl\" id=\"{anchor}\">").unwrap();
     writeln!(
@@ -442,7 +500,7 @@ fn entry_html(out: &mut String, entry: &Entry, links: &Links, module: &Module) {
                 out,
                 "<section class=\"member\" id=\"{}\">\n<pre class=\"sig\"><code>{}</code></pre>",
                 escape(&member.anchor),
-                highlight(&signature, links, None)
+                highlight(&signature, links, Some(&member.name))
             )
             .unwrap();
             if let Some(doc) = member.doc {
@@ -455,7 +513,7 @@ fn entry_html(out: &mut String, entry: &Entry, links: &Links, module: &Module) {
     out.push_str("</section>\n");
 }
 
-fn doc_html(out: &mut String, doc: &Doc, links: &Links) {
+fn doc_html(out: &mut String, doc: &Doc, links: &Scope) {
     if let Some(deprecated) = &doc.deprecated {
         let text = markdown_inline(&deprecated.text, links);
         writeln!(
@@ -548,7 +606,7 @@ fn doc_html(out: &mut String, doc: &Doc, links: &Links) {
 }
 
 /// `{@link}` and `{@code}` as Markdown: a link where the name is documented, else code.
-fn resolve_inline(text: &str, links: &Links) -> String {
+fn resolve_inline(text: &str, links: &Scope) -> String {
     let mut out = String::new();
     for piece in inline(text) {
         match piece {
@@ -578,7 +636,7 @@ fn code_span(text: &str) -> String {
 
 /// Markdown to HTML. Raw HTML in a comment is shown as text, not markup; Lynx code blocks
 /// are highlighted.
-fn markdown(text: &str, links: &Links) -> String {
+fn markdown(text: &str, links: &Scope) -> String {
     use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
     let source = resolve_inline(text, links);
     let mut events = Vec::new();
@@ -615,7 +673,7 @@ fn markdown(text: &str, links: &Links) -> String {
 }
 
 /// One line of Markdown without the paragraph around it.
-fn markdown_inline(text: &str, links: &Links) -> String {
+fn markdown_inline(text: &str, links: &Scope) -> String {
     let html = markdown(text, links);
     match html
         .strip_prefix("<p>")
@@ -628,7 +686,7 @@ fn markdown_inline(text: &str, links: &Links) -> String {
 
 /// Lynx code as HTML: keywords, types, literals, comments, and annotations in their own
 /// classes, and documented names linked, except `own`, the declaration being shown.
-fn highlight(code: &str, links: &Links, own: Option<&str>) -> String {
+fn highlight(code: &str, links: &Scope, own: Option<&str>) -> String {
     let mut sources = SourceMap::new();
     let file = sources.add("code.lynx", code);
     let lexed = lynx_syntax::lex(file, code);
@@ -650,6 +708,8 @@ fn highlight(code: &str, links: &Links, own: Option<&str>) -> String {
             TokenKind::Int { .. } | TokenKind::Float { .. } => span(&mut out, "num", text),
             TokenKind::At => span(&mut out, "ann", text),
             TokenKind::Ident if previous == Some(TokenKind::At) => span(&mut out, "ann", text),
+            // `.name` is a member, never a top-level declaration of that name.
+            TokenKind::Ident if previous == Some(TokenKind::Dot) => out.push_str(&escape(text)),
             TokenKind::Ident => {
                 // `Point` is a type; `ORIGIN`, in capitals, is a constant.
                 let class = (text.starts_with(char::is_uppercase)

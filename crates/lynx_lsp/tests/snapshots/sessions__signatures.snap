@@ -1,0 +1,132 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/signatureHelp (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "message": "expected an expression, found `}`: expected an expression",
+        "range": {
+          "end": {
+            "character": 1,
+            "line": 33
+          },
+          "start": {
+            "character": 0,
+            "line": 33
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": {
+    "activeParameter": 1,
+    "activeSignature": 0,
+    "signatures": [
+      {
+        "documentation": {
+          "kind": "markdown",
+          "value": "Adds two numbers."
+        },
+        "label": "integer add(integer a, integer b)",
+        "parameters": [
+          {
+            "documentation": "the first",
+            "label": [
+              12,
+              21
+            ]
+          },
+          {
+            "documentation": "the second",
+            "label": [
+              23,
+              32
+            ]
+          }
+        ]
+      },
+      {
+        "label": "integer add(integer a, integer b, integer c)",
+        "parameters": [
+          {
+            "label": [
+              12,
+              21
+            ]
+          },
+          {
+            "label": [
+              23,
+              32
+            ]
+          },
+          {
+            "label": [
+              34,
+              43
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+--> textDocument/signatureHelp (2)
+<-- {
+  "id": 2,
+  "result": {
+    "activeParameter": 0,
+    "activeSignature": 0,
+    "signatures": [
+      {
+        "label": "Box(integer size)",
+        "parameters": [
+          {
+            "label": [
+              4,
+              16
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+--> textDocument/signatureHelp (3)
+<-- {
+  "id": 3,
+  "result": {
+    "activeParameter": 0,
+    "activeSignature": 0,
+    "signatures": [
+      {
+        "label": "integer Box.grow(integer by)",
+        "parameters": [
+          {
+            "label": [
+              17,
+              27
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

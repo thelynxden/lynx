@@ -8,10 +8,11 @@ expression: "read(&out, \"index.html\")"
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shapes</title>
+<link rel="icon" href="logo.png" type="image/png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top"><a class="project" href="index.html">Shapes</a><span class="what">API reference</span></header>
+<header class="top"><a class="project" href="index.html"><img class="logo" src="logo.png" alt="" width="24" height="24">Shapes</a><span class="what">API reference</span></header>
 <div class="layout">
 <nav class="side">
 <h2>Modules</h2>

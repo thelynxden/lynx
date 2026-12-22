@@ -1,0 +1,55 @@
+{
+  "files": {},
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "/**\n * Adds two numbers.\n * @param a the first\n * @param b the second\n * @return the sum\n */\ninteger add(integer a, integer b)\n{\n    return a + b;\n}\n\ninteger add(integer a, integer b, integer c)\n{\n    return a + b + c;\n}\n\nclass Box\n{\n    public Box(integer size)\n    {\n    }\n\n    public integer grow(integer by)\n    {\n        return by;\n    }\n}\n\nvoid main()\n{\n    integer x = add(1, 2);\n    Box b = new Box(3);\n    println(x + b.grow(\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/signatureHelp",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 30,
+          "character": 23
+        }
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/signatureHelp",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 31,
+          "character": 20
+        }
+      }
+    },
+    {
+      "id": 3,
+      "method": "textDocument/signatureHelp",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 32,
+          "character": 23
+        }
+      }
+    }
+  ]
+}

@@ -19,7 +19,7 @@ pub struct Analysis {
     pub checked: Option<Checked>,
     pub diagnostics: Vec<Diagnostic>,
     /// The documentation comment of each declaration, by the span of its name.
-    docs: std::collections::HashMap<Span, Span>,
+    pub(crate) docs: std::collections::HashMap<Span, Span>,
 }
 
 /// Checks `text`, the open file at `path`, with the modules it imports read from disk,
@@ -98,6 +98,10 @@ pub struct Completion {
     pub detail: Option<String>,
     /// Its documentation comment, as Markdown.
     pub documentation: Option<String>,
+    /// The text it replaces, when not the word before the cursor (module paths).
+    pub replace: Option<(u32, u32)>,
+    /// An import to add with it: the offset to insert at, and the text (auto-import).
+    pub import: Option<(u32, String)>,
 }
 
 /// What a hover shows: a declaration or type as Lynx code, and its documentation.
@@ -120,6 +124,8 @@ pub enum CompletionKind {
     Enum,
     EnumMember,
     Keyword,
+    Module,
+    File,
 }
 
 impl Analysis {
@@ -134,12 +140,12 @@ impl Analysis {
         (!markdown.is_empty()).then_some(markdown)
     }
 
-    fn here(&self, span: Span, offset: u32) -> bool {
+    pub(crate) fn here(&self, span: Span, offset: u32) -> bool {
         span.file == self.file && span.start <= offset && offset <= span.end
     }
 
     /// The span of the name an expression with a resolution stands for.
-    fn name_span(&self, expr: lynx_syntax::ast::ExprId) -> Span {
+    pub(crate) fn name_span(&self, expr: lynx_syntax::ast::ExprId) -> Span {
         let node = &self.module.ast[expr];
         match &node.kind {
             ExprKind::Name { name, .. } | ExprKind::Member { name, .. } => name.span,
@@ -150,6 +156,9 @@ impl Analysis {
 
     /// Where the name at `offset` is declared.
     pub fn definition(&self, offset: u32) -> Option<Span> {
+        if let Some((_, target)) = self.import_target(offset) {
+            return Some(target);
+        }
         let checked = self.checked.as_ref()?;
         let mut best: Option<(u32, Span)> = None;
         let mut consider = |span: Span, target: Option<Span>| {
@@ -180,7 +189,11 @@ impl Analysis {
         best.map(|(_, target)| target)
     }
 
-    fn resolution_span(&self, checked: &Checked, resolution: &Resolution) -> Option<Span> {
+    pub(crate) fn resolution_span(
+        &self,
+        checked: &Checked,
+        resolution: &Resolution,
+    ) -> Option<Span> {
         Some(match *resolution {
             Resolution::Local(id) => checked.locals[id.0 as usize].span,
             Resolution::Global(id) => checked.globals[id.0 as usize].span,
@@ -195,7 +208,7 @@ impl Analysis {
         })
     }
 
-    fn enum_constant_span(&self, enum_name: Span, ordinal: u32) -> Option<Span> {
+    pub(crate) fn enum_constant_span(&self, enum_name: Span, ordinal: u32) -> Option<Span> {
         self.module.items.iter().find_map(|item| match item {
             Item::Decl {
                 decl: Decl::Enum(e),
@@ -205,7 +218,7 @@ impl Analysis {
         })
     }
 
-    fn type_span(&self, checked: &Checked, ty: lynx_sema::types::Ty) -> Option<Span> {
+    pub(crate) fn type_span(&self, checked: &Checked, ty: lynx_sema::types::Ty) -> Option<Span> {
         match checked.types.kind(ty) {
             TyKind::Class { id, .. } | TyKind::Struct { id, .. } | TyKind::Interface { id, .. } => {
                 Some(checked.defs[*id as usize].span)
@@ -221,6 +234,14 @@ impl Analysis {
     /// documentation of the declaration it is or refers to.
     pub fn hover(&self, offset: u32) -> Option<HoverInfo> {
         let checked = self.checked.as_ref()?;
+        // An imported name: what it imports.
+        if let Some((span, target)) = self.import_target(offset) {
+            return Some(HoverInfo {
+                span,
+                code: self.declaration_text(checked, target)?,
+                documentation: self.documentation(target),
+            });
+        }
         let types = &checked.types;
         // The span hovered, the code, and the name span of the declaration shown.
         let mut best: Option<(Span, String, Option<Span>)> = None;
@@ -290,7 +311,7 @@ impl Analysis {
     }
 
     /// What a resolved name is, as a declaration would say it.
-    fn describe(&self, checked: &Checked, resolution: &Resolution) -> Option<String> {
+    pub(crate) fn describe(&self, checked: &Checked, resolution: &Resolution) -> Option<String> {
         let types = &checked.types;
         Some(match *resolution {
             Resolution::Local(id) => {
@@ -316,7 +337,7 @@ impl Analysis {
     }
 
     /// A type, with what kind of declaration it is when it has one.
-    fn describe_type(&self, checked: &Checked, ty: lynx_sema::types::Ty) -> String {
+    pub(crate) fn describe_type(&self, checked: &Checked, ty: lynx_sema::types::Ty) -> String {
         let shown = checked.types.display(ty);
         match checked.types.kind(ty) {
             TyKind::Class { .. } => format!("class {shown}"),
@@ -327,7 +348,7 @@ impl Analysis {
         }
     }
 
-    fn signature(&self, checked: &Checked, index: usize) -> String {
+    pub(crate) fn signature(&self, checked: &Checked, index: usize) -> String {
         let function = &checked.functions[index];
         let types = &checked.types;
         let params: Vec<String> = function.params.iter().map(|&p| types.display(p)).collect();
@@ -347,6 +368,16 @@ impl Analysis {
     }
 
     /// Completions at `offset`: members after a `.`, else the names in scope and keywords.
+    /// Whether the word at `offset` follows a `.`: a member, not a name in scope.
+    pub fn in_member_access(&self, offset: u32) -> bool {
+        let text = self.text();
+        let offset = (offset as usize).min(text.len());
+        let word_start = text[..offset]
+            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .map_or(0, |at| at + 1);
+        text[..word_start].trim_end().ends_with('.')
+    }
+
     pub fn completions(&self, offset: u32) -> Vec<Completion> {
         let text = self.text();
         let offset = (offset as usize).min(text.len());
@@ -398,6 +429,8 @@ impl Analysis {
                         documentation: self
                             .enum_constant_span(info.span, ordinal as u32)
                             .and_then(|span| self.documentation(span)),
+                        replace: None,
+                        import: None,
                     }),
             );
         }
@@ -408,6 +441,8 @@ impl Analysis {
                     kind: CompletionKind::Field,
                     detail: Some(checked.types.display(checked.globals[global.0 as usize].ty)),
                     documentation: self.documentation(checked.globals[global.0 as usize].span),
+                    replace: None,
+                    import: None,
                 });
             }
             for (method, overloads) in &def.methods {
@@ -420,6 +455,8 @@ impl Analysis {
                         kind: CompletionKind::Method,
                         detail: Some(self.signature(checked, id.0 as usize)),
                         documentation: self.documentation(checked.functions[id.0 as usize].span),
+                        replace: None,
+                        import: None,
                     });
                 }
             }
@@ -437,6 +474,8 @@ impl Analysis {
                     kind: CompletionKind::Method,
                     detail: None,
                     documentation: None,
+                    replace: None,
+                    import: None,
                 })
                 .collect()
         };
@@ -460,6 +499,8 @@ impl Analysis {
                             kind: CompletionKind::Field,
                             detail: Some(checked.types.display(field.ty)),
                             documentation: self.documentation(field.span),
+                            replace: None,
+                            import: None,
                         });
                     }
                     for (name, overloads) in &info.methods {
@@ -473,6 +514,8 @@ impl Analysis {
                                 detail: Some(self.signature(checked, id.0 as usize)),
                                 documentation: self
                                     .documentation(checked.functions[id.0 as usize].span),
+                                replace: None,
+                                import: None,
                             });
                         }
                     }
@@ -493,6 +536,8 @@ impl Analysis {
                 kind: CompletionKind::Keyword,
                 detail: None,
                 documentation: None,
+                replace: None,
+                import: None,
             })
             .collect();
         let Some(checked) = &self.checked else {
@@ -521,6 +566,8 @@ impl Analysis {
                         kind: CompletionKind::Variable,
                         detail: Some(types.display(local.ty)),
                         documentation: None,
+                        replace: None,
+                        import: None,
                     });
                 }
             }
@@ -532,6 +579,8 @@ impl Analysis {
                     kind: CompletionKind::Variable,
                     detail: Some(types.display(global.ty)),
                     documentation: self.documentation(global.span),
+                    replace: None,
+                    import: None,
                 });
             }
         }
@@ -545,6 +594,8 @@ impl Analysis {
                     kind: CompletionKind::Function,
                     detail: Some(self.signature(checked, index)),
                     documentation: self.documentation(function.span),
+                    replace: None,
+                    import: None,
                 });
             }
         }
@@ -559,6 +610,8 @@ impl Analysis {
                     },
                     detail: None,
                     documentation: None,
+                    replace: None,
+                    import: None,
                 });
             }
         }
@@ -569,6 +622,8 @@ impl Analysis {
                     kind: CompletionKind::Enum,
                     detail: None,
                     documentation: None,
+                    replace: None,
+                    import: None,
                 });
             }
         }
@@ -583,6 +638,8 @@ impl Analysis {
                             kind: CompletionKind::Class,
                             detail: None,
                             documentation: None,
+                            replace: None,
+                            import: None,
                         });
                     }
                 }

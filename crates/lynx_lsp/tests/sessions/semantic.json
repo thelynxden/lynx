@@ -1,0 +1,44 @@
+{
+  "files": {},
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "enum Color\n{\n    RED\n}\n\nclass Box<T>\n{\n    public final T value;\n\n    public Box(T value)\n    {\n        this.value = value;\n    }\n}\n\nvoid main()\n{\n    var box = new Box<integer>(1);\n    var color = Color.RED;\n    integer n = box.value;\n    println(n.toString());\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/semanticTokens/full",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/inlayHint",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 0,
+            "character": 0
+          },
+          "end": {
+            "line": 30,
+            "character": 0
+          }
+        }
+      }
+    }
+  ]
+}

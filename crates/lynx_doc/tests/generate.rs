@@ -45,7 +45,15 @@ fn pages_for_the_exported_declarations() {
         .collect();
     files.sort();
     // main.lynx exports nothing, so it has no page.
-    assert_eq!(files, ["index.html", "shapes.geometry.html", "style.css"]);
+    assert_eq!(
+        files,
+        [
+            "index.html",
+            "logo.png",
+            "shapes.geometry.html",
+            "style.css"
+        ]
+    );
     let geometry = read(&out, "shapes.geometry.html");
     assert!(
         !geometry.contains("helper"),

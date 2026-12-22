@@ -1,0 +1,41 @@
+{
+  "files": {},
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "import { Math } from \"lynx:math\";\nimport { List } from \"lynx:collections\";\n\n/**\n * Counts things.\n */\nclass Counter\n{\n    public integer count;\n\n    public void bump()\n    {\n        count += 1;\n    }\n}\n\nenum Color\n{\n    RED,\n    GREEN\n}\n\nfinal integer LIMIT = 10;\n\nvoid main()\n{\n    println(Math.sqrt(4.0));\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/documentSymbol",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "method": "workspace/symbol",
+      "params": {
+        "query": "cou"
+      }
+    },
+    {
+      "id": 3,
+      "method": "textDocument/foldingRange",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        }
+      }
+    }
+  ]
+}

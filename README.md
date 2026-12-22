@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/lynx.png" alt="The Lynx logo: a lynx's head in profile" width="160"></p>
+
 # Lynx
 
 The performant, memory-safe and flexible programming language.

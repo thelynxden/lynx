@@ -1,0 +1,229 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/references (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 20,
+          "line": 9
+        },
+        "start": {
+          "character": 16,
+          "line": 9
+        }
+      },
+      "uri": "${ROOT}/main.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 10,
+          "line": 18
+        },
+        "start": {
+          "character": 6,
+          "line": 18
+        }
+      },
+      "uri": "${ROOT}/main.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 10,
+          "line": 19
+        },
+        "start": {
+          "character": 6,
+          "line": 19
+        }
+      },
+      "uri": "${ROOT}/main.lynx"
+    }
+  ]
+}
+--> textDocument/documentHighlight (2)
+<-- {
+  "id": 2,
+  "result": [
+    {
+      "kind": 1,
+      "range": {
+        "end": {
+          "character": 13,
+          "line": 17
+        },
+        "start": {
+          "character": 12,
+          "line": 17
+        }
+      }
+    },
+    {
+      "kind": 1,
+      "range": {
+        "end": {
+          "character": 5,
+          "line": 18
+        },
+        "start": {
+          "character": 4,
+          "line": 18
+        }
+      }
+    },
+    {
+      "kind": 1,
+      "range": {
+        "end": {
+          "character": 5,
+          "line": 19
+        },
+        "start": {
+          "character": 4,
+          "line": 19
+        }
+      }
+    },
+    {
+      "kind": 1,
+      "range": {
+        "end": {
+          "character": 21,
+          "line": 20
+        },
+        "start": {
+          "character": 20,
+          "line": 20
+        }
+      }
+    }
+  ]
+}
+--> textDocument/prepareRename (3)
+<-- {
+  "id": 3,
+  "result": {
+    "end": {
+      "character": 11,
+      "line": 17
+    },
+    "start": {
+      "character": 4,
+      "line": 17
+    }
+  }
+}
+--> textDocument/rename (4)
+<-- {
+  "id": 4,
+  "result": {
+    "changes": {
+      "${ROOT}/main.lynx": [
+        {
+          "newText": "Tally",
+          "range": {
+            "end": {
+              "character": 13,
+              "line": 0
+            },
+            "start": {
+              "character": 6,
+              "line": 0
+            }
+          }
+        },
+        {
+          "newText": "Tally",
+          "range": {
+            "end": {
+              "character": 18,
+              "line": 4
+            },
+            "start": {
+              "character": 11,
+              "line": 4
+            }
+          }
+        },
+        {
+          "newText": "Tally",
+          "range": {
+            "end": {
+              "character": 11,
+              "line": 17
+            },
+            "start": {
+              "character": 4,
+              "line": 17
+            }
+          }
+        },
+        {
+          "newText": "Tally",
+          "range": {
+            "end": {
+              "character": 27,
+              "line": 17
+            },
+            "start": {
+              "character": 20,
+              "line": 17
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+--> textDocument/prepareRename (5)
+<-- {
+  "id": 5,
+  "error": {
+    "code": -32602,
+    "message": "the standard library's declarations cannot be renamed"
+  }
+}
+--> textDocument/rename (6)
+<-- {
+  "id": 6,
+  "error": {
+    "code": -32602,
+    "message": "`2bump` is not a valid name"
+  }
+}
+--> textDocument/typeDefinition (7)
+<-- {
+  "id": 7,
+  "result": {
+    "range": {
+      "end": {
+        "character": 13,
+        "line": 0
+      },
+      "start": {
+        "character": 6,
+        "line": 0
+      }
+    },
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

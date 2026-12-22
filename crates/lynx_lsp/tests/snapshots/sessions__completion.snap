@@ -94,50 +94,6 @@ expression: recording
   "result": [
     {
       "kind": 2,
-      "label": "chars"
-    },
-    {
-      "kind": 2,
-      "label": "compareTo"
-    },
-    {
-      "kind": 2,
-      "label": "contains"
-    },
-    {
-      "kind": 2,
-      "label": "endsWith"
-    },
-    {
-      "kind": 2,
-      "label": "equals"
-    },
-    {
-      "kind": 2,
-      "label": "hashCode"
-    },
-    {
-      "kind": 2,
-      "label": "indexOf"
-    },
-    {
-      "kind": 2,
-      "label": "isEmpty"
-    },
-    {
-      "kind": 2,
-      "label": "length"
-    },
-    {
-      "kind": 2,
-      "label": "startsWith"
-    },
-    {
-      "kind": 2,
-      "label": "substring"
-    },
-    {
-      "kind": 2,
       "label": "toLowerCase"
     },
     {
@@ -147,10 +103,6 @@ expression: recording
     {
       "kind": 2,
       "label": "toUpperCase"
-    },
-    {
-      "kind": 2,
-      "label": "trim"
     }
   ]
 }
@@ -478,11 +430,19 @@ expression: recording
     },
     {
       "detail": "void print(T)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Prints a value's text to standard output, without a line break.\n\nThe text is the value's `toString()`, or `null` for a null value.\n\n**Parameters**\n- `<T>`: the value's type\n- `value`: what to print"
+      },
       "kind": 3,
       "label": "print"
     },
     {
       "detail": "void println()",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Prints a line break to standard output."
+      },
       "kind": 3,
       "label": "println"
     },

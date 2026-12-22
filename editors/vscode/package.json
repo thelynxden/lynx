@@ -4,6 +4,7 @@
   "description": "Lynx language support: highlighting; diagnostics, go to definition, hover, completion, and formatting from lynx-lsp; and running and debugging programs",
   "version": "0.1.0",
   "publisher": "thelynxden",
+  "icon": "images/icon.png",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
@@ -35,7 +36,11 @@
         "extensions": [
           ".lynx"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./images/lynx-file.png",
+          "dark": "./images/lynx-file.png"
+        }
       }
     ],
     "grammars": [

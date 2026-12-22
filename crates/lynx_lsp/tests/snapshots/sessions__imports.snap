@@ -1,0 +1,551 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/completion (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": [
+    {
+      "detail": "struct Point",
+      "documentation": {
+        "kind": "markdown",
+        "value": "A point on a plane."
+      },
+      "kind": 22,
+      "label": "Point"
+    },
+    {
+      "detail": "integer distance(Point, Point)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "The squared distance between two points.\n\n**Parameters**\n- `a`: one\n- `b`: the other\n\n**Returns**\n- the distance"
+      },
+      "kind": 3,
+      "label": "distance"
+    },
+    {
+      "detail": "Point ORIGIN",
+      "documentation": {
+        "kind": "markdown",
+        "value": "The origin."
+      },
+      "kind": 6,
+      "label": "ORIGIN"
+    }
+  ]
+}
+--> textDocument/didChange
+--> textDocument/completion (2)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0145",
+        "message": "`./geometry.lynx` has no export named `di`: not found",
+        "range": {
+          "end": {
+            "character": 18,
+            "line": 0
+          },
+          "start": {
+            "character": 16,
+            "line": 0
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 2,
+  "result": [
+    {
+      "detail": "integer distance(Point, Point)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "The squared distance between two points.\n\n**Parameters**\n- `a`: one\n- `b`: the other\n\n**Returns**\n- the distance"
+      },
+      "kind": 3,
+      "label": "distance"
+    }
+  ]
+}
+--> textDocument/didChange
+--> textDocument/completion (3)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0144",
+        "message": "an empty module specifier: imported here",
+        "range": {
+          "end": {
+            "character": 24,
+            "line": 0
+          },
+          "start": {
+            "character": 22,
+            "line": 0
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 3,
+  "result": [
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:async",
+      "textEdit": {
+        "newText": "lynx:async",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:build",
+      "textEdit": {
+        "newText": "lynx:build",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:collections",
+      "textEdit": {
+        "newText": "lynx:collections",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:filesystem",
+      "textEdit": {
+        "newText": "lynx:filesystem",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:http",
+      "textEdit": {
+        "newText": "lynx:http",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:json",
+      "textEdit": {
+        "newText": "lynx:json",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:math",
+      "textEdit": {
+        "newText": "lynx:math",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:networking",
+      "textEdit": {
+        "newText": "lynx:networking",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:strings",
+      "textEdit": {
+        "newText": "lynx:strings",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:testing",
+      "textEdit": {
+        "newText": "lynx:testing",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
+      "label": "lynx:threading",
+      "textEdit": {
+        "newText": "lynx:threading",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "module",
+      "kind": 17,
+      "label": "./geometry.lynx",
+      "textEdit": {
+        "newText": "./geometry.lynx",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    }
+  ]
+}
+--> textDocument/didChange
+--> textDocument/hover (4)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 4,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\nstruct Point\n```\n\n---\n\nA point on a plane."
+    },
+    "range": {
+      "end": {
+        "character": 14,
+        "line": 0
+      },
+      "start": {
+        "character": 9,
+        "line": 0
+      }
+    }
+  }
+}
+--> textDocument/definition (5)
+<-- {
+  "id": 5,
+  "result": {
+    "range": {
+      "end": {
+        "character": 19,
+        "line": 1
+      },
+      "start": {
+        "character": 14,
+        "line": 1
+      }
+    },
+    "uri": "${ROOT}/geometry.lynx"
+  }
+}
+--> textDocument/didChange
+--> textDocument/completion (6)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "message": "expected `;`, found `}`: add `;` here",
+        "range": {
+          "end": {
+            "character": 7,
+            "line": 4
+          },
+          "start": {
+            "character": 7,
+            "line": 4
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 6,
+  "result": [
+    {
+      "additionalTextEdits": [
+        {
+          "newText": "import { list } from \"lynx:filesystem\";\n",
+          "range": {
+            "end": {
+              "character": 0,
+              "line": 1
+            },
+            "start": {
+              "character": 0,
+              "line": 1
+            }
+          }
+        }
+      ],
+      "detail": "export string[] list(string path) (import from lynx:filesystem)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Lists the names in a directory.\n\n**Parameters**\n- `path`: the directory\n\n**Returns**\n- the names of its files and directories, sorted, without the directory's path\n\n**Throws**\n- `FileNotFoundException`: when the directory does not exist\n- `PermissionException`: when listing it is not permitted\n- `IOException`: when listing fails for another reason"
+      },
+      "kind": 3,
+      "label": "list",
+      "sortText": "~list"
+    },
+    {
+      "additionalTextEdits": [
+        {
+          "newText": "import { List } from \"lynx:collections\";\n",
+          "range": {
+            "end": {
+              "character": 0,
+              "line": 1
+            },
+            "start": {
+              "character": 0,
+              "line": 1
+            }
+          }
+        }
+      ],
+      "detail": "export class List<T> implements Iterable<T> (import from lynx:collections)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "A list that grows as needed and keeps its elements in order.\n\nIndexes start at 0. Lists work with for-each.\n\n**Parameters**\n- `<T>`: the element type\n\n```lynx\nList<string> names = new List<>();\nnames.add(\"Ada\");\nnames.add(\"Grace\");\nprintln(names.get(1)); // Grace\n```"
+      },
+      "kind": 7,
+      "label": "List",
+      "sortText": "~List"
+    }
+  ]
+}
+--> textDocument/didChange
+--> textDocument/codeAction (7)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0119",
+        "message": "cannot find type `Map`: unknown type",
+        "range": {
+          "end": {
+            "character": 7,
+            "line": 2
+          },
+          "start": {
+            "character": 4,
+            "line": 2
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      },
+      {
+        "code": "E0119",
+        "message": "cannot find type `Map`: unknown type",
+        "range": {
+          "end": {
+            "character": 41,
+            "line": 2
+          },
+          "start": {
+            "character": 38,
+            "line": 2
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 7,
+  "result": [
+    {
+      "diagnostics": [
+        {
+          "code": "E0119",
+          "message": "unknown type `Map`",
+          "range": {
+            "end": {
+              "character": 7,
+              "line": 2
+            },
+            "start": {
+              "character": 4,
+              "line": 2
+            }
+          },
+          "source": "lynx"
+        }
+      ],
+      "edit": {
+        "changes": {
+          "${ROOT}/main.lynx": [
+            {
+              "newText": "import { Map } from \"lynx:collections\";\n",
+              "range": {
+                "end": {
+                  "character": 0,
+                  "line": 0
+                },
+                "start": {
+                  "character": 0,
+                  "line": 0
+                }
+              }
+            }
+          ]
+        }
+      },
+      "isPreferred": true,
+      "kind": "quickfix",
+      "title": "Import `Map` from \"lynx:collections\""
+    }
+  ]
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}
