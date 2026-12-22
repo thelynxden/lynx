@@ -92,8 +92,9 @@ jobs:
           ls -l llvm
           version="$(ls llvm | sed -n 's/^llvm-\([0-9.]*\)-.*/\1/p' | head -1)"
           tag="llvm-$version"
+          # GitHub refuses this job's token permission to create the release (HTTP 403), but it may upload to one.
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "LLVM $version for building Lynx" \
-              --notes "LLVM $version built by .github/workflows/llvm.yml (X86 and AArch64 targets, no compression libraries), for .github/scripts/install-llvm.sh. Not a Lynx release."
+            echo "::error::Create the $tag prerelease by hand, then rerun this job: gh release create $tag --prerelease --latest=false --target $GITHUB_SHA --title \"LLVM $version for building Lynx\" --notes \"Not a Lynx release.\""
+            exit 1
           fi
           gh release upload "$tag" llvm/*.tar.xz --clobber
