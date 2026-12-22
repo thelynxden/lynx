@@ -427,7 +427,9 @@ mod tests {
     #[test]
     fn dots_are_removed_from_paths() {
         assert_eq!(
-            without_dots(Path::new("/repo/crates/lynx_driver/../../stdlib/./core.lynx")),
+            without_dots(Path::new(
+                "/repo/crates/lynx_driver/../../stdlib/./core.lynx"
+            )),
             PathBuf::from("/repo/stdlib/core.lynx")
         );
     }
