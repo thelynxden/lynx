@@ -1,26 +1,54 @@
 // lynx:testing (Specification §22.4).
 
-// Marks a `void` function or method without parameters as a test for `den test`.
+/**
+ * Marks a test for `den test`: a `void` function or instance method without parameters.
+ *
+ * A test passes unless it throws.
+ *
+ * @example
+ * @Test
+ * void addsNumbers()
+ * {
+ *     assertEquals(4, 2 + 2);
+ * }
+ */
 @Target([ElementType.FUNCTION, ElementType.METHOD])
 @Retention(RetentionPolicy.METADATA)
 export annotation Test
 {
 }
 
-// A failed assertion.
+/** A failed assertion. The assertion functions of this module throw it. */
 export class AssertionException extends Exception
 {
+    /**
+     * Creates an exception for a failed assertion.
+     *
+     * @param message what was expected
+     */
     public AssertionException(string message)
     {
         super(message);
     }
 }
 
+/**
+ * Fails the test at once.
+ *
+ * @param message why the test failed
+ * @throws AssertionException always
+ */
 export void fail(string message)
 {
     throw new AssertionException(message);
 }
 
+/**
+ * Checks that a condition is true.
+ *
+ * @param condition the condition
+ * @throws AssertionException when `condition` is false
+ */
 export void assertTrue(boolean condition)
 {
     if (!condition)
@@ -29,6 +57,13 @@ export void assertTrue(boolean condition)
     }
 }
 
+/**
+ * Checks that a condition is true, with a message of your own.
+ *
+ * @param condition the condition
+ * @param message the exception's message when the check fails
+ * @throws AssertionException when `condition` is false
+ */
 export void assertTrue(boolean condition, string message)
 {
     if (!condition)
@@ -37,6 +72,12 @@ export void assertTrue(boolean condition, string message)
     }
 }
 
+/**
+ * Checks that a condition is false.
+ *
+ * @param condition the condition
+ * @throws AssertionException when `condition` is true
+ */
 export void assertFalse(boolean condition)
 {
     if (condition)
@@ -45,7 +86,15 @@ export void assertFalse(boolean condition)
     }
 }
 
-// Passes when `actual` equals `expected` (with `equals`).
+/**
+ * Checks that a value equals the expected one, with `expected.equals(actual)`.
+ *
+ * @param <T> the values' type
+ * @param expected the value it should be
+ * @param actual the value it is
+ * @throws AssertionException when the values differ; its message shows both, as in
+ *     `expected: 5, actual: 4`
+ */
 export void assertEquals<T>(T expected, T actual)
 {
     if (!expected.equals(actual))
@@ -54,6 +103,14 @@ export void assertEquals<T>(T expected, T actual)
     }
 }
 
+/**
+ * Checks that a value differs from another, with `unexpected.equals(actual)`.
+ *
+ * @param <T> the values' type
+ * @param unexpected the value it should not be
+ * @param actual the value it is
+ * @throws AssertionException when the values are equal
+ */
 export void assertNotEquals<T>(T unexpected, T actual)
 {
     if (unexpected.equals(actual))
@@ -62,6 +119,13 @@ export void assertNotEquals<T>(T unexpected, T actual)
     }
 }
 
+/**
+ * Checks that a value is `null`.
+ *
+ * @param <T> the value's type
+ * @param value the value
+ * @throws AssertionException when `value` is not `null`
+ */
 export void assertNull<T>(T? value)
 {
     if (value != null)
@@ -70,7 +134,13 @@ export void assertNull<T>(T? value)
     }
 }
 
-// Passes when running `action` throws an exception, which it returns.
+/**
+ * Checks that running an action throws an exception.
+ *
+ * @param action what to run
+ * @return the exception the action threw
+ * @throws AssertionException when the action throws nothing
+ */
 export Exception assertThrows(Action action)
 {
     try
@@ -84,17 +154,29 @@ export Exception assertThrows(Action action)
     throw new AssertionException("expected an exception, but none was thrown");
 }
 
-// Runs tests and reports each one; `den test` generates a program that uses it.
+/**
+ * Runs tests and reports each one to standard output.
+ *
+ * `den test` generates a program that uses it.
+ */
 export class TestRunner
 {
     private integer passed = 0;
     private integer failed = 0;
 
+    /** Creates a runner that has run no tests. */
     public TestRunner()
     {
     }
 
-    // Runs one test: it passes unless it throws.
+    /**
+     * Runs one test and prints `PASS name`, or `FAIL name: ` and the exception.
+     *
+     * The test passes unless it throws. The exception does not reach the caller.
+     *
+     * @param name the test's name, for the report
+     * @param test the test
+     */
     public void run(string name, Action test)
     {
         try
@@ -110,7 +192,11 @@ export class TestRunner
         }
     }
 
-    // Prints a summary and returns the exit code: 0 when every test passed.
+    /**
+     * Prints how many tests ran, passed, and failed.
+     *
+     * @return the exit code: `0` when every test passed, otherwise `1`
+     */
     public integer finish()
     {
         println((passed + failed) + " tests, " + passed + " passed, " + failed + " failed");

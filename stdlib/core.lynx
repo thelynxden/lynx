@@ -4,33 +4,67 @@
 // used by the compiler and runtime. `writeText`, `writeLine`, `typeName`, `stackTrace`, and
 // `printError` are compiler intrinsics that only this file can call.
 
-// ===== annotations (Specification §22) ================================================
-
-// The kinds of declaration an annotation can be used on.
+/**
+ * The kinds of declaration an annotation can be used on.
+ *
+ * {@link Target} lists them for an annotation declaration (Specification §22.3).
+ */
 export enum ElementType
 {
+    /** A class declaration. */
     CLASS,
+    /** An interface declaration. */
     INTERFACE,
+    /** A struct declaration. */
     STRUCT,
+    /** An enum declaration. */
     ENUM,
+    /** An annotation declaration. */
     ANNOTATION,
+    /** A top-level function. */
     FUNCTION,
+    /** A method of a class, interface, or struct. */
     METHOD,
+    /** A constructor. */
     CONSTRUCTOR,
+    /** A field of a class or struct. */
     FIELD,
+    /** A parameter of a function, method, or constructor. */
     PARAMETER,
+    /** A variable. */
     VARIABLE
 }
 
-// How long an annotation is kept. `RUNTIME` is reserved for reflection.
+/**
+ * How long an annotation is kept.
+ *
+ * {@link Retention} sets it for an annotation declaration (Specification §22.3).
+ */
 export enum RetentionPolicy
 {
+    /** Kept while the current module compiles, then discarded. */
     SOURCE,
+    /**
+     * Stored in the compiled package's metadata, where the compiler and tools such as Den can
+     * read it. Not present in the executable.
+     */
     METADATA,
+    /** Reserved for reflection; using it is a compile error for now. */
     RUNTIME
 }
 
-// Where an annotation can be used.
+/**
+ * A meta-annotation: the kinds of declaration an annotation can be used on.
+ *
+ * Its `value` lists them. Without `@Target`, an annotation can be used on every kind of
+ * declaration. Using it anywhere else is a compile error.
+ *
+ * @example
+ * @Target([ElementType.FUNCTION, ElementType.METHOD])
+ * export annotation Benchmark
+ * {
+ * }
+ */
 @Target([ElementType.ANNOTATION])
 @Retention(RetentionPolicy.SOURCE)
 export annotation Target
@@ -38,7 +72,12 @@ export annotation Target
     ElementType[] value();
 }
 
-// How long an annotation is kept.
+/**
+ * A meta-annotation: how long an annotation is kept.
+ *
+ * Its `value` is one {@link RetentionPolicy}. Without `@Retention`, an annotation is kept
+ * as `METADATA`.
+ */
 @Target([ElementType.ANNOTATION])
 @Retention(RetentionPolicy.SOURCE)
 export annotation Retention
@@ -46,14 +85,31 @@ export annotation Retention
     RetentionPolicy value();
 }
 
-// Required on a method that overrides or implements another (Specification §11.4).
+/**
+ * Marks a method that overrides a superclass method or implements an interface method.
+ *
+ * It is required on such methods, and an error anywhere else (Specification §11.4).
+ */
 @Target([ElementType.METHOD])
 @Retention(RetentionPolicy.SOURCE)
 export annotation Override
 {
 }
 
-// Every use of the declaration produces a warning.
+/**
+ * Marks a declaration that should no longer be used.
+ *
+ * Every use of the declaration produces a warning, also from other modules and packages,
+ * except inside declarations that are deprecated themselves. The warning shows `message`
+ * (what to use instead) and `since` (the version that deprecated it) when they are given;
+ * both default to `""`.
+ *
+ * @example
+ * @Deprecated(message = "use connectAsync instead", since = "1.2.0")
+ * export void connect()
+ * {
+ * }
+ */
 @Retention(RetentionPolicy.METADATA)
 export annotation Deprecated
 {
@@ -61,43 +117,75 @@ export annotation Deprecated
     string since() default "";
 }
 
-// ===== printing =======================================================================
-
-// Prints a value's text (Specification §5.3): `toString()`, or `null`.
+/**
+ * Prints a value's text to standard output, without a line break.
+ *
+ * The text is the value's `toString()`, or `null` for a null value.
+ *
+ * @param <T> the value's type
+ * @param value what to print
+ */
 export void print<T>(T value)
 {
     writeText(value.toString());
 }
 
-// Prints a value's text and a line break.
+/**
+ * Prints a value's text to standard output, then a line break.
+ *
+ * The text is the value's `toString()`, or `null` for a null value.
+ *
+ * @param <T> the value's type
+ * @param value what to print
+ */
 export void println<T>(T value)
 {
     writeLine(value.toString());
 }
 
-// Prints a line break.
+/** Prints a line break to standard output. */
 export void println()
 {
     writeLine("");
 }
 
-/// The root of every exception (Specification §20.2).
+/**
+ * The root of every exception (Specification §20.2).
+ *
+ * All exceptions are unchecked: functions do not declare what they throw. Each exception
+ * remembers the functions that were running when it was created; see
+ * {@link Exception.getStackTrace}.
+ */
 export class Exception
 {
+    /** What went wrong, or `""` when nothing was said. */
     public final string message;
+    /** The exception that caused this one, or `null`. */
     public final Exception? cause;
     private final string trace;
 
+    /** Creates an exception with no message and no cause. */
     public Exception()
     {
         this("", null);
     }
 
+    /**
+     * Creates an exception with a message and no cause.
+     *
+     * @param message what went wrong
+     */
     public Exception(string message)
     {
         this(message, null);
     }
 
+    /**
+     * Creates an exception with a message and the exception that caused it.
+     *
+     * @param message what went wrong
+     * @param cause the exception that caused this one, or `null`
+     */
     public Exception(string message, Exception? cause)
     {
         this.message = message;
@@ -105,14 +193,23 @@ export class Exception
         trace = stackTrace();
     }
 
-    /// The functions that were running when the exception was created, innermost first,
-    /// one `\n    at name` line each. Empty in release builds.
+    /**
+     * Returns the functions that were running when the exception was created.
+     *
+     * @return one `\n    at name` line for each function, innermost first; `""` in release
+     *     builds
+     */
     public string getStackTrace()
     {
         return trace;
     }
 
-    /// The exception's type, then its message: `IndexOutOfBoundsException: index 3 ...`.
+    /**
+     * Returns the exception's type name, then `: ` and the message when there is one.
+     *
+     * @return the text, such as `IndexOutOfBoundsException: index 3 is out of range for an
+     *     array of length 3`
+     */
     @Override
     public string toString()
     {
@@ -121,165 +218,337 @@ export class Exception
     }
 }
 
+/**
+ * An arithmetic error. The runtime throws it for integer division by zero.
+ *
+ * {@link OverflowException} extends it, so catching `ArithmeticException` catches overflow
+ * too.
+ */
 export class ArithmeticException extends Exception
 {
+    /** Creates an exception with no message and no cause. */
     public ArithmeticException()
     {
         super();
     }
 
+    /**
+     * Creates an exception with a message and no cause.
+     *
+     * @param message what went wrong
+     */
     public ArithmeticException(string message)
     {
         super(message);
     }
 
+    /**
+     * Creates an exception with a message and the exception that caused it.
+     *
+     * @param message what went wrong
+     * @param cause the exception that caused this one, or `null`
+     */
     public ArithmeticException(string message, Exception? cause)
     {
         super(message, cause);
     }
 }
 
+/** An integer result that does not fit its type. The runtime throws it in debug builds. */
 export class OverflowException extends ArithmeticException
 {
+    /** Creates an exception with no message and no cause. */
     public OverflowException()
     {
         super();
     }
 
+    /**
+     * Creates an exception with a message and no cause.
+     *
+     * @param message what went wrong
+     */
     public OverflowException(string message)
     {
         super(message);
     }
 
+    /**
+     * Creates an exception with a message and the exception that caused it.
+     *
+     * @param message what went wrong
+     * @param cause the exception that caused this one, or `null`
+     */
     public OverflowException(string message, Exception? cause)
     {
         super(message, cause);
     }
 }
 
+/** A null value where one is not allowed. The runtime throws it for `!!` and switches on null. */
 export class NullException extends Exception
 {
+    /** Creates an exception with no message and no cause. */
     public NullException()
     {
         super();
     }
 
+    /**
+     * Creates an exception with a message and no cause.
+     *
+     * @param message what went wrong
+     */
     public NullException(string message)
     {
         super(message);
     }
 
+    /**
+     * Creates an exception with a message and the exception that caused it.
+     *
+     * @param message what went wrong
+     * @param cause the exception that caused this one, or `null`
+     */
     public NullException(string message, Exception? cause)
     {
         super(message, cause);
     }
 }
 
+/**
+ * An index or length outside the allowed range.
+ *
+ * The runtime throws it for array indexes, negative array lengths, and `substring`.
+ */
 export class IndexOutOfBoundsException extends Exception
 {
+    /** Creates an exception with no message and no cause. */
     public IndexOutOfBoundsException()
     {
         super();
     }
 
+    /**
+     * Creates an exception with a message and no cause.
+     *
+     * @param message what went wrong
+     */
     public IndexOutOfBoundsException(string message)
     {
         super(message);
     }
 
+    /**
+     * Creates an exception with a message and the exception that caused it.
+     *
+     * @param message what went wrong
+     * @param cause the exception that caused this one, or `null`
+     */
     public IndexOutOfBoundsException(string message, Exception? cause)
     {
         super(message, cause);
     }
 }
 
+/** A value that is not of the type it is cast to. The runtime throws it for `as`. */
 export class CastException extends Exception
 {
+    /** Creates an exception with no message and no cause. */
     public CastException()
     {
         super();
     }
 
+    /**
+     * Creates an exception with a message and no cause.
+     *
+     * @param message what went wrong
+     */
     public CastException(string message)
     {
         super(message);
     }
 
+    /**
+     * Creates an exception with a message and the exception that caused it.
+     *
+     * @param message what went wrong
+     * @param cause the exception that caused this one, or `null`
+     */
     public CastException(string message, Exception? cause)
     {
         super(message, cause);
     }
 }
 
+/** A call that the object's current state does not allow, such as finishing a finished task. */
 export class InvalidStateException extends Exception
 {
+    /** Creates an exception with no message and no cause. */
     public InvalidStateException()
     {
         super();
     }
 
+    /**
+     * Creates an exception with a message and no cause.
+     *
+     * @param message what went wrong
+     */
     public InvalidStateException(string message)
     {
         super(message);
     }
 
+    /**
+     * Creates an exception with a message and the exception that caused it.
+     *
+     * @param message what went wrong
+     * @param cause the exception that caused this one, or `null`
+     */
     public InvalidStateException(string message, Exception? cause)
     {
         super(message, cause);
     }
 }
 
-/// A resource that try-with-resources closes (Specification §20.5).
-// Values with an order. Numbers, characters, and strings have `compareTo` too, so they
-// satisfy `T extends Comparable<T>`.
+/**
+ * A value with an order.
+ *
+ * Numbers, characters, and strings have `compareTo` too, so they satisfy
+ * `T extends Comparable<T>`.
+ *
+ * @param <T> the type of the values it compares with
+ */
 export interface Comparable<T>
 {
-    // Negative, zero, or positive as this value comes before, with, or after `other`.
+    /**
+     * Compares this value with another.
+     *
+     * @param other the value to compare with
+     * @return a negative number, zero, or a positive number as this value comes before, with,
+     *     or after `other`
+     */
     integer compareTo(T other);
 }
 
-// Values a for-each loop can go through (Specification §16.2).
+/**
+ * Values a for-each loop can go through (Specification §16.2).
+ *
+ * @param <T> the elements' type
+ */
 export interface Iterable<T>
 {
+    /**
+     * Returns an iterator that starts a new pass over the elements.
+     *
+     * @return the iterator
+     */
     Iterator<T> iterator();
 }
 
-// One pass over the elements of an `Iterable`.
+/**
+ * One pass over the elements of an {@link Iterable}.
+ *
+ * @param <T> the elements' type
+ */
 export interface Iterator<T>
 {
+    /**
+     * Returns whether there are elements left.
+     *
+     * @return `true` when {@link Iterator.next} has another element to return
+     */
     boolean hasNext();
+
+    /**
+     * Returns the next element and moves past it.
+     *
+     * @return the element
+     */
     T next();
 }
 
-// ===== functional interfaces (Specification §12.3) ====================================
-
+/** A function without parameters or a result, such as a lambda `() -> { ... }`. */
 export interface Action
 {
+    /** Runs the action. */
     void run();
 }
 
+/**
+ * A function from one value to another.
+ *
+ * @param <T> the parameter's type
+ * @param <R> the result's type
+ */
 export interface Function<T, R>
 {
+    /**
+     * Applies the function.
+     *
+     * @param value the argument
+     * @return the result
+     */
     R apply(T value);
 }
 
+/**
+ * A condition on a value.
+ *
+ * @param <T> the value's type
+ */
 export interface Predicate<T>
 {
+    /**
+     * Tests a value.
+     *
+     * @param value the value to test
+     * @return whether the value meets the condition
+     */
     boolean test(T value);
 }
 
+/**
+ * A function that produces values.
+ *
+ * @param <T> the values' type
+ */
 export interface Supplier<T>
 {
+    /**
+     * Returns a value.
+     *
+     * @return the value
+     */
     T get();
 }
 
+/**
+ * A function that takes a value and returns nothing.
+ *
+ * @param <T> the value's type
+ */
 export interface Consumer<T>
 {
+    /**
+     * Takes a value.
+     *
+     * @param value the value
+     */
     void accept(T value);
 }
 
+/**
+ * A resource that try-with-resources closes (Specification §20.5).
+ *
+ * Resources are closed in reverse order of declaration when the block exits, however it
+ * exits.
+ */
 export interface Closeable
 {
+    /** Releases the resource. */
     void close();
 }
 
@@ -308,12 +577,11 @@ void __reportUncaught(Exception error)
     printError("Uncaught " + error.toString() + error.getStackTrace());
 }
 
-// ===== tasks and the event loop (Specification §21) ===================================
-//
-// Each `async` function compiles to a state machine that implements `__Resumable`. When
-// it awaits a task that is not finished, it asks the task to resume it; finishing a task
-// puts the waiting state machines in the ready queue, which the event loop runs one at a time.
-// Each thread has its own event loop: `async main` and `Task.wait()` run the thread's.
+// Tasks and the event loop (Specification §21). Each `async` function compiles to a state
+// machine that implements `__Resumable`. When it awaits a task that is not finished, it asks
+// the task to resume it; finishing a task puts the waiting state machines in the ready queue,
+// which the event loop runs one at a time. Each thread has its own event loop: `async main`
+// and `Task.wait()` run the thread's.
 
 /// The state machine of an `async` function, waiting for a task.
 interface __Resumable
@@ -551,9 +819,20 @@ export void __startTimer(long milliseconds, Task<void> task)
     __eventLoop().startTimer(milliseconds, task);
 }
 
-/// The result of an asynchronous operation (Specification §21.1). An `async` function's
-/// task finishes when the function returns or throws; other tasks finish when their
-/// owner calls `complete` or `fail`.
+/**
+ * The result of an asynchronous operation (Specification §21.1).
+ *
+ * An `async` function's task finishes when the function returns or throws. Other tasks
+ * finish when their owner calls {@link Task.complete} or {@link Task.fail}. Code waiting for
+ * a task with `await` resumes on the event loop after it finishes. A task belongs to the
+ * thread that made it.
+ *
+ * @param <T> the value's type; `void` for a task without one
+ * @example
+ * Task<integer> answer = new Task<integer>();
+ * answer.complete(42);
+ * println(answer.wait()); // 42
+ */
 export class Task<T>
 {
     private boolean finished = false;
@@ -562,23 +841,37 @@ export class Task<T>
     private __Resumable?[] waiting = new __Resumable?[2];
     private integer waitingCount = 0;
 
-    /// A task that has not finished.
+    /** Creates a task that has not finished, for code that finishes it itself. */
     public Task()
     {
     }
 
+    /**
+     * Returns whether the task has finished, with a value or an exception.
+     *
+     * @return `true` once the task has finished
+     */
     public boolean isDone()
     {
         return finished;
     }
 
-    /// Whether the task finished by throwing.
+    /**
+     * Returns whether the task finished by throwing.
+     *
+     * @return `true` when the task finished with an exception
+     */
     public boolean isFailed()
     {
         return failure != null;
     }
 
-    /// Finishes the task with a value. It must not be finished yet.
+    /**
+     * Finishes the task with a value, and resumes the code waiting for it.
+     *
+     * @param value the task's value
+     * @throws InvalidStateException when the task has already finished
+     */
     public void complete(T value)
     {
         finish();
@@ -586,14 +879,25 @@ export class Task<T>
         wake();
     }
 
-    /// Finishes a `Task<void>`.
+    /**
+     * Finishes a `Task<void>`, and resumes the code waiting for it.
+     *
+     * @throws InvalidStateException when the task has already finished
+     */
     public void complete()
     {
         finish();
         wake();
     }
 
-    /// Finishes the task with an exception, which waiting code receives.
+    /**
+     * Finishes the task with an exception, and resumes the code waiting for it.
+     *
+     * `await` and {@link Task.wait} throw the exception.
+     *
+     * @param error the exception
+     * @throws InvalidStateException when the task has already finished
+     */
     public void fail(Exception error)
     {
         finish();
@@ -601,8 +905,17 @@ export class Task<T>
         wake();
     }
 
-    /// Runs the event loop until the task finishes, then returns its value or throws its
-    /// exception. Inside `async` functions, `await` the task instead.
+    /**
+     * Runs the thread's event loop until the task finishes, then returns its value.
+     *
+     * Inside an `async` function, `await` the task instead; calling `wait()` there produces a
+     * warning (E0150).
+     *
+     * @return the task's value
+     * @throws Exception when the task failed: the exception it failed with
+     * @throws InvalidStateException when the event loop has nothing left to run, so the task
+     *     can never finish
+     */
     public T wait()
     {
         while (!finished)

@@ -4,7 +4,21 @@
 // lets other tasks run while it waits.
 import { List } from "lynx:collections";
 
-/// A task that finishes after `milliseconds` (at once for zero or less).
+/**
+ * Returns a task that finishes after a number of milliseconds.
+ *
+ * Other tasks run while it waits. Timers that are due together finish in the order they
+ * started.
+ *
+ * @param milliseconds how long to wait; zero or less makes the task due at once
+ * @return the task
+ * @example
+ * async Task<void> main()
+ * {
+ *     await delay(500L);
+ *     println("half a second later");
+ * }
+ */
 export Task<void> delay(long milliseconds)
 {
     Task<void> task = new Task<void>();
@@ -12,8 +26,16 @@ export Task<void> delay(long milliseconds)
     return task;
 }
 
-/// A task that finishes with every task's value, in order, once all have finished; it
-/// fails with the exception of the first task, in order, that failed.
+/**
+ * Waits for every task and collects their values.
+ *
+ * It awaits the tasks in list order. When one of them failed, the result fails with that
+ * task's exception, without waiting for the tasks after it.
+ *
+ * @param <T> the tasks' value type
+ * @param tasks the tasks to wait for
+ * @return a task that finishes with every task's value, in the order of `tasks`
+ */
 export async Task<List<T>> all<T>(List<Task<T>> tasks)
 {
     List<T> values = new List<T>();
@@ -24,7 +46,7 @@ export async Task<List<T>> all<T>(List<Task<T>> tasks)
     return values;
 }
 
-/// Runs an action again and again with a pause between runs, until cancelled.
+/** Runs an action again and again, with a pause before each run, until it is cancelled. */
 export class Timer
 {
     private boolean cancelled = false;
@@ -35,19 +57,34 @@ export class Timer
         finished = repeat(milliseconds, action);
     }
 
-    /// Runs `action` every `milliseconds`, first after one pause.
+    /**
+     * Starts a timer that runs an action every few milliseconds, first after one pause.
+     *
+     * @param milliseconds the pause before each run
+     * @param action what to run
+     * @return the timer
+     */
     public static Timer every(long milliseconds, Action action)
     {
         return new Timer(milliseconds, action);
     }
 
-    /// Stops the timer: the action does not run again.
+    /**
+     * Stops the timer: the action does not run again.
+     *
+     * The timer's {@link Timer.stopped} task finishes at the end of the current pause.
+     */
     public void cancel()
     {
         cancelled = true;
     }
 
-    /// Finishes when the timer has stopped after `cancel()`, or when the action threw.
+    /**
+     * Returns a task that finishes when the timer has stopped.
+     *
+     * @return a task that finishes after {@link Timer.cancel}, or fails with the action's
+     *     exception when the action throws
+     */
     public Task<void> stopped()
     {
         return finished;
