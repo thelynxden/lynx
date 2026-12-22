@@ -3,8 +3,10 @@
 //! - [`lex`] turns source text into [`Token`]s.
 //! - [`parse`] lexes and parses a file into an [`ast::Module`].
 //! - [`print_module`] turns a module back into source.
+//! - [`format`] formats a file, keeping its comments, for `lynxc fmt`.
 
 pub mod ast;
+mod format;
 mod lexer;
 mod parser;
 mod printer;
@@ -14,6 +16,7 @@ use std::fmt::Write as _;
 
 use lynx_diagnostics::{Diagnostic, FileId, SourceMap, Span, codes};
 
+pub use format::{FormatError, format};
 pub use lexer::{Lexed, lex};
 pub use parser::{MAX_NESTING, Parsed, ProgramBuilder, parse, parse_with};
 pub use printer::{PrintMode, print_module};

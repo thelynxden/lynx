@@ -2126,10 +2126,12 @@ impl<'a> Parser<'a> {
                 ExprKind::Super
             }
             T::LParen => {
-                // Parentheses only group; the printer adds them back where needed.
+                // Parentheses only group; the printer adds them back where needed, and the
+                // formatter keeps the ones written.
                 let open = self.bump().span;
                 let inner = self.expr();
                 self.expect_close(T::RParen, "`)`", open);
+                self.ast.parenthesized.insert(inner);
                 return inner;
             }
             T::Keyword(K::New) => self.new_expr(),

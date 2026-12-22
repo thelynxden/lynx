@@ -26,6 +26,8 @@ pub struct Ast {
     pub exprs: Vec<Expr>,
     pub stmts: Vec<Stmt>,
     pub types: Vec<TypeExpr>,
+    /// Expressions written in parentheses, which the formatter keeps.
+    pub parenthesized: std::collections::HashSet<ExprId>,
 }
 
 impl Ast {
@@ -165,6 +167,21 @@ pub enum Item {
     },
 }
 
+impl Item {
+    /// Where the item's declaration starts in the source.
+    pub fn start(&self) -> u32 {
+        match self {
+            // Annotations come before the declaration's span (and before `export`).
+            Item::Decl { decl, .. } => decl
+                .modifiers()
+                .annotations
+                .first()
+                .map_or(decl.span().start, |a| a.span.start.min(decl.span().start)),
+            Item::ReExport { span, .. } => span.start,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Export {
     None,
@@ -186,6 +203,16 @@ pub enum Decl {
 }
 
 impl Decl {
+    pub fn modifiers(&self) -> &Modifiers {
+        match self {
+            Decl::Function(f) => &f.modifiers,
+            Decl::Class(d) | Decl::Interface(d) | Decl::Struct(d) => &d.modifiers,
+            Decl::Enum(e) => &e.modifiers,
+            Decl::Annotation(a) => &a.modifiers,
+            Decl::Variable(v) => &v.modifiers,
+        }
+    }
+
     pub fn span(&self) -> Span {
         match self {
             Decl::Function(f) => f.span,
@@ -312,6 +339,16 @@ pub enum Member {
     Field(VarDecl),
     Method(Function),
     Constructor(Constructor),
+}
+
+impl Member {
+    pub fn span(&self) -> Span {
+        match self {
+            Member::Field(field) => field.span,
+            Member::Method(method) => method.span,
+            Member::Constructor(constructor) => constructor.span,
+        }
+    }
 }
 
 #[derive(Debug)]

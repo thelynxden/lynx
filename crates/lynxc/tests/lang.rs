@@ -87,6 +87,24 @@ impl Compiler for Lynxc {
     }
 }
 
+impl Lynxc {
+    /// The diagnostics of `lynxc run --backend interp`, which lowers the program to IR.
+    fn run_diagnostics(&self, source: &Path) -> Result<Vec<Reported>, String> {
+        let output = Self::command()
+            .args(["run", "--backend", "interp", "--message-format", "json"])
+            .arg(source)
+            .output()
+            .map_err(|error| format!("cannot start lynxc: {error}"))?;
+        if output.status.code() == Some(2) {
+            return Err(format!(
+                "lynxc internal error:\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        parse_json_diagnostics(&String::from_utf8_lossy(&output.stdout))
+    }
+}
+
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
@@ -127,6 +145,10 @@ fn main() {
 /// Codes whose example cannot be a short program: invalid UTF-8, and code nested hundreds
 /// of levels deep.
 const NO_EXAMPLE: &[&str] = &["E0001", "E0013"];
+
+/// Codes found while the program is lowered to IR, after `lynxc check` stops: their
+/// examples run in the interpreter instead.
+const FOUND_IN_LOWERING: &[&str] = &["E0143"];
 
 /// The first ```lynx example must report `code` where its `//~` annotations say; every
 /// other example, the corrected code, must compile without errors or warnings.
@@ -169,7 +191,11 @@ fn check_explanation(code: ErrorCode) -> Result<(), String> {
         }
         let path = dir.join(format!("example{}.lynx", index + 1));
         std::fs::write(&path, example).map_err(|error| error.to_string())?;
-        let reported = compiler.check(&path)?;
+        let reported = if FOUND_IN_LOWERING.contains(&code.code) {
+            compiler.run_diagnostics(&path)?
+        } else {
+            compiler.check(&path)?
+        };
         check_errors(&expected, &reported)
             .map_err(|problems| format!("example {}:\n{problems}", index + 1))?;
     }

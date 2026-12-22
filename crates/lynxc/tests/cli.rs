@@ -546,3 +546,69 @@ fn llvm_objects_for_every_target() {
         }
     }
 }
+
+#[test]
+fn fmt_check_lists_unformatted_files_and_fmt_rewrites_them() {
+    let path = temp_file("fmt.lynx", b"void main() { // hi\n  print(1);\n}\n");
+    let file = path.to_str().unwrap();
+    let check = lynxc(&["fmt", "--check", file]);
+    assert_eq!(check.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&check.stdout).contains("fmt.lynx"));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "void main() { // hi\n  print(1);\n}\n",
+        "--check changes nothing"
+    );
+
+    assert!(lynxc(&["fmt", file]).status.success());
+    let formatted = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(formatted, "void main()\n{ // hi\n    print(1);\n}\n");
+    assert!(lynxc(&["fmt", "--check", file]).status.success());
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn fmt_leaves_files_with_errors_alone() {
+    let source = b"void main() { integer = ; }\n";
+    let path = temp_file("fmt_bad.lynx", source);
+    let output = lynxc(&["fmt", path.to_str().unwrap()]);
+    let after = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).ok();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(after, source);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("not formatted"));
+}
+
+#[test]
+fn fmt_dash_formats_standard_input() {
+    use std::io::Write as _;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_lynxc"))
+        .args(["fmt", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"void main(){print(1);}")
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "void main()\n{\n    print(1);\n}\n"
+    );
+}
+
+#[test]
+fn explain_prints_an_explanation_without_test_annotations() {
+    let output = lynxc(&["--explain", "e0103"]);
+    assert!(output.status.success());
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.starts_with("# E0103: mismatched types"), "{text}");
+    assert!(text.contains("// error E0103"), "{text}");
+    assert!(!text.contains("//~"), "{text}");
+    assert_eq!(lynxc(&["--explain", "E9999"]).status.code(), Some(1));
+}

@@ -16,6 +16,9 @@ pub struct Lexed {
     pub strings: Vec<String>,
     /// Spans of `/** ... */` comments, in source order, for attaching to declarations.
     pub doc_comments: Vec<Span>,
+    /// Spans of every comment, documentation comments included, in source order, for the
+    /// formatter.
+    pub comments: Vec<Span>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
@@ -137,7 +140,10 @@ impl Lexer<'_> {
                     self.bump();
                 }
                 (Some('/'), Some('/')) => {
+                    let start = self.pos;
                     self.eat_while(|c| c != '\n');
+                    let span = self.span(start, self.pos);
+                    self.out.comments.push(span);
                 }
                 (Some('/'), Some('*')) => self.block_comment(),
                 _ => return,
@@ -153,8 +159,9 @@ impl Lexer<'_> {
         match self.text[self.pos..].find("*/") {
             Some(offset) => {
                 self.pos += offset + 2;
+                let span = self.span(start, self.pos);
+                self.out.comments.push(span);
                 if is_doc {
-                    let span = self.span(start, self.pos);
                     self.out.doc_comments.push(span);
                 }
             }

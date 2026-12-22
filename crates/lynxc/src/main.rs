@@ -187,6 +187,15 @@ enum Command {
         #[arg(long)]
         dump_types: bool,
     },
+    /// Format Lynx files in the house style, keeping their comments
+    Fmt {
+        /// Files, or directories to format every `.lynx` file in (default: the current
+        /// directory); `-` formats standard input to standard output
+        paths: Vec<PathBuf>,
+        /// Change nothing: list the files that are not formatted, and fail if there are any
+        #[arg(long)]
+        check: bool,
+    },
     /// Parse a source file (for debugging the parser)
     Parse {
         /// The `.lynx` file to parse
@@ -378,6 +387,7 @@ fn run(command: Command) -> ExitCode {
             run_program(&entry, &packages, mode, backend, message_format, &args)
         }
         Command::Lex { file } => lex(&file),
+        Command::Fmt { paths, check } => fmt(paths, check),
         Command::Parse { file, dump_ast } => parse(&file, dump_ast),
         Command::ListTests { file, plan } => match input(file, plan) {
             Ok((entry, packages, _)) => list_tests(&entry, &packages),
@@ -428,6 +438,119 @@ fn load(path: &Path, format: MessageFormat) -> Result<(SourceMap, FileId), ExitC
         Err(diagnostic) => {
             report(&[*diagnostic], &sources, format);
             Err(ExitCode::from(1))
+        }
+    }
+}
+
+/// `lynxc fmt`: formats files in place, or lists the unformatted ones with `--check`.
+fn fmt(paths: Vec<PathBuf>, check: bool) -> ExitCode {
+    if paths.len() == 1 && paths[0] == Path::new("-") {
+        return fmt_stdin();
+    }
+    let paths = if paths.is_empty() {
+        vec![PathBuf::from(".")]
+    } else {
+        paths
+    };
+    let mut files = Vec::new();
+    for path in &paths {
+        if path.is_dir() {
+            lynx_files(path, &mut files);
+        } else {
+            files.push(path.clone());
+        }
+    }
+    let mut failed = false;
+    for path in &files {
+        let (sources, file) = match load(path, MessageFormat::Human) {
+            Ok(loaded) => loaded,
+            Err(_) => {
+                failed = true;
+                continue;
+            }
+        };
+        let text = sources.file(file).text();
+        match lynx_syntax::format(file, text) {
+            Ok(formatted) if formatted == text => {}
+            Ok(_) if check => {
+                println!("{}", path.display());
+                failed = true;
+            }
+            Ok(formatted) => {
+                if let Err(error) = std::fs::write(path, formatted) {
+                    error!("cannot write {}: {error}", path.display());
+                    failed = true;
+                }
+            }
+            Err(lynx_syntax::FormatError::Syntax(diagnostics)) => {
+                report(&diagnostics, &sources, MessageFormat::Human);
+                error!("{} has errors, so it is not formatted", path.display());
+                failed = true;
+            }
+            Err(lynx_syntax::FormatError::Unsafe(why)) => {
+                error!(
+                    "{} is not formatted: {why} (this is a formatter bug; please report it)",
+                    path.display()
+                );
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// `lynxc fmt -`: standard input to standard output, for editors.
+fn fmt_stdin() -> ExitCode {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    if let Err(error) = std::io::stdin().read_to_end(&mut bytes) {
+        error!("cannot read standard input: {error}");
+        return ExitCode::from(1);
+    }
+    let mut sources = SourceMap::new();
+    let file = match lynx_syntax::add_source(&mut sources, "<stdin>", bytes) {
+        Ok(file) => file,
+        Err(diagnostic) => {
+            report(&[*diagnostic], &sources, MessageFormat::Human);
+            return ExitCode::from(1);
+        }
+    };
+    match lynx_syntax::format(file, sources.file(file).text()) {
+        Ok(formatted) => {
+            print!("{formatted}");
+            ExitCode::SUCCESS
+        }
+        Err(lynx_syntax::FormatError::Syntax(diagnostics)) => {
+            report(&diagnostics, &sources, MessageFormat::Human);
+            ExitCode::from(1)
+        }
+        Err(lynx_syntax::FormatError::Unsafe(why)) => {
+            error!("not formatted: {why} (this is a formatter bug; please report it)");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// The `.lynx` files under `dir`, skipping hidden directories and build output.
+fn lynx_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        error!("cannot read directory {}", dir.display());
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    paths.sort();
+    for path in paths {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if path.is_dir() {
+            if !name.starts_with('.') && name != "target" && name != "build" {
+                lynx_files(&path, out);
+            }
+        } else if name.ends_with(".lynx") {
+            out.push(path);
         }
     }
 }
