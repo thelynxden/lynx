@@ -327,30 +327,15 @@ static void gc_drain(void) {
     while (gc_stack.count > 0) gc_scan((gc_header *)gc_stack.items[--gc_stack.count]);
 }
 
-/* The collecting thread's own stack, with its registers saved into this frame. */
-static GC_NOINLINE void gc_scan_own(gc_thread *self) {
-    jmp_buf registers;
-#if !defined(_MSC_VER)
-    /* Spills the callee-saved registers, which glibc's jmp_buf may hold mangled. */
-    __builtin_unwind_init();
-#endif
-    setjmp(registers);
-    gc_scan_range((const char *)&registers, (const char *)(&registers + 1));
-    char here = 0;
-    const char *top = (const char *)&registers < &here ? (const char *)&registers : &here;
-    gc_scan_range(top, self->bottom);
-}
-
 static void gc_scan_roots(bool old_sets) {
     for (gc_thread *t = gc_threads; t != NULL; t = t->next) {
-        if (t == gc_self) {
-            gc_scan_own(t);
-        } else {
-            gc_scan_range(t->top, t->bottom);
+        /* The collecting thread's top is gc_collect's frame, its registers saved there. */
+        gc_scan_range(t->top, t->bottom);
 #if defined(_WIN32)
+        if (t != gc_self) {
             gc_scan_range((const char *)&t->context, (const char *)(&t->context + 1));
-#endif
         }
+#endif
         if (t->state != NULL) {
             gc_scan_range((const char *)t->state, (const char *)t->state + t->state_size);
         }
@@ -525,8 +510,18 @@ static void gc_sweep(bool full) {
     gc_old = live;
 }
 
-/* With the lock held. */
-static void gc_collect(bool full) {
+/* With the lock held. The collecting thread's stack is scanned from this frame, the same
+ * for marking and for LYNX_GC_VERIFY's trace: below it lie only the collector's own
+ * frames and stale values. */
+static GC_NOINLINE void gc_collect(bool full) {
+    jmp_buf registers;
+#if !defined(_MSC_VER)
+    /* Spills the callee-saved registers, which glibc's jmp_buf may hold mangled. */
+    __builtin_unwind_init();
+#endif
+    setjmp(registers);
+    char here = 0;
+    gc_self->top = (char *)&registers < &here ? (char *)&registers : &here;
     uint64_t start = gc_now();
     gc_stop_world();
     if (full) {
