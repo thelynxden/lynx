@@ -303,7 +303,7 @@ Can start once Phase 5 is complete.
 - [x] **T18.3** Emit object files for the host target and link with the system linker. *Test:* all run tests pass with `--backend llvm`.
 - [x] **T18.4** Zero-cost exceptions: landing pads and a personality function in the runtime, replacing `setjmp` for this backend. *Test:* all exception tests pass.
 - [x] **T18.5** Optimization pipeline for Release builds. *Test:* benchmark suite shows no regressions against the C backend.
-- [x] **T18.6** Debug information (DWARF, and CodeView on Windows). *Test:* a debugger can set a breakpoint on a Lynx source line (manual check documented in the test plan).
+- [x] **T18.6** Debug information (DWARF, and CodeView on Windows). *Test:* a debugger can set a breakpoint on a Lynx source line (manual check documented in the test plan). Automated since Phase 22: `crates/lynxc/tests/debugger.rs` stops `lldb` or `gdb` on a Lynx line and reads its variables.
 - [x] **T18.7** Differential testing: every run test executes under the IR interpreter, the C backend, and the LLVM backend, in Debug and Release. *Test:* harness mode in CI.
 - [x] **T18.8** Cross-compilation for the release targets (x64 and ARM64 on each OS). *Test:* CI builds for each target.
 - [x] **T18.9** Make LLVM the default backend for Release builds. *Test:* full suite.
@@ -342,7 +342,7 @@ A first installer can be produced as soon as Phase 5 and T17.1 to T17.7 work.
 
 ## Phase 22 — Developer experience
 
-- [x] **T22.1** VS Code extension with a TextMate grammar for syntax highlighting. *Test:* grammar snapshot tests on the example files. *Done:* `editors/vscode`, with snapshots in `test/snapshots` (`npm test`; a CI job), a test that the grammar names every keyword, and a client that starts `lynx-lsp`.
+- [x] **T22.1** VS Code extension with a TextMate grammar for syntax highlighting. *Test:* grammar snapshot tests on the example files. *Done:* `editors/vscode`, with snapshots in `test/snapshots` (`npm test`; a CI job), a test that the grammar names every keyword, a client that starts `lynx-lsp`, and a debug runner: the `lynx` launch type builds with the LLVM backend's debug information and starts CodeLLDB or the C/C++ debugger.
 - [x] **T22.2** `lynxc fmt` using the source printer (T2.10). *Test:* formatting is idempotent on every test file. *Done:* the printer keeps comments, blank lines, literals, parentheses, and written line breaks, and wraps lines over 100 columns; `fmt` checks that the program and comments are unchanged before writing (`lynx_syntax/tests/format.rs` formats every Lynx file in the repository twice).
 - [x] **T22.3** `lynxc --explain E0001` for every error code. *Test:* every registered code has an explanation. *Done:* `crates/lynx_diagnostics/explanations/`; the crate does not build without one per code, and the language tests compile each explanation's examples (`explain::E0103`).
 - [x] **T22.4** Language server (`lynx-lsp`, Rust, reusing the front end): diagnostics, go to definition, hover types, completion. *Test:* LSP protocol tests with recorded sessions. *Done:* `crates/lynx_lsp`, also with formatting; sessions in `tests/sessions/`. Packages come from `den metadata`. The installers ship `lynx-lsp`.

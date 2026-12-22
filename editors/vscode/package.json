@@ -1,7 +1,7 @@
 {
   "name": "lynx",
   "displayName": "Lynx",
-  "description": "Lynx language support: highlighting, and diagnostics, go to definition, hover, completion, and formatting from the lynx-lsp language server",
+  "description": "Lynx language support: highlighting; diagnostics, go to definition, hover, completion, and formatting from lynx-lsp; and running and debugging programs",
   "version": "0.1.0",
   "publisher": "thelynxden",
   "license": "MIT OR Apache-2.0",
@@ -13,11 +13,16 @@
     "vscode": "^1.75.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Debuggers"
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:lynx"
+    "onLanguage:lynx",
+    "onDebugResolve:lynx",
+    "onDebugInitialConfigurations",
+    "onCommand:lynx.runFile",
+    "onCommand:lynx.debugFile"
   ],
   "contributes": {
     "languages": [
@@ -47,12 +52,151 @@
           "type": "string",
           "default": "",
           "description": "The lynx-lsp executable. Empty: lynx-lsp from the PATH."
+        },
+        "lynx.lynxc.path": {
+          "type": "string",
+          "default": "",
+          "description": "The lynxc executable. Empty: lynxc from the PATH."
+        },
+        "lynx.den.path": {
+          "type": "string",
+          "default": "",
+          "description": "The den executable. Empty: den from the PATH."
+        },
+        "lynx.debugger": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "lldb",
+            "cppvsdbg",
+            "cppdbg"
+          ],
+          "enumDescriptions": [
+            "CodeLLDB if it is installed, else Microsoft's C/C++ extension",
+            "CodeLLDB (vadimcn.vscode-lldb)",
+            "Microsoft's C/C++ extension, Windows debugger (Windows)",
+            "Microsoft's C/C++ extension, GDB or LLDB (Linux, macOS)"
+          ],
+          "default": "auto",
+          "description": "The debugger for Lynx programs, which are native executables with debug information."
         }
       }
+    },
+    "breakpoints": [
+      {
+        "language": "lynx"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "lynx",
+        "label": "Lynx",
+        "languages": [
+          "lynx"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The .lynx file to debug. In a Den project (a lynx.yaml above it), the project's program is debugged.",
+                "default": "${file}"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Arguments for the program.",
+                "default": []
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The working directory (default: the project's directory, or the file's).",
+                "default": "${workspaceFolder}"
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Environment variables to add.",
+                "default": {}
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the start of the program.",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "lynx",
+            "request": "launch",
+            "name": "Debug Lynx program",
+            "program": "${file}"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Lynx: Debug program",
+            "description": "Build a Lynx program with debug information and debug it",
+            "body": {
+              "type": "lynx",
+              "request": "launch",
+              "name": "Debug Lynx program",
+              "program": "^\"\\${file}\""
+            }
+          }
+        ]
+      }
+    ],
+    "commands": [
+      {
+        "command": "lynx.runFile",
+        "title": "Run Lynx Program",
+        "category": "Lynx",
+        "icon": "$(play)"
+      },
+      {
+        "command": "lynx.debugFile",
+        "title": "Debug Lynx Program",
+        "category": "Lynx",
+        "icon": "$(debug-alt)"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "lynx.runFile",
+          "when": "resourceLangId == lynx",
+          "group": "navigation@0"
+        },
+        {
+          "command": "lynx.debugFile",
+          "when": "resourceLangId == lynx",
+          "group": "navigation@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "lynx.runFile",
+          "when": "editorLangId == lynx"
+        },
+        {
+          "command": "lynx.debugFile",
+          "when": "editorLangId == lynx"
+        }
+      ]
     }
   },
   "scripts": {
-    "test": "node --check extension.js && node test/grammar.js",
+    "test": "node --check extension.js && node --test test/debug.test.js && node test/grammar.js",
     "update-snapshots": "node test/grammar.js --update"
   },
   "dependencies": {
