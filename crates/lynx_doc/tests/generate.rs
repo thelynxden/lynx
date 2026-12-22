@@ -19,6 +19,7 @@ fn pages(name: &str, private: bool) -> PathBuf {
         title: "Shapes".to_string(),
         private,
         version: "test".to_string(),
+        library: false,
     };
     generate(
         &loaded.parsed.module,
@@ -118,6 +119,7 @@ fn html_in_a_comment_is_text() {
         title: "<T>".to_string(),
         private: false,
         version: "test".to_string(),
+        library: false,
     };
     generate(&loaded.parsed.module, &loaded.sources, &dir, &out, &options).unwrap();
     let page = read(&out, "main.html");

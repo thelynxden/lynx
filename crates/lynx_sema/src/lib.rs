@@ -14,6 +14,12 @@ use std::fmt::Write as _;
 use lynx_diagnostics::SourceMap;
 use lynx_syntax::ast::Module;
 
+/// Warnings about documentation comments (E0151) in the program's own files; the checker
+/// reports them too. Tests run it on the standard library, which the checker skips.
+pub fn check_docs(module: &Module) -> Vec<lynx_diagnostics::Diagnostic> {
+    docs::check(module)
+}
+
 pub use checker::{
     Access, AnnotationInfo, Applied, ArithmeticOp, BuiltinMethod, Checked, DefId, DefKind,
     ElementInfo, EnumId, EnumInfo, Field, FnId, FnKind, FnSig, GlobalId, GlobalVar, Intrinsic,

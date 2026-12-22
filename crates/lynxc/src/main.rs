@@ -188,7 +188,7 @@ enum Command {
         dump_types: bool,
     },
     /// Write HTML documentation of a program's modules from their LynxDoc comments
-    #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan"]))]
+    #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan", "stdlib"]))]
     Doc {
         /// The `.lynx` file with `main` (its directory's modules are documented)
         file: Option<PathBuf>,
@@ -204,6 +204,9 @@ enum Command {
         /// The project's name, at the top of every page (default: the entry's directory)
         #[arg(long)]
         title: Option<String>,
+        /// Document the standard library instead (default output: `build/stdlib-doc`)
+        #[arg(long)]
+        stdlib: bool,
     },
     /// Format Lynx files in the house style, keeping their comments
     Fmt {
@@ -407,11 +410,19 @@ fn run(command: Command) -> ExitCode {
         Command::Lex { file } => lex(&file),
         Command::Fmt { paths, check } => fmt(paths, check),
         Command::Doc {
+            stdlib: true,
+            output,
+            private,
+            title,
+            ..
+        } => doc_stdlib(output, private, title),
+        Command::Doc {
             file,
             plan,
             output,
             private,
             title,
+            stdlib: false,
         } => match input(file, plan) {
             Ok((entry, packages, _)) => doc(&entry, &packages, output, private, title),
             Err(code) => code,
@@ -527,8 +538,78 @@ fn doc(
         title,
         private,
         version: env!("CARGO_PKG_VERSION").to_string(),
+        library: false,
     };
     match lynx_doc::generate(module, sources, &root, &output, &options) {
+        Ok(pages) => {
+            println!("Wrote {} pages to {}", pages.len(), pages[0].display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            error!(
+                "cannot write the documentation to {}: {error}",
+                output.display()
+            );
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// `lynxc doc --stdlib`: the standard library's reference, every `lynx:` module.
+fn doc_stdlib(output: Option<PathBuf>, private: bool, title: Option<String>) -> ExitCode {
+    let dir = lynx_driver::stdlib_dir();
+    let mut modules: Vec<String> = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries
+            .filter_map(|e| {
+                e.ok()?
+                    .path()
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+            })
+            .filter(|stem| stem != "core")
+            .collect(),
+        Err(error) => {
+            error!(
+                "cannot read the standard library in {}: {error}",
+                dir.display()
+            );
+            return ExitCode::from(1);
+        }
+    };
+    modules.sort();
+    // A program that imports every module, so all of them are loaded.
+    let entry: String = modules
+        .iter()
+        .map(|m| format!("import \"lynx:{m}\";\n"))
+        .collect();
+    let loaded = lynx_driver::load_program_from(
+        &dir.join("stdlib-reference.lynx"),
+        entry.into_bytes(),
+        &Packages::default(),
+    );
+    if loaded.parsed.has_errors() {
+        report(
+            &loaded.parsed.diagnostics,
+            &loaded.sources,
+            MessageFormat::Human,
+        );
+        return ExitCode::from(2);
+    }
+    let output = output.unwrap_or_else(|| PathBuf::from("build").join("stdlib-doc"));
+    let options = lynx_doc::Options {
+        title: title.unwrap_or_else(|| "Lynx standard library".to_string()),
+        private,
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        library: true,
+    };
+    let root = dir.clone();
+    match lynx_doc::generate(
+        &loaded.parsed.module,
+        &loaded.sources,
+        &root,
+        &output,
+        &options,
+    ) {
         Ok(pages) => {
             println!("Wrote {} pages to {}", pages.len(), pages[0].display());
             ExitCode::SUCCESS

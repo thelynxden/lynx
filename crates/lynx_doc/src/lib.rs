@@ -23,6 +23,9 @@ pub struct Options {
     pub private: bool,
     /// The toolchain version, in the footer.
     pub version: String,
+    /// Document the standard library's modules (`lynx:core`, `lynx:collections`, ...)
+    /// instead of the program's own.
+    pub library: bool,
 }
 
 /// Writes the documentation of `module`'s files under `root` (the program's directory)
@@ -94,29 +97,34 @@ fn collect<'a>(
     root: &Path,
     options: &Options,
 ) -> Vec<Page<'a>> {
-    let skip: Vec<FileId> = module
-        .library
-        .iter()
-        .chain(&module.core)
-        .copied()
-        .chain(module.test_runner)
+    let library: Vec<FileId> = module.library.iter().chain(&module.core).copied().collect();
+    let generated: Vec<FileId> = module
+        .test_runner
+        .into_iter()
         .chain(module.build_script.map(|(_, api)| api))
         .collect();
     let doc = |span: Option<lynx_diagnostics::Span>| span.and_then(|s| module.docs.get(&s));
     let mut pages = Vec::new();
     for unit in &module.units {
-        if skip.contains(&unit.file) {
+        if generated.contains(&unit.file) || library.contains(&unit.file) != options.library {
             continue;
         }
         let path = Path::new(sources.file(unit.file).name());
-        // Only the program's own modules: packages and the standard library live elsewhere.
-        let Ok(relative) = path.strip_prefix(root) else {
-            continue;
+        let name = if options.library {
+            // `lynx:core` is built in; the other modules are files in the stdlib directory.
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+            let stem = stem.strip_prefix("lynx:").unwrap_or(&stem);
+            format!("lynx:{stem}")
+        } else {
+            // Only the program's own modules: packages live elsewhere.
+            let Ok(relative) = path.strip_prefix(root) else {
+                continue;
+            };
+            relative
+                .with_extension("")
+                .to_string_lossy()
+                .replace('\\', "/")
         };
-        let name = relative
-            .with_extension("")
-            .to_string_lossy()
-            .replace('\\', "/");
         let mut entries = Vec::new();
         for item in &module.items[unit.items.clone()] {
             let Item::Decl { export, decl } = item else {
@@ -189,7 +197,10 @@ fn collect<'a>(
             continue;
         }
         pages.push(Page {
-            file: format!("{}.html", name.replace('/', ".")),
+            file: format!(
+                "{}.html",
+                name.trim_start_matches("lynx:").replace('/', ".")
+            ),
             name,
             entries,
         });
