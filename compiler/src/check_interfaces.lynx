@@ -362,7 +362,9 @@ export abstract class InterfacesChecker extends ClassesChecker
             }
             current = out.defs.get(current).parent;
         }
-        // No method of its own: a `default` method, from the most specific interface.
+        // No method of its own: a `default` method, from the most specific interface. Its
+        // parameters are compared as `def` sees them: a generic interface's `default` method
+        // is written in the interface's own type parameters.
         List<integer> defaultOwners = new List<integer>();
         List<integer> defaults = new List<integer>();
         for (integer i : interfaceClosure(def))
@@ -370,7 +372,7 @@ export abstract class InterfacesChecker extends ClassesChecker
             for (integer f : out.defs.get(i).vtable)
             {
                 FnSig other = out.functions.get(f);
-                if (other.name == name && sameTypes(other.params, params) && !other.isAbstract)
+                if (other.name == name && !other.isAbstract && sameTypes(paramsIn(def, f), params))
                 {
                     defaultOwners.add(i);
                     defaults.add(f);

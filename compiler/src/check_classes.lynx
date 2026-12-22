@@ -278,6 +278,37 @@ export abstract class ClassesChecker extends GenericsChecker
     }
 
     /**
+     * The overloads of method `name` that a call on `def` chooses from: `findMethods`, with
+     * parameters compared as `def` sees them, so that a method implementing or overriding
+     * one of a generic interface or superclass (`load(string)` for `load(K)` of
+     * `Store<string>`) hides it.
+     */
+    public List<integer> methodOverloads(integer def, string name)
+    {
+        List<integer> found = new List<integer>();
+        List<List<integer>> foundParams = new List<List<integer>>();
+        for (integer f : findMethods(def, name))
+        {
+            List<integer> params = paramsIn(def, f);
+            boolean hidden = false;
+            for (List<integer> other : foundParams)
+            {
+                if (sameTypes(other, params))
+                {
+                    hidden = true;
+                    break;
+                }
+            }
+            if (!hidden)
+            {
+                found.add(f);
+                foundParams.add(params);
+            }
+        }
+        return found;
+    }
+
+    /**
      * Resolves `extends` for every class and returns the classes ordered superclasses
      * first. Classes without `extends` extend `Object`.
      */

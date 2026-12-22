@@ -1490,7 +1490,7 @@ export abstract class StructsChecker extends InterfacesChecker
         integer def = defOf(ty);
         if (def >= 0)
         {
-            List<integer> overloads = findMethods(def, name.name);
+            List<integer> overloads = methodOverloads(def, name.name);
             string defName = out.defs.get(def).name;
             if (overloads.isEmpty())
             {
@@ -1645,7 +1645,7 @@ export abstract class StructsChecker extends InterfacesChecker
         if (!found.isEnum)
         {
             integer s = found.id;
-            List<integer> overloads = findMethods(s, name.name);
+            List<integer> overloads = methodOverloads(s, name.name);
             List<integer> statics = new List<integer>();
             for (integer f : overloads)
             {

@@ -1,0 +1,58 @@
+// A class that implements a generic interface inherits the interface's `default` methods,
+// whose parameters are written in the interface's own type parameters.
+
+interface Store<K, V>
+{
+    V load(K key);
+
+    default boolean has(K key)
+    {
+        return load(key) != null;
+    }
+
+    default string describe(K key)
+    {
+        return key + " -> " + load(key);
+    }
+}
+
+class Fixed<K, V> implements Store<K, V>
+{
+    private V value;
+
+    public Fixed(V value)
+    {
+        this.value = value;
+    }
+
+    @Override
+    public V load(K key)
+    {
+        return value;
+    }
+}
+
+class Lengths implements Store<string, integer>
+{
+    @Override
+    public integer load(string key)
+    {
+        return key.length();
+    }
+
+    @Override
+    public string describe(string key)
+    {
+        return key + " has " + load(key) + " bytes";
+    }
+}
+
+void main()
+{
+    Store<string, integer> fixed = new Fixed<string, integer>(7);
+    println(fixed.has("a"));
+    println(fixed.describe("a"));
+    Store<string, integer> lengths = new Lengths();
+    println(lengths.has("abc"));
+    println(lengths.describe("abc"));
+}

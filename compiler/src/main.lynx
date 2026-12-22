@@ -3,7 +3,9 @@
 // `main dump-syntax <file>` prints the file's tokens, syntax tree, and syntax errors in the
 // form that `lynxc dump-syntax` prints. `main dump-check <file>` loads the program whose
 // entry is the file, checks it, and prints its diagnostics and expression types in the
-// form that `lynxc dump-check` prints. The two front ends can be compared on both.
+// form that `lynxc dump-check` prints. `main dump-ir <file> [--release]` also lowers it and
+// prints its optimized IR as `lynxc dump-ir` does. The two front ends can be compared on all
+// three.
 //
 // The `lynx:` modules are read from the directory named by the `LYNX_STDLIB` environment
 // variable, or else from `stdlib` in the current directory.
@@ -12,6 +14,7 @@ import * as Files from "lynx:filesystem";
 import { environment } from "lynx:system";
 import { dumpCheck } from "./check_dump.lynx";
 import { dumpSyntax } from "./dump.lynx";
+import { dumpIr } from "./ir_dump.lynx";
 
 /**
  * The directory of the standard library's modules.
@@ -25,12 +28,37 @@ string stdlibDirectory()
 
 integer main(string[] args)
 {
-    if (args.length() != 2 || (args[0] != "dump-syntax" && args[0] != "dump-check"))
+    boolean irCommand = args.length() >= 2 && args[0] == "dump-ir";
+    boolean release = irCommand && args.length() == 3 && args[2] == "--release";
+    boolean valid = args.length() == 2
+        && (args[0] == "dump-syntax" || args[0] == "dump-check" || irCommand);
+    if (!valid && !release)
     {
-        __printError("usage: main dump-syntax <file> | main dump-check <file>");
+        __printError(
+            "usage: main dump-syntax <file> | main dump-check <file> | main dump-ir <file> [--release]"
+        );
         return 2;
     }
     string path = args[1];
+    if (irCommand)
+    {
+        try
+        {
+            string? text = dumpIr(path, stdlibDirectory(), release);
+            if (text == null)
+            {
+                __printError("error: " + path + " does not compile");
+                return 1;
+            }
+            print(text);
+        }
+        catch (Files.IOException error)
+        {
+            __printError("error: cannot read " + path + ": " + error.message);
+            return 1;
+        }
+        return 0;
+    }
     if (args[0] == "dump-check")
     {
         try

@@ -2135,7 +2135,16 @@ impl<'a> Lowerer<'a> {
 
     /// Lowers an expression that produces a value, applying its implicit conversion.
     fn value(&mut self, id: ExprId) -> LocalId {
-        self.expr(id).expect("expression has a value")
+        match self.expr(id) {
+            Some(value) => value,
+            // A call of generic code left out after E0143 has no value; the program is not
+            // built, so any value of the right type lets lowering go on.
+            None if !self.diagnostics.is_empty() => {
+                let ty = self.expr_type(id);
+                self.temp(ty)
+            }
+            None => panic!("expression has a value"),
+        }
     }
 
     /// Lowers an expression; applies the implicit conversion the type checker recorded.
@@ -3348,6 +3357,21 @@ impl<'a> Lowerer<'a> {
     ) -> Option<LocalId> {
         let value = self.value(object);
         let result_ty = self.expr_type(id);
+        if !matches!(
+            self.fb.locals[value.0 as usize].ty,
+            Type::Option(_) | Type::Object | Type::Array(_)
+        ) {
+            // A value that is never null here, such as a narrowed variable: no test.
+            self.receivers.insert(object, value);
+            let produced = member(self);
+            self.receivers.remove(&object);
+            return match produced {
+                Some(produced) if result_ty != Type::Void => {
+                    Some(self.convert(produced, result_ty))
+                }
+                _ => None,
+            };
+        }
         let result = (result_ty != Type::Void).then(|| self.temp(result_ty));
         let is_null = self.temp(Type::Bool);
         self.fb.emit(Inst::IsNull {

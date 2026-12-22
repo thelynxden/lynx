@@ -1,0 +1,752 @@
+// `async` functions as state machines (Specification §21.1), after
+// crates/lynx_ir/src/asyncs.rs.
+//
+// An `async` function is first lowered like any other, with `AWAIT` where it awaits.
+// `asyncify` then splits it in two: the function itself creates a frame object (the task,
+// the state, and the locals), runs the state machine until it first suspends, and returns
+// the task; `resume()` of the frame's class is the state machine, whose first block
+// dispatches on the state.
+
+import { List, Map, Set } from "lynx:collections";
+import { ClassDef, FieldDef, IrBlock, IrFunction, IrProgram, Inst, InstKind, LocalDecl, TermKind, Terminator, T_BOOL, T_I32, T_OBJECT, T_VOID, BinOp, branchTerm, gotoTerm, intIrConst, operands, returnTerm, terminatorUses, unreachableTerm } from "./ir.lynx";
+import { int128Of } from "./int128.lynx";
+
+/** What `asyncify` needs to know about one `async` function. */
+export class AsyncFn
+{
+    public integer func;
+    /** The body's value type: void for `Task<void>`. */
+    public integer value;
+    public integer taskClass;
+    public integer taskNew;
+    /** `complete(value)`, or `complete()` for `Task<void>`. */
+    public integer complete;
+    public integer fail;
+    /** lynx:core's `__Resumable`, which the frame implements. */
+    public integer resumable;
+    public integer object;
+
+    public AsyncFn(integer func, integer value, integer taskClass, integer taskNew, integer complete, integer fail, integer resumable, integer object)
+    {
+        this.func = func;
+        this.value = value;
+        this.taskClass = taskClass;
+        this.taskNew = taskNew;
+        this.complete = complete;
+        this.fail = fail;
+        this.resumable = resumable;
+        this.object = object;
+    }
+}
+
+/** Frame fields before the locals: the task and the state. */
+final integer TASK = 0;
+final integer STATE = 1;
+
+integer newLocal(IrFunction f, integer ty)
+{
+    f.locals.add(new LocalDecl(ty, null));
+    return f.locals.size() - 1;
+}
+
+integer newBlock(IrFunction f, List<Inst> insts, Terminator terminator)
+{
+    f.blocks.add(new IrBlock(insts, terminator));
+    return f.blocks.size() - 1;
+}
+
+Inst getField(integer dst, integer object, integer cls, integer field)
+{
+    Inst inst = new Inst(InstKind.GET_FIELD);
+    inst.dst = dst;
+    inst.object = object;
+    inst.cls = cls;
+    inst.field = field;
+    return inst;
+}
+
+Inst putField(integer object, integer cls, integer field, integer src)
+{
+    Inst inst = new Inst(InstKind.PUT_FIELD);
+    inst.object = object;
+    inst.cls = cls;
+    inst.field = field;
+    inst.src = src;
+    return inst;
+}
+
+Inst callInst(integer dst, integer func, List<integer> args)
+{
+    Inst inst = new Inst(InstKind.CALL);
+    inst.dst = dst;
+    inst.func = func;
+    inst.args = args;
+    return inst;
+}
+
+List<integer> listOf(integer a)
+{
+    List<integer> list = new List<integer>();
+    list.add(a);
+    return list;
+}
+
+List<integer> listOf2(integer a, integer b)
+{
+    List<integer> list = listOf(a);
+    list.add(b);
+    return list;
+}
+
+Inst tryEnter(integer handler)
+{
+    Inst inst = new Inst(InstKind.TRY_ENTER);
+    inst.handler = handler;
+    return inst;
+}
+
+Inst constInt(integer dst, integer value)
+{
+    Inst inst = new Inst(InstKind.CONST);
+    inst.dst = dst;
+    inst.value = intIrConst(int128Of(value as long));
+    return inst;
+}
+
+/** Moves local `j` between the frame and its slot; null for a `void` local. */
+Inst? frameMove(List<integer> fieldOf, integer frame, integer frameClass, integer j, boolean load)
+{
+    integer field = fieldOf.get(j);
+    if (field < 0)
+    {
+        return null;
+    }
+    return load ? getField(j, frame, frameClass, field) : putField(frame, frameClass, field, j);
+}
+
+/**
+ * Turns a lowered `async` function into its starter and its state machine.
+ *
+ * @param program the program, which gets the frame class and the state machine
+ * @param info the function and the task methods it uses
+ */
+export void asyncify(IrProgram program, AsyncFn info)
+{
+    IrFunction original = program.functions.get(info.func);
+    integer frameClass = program.classes.size();
+    integer resumeId = program.functions.size();
+    // Each local's frame field after the task and the state; `void` locals have none.
+    List<FieldDef> fields = new List<FieldDef>();
+    fields.add(new FieldDef("task", T_OBJECT));
+    fields.add(new FieldDef("state", T_I32));
+    List<integer> fieldOf = new List<integer>();
+    for (integer index = 0; index < original.locals.size(); index++)
+    {
+        LocalDecl local = original.locals.get(index);
+        if (local.ty == T_VOID)
+        {
+            fieldOf.add(-1);
+        }
+        else
+        {
+            fieldOf.add(fields.size());
+            fields.add(new FieldDef(local.name ?? "l" + index, local.ty));
+        }
+    }
+    integer spilled = original.locals.size();
+
+    // The state machine: the body's locals, then the frame, its only parameter.
+    IrFunction resume = new IrFunction(original.name, original.symbol + "__resume", T_VOID);
+    for (LocalDecl local : original.locals)
+    {
+        resume.locals.add(new LocalDecl(local.ty, local.name));
+    }
+    for (IrBlock block : original.blocks)
+    {
+        resume.blocks.add(block.copy());
+    }
+    integer frame = newLocal(resume, T_OBJECT);
+    resume.params = listOf(frame);
+
+    // Returning finishes the task, after leaving the body's region.
+    integer count = resume.blocks.size();
+    for (integer index = 0; index < count; index++)
+    {
+        IrBlock block = resume.blocks.get(index);
+        if (block.terminator.kind != TermKind.RETURN)
+        {
+            continue;
+        }
+        integer value = block.terminator.value;
+        integer task = newLocal(resume, T_OBJECT);
+        List<integer> args = listOf(task);
+        if (info.value != T_VOID && value >= 0)
+        {
+            args.add(value);
+        }
+        block.insts.add(new Inst(InstKind.TRY_EXIT));
+        block.insts.add(getField(task, frame, frameClass, TASK));
+        block.insts.add(callInst(-1, info.complete, args));
+        block.terminator = returnTerm(-1);
+    }
+
+    // Block 0 becomes the dispatch; the body's entry moves to a new block.
+    integer entry = resume.blocks.size();
+    resume.blocks.add(resume.blocks.get(0).copy());
+    for (IrBlock block : resume.blocks)
+    {
+        retarget(block, 0, entry);
+    }
+    List<List<integer>?> starts = regions(resume, entry);
+    integer fail = failBlock(resume, frame, frameClass, info);
+    for (List<integer>? stack : starts)
+    {
+        if (stack != null)
+        {
+            for (integer k = 0; k < stack.size(); k++)
+            {
+                if (stack.get(k) == -2)
+                {
+                    stack.set(k, fail);
+                }
+            }
+        }
+    }
+    // The handler blocks of `TRY_ENTER` instructions keep their own numbers; only the
+    // body's own region used the placeholder.
+
+    // What each `await` must save: the locals read after it (not the frame itself).
+    while (starts.size() < resume.blocks.size())
+    {
+        starts.add(null);
+    }
+    Map<string, List<integer>> saves = liveAtAwaits(resume, starts, spilled);
+
+    // Split the blocks at each `await`.
+    List<integer> resumes = new List<integer>();
+    Map<integer, string> origin = new Map<integer, string>();
+    integer block = 1;
+    while (block < resume.blocks.size())
+    {
+        List<integer>? start = block < starts.size() ? starts.get(block) : null;
+        if (start == null)
+        {
+            block++;
+            continue;
+        }
+        List<integer> stack = new List<integer>();
+        stack.addAll(start);
+        // Where this block's instructions were before splitting, for `saves`.
+        string originKey = origin.getOrDefault(block, block + ":0");
+        integer colon = originKey.indexOf(":");
+        integer originalBlock = parseNumber(originKey.substring(0, colon));
+        integer offset = parseNumber(originKey.substring(colon + 1, originKey.length()));
+        integer index = 0;
+        while (index < resume.blocks.get(block).insts.size())
+        {
+            Inst inst = resume.blocks.get(block).insts.get(index);
+            if (inst.kind == InstKind.TRY_ENTER)
+            {
+                stack.add(inst.handler);
+            }
+            else if (inst.kind == InstKind.TRY_EXIT)
+            {
+                popHandler(stack);
+            }
+            else if (inst.kind == InstKind.AWAIT)
+            {
+                // The rest of the block runs once the task is done.
+                IrBlock current = resume.blocks.get(block);
+                List<Inst> rest = new List<Inst>();
+                for (integer k = index + 1; k < current.insts.size(); k++)
+                {
+                    rest.add(current.insts.get(k));
+                }
+                while (current.insts.size() > index)
+                {
+                    current.insts.removeAt(current.insts.size() - 1);
+                }
+                Terminator terminator = current.terminator;
+                current.terminator = unreachableTerm();
+                List<Inst> readyInsts = new List<Inst>();
+                readyInsts.add(callInst(inst.dst, inst.result, listOf(inst.task)));
+                readyInsts.addAll(rest);
+                integer ready = newBlock(resume, readyInsts, terminator);
+                integer state = resumes.size() + 1;
+
+                // Suspend: save every local, wait for the task, leave the regions.
+                integer constant = newLocal(resume, T_I32);
+                List<Inst> suspend = new List<Inst>();
+                suspend.add(constInt(constant, state));
+                suspend.add(putField(frame, frameClass, STATE, constant));
+                string key = originalBlock + ":" + (offset + index);
+                List<integer> saved = saves.get(key)!!;
+                saves.remove(key);
+                for (integer j : saved)
+                {
+                    Inst? move = frameMove(fieldOf, frame, frameClass, j, false);
+                    if (move != null)
+                    {
+                        suspend.add(move);
+                    }
+                }
+                suspend.add(callInst(-1, inst.then, listOf2(inst.task, frame)));
+                // The body's region (the failure handler), then the user's.
+                for (integer k = 0; k < stack.size(); k++)
+                {
+                    suspend.add(new Inst(InstKind.TRY_EXIT));
+                }
+                integer suspended = newBlock(resume, suspend, returnTerm(-1));
+
+                // Resume: load every local, enter the same regions again.
+                List<Inst> again = new List<Inst>();
+                for (integer j : saved)
+                {
+                    Inst? move = frameMove(fieldOf, frame, frameClass, j, true);
+                    if (move != null)
+                    {
+                        again.add(move);
+                    }
+                }
+                for (integer handler : stack)
+                {
+                    again.add(tryEnter(handler));
+                }
+                integer resumed = newBlock(resume, again, gotoTerm(ready));
+                resumes.add(resumed);
+
+                integer done = newLocal(resume, T_BOOL);
+                current.insts.add(callInst(done, inst.isDone, listOf(inst.task)));
+                current.terminator = branchTerm(done, ready, suspended);
+                while (starts.size() < resume.blocks.size())
+                {
+                    starts.add(null);
+                }
+                List<integer> readyStack = new List<integer>();
+                readyStack.addAll(stack);
+                starts.set(ready, readyStack);
+                // The ready block starts with the result call, at the await's place.
+                origin.put(ready, originalBlock + ":" + (offset + index));
+                break;
+            }
+            index++;
+        }
+        block++;
+    }
+
+    // State 0 starts the body, with the parameters from the frame, in the body's region.
+    List<Inst> startInsts = new List<Inst>();
+    for (integer p : original.params)
+    {
+        Inst? move = frameMove(fieldOf, frame, frameClass, p, true);
+        if (move != null)
+        {
+            startInsts.add(move);
+        }
+    }
+    startInsts.add(tryEnter(fail));
+    integer startBlock = newBlock(resume, startInsts, gotoTerm(entry));
+
+    // The dispatch: a chain of tests of the state.
+    integer state = newLocal(resume, T_I32);
+    List<Inst> dispatch = new List<Inst>();
+    dispatch.add(getField(state, frame, frameClass, STATE));
+    resume.blocks.set(0, new IrBlock(dispatch, unreachableTerm()));
+    List<integer> targets = new List<integer>();
+    targets.add(startBlock);
+    targets.addAll(resumes);
+    integer current = 0;
+    for (integer k = 0; k < targets.size(); k++)
+    {
+        integer constant = newLocal(resume, T_I32);
+        integer equal = newLocal(resume, T_BOOL);
+        resume.blocks.get(current).insts.add(constInt(constant, k));
+        Inst compare = new Inst(InstKind.BINARY);
+        compare.dst = equal;
+        compare.binOp = BinOp.EQ;
+        compare.lhs = state;
+        compare.rhs = constant;
+        resume.blocks.get(current).insts.add(compare);
+        integer next = newBlock(resume, new List<Inst>(), unreachableTerm());
+        resume.blocks.get(current).terminator = branchTerm(equal, targets.get(k), next);
+        current = next;
+    }
+
+    // The frame's class, which runs `resume()` for `__Resumable`.
+    ClassDef frameDef = new ClassDef(original.name + ".frame", false);
+    frameDef.parent = info.object;
+    frameDef.fields = fields;
+    frameDef.vtable.addAll(program.classes.get(info.object).vtable);
+    frameDef.itableInterfaces.add(info.resumable);
+    frameDef.itableSlots.add(listOf(resumeId));
+    program.classes.add(frameDef);
+    program.functions.add(resume);
+
+    // The starter: a frame with the task and the parameters, run until it suspends.
+    IrFunction starter = original;
+    starter.name = original.name + ".start";
+    while (starter.locals.size() > original.params.size())
+    {
+        starter.locals.removeAt(starter.locals.size() - 1);
+    }
+    starter.blocks = new List<IrBlock>();
+    integer frameLocal = newLocal(starter, T_OBJECT);
+    integer taskLocal = newLocal(starter, T_OBJECT);
+    integer zero = newLocal(starter, T_I32);
+    List<Inst> insts = new List<Inst>();
+    Inst newFrame = new Inst(InstKind.NEW);
+    newFrame.dst = frameLocal;
+    newFrame.cls = frameClass;
+    insts.add(newFrame);
+    Inst newTask = new Inst(InstKind.NEW);
+    newTask.dst = taskLocal;
+    newTask.cls = info.taskClass;
+    insts.add(newTask);
+    insts.add(callInst(-1, info.taskNew, listOf(taskLocal)));
+    insts.add(putField(frameLocal, frameClass, TASK, taskLocal));
+    insts.add(constInt(zero, 0));
+    insts.add(putField(frameLocal, frameClass, STATE, zero));
+    for (integer param : original.params)
+    {
+        integer field = fieldOf.get(param);
+        if (field >= 0)
+        {
+            insts.add(putField(frameLocal, frameClass, field, param));
+        }
+    }
+    insts.add(callInst(-1, resumeId, listOf(frameLocal)));
+    newBlock(starter, insts, returnTerm(taskLocal));
+}
+
+integer parseNumber(string text)
+{
+    integer value = 0;
+    for (character c : text.chars())
+    {
+        value = value * 10 + ((c as integer) - 48);
+    }
+    return value;
+}
+
+/** The handler of the body's region: an exception that escapes fails the task. */
+integer failBlock(IrFunction f, integer frame, integer frameClass, AsyncFn info)
+{
+    integer error = newLocal(f, T_OBJECT);
+    integer task = newLocal(f, T_OBJECT);
+    List<Inst> insts = new List<Inst>();
+    Inst caught = new Inst(InstKind.CATCH_VALUE);
+    caught.dst = error;
+    insts.add(caught);
+    insts.add(getField(task, frame, frameClass, TASK));
+    insts.add(callInst(-1, info.fail, listOf2(task, error)));
+    return newBlock(f, insts, returnTerm(-1));
+}
+
+/** Replaces jumps to `from` with jumps to `to`. */
+void retarget(IrBlock block, integer from, integer to)
+{
+    for (Inst inst : block.insts)
+    {
+        if (inst.kind == InstKind.TRY_ENTER && inst.handler == from)
+        {
+            inst.handler = to;
+        }
+    }
+    Terminator t = block.terminator;
+    if (t.kind == TermKind.GOTO && t.target == from)
+    {
+        t.target = to;
+    }
+    else if (t.kind == TermKind.BRANCH)
+    {
+        if (t.then == from)
+        {
+            t.then = to;
+        }
+        if (t.otherwise == from)
+        {
+            t.otherwise = to;
+        }
+    }
+}
+
+/**
+ * For each block reachable from `entry`, the `try` handlers active when it starts (null
+ * for the others). The body runs inside its own region, whose handler (-2 here) fails the
+ * task.
+ */
+List<List<integer>?> regions(IrFunction f, integer entry)
+{
+    List<List<integer>?> at = new List<List<integer>?>();
+    for (integer b = 0; b < f.blocks.size(); b++)
+    {
+        at.add(null);
+    }
+    List<integer> first = new List<integer>();
+    first.add(-2);
+    at.set(entry, first);
+    List<integer> work = new List<integer>();
+    work.add(entry);
+    while (!work.isEmpty())
+    {
+        integer block = work.removeAt(work.size() - 1);
+        List<integer> stack = new List<integer>();
+        stack.addAll(at.get(block)!!);
+        List<integer> nextBlocks = new List<integer>();
+        List<List<integer>> nextStacks = new List<List<integer>>();
+        for (Inst inst : f.blocks.get(block).insts)
+        {
+            if (inst.kind == InstKind.TRY_ENTER)
+            {
+                nextBlocks.add(inst.handler);
+                nextStacks.add(copyList(stack));
+                stack.add(inst.handler);
+            }
+            else if (inst.kind == InstKind.TRY_EXIT)
+            {
+                popHandler(stack);
+            }
+        }
+        Terminator t = f.blocks.get(block).terminator;
+        if (t.kind == TermKind.GOTO)
+        {
+            nextBlocks.add(t.target);
+            nextStacks.add(copyList(stack));
+        }
+        else if (t.kind == TermKind.BRANCH)
+        {
+            nextBlocks.add(t.then);
+            nextStacks.add(copyList(stack));
+            nextBlocks.add(t.otherwise);
+            nextStacks.add(copyList(stack));
+        }
+        for (integer k = 0; k < nextBlocks.size(); k++)
+        {
+            integer target = nextBlocks.get(k);
+            if (at.get(target) == null)
+            {
+                at.set(target, nextStacks.get(k));
+                work.add(target);
+            }
+        }
+    }
+    return at;
+}
+
+List<integer> copyList(List<integer> list)
+{
+    List<integer> out = new List<integer>();
+    out.addAll(list);
+    return out;
+}
+
+/** A set of locals, as bits. */
+class Bits
+{
+    public long[] words;
+
+    public Bits(integer n)
+    {
+        words = new long[(n + 63) / 64];
+    }
+
+    public void insert(integer l)
+    {
+        words[l / 64] = words[l / 64] | (1L << (l % 64));
+    }
+
+    public void remove(integer l)
+    {
+        words[l / 64] = words[l / 64] & ~(1L << (l % 64));
+    }
+
+    public boolean contains(integer l)
+    {
+        return (words[l / 64] & (1L << (l % 64))) != 0L;
+    }
+
+    public void union(Bits other)
+    {
+        for (integer i = 0; i < words.length(); i++)
+        {
+            words[i] = words[i] | other.words[i];
+        }
+    }
+
+    public boolean same(Bits other)
+    {
+        for (integer i = 0; i < words.length(); i++)
+        {
+            if (words[i] != other.words[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public Bits copy()
+    {
+        Bits out = new Bits(words.length() * 64);
+        for (integer i = 0; i < words.length(); i++)
+        {
+            out.words[i] = words[i];
+        }
+        return out;
+    }
+}
+
+/** The handlers an exception in block `b` can reach. */
+List<integer> handlersOf(IrFunction f, List<List<integer>?> starts, integer b)
+{
+    List<integer> stack = new List<integer>();
+    List<integer>? start = starts.get(b);
+    if (start != null)
+    {
+        stack.addAll(start);
+    }
+    List<integer> all = new List<integer>();
+    all.addAll(stack);
+    for (Inst inst : f.blocks.get(b).insts)
+    {
+        if (inst.kind == InstKind.TRY_ENTER)
+        {
+            stack.add(inst.handler);
+            all.add(inst.handler);
+        }
+        else if (inst.kind == InstKind.TRY_EXIT)
+        {
+            popHandler(stack);
+        }
+    }
+    List<integer> out = new List<integer>();
+    for (integer h : all)
+    {
+        if (h >= 0 && h < f.blocks.size())
+        {
+            out.add(h);
+        }
+    }
+    return out;
+}
+
+void step(Inst inst, Bits live)
+{
+    List<integer> uses = new List<integer>();
+    List<integer> defs = new List<integer>();
+    operands(inst, uses, defs);
+    for (integer d : defs)
+    {
+        live.remove(d);
+    }
+    for (integer u : uses)
+    {
+        live.insert(u);
+    }
+}
+
+/**
+ * For each `await` (by `block:index`), the locals below `spilled` live when it suspends:
+ * those read afterwards, on any path, including the handlers an exception can reach.
+ */
+Map<string, List<integer>> liveAtAwaits(IrFunction f, List<List<integer>?> starts, integer spilled)
+{
+    integer n = f.locals.size();
+    integer blocks = f.blocks.size();
+    List<List<integer>> successors = new List<List<integer>>();
+    for (integer b = 0; b < blocks; b++)
+    {
+        List<integer> out = new List<integer>();
+        Terminator t = f.blocks.get(b).terminator;
+        if (t.kind == TermKind.GOTO)
+        {
+            out.add(t.target);
+        }
+        else if (t.kind == TermKind.BRANCH)
+        {
+            out.add(t.then);
+            out.add(t.otherwise);
+        }
+        out.addAll(handlersOf(f, starts, b));
+        successors.add(out);
+    }
+    List<Bits> liveIn = new List<Bits>();
+    for (integer b = 0; b < blocks; b++)
+    {
+        liveIn.add(new Bits(n));
+    }
+    boolean changed = true;
+    while (changed)
+    {
+        changed = false;
+        for (integer b = blocks - 1; b >= 0; b--)
+        {
+            if (starts.get(b) == null)
+            {
+                continue;
+            }
+            Bits live = liveOut(f, successors, liveIn, b, n);
+            List<Inst> insts = f.blocks.get(b).insts;
+            for (integer k = insts.size() - 1; k >= 0; k--)
+            {
+                step(insts.get(k), live);
+            }
+            if (!live.same(liveIn.get(b)))
+            {
+                liveIn.set(b, live);
+                changed = true;
+            }
+        }
+    }
+    // The live set just before each `await`, plus what its handlers read.
+    Map<string, List<integer>> out = new Map<string, List<integer>>();
+    for (integer b = 0; b < blocks; b++)
+    {
+        if (starts.get(b) == null)
+        {
+            continue;
+        }
+        Bits live = liveOut(f, successors, liveIn, b, n);
+        List<Inst> insts = f.blocks.get(b).insts;
+        for (integer k = insts.size() - 1; k >= 0; k--)
+        {
+            step(insts.get(k), live);
+            if (insts.get(k).kind == InstKind.AWAIT)
+            {
+                List<integer> saved = new List<integer>();
+                for (integer j = 0; j < spilled; j++)
+                {
+                    if (live.contains(j))
+                    {
+                        saved.add(j);
+                    }
+                }
+                out.put(b + ":" + k, saved);
+            }
+        }
+    }
+    return out;
+}
+
+Bits liveOut(IrFunction f, List<List<integer>> successors, List<Bits> liveIn, integer b, integer n)
+{
+    Bits live = new Bits(n);
+    for (integer s : successors.get(b))
+    {
+        live.union(liveIn.get(s));
+    }
+    for (integer l : terminatorUses(f.blocks.get(b).terminator))
+    {
+        live.insert(l);
+    }
+    return live;
+}
+
+/** Leaves the innermost region; like Rust's `Vec::pop`, nothing happens when there is none. */
+void popHandler(List<integer> stack)
+{
+    if (!stack.isEmpty())
+    {
+        stack.removeAt(stack.size() - 1);
+    }
+}

@@ -1,0 +1,1181 @@
+// Lowering from the checked syntax tree to IR (docs/TASKS.md T4.3, T4.4), after
+// crates/lynx_ir/src/lower.rs: the lowerer's state, its function builder, and the IR forms
+// of types, classes, and function signatures.
+//
+// The lowerer is a chain of classes like the checker: `LowerBase` here, `LowerExprs` for
+// expressions (lower_exprs.lynx), and `Lowerer` for statements and the whole program
+// (lower.lynx). Generic code is copied for each set of type arguments.
+
+import { List, Map, Set } from "lynx:collections";
+import { TypeMap, hasModifier } from "./check_base.lynx";
+import { Const, ConstTag } from "./consts.lynx";
+import { Int128, negate128 } from "./int128.lynx";
+import { ClassDef, ConstKind, Entry, FieldDef, IrBlock, IrConst, IrFunction, IrProgram, Inst, InstKind, LocalDecl, StructDef, TermKind, Terminator, T_BOOL, T_CHAR, T_F32, T_F64, T_I16, T_I32, T_I64, T_I8, T_OBJECT, T_STR, T_U16, T_U32, T_U64, T_U8, T_VOID, arrayType, boolIrConst, charIrConst, floatIrConst, intIrConst, irTagName, isFloatType, isIntType, optionType, strIrConst, structType, unreachableTerm } from "./ir.lynx";
+import { Program } from "./program.lynx";
+import { Checked, DefKind, FnKind, FnSig, TypeDef } from "./semantic.lynx";
+import { Diagnostic, Span, errorAt } from "./token.lynx";
+import { TyKind, TyTag, Types } from "./types.lynx";
+import { Block, ConstructorDecl, DeclItem, Expr, FunctionDecl, Ident, Item, LambdaExpr, Modifier, Param, PrimitiveKind, TypeDecl, VarDecl } from "./ast.lynx";
+
+/** How deeply type arguments may nest before instantiation is taken to be unbounded. */
+final integer MAX_DEPTH = 24;
+
+/** Where a declaration starts: names in different files can share offsets. */
+export string at(Span span)
+{
+    return span.file + ":" + span.start;
+}
+
+/** A 128-bit integer as the nearest `double`. */
+export double int128ToDouble(Int128 value)
+{
+    if (value.isNegative())
+    {
+        Int128 magnitude = negate128(value);
+        return -((magnitude.hi as ulong as double) * 18446744073709551616.0
+            + (magnitude.lo as double));
+    }
+    return (value.hi as ulong as double) * 18446744073709551616.0 + (value.lo as double);
+}
+
+/** A checker constant as the initial value of a global of IR type `ty`, or null. */
+export IrConst? constFor(Const constant, integer ty)
+{
+    switch (constant.tag)
+    {
+        case INT ->
+        {
+            if (isFloatType(ty))
+            {
+                return floatIrConst(int128ToDouble(constant.intValue));
+            }
+            if (isIntType(ty))
+            {
+                return intIrConst(constant.intValue);
+            }
+            return null;
+        }
+        case BOOL ->
+        {
+            return boolIrConst(constant.boolValue);
+        }
+        case CHAR ->
+        {
+            return charIrConst(constant.charValue);
+        }
+        case STR ->
+        {
+            return strIrConst(constant.text);
+        }
+    }
+}
+
+/** Builds one function's blocks. */
+export class FnBuilder
+{
+    public List<LocalDecl> locals = new List<LocalDecl>();
+    public List<List<Inst>> blocks = new List<List<Inst>>();
+    public List<Terminator?> terminators = new List<Terminator?>();
+    public integer current = 0;
+
+    public FnBuilder()
+    {
+    }
+
+    public integer local(integer ty, string? name)
+    {
+        locals.add(new LocalDecl(ty, name));
+        return locals.size() - 1;
+    }
+
+    public integer block()
+    {
+        blocks.add(new List<Inst>());
+        terminators.add(null);
+        return blocks.size() - 1;
+    }
+
+    public void switchTo(integer block)
+    {
+        current = block;
+    }
+
+    public void emit(Inst inst)
+    {
+        blocks.get(current).add(inst);
+    }
+
+    /**
+     * Ends the current block. Code lowered afterwards lands in a fresh block that nothing
+     * jumps to, which is how statements after `return` or `break` are kept apart.
+     */
+    public void terminate(Terminator terminator)
+    {
+        terminators.set(current, terminator);
+        integer dead = block();
+        switchTo(dead);
+    }
+
+    public boolean isTerminated()
+    {
+        return terminators.get(current) != null;
+    }
+
+    public integer typeOf(integer local)
+    {
+        return locals.get(local).ty;
+    }
+
+    /** The blocks, with `fallthrough` ending the current one if it is open. */
+    public List<IrBlock> finish(Terminator fallthrough)
+    {
+        List<IrBlock> out = new List<IrBlock>();
+        for (integer i = 0; i < blocks.size(); i++)
+        {
+            Terminator? terminator = terminators.get(i);
+            if (terminator == null)
+            {
+                terminator = i == current ? fallthrough : unreachableTerm();
+            }
+            out.add(new IrBlock(blocks.get(i), terminator!!));
+        }
+        return out;
+    }
+}
+
+/** The IR form of a struct, class, or interface. */
+export enum DefIrKind
+{
+    STRUCT,
+    CLASS,
+    INTERFACE,
+    /** A generic struct or class: each set of type arguments makes its own. */
+    GENERIC
+}
+
+/** The kinds of function the compiler writes. */
+export enum GeneratedKind
+{
+    /** The default `toString()` of a struct. */
+    STRUCT_TO_STRING,
+    /** Field-by-field `==` of a struct. */
+    STRUCT_EQ,
+    /** `hashCode()` of a struct without its own. */
+    STRUCT_HASH,
+    /** `name()` of an enum value. */
+    ENUM_NAME,
+    /** `toString()` of an array. */
+    ARRAY_TO_STRING,
+    /** `toString()` of a boxed struct. */
+    BOX_TO_STRING,
+    /** An interface method of a boxed struct, which unboxes and calls the struct's method. */
+    BOX_METHOD
+}
+
+export class Generated
+{
+    public GeneratedKind kind;
+    /** The struct, enum, or array. */
+    public integer id;
+    /** The struct's method, for `BOX_METHOD`. */
+    public integer func;
+
+    public Generated(GeneratedKind kind, integer id, integer func)
+    {
+        this.kind = kind;
+        this.id = id;
+        this.func = func;
+    }
+
+    public string key()
+    {
+        return kind.ordinal() + ":" + id + ":" + func;
+    }
+}
+
+/** The declaration behind a checker function. */
+export class FnDecl
+{
+    public FunctionDecl? function = null;
+    public ConstructorDecl? constructor = null;
+    /** The lambda whose class's method this is. */
+    public LambdaExpr? lambda = null;
+
+    public FnDecl()
+    {
+    }
+
+    /** Each parameter's name. */
+    public List<Ident> params()
+    {
+        List<Ident> out = new List<Ident>();
+        FunctionDecl? f = function;
+        ConstructorDecl? c = constructor;
+        LambdaExpr? l = lambda;
+        if (f != null)
+        {
+            for (Param p : f.params)
+            {
+                out.add(p.name);
+            }
+        }
+        else if (c != null)
+        {
+            for (Param p : c.params)
+            {
+                out.add(p.name);
+            }
+        }
+        else if (l != null)
+        {
+            for (var p : l.params)
+            {
+                out.add(p.name);
+            }
+        }
+        return out;
+    }
+
+    public Block? body()
+    {
+        FunctionDecl? f = function;
+        ConstructorDecl? c = constructor;
+        LambdaExpr? l = lambda;
+        if (f != null)
+        {
+            return f.body;
+        }
+        if (c != null)
+        {
+            return c.body;
+        }
+        return l!!.bodyBlock;
+    }
+
+    public boolean hasBody()
+    {
+        return lambda != null || body() != null;
+    }
+}
+
+export FnDecl functionDecl(FunctionDecl f)
+{
+    FnDecl d = new FnDecl();
+    d.function = f;
+    return d;
+}
+
+/** A body still to lower: a generic function's copy, with its type arguments. */
+export class PendingBody
+{
+    public integer f;
+    public integer id;
+    public TypeMap map;
+
+    public PendingBody(integer f, integer id, TypeMap map)
+    {
+        this.f = f;
+        this.id = id;
+        this.map = map;
+    }
+}
+
+/** The kinds of cleanup a path out of a `try` statement runs. */
+export class TryFrame
+{
+    /** `loops.size()` when the statement started. */
+    public integer loops;
+    /** A handler is pushed, so every path out pops it. */
+    public boolean isProtected;
+    /** A `finally` block to run, or null. */
+    public Block? finallyBlock = null;
+    /** A resource to close, held in this slot, or -1. */
+    public integer close = -1;
+
+    public TryFrame(integer loops, boolean isProtected)
+    {
+        this.loops = loops;
+        this.isProtected = isProtected;
+    }
+}
+
+/**
+ * The lowerer's state and the IR forms of types and declarations.
+ */
+export abstract class LowerBase
+{
+    public Program module;
+    public Checked checked;
+    /** The checker's types, plus those made by applying type arguments. */
+    public Types types;
+    /** The type arguments of the generic code being lowered. */
+    public TypeMap subst = new TypeMap();
+    /** Declarations by the start of their name. */
+    public Map<string, FnDecl> decls = new Map<string, FnDecl>();
+    /** The part of symbols that keeps each module's names apart: `m3` for the fourth file. */
+    public Map<integer, string> moduleTags = new Map<integer, string>();
+    /** Struct, class, interface, and enum names that more than one module declares. */
+    public Set<string> sharedNames = new Set<string>();
+    public integer core;
+    public Map<string, integer> fnInstances = new Map<string, integer>();
+    public Map<string, integer> classInstances = new Map<string, integer>();
+    public Set<integer> builtClasses = new Set<integer>();
+    public Map<string, integer> structInstances = new Map<string, integer>();
+    public List<PendingBody> pendingBodies = new List<PendingBody>();
+    public boolean overflowChecks;
+    public List<Diagnostic> diagnostics = new List<Diagnostic>();
+    /** The checker's locals, by the start of their declared name. */
+    public Map<string, integer> localBySpan = new Map<string, integer>();
+    public FnBuilder fb = new FnBuilder();
+    /** IR slots of the current function's Lynx variables, by checker local. */
+    public Map<integer, integer> locals = new Map<integer, integer>();
+    /** The break target and continue target (-1 for switches) of the enclosing loops. */
+    public List<integer> loopExits = new List<integer>();
+    public List<integer> loopNexts = new List<integer>();
+    public IrProgram program = new IrProgram();
+    /** What each checker definition became, and its number there. */
+    public List<DefIrKind> defIrKinds = new List<DefIrKind>();
+    public List<integer> defIrIds = new List<integer>();
+    /** The checker definition of each IR struct, with its type arguments. */
+    public List<integer> structDefIds = new List<integer>();
+    public List<List<integer>> structDefArgs = new List<List<integer>>();
+    /** The slot holding `this`, or -1. */
+    public integer self = -1;
+    /** The type of `this`, with type arguments applied, or -1. */
+    public integer selfTy = -1;
+    /** Lowering a constructor, whose `return` returns `this`. */
+    public boolean constructor = false;
+    public Map<string, integer> generatedFns = new Map<string, integer>();
+    /** Generated functions whose bodies are not built yet. */
+    public List<Generated> pendingGenerated = new List<Generated>();
+    public List<integer> pendingGeneratedIds = new List<integer>();
+    /** The class of each boxed struct, by IR struct. */
+    public Map<integer, integer> boxes = new Map<integer, integer>();
+    public Map<integer, integer> arrayIds = new Map<integer, integer>();
+    public Map<integer, integer> optionIds = new Map<integer, integer>();
+    /** Objects of `?.` already evaluated, by their expression. */
+    public Map<Expr, integer> receivers = new Map<Expr, integer>();
+    /** The `try` statements around the code being lowered, innermost last. */
+    public List<TryFrame> tries = new List<TryFrame>();
+    /** The current function's variables that live in a heap cell, with the cell's class. */
+    public Map<integer, integer> cells = new Map<integer, integer>();
+    /** The class of cells holding each IR type. */
+    public Map<integer, integer> cellClasses = new Map<integer, integer>();
+
+    public LowerBase(Program module, Checked checked, boolean overflowChecks)
+    {
+        this.module = module;
+        this.checked = checked;
+        this.overflowChecks = overflowChecks;
+        types = checked.types;
+        core = module.core;
+        for (integer i = 0; i < module.units.size(); i++)
+        {
+            integer file = module.units.get(i).file;
+            if (file != module.file)
+            {
+                moduleTags.put(file, "m" + i);
+            }
+        }
+        Set<string> seen = new Set<string>();
+        for (TypeDef d : checked.defs)
+        {
+            if (!seen.add(d.name))
+            {
+                sharedNames.add(d.name);
+            }
+        }
+        for (var e : checked.enums)
+        {
+            if (!seen.add(e.name))
+            {
+                sharedNames.add(e.name);
+            }
+        }
+        for (integer i = 0; i < checked.locals.size(); i++)
+        {
+            localBySpan.put(at(checked.locals.get(i).span), i);
+        }
+    }
+
+    public abstract integer value(Expr expr);
+    public abstract integer defaultOf(integer ty);
+    public abstract void lowerFunction(integer id, integer func, TypeMap map);
+
+    public void unsupported(Span span, string what, string phase)
+    {
+        diagnostics.add(
+            errorAt(
+                "E0014",
+                what + " cannot be compiled yet",
+                span,
+                "not supported by the code generator yet"
+            )
+                .withNote("this arrives in " + phase + " of docs/TASKS.md")
+        );
+    }
+
+    /** A type with the current type arguments applied. */
+    public integer concrete(integer ty)
+    {
+        if (subst.isEmpty())
+        {
+            return ty;
+        }
+        return types.substitute(ty, subst.params, subst.values);
+    }
+
+    public integer substWith(integer ty, TypeMap map)
+    {
+        if (map.isEmpty())
+        {
+            return ty;
+        }
+        return types.substitute(ty, map.params, map.values);
+    }
+
+    /** Each type parameter of `def` with its argument in `ty`, an instance of `def`. */
+    public TypeMap defMap(integer def, integer ty)
+    {
+        TypeMap map = new TypeMap();
+        List<integer> params = checked.defs.get(def).typeParams;
+        List<integer> args = types.args(ty);
+        for (integer i = 0; i < params.size() && i < args.size(); i++)
+        {
+            map.add(params.get(i), args.get(i));
+        }
+        return map;
+    }
+
+    /** `ty` (or a supertype of it) as an instance of `def`, or -1. */
+    public integer instanceOf(integer ty, integer def)
+    {
+        integer own = types.defOf(ty);
+        if (own < 0)
+        {
+            return -1;
+        }
+        if (own == def)
+        {
+            return ty;
+        }
+        TypeMap map = defMap(own, ty);
+        for (integer s : checked.defs.get(own).supertypes)
+        {
+            if (types.defOf(s) == def)
+            {
+                return substWith(s, map);
+            }
+        }
+        return -1;
+    }
+
+    /** The type arguments a method of `owner` gets through a value of type `receiver`. */
+    public List<integer> ownerArgs(integer receiver, integer owner)
+    {
+        if (checked.defs.get(owner).typeParams.isEmpty())
+        {
+            return new List<integer>();
+        }
+        integer instance = instanceOf(receiver, owner);
+        if (instance < 0)
+        {
+            return new List<integer>();
+        }
+        List<integer> args = new List<integer>();
+        args.addAll(types.args(instance));
+        return args;
+    }
+
+    /** Every type parameter of a function: its owner's (unless static), then its own. */
+    public List<integer> allTypeParams(integer f)
+    {
+        FnSig sig = checked.functions.get(f);
+        List<integer> params = new List<integer>();
+        if (sig.owner >= 0 && sig.kind != FnKind.STATIC)
+        {
+            params.addAll(checked.defs.get(sig.owner).typeParams);
+        }
+        params.addAll(sig.typeParams);
+        return params;
+    }
+
+    /** The type arguments the checker recorded for a call or `new`, made concrete. */
+    public List<integer> recordedArgs(Expr key)
+    {
+        List<integer> out = new List<integer>();
+        List<integer>? args = checked.typeArgs.get(key);
+        if (args != null)
+        {
+            for (integer t : args)
+            {
+                out.add(concrete(t));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The function to call for `f` with concrete type arguments: `f` itself unless it is
+     * generic, else its copy for these arguments, made the first time.
+     */
+    public integer func(integer f, List<integer> args)
+    {
+        List<integer> params = allTypeParams(f);
+        if (params.isEmpty())
+        {
+            return f;
+        }
+        string key = f + ":" + args.toString();
+        integer? known = fnInstances.get(key);
+        if (known != null)
+        {
+            return known;
+        }
+        TypeMap map = new TypeMap();
+        for (integer i = 0; i < params.size() && i < args.size(); i++)
+        {
+            map.add(params.get(i), args.get(i));
+        }
+        // `Box<T>` making a `Box<Box<T>>` and so on would never stop.
+        for (integer a : args)
+        {
+            if (types.depth(a) > MAX_DEPTH)
+            {
+                FnSig sig = checked.functions.get(f);
+                diagnostics.add(
+                    errorAt(
+                        "E0143",
+                        "`" + sig.name + "` makes generic code for ever deeper type arguments",
+                        sig.span,
+                        "instantiated with type arguments nested too deeply"
+                    )
+                        .withNote("generics are copied for each set of type arguments, here with "
+                        + MAX_DEPTH + " levels of nesting (Specification §15.3)")
+                );
+                fnInstances.put(key, f);
+                return f;
+            }
+        }
+        integer id = program.functions.size();
+        fnInstances.put(key, id);
+        IrFunction function = signature(f, map, args);
+        program.functions.add(function);
+        FnSig sig = checked.functions.get(f);
+        FnDecl? decl = decls.get(at(sig.span));
+        if ((sig.implicit && !sig.isAbstract) || (decl != null && decl.hasBody()))
+        {
+            pendingBodies.add(new PendingBody(f, id, map));
+        }
+        return id;
+    }
+
+    /** The IR type of a checker type. */
+    public integer irType(integer ty)
+    {
+        integer t = concrete(ty);
+        TyKind kind = types.kind(t);
+        switch (kind.tag)
+        {
+            case STRUCT ->
+            {
+                return structType(structFor(t));
+            }
+            case CLASS, INTERFACE ->
+            {
+                return T_OBJECT;
+            }
+            case ENUM ->
+            {
+                return IrTagEnum(kind.id);
+            }
+            case ARRAY ->
+            {
+                integer? known = arrayIds.get(t);
+                if (known != null)
+                {
+                    return arrayType(known);
+                }
+                integer element = irType(kind.inner);
+                integer id = program.arrays.size();
+                program.arrays.add(element);
+                arrayIds.put(t, id);
+                return arrayType(id);
+            }
+            case NULLABLE ->
+            {
+                // Nullable objects and arrays use the null pointer; other values get an option.
+                integer? known = optionIds.get(t);
+                if (known != null)
+                {
+                    return optionType(known);
+                }
+                integer inner = irType(kind.inner);
+                if (inner == T_OBJECT || irTagName(inner) == "array")
+                {
+                    return inner;
+                }
+                integer id = program.options.size();
+                program.options.add(inner);
+                optionIds.put(t, id);
+                return optionType(id);
+            }
+            case PRIMITIVE ->
+            {
+                return switch (kind.prim)
+                {
+                    case VOID -> T_VOID;
+                    case BOOLEAN -> T_BOOL;
+                    case BYTE -> T_I8;
+                    case SHORT -> T_I16;
+                    case INTEGER -> T_I32;
+                    case LONG, ISIZE -> T_I64;
+                    case UBYTE -> T_U8;
+                    case USHORT -> T_U16;
+                    case UINTEGER -> T_U32;
+                    case ULONG, USIZE -> T_U64;
+                    case FLOAT -> T_F32;
+                    case DOUBLE -> T_F64;
+                    case CHARACTER -> T_CHAR;
+                    case STRING -> T_STR;
+                };
+            }
+            default ->
+            {
+                return T_VOID;
+            }
+        }
+    }
+
+    /** The IR struct of a concrete struct type. */
+    public integer structFor(integer ty)
+    {
+        integer def = types.defOf(ty);
+        if (defIrKinds.get(def) == DefIrKind.STRUCT)
+        {
+            return defIrIds.get(def);
+        }
+        List<integer> args = new List<integer>();
+        args.addAll(types.args(ty));
+        string key = def + ":" + args.toString();
+        integer? known = structInstances.get(key);
+        if (known != null)
+        {
+            return known;
+        }
+        integer id = program.structs.size();
+        structInstances.put(key, id);
+        structDefIds.add(def);
+        structDefArgs.add(args);
+        program.structs.add(new StructDef(types.display(ty)));
+        fillStruct(id);
+        return id;
+    }
+
+    /** The map of an IR struct's type parameters to its type arguments. */
+    public TypeMap structMap(integer id)
+    {
+        TypeMap map = new TypeMap();
+        List<integer> params = checked.defs.get(structDefIds.get(id)).typeParams;
+        List<integer> args = structDefArgs.get(id);
+        for (integer i = 0; i < params.size() && i < args.size(); i++)
+        {
+            map.add(params.get(i), args.get(i));
+        }
+        return map;
+    }
+
+    /** The fields of an IR struct, with its type arguments applied. */
+    public void fillStruct(integer id)
+    {
+        TypeMap saved = subst;
+        subst = structMap(id);
+        List<FieldDef> fields = new List<FieldDef>();
+        for (var f : checked.defs.get(structDefIds.get(id)).fields)
+        {
+            fields.add(new FieldDef(f.name, irType(f.ty)));
+        }
+        subst = saved;
+        program.structs.get(id).fields = fields;
+    }
+
+    /** The IR class of a concrete class type. */
+    public integer classFor(integer ty)
+    {
+        integer def = types.defOf(ty);
+        if (defIrKinds.get(def) == DefIrKind.CLASS)
+        {
+            return defIrIds.get(def);
+        }
+        List<integer> args = new List<integer>();
+        args.addAll(types.args(ty));
+        string key = def + ":" + args.toString();
+        integer? known = classInstances.get(key);
+        if (known != null)
+        {
+            return known;
+        }
+        integer id = program.classes.size();
+        classInstances.put(key, id);
+        program.classes.add(new ClassDef(types.display(ty), checked.defs.get(def).isAbstract));
+        buildClass(ty, id);
+        return id;
+    }
+
+    /** Builds a class that is not generic, once. Other definitions are left alone. */
+    public void buildPlainClass(integer def)
+    {
+        if (defIrKinds.get(def) != DefIrKind.CLASS)
+        {
+            return;
+        }
+        integer cls = defIrIds.get(def);
+        if (builtClasses.add(cls))
+        {
+            buildClass(checked.defs.get(def).ty, cls);
+        }
+    }
+
+    /** The class of the value `this` in the code being lowered. */
+    public integer thisType(integer def)
+    {
+        return concrete(checked.defs.get(def).ty);
+    }
+
+    /** A class's parent, fields (inherited first, then captures), and method tables. */
+    public void buildClass(integer ty, integer cls)
+    {
+        integer def = types.defOf(ty);
+        TypeDef info = checked.defs.get(def);
+        TypeMap map = defMap(def, ty);
+        integer parent = -1;
+        if (info.parentTy >= 0)
+        {
+            parent = classFor(substWith(info.parentTy, map));
+        }
+        // A subclass starts with its superclass's fields, so that one is built first.
+        if (info.parentTy >= 0 && types.defOf(info.parentTy) >= 0)
+        {
+            buildPlainClass(types.defOf(info.parentTy));
+        }
+        List<FieldDef> fields = new List<FieldDef>();
+        if (parent >= 0)
+        {
+            fields.addAll(program.classes.get(parent).fields);
+        }
+        TypeMap saved = subst;
+        subst = map;
+        for (var f : info.fields)
+        {
+            fields.add(new FieldDef(f.name, irType(f.ty)));
+        }
+        for (integer local : info.captures)
+        {
+            var l = checked.locals.get(local);
+            integer t = isCell(local) ? T_OBJECT : irType(l.ty);
+            fields.add(new FieldDef(l.name, t));
+        }
+        subst = saved;
+        List<integer> vtable = new List<integer>();
+        for (integer f : info.vtable)
+        {
+            vtable.add(methodFor(ty, f));
+        }
+        List<integer> interfaces = new List<integer>();
+        List<List<integer>> rows = new List<List<integer>>();
+        irItables(def, ty, interfaces, rows);
+        ClassDef out = program.classes.get(cls);
+        out.parent = parent;
+        out.fields = fields;
+        out.vtable = vtable;
+        out.itableInterfaces = interfaces;
+        out.itableSlots = rows;
+    }
+
+    /** Whether a variable lives in a heap cell: a closure captures it, and it is assigned later. */
+    public boolean isCell(integer local)
+    {
+        return checked.captured.contains(local) && checked.mutated.contains(local);
+    }
+
+    /** The copy of method `f` that runs for values of the concrete type `ty`, or -1 when abstract. */
+    public integer methodFor(integer ty, integer f)
+    {
+        FnSig sig = checked.functions.get(f);
+        if (sig.isAbstract)
+        {
+            return -1;
+        }
+        List<integer> args = sig.owner >= 0 ? ownerArgs(ty, sig.owner) : new List<integer>();
+        return func(f, args);
+    }
+
+    /** The IR class of `owner`, as seen through the value of `object` (or `this` when null). */
+    public integer ownerClass(Expr? object, integer owner)
+    {
+        return classFor(ownerInstance(object, owner));
+    }
+
+    public integer ownerStruct(Expr? object, integer owner)
+    {
+        return structFor(ownerInstance(object, owner));
+    }
+
+    public integer ownerInstance(Expr? object, integer owner)
+    {
+        integer seen = -1;
+        if (object != null)
+        {
+            seen = checked.exprTypes.getOrDefault(object, -1);
+        }
+        else
+        {
+            seen = selfTy;
+        }
+        integer fallback = checked.defs.get(owner).ty;
+        integer ty = concrete(seen >= 0 ? seen : fallback);
+        TyKind kind = types.kind(ty);
+        if (kind.tag == TyTag.NULLABLE)
+        {
+            ty = kind.inner;
+        }
+        integer instance = instanceOf(ty, owner);
+        return instance >= 0 ? instance : concrete(fallback);
+    }
+
+    /** `Object`'s IR class. */
+    public integer objectClass()
+    {
+        return defIrIds.get(0);
+    }
+
+    /** A class, interface, or struct that lynx:core declares. */
+    public integer coreDef(string name)
+    {
+        for (integer i = 0; i < checked.defs.size(); i++)
+        {
+            TypeDef d = checked.defs.get(i);
+            if (d.name == name && d.span.file == core)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** A method of lynx:core's `Task<T>`, for the task type `task`. */
+    public integer taskMethod(integer task, string name, integer params)
+    {
+        TypeDef info = checked.defs.get(coreDef("Task"));
+        List<integer> candidates = name == "Task" ? info.constructors : info.methods.get(name)
+            ?? new List<integer>();
+        for (integer f : candidates)
+        {
+            if (checked.functions.get(f).params.size() == params)
+            {
+                return methodFor(task, f);
+            }
+        }
+        return -1;
+    }
+
+    /** The IR type of a task's value: void for `Task<void>`. */
+    public integer taskValue(integer task)
+    {
+        integer t = concrete(task);
+        integer arg = types.kind(t).args.get(0);
+        TyKind kind = types.kind(arg);
+        if (kind.tag == TyTag.CLASS && kind.name == "__Void")
+        {
+            return T_VOID;
+        }
+        return irType(arg);
+    }
+
+    public integer irInterface(integer def)
+    {
+        return defIrIds.get(def);
+    }
+
+    public boolean isClass(integer def)
+    {
+        return checked.defs.get(def).kind == DefKind.CLASS;
+    }
+
+    /** Classes and interfaces: their values are references to objects. */
+    public boolean isReference(integer def)
+    {
+        return checked.defs.get(def).kind != DefKind.STRUCT;
+    }
+
+    /** A checker method table as IR, for values of the concrete type `ty`. */
+    public void irItables(integer def, integer ty, List<integer> interfaces, List<List<integer>> rows)
+    {
+        TypeDef info = checked.defs.get(def);
+        List<integer> tableInterfaces = new List<integer>();
+        tableInterfaces.addAll(info.itableInterfaces);
+        List<List<integer>> tableMethods = new List<List<integer>>();
+        tableMethods.addAll(info.itableMethods);
+        for (integer k = 0; k < tableInterfaces.size(); k++)
+        {
+            List<integer> row = new List<integer>();
+            for (integer slot : tableMethods.get(k))
+            {
+                row.add(slot >= 0 ? methodFor(ty, slot) : -1);
+            }
+            interfaces.add(irInterface(tableInterfaces.get(k)));
+            rows.add(row);
+        }
+    }
+
+    /** Fields of a class's superclasses, which come first in its objects. */
+    public integer inheritedFields(integer def)
+    {
+        integer count = 0;
+        integer current = checked.defs.get(def).parent;
+        while (current >= 0)
+        {
+            count += checked.defs.get(current).fields.size();
+            current = checked.defs.get(current).parent;
+        }
+        return count;
+    }
+
+    public integer exprType(Expr expr)
+    {
+        return irType(checked.exprTypes.get(expr)!!);
+    }
+
+    /** Whether integer arithmetic traps on overflow here. */
+    public boolean trap()
+    {
+        return overflowChecks;
+    }
+
+    /**
+     * A type's part of a mangled symbol. Struct, class, and enum names get a prefix and
+     * length, so they never look like a primitive's code or run into the next part.
+     */
+    public string typeCode(integer ty)
+    {
+        integer t = concrete(ty);
+        TyKind kind = types.kind(t);
+        switch (kind.tag)
+        {
+            case STRUCT ->
+            {
+                return withArgs(
+                    unique("S" + kind.name.length() + kind.name, kind.name, kind.id),
+                    kind.args
+                );
+            }
+            case CLASS, INTERFACE ->
+            {
+                return withArgs(
+                    unique("C" + kind.name.length() + kind.name, kind.name, kind.id),
+                    kind.args
+                );
+            }
+            case ENUM ->
+            {
+                return unique("E" + kind.name.length() + kind.name, kind.name, kind.id);
+            }
+            case ARRAY ->
+            {
+                return "A" + typeCode(kind.inner);
+            }
+            case NULLABLE ->
+            {
+                return "N" + typeCode(kind.inner);
+            }
+            case PRIMITIVE ->
+            {
+                // These share their IR type with `long` and `ulong`, but not their overloads.
+                if (kind.prim == PrimitiveKind.ISIZE)
+                {
+                    return "isize";
+                }
+                if (kind.prim == PrimitiveKind.USIZE)
+                {
+                    return "usize";
+                }
+                return irTagName(irType(t));
+            }
+            default ->
+            {
+                return "void";
+            }
+        }
+    }
+
+    /** Two modules may each declare a `Logger`: their codes add the declaration's number. */
+    private string unique(string code, string name, integer id)
+    {
+        return sharedNames.contains(name) ? code + "_" + id : code;
+    }
+
+    private string withArgs(string base, List<integer> args)
+    {
+        if (args.isEmpty())
+        {
+            return base;
+        }
+        string codes = "";
+        for (integer i = 0; i < args.size(); i++)
+        {
+            codes = codes + (i > 0 ? "_" : "") + typeCode(args.get(i));
+        }
+        return base + "G_" + codes + "_E";
+    }
+
+    /** Resets the per-function state and opens the entry block. */
+    public void beginFunction()
+    {
+        fb = new FnBuilder();
+        locals = new Map<integer, integer>();
+        loopExits.clear();
+        loopNexts.clear();
+        self = -1;
+        selfTy = -1;
+        constructor = false;
+        tries.clear();
+        cells = new Map<integer, integer>();
+        fb.block();
+    }
+
+    /**
+     * The IR signature of function `f` with type arguments `map` (`args` in order): its
+     * parameter slots, with `this` first for methods and class constructors.
+     */
+    public IrFunction signature(integer f, TypeMap map, List<integer> args)
+    {
+        FnSig sig = checked.functions.get(f);
+        TypeMap saved = subst;
+        subst = map;
+        FnDecl? decl = sig.implicit ? null : decls.get(at(sig.span))!!;
+        List<string> paramNames = new List<string>();
+        if (decl != null)
+        {
+            for (Ident p : decl.params())
+            {
+                paramNames.add(p.name);
+            }
+        }
+        List<integer> paramTypes = new List<integer>();
+        for (integer ty : sig.params)
+        {
+            paramTypes.add(irType(ty));
+        }
+        integer owner = sig.owner;
+        boolean classOwner = owner >= 0 && isClass(owner);
+        // Class constructors initialize an object that `new` allocated.
+        integer ret = sig.kind == FnKind.CONSTRUCTOR && classOwner ? T_VOID : irType(sig.ret);
+        boolean isNative = decl != null && decl.function != null
+            && hasModifier(decl.function!!.modifiers, Modifier.NATIVE);
+        string codes = "";
+        for (integer i = 0; i < sig.params.size(); i++)
+        {
+            codes = codes + (i > 0 ? "_" : "") + typeCode(sig.params.get(i));
+        }
+        string typeSuffix = "";
+        if (!args.isEmpty())
+        {
+            string argCodes = "";
+            string shown = "";
+            for (integer i = 0; i < args.size(); i++)
+            {
+                argCodes = argCodes + (i > 0 ? "_" : "") + typeCode(args.get(i));
+                shown = shown + (i > 0 ? ", " : "") + types.display(args.get(i));
+            }
+            codes = codes + "__G_" + argCodes;
+            typeSuffix = "<" + shown + ">";
+        }
+        string? ownerName = owner >= 0 ? checked.defs.get(owner).name : null;
+        // Each module's names are its own: `lxm2_helper__` and `lx_helper__` differ.
+        string tag = moduleTags.getOrDefault(sig.span.file, "");
+        string symbol = "";
+        if (sig.kind == FnKind.FUNCTION && isNative)
+        {
+            symbol = sig.name;
+        }
+        else if (ownerName != null && ownerName.contains("#"))
+        {
+            // Closure classes are numbered: `lambda#3`, `Runnable#4`.
+            string number = ownerName.substring(ownerName.indexOf("#") + 1, ownerName.length());
+            while (number.contains("#"))
+            {
+                number = number.substring(number.indexOf("#") + 1, number.length());
+            }
+            symbol = "lxc_" + number + "_" + sig.name + "__" + codes;
+        }
+        else if (sig.kind == FnKind.FUNCTION)
+        {
+            symbol = "lx" + tag + "_" + sig.name + "__" + codes;
+        }
+        else if (sig.kind == FnKind.CONSTRUCTOR)
+        {
+            symbol = "lx" + tag + "_" + ownerName!!.length() + ownerName!! + "_new__" + codes;
+        }
+        else
+        {
+            symbol = "lx" + tag + "_" + ownerName!!.length() + ownerName!! + "_" + sig.name + "__"
+                + codes;
+        }
+        string name = sig.name + typeSuffix;
+        if ((sig.kind == FnKind.METHOD || sig.kind == FnKind.STATIC) && ownerName != null)
+        {
+            name = ownerName + "." + sig.name + typeSuffix;
+        }
+        else if (sig.kind == FnKind.CONSTRUCTOR && ownerName != null)
+        {
+            name = ownerName + ".new" + typeSuffix;
+        }
+        // Every function gets its parameter slots here; bodies recreate the same slots first.
+        IrFunction function = new IrFunction(name, symbol, ret);
+        boolean takesThis = sig.kind == FnKind.METHOD
+            || (sig.kind == FnKind.CONSTRUCTOR && classOwner);
+        if (takesThis)
+        {
+            integer ty = isReference(owner) ? T_OBJECT : structType(structFor(thisType(owner)));
+            function.locals.add(new LocalDecl(ty, "this"));
+        }
+        for (integer i = 0; i < paramTypes.size(); i++)
+        {
+            string? paramName = null;
+            if (i < paramNames.size())
+            {
+                paramName = paramNames.get(i);
+            }
+            function.locals.add(new LocalDecl(paramTypes.get(i), paramName));
+        }
+        subst = saved;
+        for (integer i = 0; i < function.locals.size(); i++)
+        {
+            function.params.add(i);
+        }
+        function.isNative = isNative;
+        function.isAbstract = sig.isAbstract;
+        return function;
+    }
+
+    public integer temp(integer ty)
+    {
+        return fb.local(ty, null);
+    }
+
+    public integer constant(integer ty, IrConst value)
+    {
+        integer dst = temp(ty);
+        Inst inst = new Inst(InstKind.CONST);
+        inst.dst = dst;
+        inst.value = value;
+        fb.emit(inst);
+        return dst;
+    }
+}
+
+/** The IR type of an enum. */
+integer IrTagEnum(integer id)
+{
+    return 15 + 32 * id;
+}

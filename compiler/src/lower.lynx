@@ -1,0 +1,1267 @@
+// Lowering a checked program to IR (crates/lynx_ir/src/lower.rs): the program's order of
+// work, top-level variables, function bodies, and statements, including `try`. Then the
+// unused code is pruned (ir_prune.lynx) and the program optimized (ir_opt.lynx).
+
+import { List, Map } from "lynx:collections";
+import { TypeMap } from "./check_base.lynx";
+import { AsyncFn, asyncify } from "./ir_async.lynx";
+import { optimize } from "./ir_opt.lynx";
+import { prune } from "./ir_prune.lynx";
+import { BinOp, ClassDef, Entry, EnumDef, IrBlock, IrConst, IrFunction, IrGlobal, IrProgram, IrTag, Inst, InstKind, LocalDecl, StructDef, TermKind, Terminator, T_BOOL, T_CHAR, T_F32, T_F64, T_I32, T_OBJECT, T_STR, T_VOID, boolIrConst, charIrConst, floatIrConst, gotoTerm, intIrConst, irId, irTag, returnTerm, strIrConst, structType, throwTerm, unreachableTerm } from "./ir.lynx";
+import { int128Of } from "./int128.lynx";
+import { DefIrKind, FnDecl, PendingBody, TryFrame, at, constFor, functionDecl } from "./lower_base.lynx";
+import { LowerExprs, TypeTestOf } from "./lower_exprs.lynx";
+import { Program } from "./program.lynx";
+import { Checked, DefKind, Field, FnKind, FnSig, GlobalVar, TypeDef } from "./semantic.lynx";
+import { Diagnostic } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { Block, BlockStmt, BreakStmt, CallExpr, Catch, ConstructorDecl, ContinueStmt, Decl, DeclItem, DoWhileStmt, Expr, ExprStmt, ForEachStmt, ForStmt, FunctionDecl, Ident, IfStmt, Item, LambdaExpr, NewExpr, ReturnStmt, Stmt, SuperExpr, SwitchStmt, ThisExpr, ThrowStmt, TryStmt, TypeDecl, TypeNode, VarDecl, VarStmt, WhileStmt } from "./ast.lynx";
+
+/** The result of lowering: the program, or the problems that stopped it. */
+export class Lowered
+{
+    public IrProgram? program;
+    public List<Diagnostic> diagnostics;
+
+    public Lowered(IrProgram? program, List<Diagnostic> diagnostics)
+    {
+        this.program = program;
+        this.diagnostics = diagnostics;
+    }
+}
+
+/**
+ * Lowers a program that checked without errors, then prunes and optimizes it.
+ *
+ * @param module the parsed program
+ * @param checked what the checker found
+ * @param overflowChecks whether integer arithmetic traps on overflow (Debug builds)
+ * @return the IR, or the diagnostics of what cannot be lowered
+ */
+export Lowered lowerProgram(Program module, Checked checked, boolean overflowChecks)
+{
+    Lowerer lowerer = new Lowerer(module, checked, overflowChecks);
+    IrProgram program = lowerer.lowerAll();
+    if (!lowerer.diagnostics.isEmpty())
+    {
+        return new Lowered(null, lowerer.diagnostics);
+    }
+    return new Lowered(optimize(prune(program)), lowerer.diagnostics);
+}
+
+/**
+ * The whole lowerer: the program's order of work, functions, and statements.
+ */
+export class Lowerer extends LowerExprs
+{
+    public Lowerer(Program module, Checked checked, boolean overflowChecks)
+    {
+        super(module, checked, overflowChecks);
+    }
+
+    /** Lowers the program. */
+    public IrProgram lowerAll()
+    {
+        // Structs and classes get IR numbers of their own; generic ones get one per set of
+        // type arguments, when first used. Interfaces are one each.
+        for (integer index = 0; index < checked.defs.size(); index++)
+        {
+            TypeDef def = checked.defs.get(index);
+            boolean generic = !def.typeParams.isEmpty();
+            if (def.kind == DefKind.INTERFACE)
+            {
+                program.interfaces.add(def.name);
+                defIrKinds.add(DefIrKind.INTERFACE);
+                defIrIds.add(program.interfaces.size() - 1);
+            }
+            else if (generic)
+            {
+                defIrKinds.add(DefIrKind.GENERIC);
+                defIrIds.add(-1);
+            }
+            else if (def.kind == DefKind.STRUCT)
+            {
+                structDefIds.add(index);
+                structDefArgs.add(new List<integer>());
+                program.structs.add(new StructDef(def.name));
+                defIrKinds.add(DefIrKind.STRUCT);
+                defIrIds.add(structDefIds.size() - 1);
+            }
+            else
+            {
+                program.classes.add(new ClassDef(def.name, def.isAbstract));
+                defIrKinds.add(DefIrKind.CLASS);
+                defIrIds.add(program.classes.size() - 1);
+            }
+        }
+        integer structCount = program.structs.size();
+        for (integer index = 0; index < structCount; index++)
+        {
+            fillStruct(index);
+        }
+        for (var e : checked.enums)
+        {
+            program.enums.add(new EnumDef(e.name, e.constants));
+        }
+        // Declarations by the start of their name, which the checker recorded.
+        for (Item item : module.items)
+        {
+            if (!(item is DeclItem))
+            {
+                continue;
+            }
+            Decl decl = (item as DeclItem).decl;
+            if (decl is FunctionDecl f)
+            {
+                decls.put(at(f.name.span), functionDecl(f));
+            }
+            else if (decl is TypeDecl d)
+            {
+                memberDecls(d.members);
+            }
+        }
+        // Lambdas and the methods of anonymous classes.
+        for (Expr expr : checked.closures.keys())
+        {
+            if (expr is LambdaExpr lambda)
+            {
+                FnDecl made = new FnDecl();
+                made.lambda = lambda;
+                decls.put(at(expr.span), made);
+            }
+            else if (expr is NewExpr created && created.body != null)
+            {
+                for (Decl member : created.body!!)
+                {
+                    if (member is FunctionDecl method)
+                    {
+                        decls.put(at(method.name.span), functionDecl(method));
+                    }
+                }
+            }
+        }
+        // Signatures first, so calls can refer to any function. A generic function gets a
+        // placeholder here; its copies come after.
+        List<integer> bodies = new List<integer>();
+        for (integer index = 0; index < checked.functions.size(); index++)
+        {
+            FnSig sig = checked.functions.get(index);
+            if (!allTypeParams(index).isEmpty())
+            {
+                IrFunction placeholder = new IrFunction(sig.name, "lx__generic" + index, T_VOID);
+                placeholder.isAbstract = true;
+                program.functions.add(placeholder);
+                continue;
+            }
+            program.functions.add(signature(index, new TypeMap(), new List<integer>()));
+            FnDecl? decl = sig.implicit ? null : decls.get(at(sig.span))!!;
+            if ((sig.implicit && !sig.isAbstract) || (decl != null && decl.hasBody()))
+            {
+                bodies.add(index);
+            }
+        }
+        for (integer index = 0; index < checked.defs.size(); index++)
+        {
+            buildPlainClass(index);
+        }
+        globals();
+        // `async main` runs under a synchronous `main` that waits for its task.
+        integer mainIndex = -1;
+        integer asyncWrapper = -1;
+        boolean asyncExitCode = false;
+        for (integer index = 0; index < checked.functions.size(); index++)
+        {
+            FnSig f = checked.functions.get(index);
+            if (f.name == "main" && f.kind == FnKind.FUNCTION && f.span.file == module.file)
+            {
+                if (mainIndex < 0)
+                {
+                    mainIndex = index;
+                }
+                if (f.isAsync && asyncWrapper < 0)
+                {
+                    asyncWrapper = asyncMain(index, f.ret);
+                    asyncExitCode = asyncReturnsCode;
+                }
+            }
+        }
+        for (integer id : bodies)
+        {
+            if (diagnostics.isEmpty())
+            {
+                lowerFunction(id, id, new TypeMap());
+            }
+        }
+        while (true)
+        {
+            if (!pendingBodies.isEmpty())
+            {
+                PendingBody next = pendingBodies.removeAt(pendingBodies.size() - 1);
+                if (diagnostics.isEmpty())
+                {
+                    lowerFunction(next.f, next.id, next.map);
+                }
+            }
+            else if (!pendingGenerated.isEmpty())
+            {
+                var which = pendingGenerated.removeAt(pendingGenerated.size() - 1);
+                integer id = pendingGeneratedIds.removeAt(pendingGeneratedIds.size() - 1);
+                generate(which, id);
+            }
+            else
+            {
+                break;
+            }
+        }
+        // The exception hooks of lynx:core.
+        program.raise = coreFunction("__raise");
+        program.uncaught = coreFunction("__reportUncaught");
+        for (integer index = 0; index < checked.functions.size(); index++)
+        {
+            FnSig f = checked.functions.get(index);
+            if (f.name == "__runThread" && module.library.contains(f.span.file))
+            {
+                program.runThread = index;
+                break;
+            }
+        }
+        program.traces = overflowChecks;
+        if (mainIndex >= 0)
+        {
+            boolean takesArgs = !program.functions.get(mainIndex).params.isEmpty();
+            if (asyncWrapper >= 0)
+            {
+                program.entry = new Entry(asyncWrapper, asyncExitCode, takesArgs);
+            }
+            else
+            {
+                program.entry = new Entry(
+                    mainIndex,
+                    program.functions.get(mainIndex).ret == T_I32,
+                    takesArgs
+                );
+            }
+        }
+        return program;
+    }
+
+    private void memberDecls(List<Decl> members)
+    {
+        for (Decl member : members)
+        {
+            if (member is FunctionDecl f)
+            {
+                decls.put(at(f.name.span), functionDecl(f));
+            }
+            else if (member is ConstructorDecl c)
+            {
+                FnDecl made = new FnDecl();
+                made.constructor = c;
+                decls.put(at(c.name.span), made);
+            }
+        }
+    }
+
+    private integer coreFunction(string name)
+    {
+        for (integer index = 0; index < checked.functions.size(); index++)
+        {
+            FnSig f = checked.functions.get(index);
+            if (f.name == name && f.span.file == module.core)
+            {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    /** Whether the last `asyncMain` wrapper returns an exit code. */
+    private boolean asyncReturnsCode = false;
+
+    /** The program's real entry for `async main`: it calls `main` and waits for its task. */
+    private integer asyncMain(integer main, integer ret)
+    {
+        integer task = concrete(ret);
+        integer valueTy = taskValue(task);
+        integer wait = taskMethod(task, "wait", 0);
+        IrFunction declared = program.functions.get(main);
+        List<integer> params = new List<integer>();
+        params.addAll(declared.params);
+        IrFunction wrapper = new IrFunction("main", "lx__async_main", valueTy);
+        for (integer i = 0; i < params.size(); i++)
+        {
+            LocalDecl l = declared.locals.get(i);
+            wrapper.locals.add(new LocalDecl(l.ty, l.name));
+        }
+        wrapper.locals.add(new LocalDecl(T_OBJECT, null));
+        integer taskLocal = wrapper.locals.size() - 1;
+        // `wait()` returns `__Void` for `Task<void>`, which the wrapper does not return.
+        wrapper.locals.add(new LocalDecl(program.functions.get(wait).ret, null));
+        integer raw = wrapper.locals.size() - 1;
+        wrapper.params = params;
+        List<Inst> insts = new List<Inst>();
+        Inst first = new Inst(InstKind.CALL);
+        first.dst = taskLocal;
+        first.func = main;
+        first.args.addAll(params);
+        insts.add(first);
+        Inst second = new Inst(InstKind.CALL);
+        second.dst = raw;
+        second.func = wait;
+        second.args.add(taskLocal);
+        insts.add(second);
+        wrapper.blocks.add(new IrBlock(insts, returnTerm(valueTy != T_VOID ? raw : -1)));
+        integer id = program.functions.size();
+        program.functions.add(wrapper);
+        asyncReturnsCode = valueTy == T_I32;
+        return id;
+    }
+
+    /**
+     * Top-level variables and static fields. Constants become static initial values; other
+     * initializers run in a synthetic init function before `main`.
+     */
+    private void globals()
+    {
+        List<integer> dynamic = new List<integer>();
+        for (integer index = 0; index < checked.globals.size(); index++)
+        {
+            GlobalVar global = checked.globals.get(index);
+            integer ty = irType(global.ty);
+            IrConst? constant = null;
+            var known = global.constant;
+            if (known != null)
+            {
+                constant = constFor(known, ty);
+            }
+            // A struct without an initializer still runs its fields' initializers.
+            if (constant == null && (global.init != null || irTag(ty) == IrTag.STRUCT))
+            {
+                dynamic.add(index);
+            }
+            string tag = moduleTags.getOrDefault(global.span.file, "");
+            string symbol = "";
+            if (global.owner >= 0)
+            {
+                string owner = checked.defs.get(global.owner).name;
+                string field = global.name
+                    .substring(global.name.indexOf(".") + 1, global.name.length());
+                while (field.contains("."))
+                {
+                    field = field.substring(field.indexOf(".") + 1, field.length());
+                }
+                symbol = "lx" + tag + "_g_" + owner.length() + owner + "_" + field;
+            }
+            else
+            {
+                symbol = "lx" + tag + "_g_" + global.name;
+            }
+            program.globals.add(new IrGlobal(global.name, symbol, ty, constant));
+        }
+        // Initializers run in the order the checker worked out (Specification §19.6).
+        List<integer> sorted = new List<integer>();
+        List<integer> positions = new List<integer>();
+        for (integer g : dynamic)
+        {
+            integer position = checked.initOrder.indexOf(g);
+            if (position < 0)
+            {
+                position = 2147483647;
+            }
+            integer k = sorted.size();
+            while (k > 0 && positions.get(k - 1) > position)
+            {
+                k--;
+            }
+            sorted.insert(k, g);
+            positions.insert(k, position);
+        }
+        if (!sorted.isEmpty() && diagnostics.isEmpty())
+        {
+            beginFunction();
+            for (integer g : sorted)
+            {
+                GlobalVar global = checked.globals.get(g);
+                Expr? init = global.init;
+                integer v = init != null ? value(init) : defaultOf(global.ty);
+                Inst store = new Inst(InstKind.STORE_GLOBAL);
+                store.global = g;
+                store.src = v;
+                fb.emit(store);
+            }
+            IrFunction init = new IrFunction("<init>", "lx__init", T_VOID);
+            init.locals = fb.locals;
+            init.blocks = fb.finish(returnTerm(-1));
+            program.init = program.functions.size();
+            program.functions.add(init);
+        }
+    }
+
+    /** Lowers a function's body; the compiler writes those of `Object` and implicit constructors. */
+    @Override
+    public void lowerFunction(integer id, integer func, TypeMap map)
+    {
+        beginFunction();
+        subst = map;
+        FnSig sig = checked.functions.get(id);
+        FnDecl? decl = sig.implicit ? null : decls.get(at(sig.span))!!;
+        integer owner = sig.owner;
+        boolean classOwner = owner >= 0 && isClass(owner);
+        // The body's builder recreates the parameter slots as its first locals.
+        List<integer> params = new List<integer>();
+        for (LocalDecl l : program.functions.get(func).locals)
+        {
+            params.add(fb.local(l.ty, l.name));
+        }
+        boolean takesThis = params.size() > sig.params.size();
+        if (takesThis)
+        {
+            bindThis(sig.self, params.get(0));
+            selfTy = thisType(owner);
+        }
+        if (decl != null)
+        {
+            integer offset = takesThis ? 1 : 0;
+            List<Ident> declared = decl.params();
+            for (integer i = 0; i < declared.size(); i++)
+            {
+                Ident param = declared.get(i);
+                integer local = localBySpan.get(at(param.span))!!;
+                if (isCell(local))
+                {
+                    // A parameter that closures share moves to a cell.
+                    integer ty = fb.typeOf(params.get(i + offset));
+                    declare(local, ty, param.name);
+                    initLocal(local, params.get(i + offset));
+                }
+                else
+                {
+                    locals.put(local, params.get(i + offset));
+                }
+            }
+        }
+        // A closure's method starts by taking what the closure captured out of its object.
+        if (owner >= 0)
+        {
+            List<integer> captures = checked.defs.get(owner).captures;
+            if (!captures.isEmpty())
+            {
+                integer cls = classFor(thisType(owner));
+                integer base = inheritedFields(owner) + checked.defs.get(owner).fields.size();
+                for (integer i = 0; i < captures.size(); i++)
+                {
+                    integer local = captures.get(i);
+                    integer field = base + i;
+                    integer ty = program.classes.get(cls).fields.get(field).ty;
+                    integer slot = fb.local(ty, checked.locals.get(local).name);
+                    emitGetField(slot, params.get(0), cls, field);
+                    locals.put(local, slot);
+                    if (isCell(local))
+                    {
+                        integer valueTy = irType(checked.locals.get(local).ty);
+                        cells.put(local, cellClass(valueTy));
+                    }
+                }
+            }
+        }
+        if (decl != null && decl.lambda != null)
+        {
+            // `this` in a lambda is the enclosing method's (Specification §18.2).
+            integer captured = -1;
+            for (integer l : checked.defs.get(owner).captures)
+            {
+                if (checked.locals.get(l).name == "this")
+                {
+                    captured = l;
+                    break;
+                }
+            }
+            self = captured >= 0 ? locals.get(captured)!! : -1;
+            selfTy = captured >= 0 ? concrete(checked.locals.get(captured).ty) : -1;
+        }
+        boolean isConstructor = sig.kind == FnKind.CONSTRUCTOR;
+        boolean skipFirst = false;
+        if (isConstructor && classOwner)
+        {
+            // A class constructor runs `this(...)`, or `super(...)` (written or implicit) and
+            // then the field initializers, before the rest of its body.
+            Stmt? first = null;
+            if (decl != null)
+            {
+                Block? body = decl.body();
+                if (body != null && !body.stmts.isEmpty()
+                    && constructorCallKind(body.stmts.get(0)) >= 0)
+                {
+                    first = body.stmts.get(0);
+                }
+            }
+            boolean callsThis = first != null && constructorCallKind(first) == 0;
+            if (first != null)
+            {
+                stmt(first);
+                skipFirst = true;
+            }
+            else
+            {
+                implicitSuper(owner);
+            }
+            if (!callsThis)
+            {
+                fieldInitializers(owner);
+            }
+        }
+        else if (isConstructor)
+        {
+            // `this` starts with every field's initializer or default value.
+            integer self = structType(structFor(thisType(owner)));
+            integer slot = fb.local(self, "this");
+            integer initial = defaultOf(sig.ret);
+            emitCopy(slot, initial);
+            bindThis(sig.self, slot);
+            constructor = true;
+        }
+        LambdaExpr? lambda = decl != null ? decl.lambda : null;
+        Block? body = decl != null ? decl.body() : null;
+        if (lambda != null && lambda.bodyExpr != null)
+        {
+            integer v = lowerExpr(lambda.bodyExpr!!);
+            integer ret = program.functions.get(func).ret;
+            fb.terminate(returnTerm(ret != T_VOID ? v : -1));
+        }
+        else if (body != null)
+        {
+            for (integer i = skipFirst ? 1 : 0; i < body.stmts.size(); i++)
+            {
+                stmt(body.stmts.get(i));
+            }
+        }
+        else if (sig.kind == FnKind.METHOD)
+        {
+            // `Object.toString()`, `Object.hashCode()`, and `Object.equals(other)`, which
+            // compares identity.
+            integer self = params.get(0);
+            integer dst = -1;
+            if (sig.name == "toString")
+            {
+                dst = temp(T_STR);
+                Inst inst = new Inst(InstKind.OBJECT_TO_STRING);
+                inst.dst = dst;
+                inst.object = self;
+                fb.emit(inst);
+            }
+            else if (sig.name == "hashCode")
+            {
+                dst = temp(T_I32);
+                Inst inst = new Inst(InstKind.IDENTITY_HASH);
+                inst.dst = dst;
+                inst.object = self;
+                fb.emit(inst);
+            }
+            else
+            {
+                dst = temp(T_BOOL);
+                emitBinary(dst, BinOp.EQ, self, params.get(1), false);
+            }
+            fb.terminate(returnTerm(dst));
+        }
+        // An `async` function's body returns its task's value (Specification §21.1).
+        integer task = sig.isAsync ? concrete(sig.ret) : -1;
+        integer ret = task >= 0 ? taskValue(task) : program.functions.get(func).ret;
+        Terminator fallthrough = unreachableTerm();
+        if (constructor)
+        {
+            fallthrough = returnTerm(self);
+        }
+        else if (ret == T_VOID)
+        {
+            fallthrough = returnTerm(-1);
+        }
+        IrFunction out = program.functions.get(func);
+        out.params = params;
+        out.locals = fb.locals;
+        out.blocks = fb.finish(fallthrough);
+        if (task >= 0)
+        {
+            AsyncFn info = new AsyncFn(
+                func,
+                ret,
+                classFor(task),
+                taskMethod(task, "Task", 0),
+                taskMethod(task, "complete", ret != T_VOID ? 1 : 0),
+                taskMethod(task, "fail", 1),
+                irInterface(coreDef("__Resumable")),
+                objectClass()
+            );
+            asyncify(program, info);
+        }
+        subst = new TypeMap();
+    }
+
+    /** 1 for a `super(...)` statement, 0 for `this(...)`, -1 for others. */
+    private integer constructorCallKind(Stmt stmt)
+    {
+        if (stmt is ExprStmt statement && statement.expr is CallExpr call)
+        {
+            if (call.callee is SuperExpr)
+            {
+                return 1;
+            }
+            if (call.callee is ThisExpr)
+            {
+                return 0;
+            }
+        }
+        return -1;
+    }
+
+    /** The superclass constructor without parameters, called on `this`. */
+    private void implicitSuper(integer owner)
+    {
+        integer parent = checked.defs.get(owner).parent;
+        if (parent < 0)
+        {
+            return;
+        }
+        List<integer> args = ownerArgs(thisType(owner), parent);
+        integer constructor = -1;
+        for (integer c : checked.defs.get(parent).constructors)
+        {
+            if (checked.functions.get(c).params.isEmpty())
+            {
+                constructor = c;
+                break;
+            }
+        }
+        integer f = func(constructor, args);
+        emitCall(-1, f, one(self));
+    }
+
+    /** Stores each field's initializer, or its type's default, into a new object. */
+    private void fieldInitializers(integer owner)
+    {
+        integer base = inheritedFields(owner);
+        integer cls = classFor(thisType(owner));
+        List<Field> fields = checked.defs.get(owner).fields;
+        for (integer index = 0; index < fields.size(); index++)
+        {
+            var field = fields.get(index);
+            Expr? init = field.init;
+            integer v = -1;
+            if (init != null)
+            {
+                v = value(init);
+            }
+            else if (hasDefaultTy(field.ty))
+            {
+                v = defaultOf(field.ty);
+            }
+            else
+            {
+                continue;
+            }
+            emitPutField(self, cls, base + index, v);
+        }
+    }
+
+    private void bindThis(integer sema, integer slot)
+    {
+        self = slot;
+        if (sema >= 0)
+        {
+            locals.put(sema, slot);
+        }
+    }
+
+    /** A type's default value (Specification §4.6). */
+    @Override
+    public integer defaultOf(integer ty)
+    {
+        integer ir = irType(ty);
+        if (types.kind(ty).tag == TyTag.NULLABLE)
+        {
+            integer dst = temp(ir);
+            emitNull(dst);
+            return dst;
+        }
+        switch (irTag(ir))
+        {
+            case STRUCT ->
+            {
+                // Initializers are written in the struct's own type parameters.
+                integer s = irId(ir);
+                TypeMap saved = subst;
+                subst = structMap(s);
+                List<integer> values = new List<integer>();
+                for (var field : checked.defs.get(structDefIds.get(s)).fields)
+                {
+                    Expr? init = field.init;
+                    values.add(init != null ? value(init) : defaultOf(field.ty));
+                }
+                subst = saved;
+                integer dst = temp(ir);
+                Inst made = new Inst(InstKind.STRUCT);
+                made.dst = dst;
+                made.args = values;
+                fb.emit(made);
+                return dst;
+            }
+            case BOOL ->
+            {
+                return constant(ir, boolIrConst(false));
+            }
+            case F32, F64 ->
+            {
+                return constant(ir, floatIrConst(0.0));
+            }
+            case CHAR ->
+            {
+                return constant(ir, charIrConst(0));
+            }
+            case STR ->
+            {
+                return constant(ir, strIrConst(""));
+            }
+            default ->
+            {
+                return constant(ir, intIrConst(int128Of(0L)));
+            }
+        }
+    }
+
+    @Override
+    public void block(Block block)
+    {
+        for (Stmt s : block.stmts)
+        {
+            stmt(s);
+        }
+    }
+
+    private void pushLoop(integer exit, integer next)
+    {
+        loopExits.add(exit);
+        loopNexts.add(next);
+    }
+
+    private void popLoop()
+    {
+        loopExits.removeAt(loopExits.size() - 1);
+        loopNexts.removeAt(loopNexts.size() - 1);
+    }
+
+    private void stmt(Stmt id)
+    {
+        if (id is BlockStmt blockStmt)
+        {
+            block(blockStmt.block);
+        }
+        else if (id is VarStmt varStmt)
+        {
+            localVar(varStmt.decl);
+        }
+        else if (id is IfStmt ifStmt)
+        {
+            integer cond = value(ifStmt.cond);
+            integer thenBlock = fb.block();
+            integer elseBlock = fb.block();
+            integer join = fb.block();
+            branch(cond, thenBlock, elseBlock);
+            fb.switchTo(thenBlock);
+            stmt(ifStmt.then);
+            jump(join);
+            fb.switchTo(elseBlock);
+            Stmt? otherwise = ifStmt.otherwise;
+            if (otherwise != null)
+            {
+                stmt(otherwise);
+            }
+            jump(join);
+            fb.switchTo(join);
+        }
+        else if (id is WhileStmt whileStmt)
+        {
+            integer head = fb.block();
+            integer body = fb.block();
+            integer exit = fb.block();
+            jump(head);
+            fb.switchTo(head);
+            integer cond = value(whileStmt.cond);
+            branch(cond, body, exit);
+            fb.switchTo(body);
+            pushLoop(exit, head);
+            stmt(whileStmt.body);
+            popLoop();
+            jump(head);
+            fb.switchTo(exit);
+        }
+        else if (id is DoWhileStmt doWhile)
+        {
+            integer body = fb.block();
+            integer condBlock = fb.block();
+            integer exit = fb.block();
+            jump(body);
+            fb.switchTo(body);
+            pushLoop(exit, condBlock);
+            stmt(doWhile.body);
+            popLoop();
+            jump(condBlock);
+            fb.switchTo(condBlock);
+            integer cond = value(doWhile.cond);
+            branch(cond, body, exit);
+            fb.switchTo(exit);
+        }
+        else if (id is ForStmt forStmt)
+        {
+            VarDecl? initVar = forStmt.initVar;
+            List<Expr>? initExprs = forStmt.initExprs;
+            if (initVar != null)
+            {
+                localVar(initVar);
+            }
+            else if (initExprs != null)
+            {
+                for (Expr expr : initExprs)
+                {
+                    lowerExpr(expr);
+                }
+            }
+            integer head = fb.block();
+            integer body = fb.block();
+            integer step = fb.block();
+            integer exit = fb.block();
+            jump(head);
+            fb.switchTo(head);
+            Expr? cond = forStmt.cond;
+            if (cond != null)
+            {
+                integer c = value(cond);
+                branch(c, body, exit);
+            }
+            else
+            {
+                jump(body);
+            }
+            fb.switchTo(body);
+            pushLoop(exit, step);
+            stmt(forStmt.body);
+            popLoop();
+            jump(step);
+            fb.switchTo(step);
+            for (Expr expr : forStmt.update)
+            {
+                lowerExpr(expr);
+            }
+            jump(head);
+            fb.switchTo(exit);
+        }
+        else if (id is ReturnStmt returnStmt)
+        {
+            integer v = -1;
+            Expr? returned = returnStmt.value;
+            if (returned != null)
+            {
+                v = value(returned);
+            }
+            else if (constructor)
+            {
+                v = self;
+            }
+            leaveTries(0);
+            if (!fb.isTerminated())
+            {
+                fb.terminate(returnTerm(v));
+            }
+        }
+        else if (id is BreakStmt)
+        {
+            integer target = loopExits.size() - 1;
+            leaveTriesToLoop(target);
+            jump(loopExits.get(target));
+        }
+        else if (id is ContinueStmt)
+        {
+            integer target = loopNexts.size() - 1;
+            while (loopNexts.get(target) < 0)
+            {
+                target--;
+            }
+            leaveTriesToLoop(target);
+            jump(loopNexts.get(target));
+        }
+        else if (id is ThrowStmt throwStmt)
+        {
+            integer v = value(throwStmt.value);
+            fb.terminate(throwTerm(v));
+        }
+        else if (id is TryStmt attempt)
+        {
+            tryStatement(attempt);
+        }
+        else if (id is SwitchStmt switchStmt)
+        {
+            lowerSwitch(switchStmt.switchBody, -1);
+        }
+        else if (id is ForEachStmt forEach)
+        {
+            forEachStatement(forEach);
+        }
+        else if (id is ExprStmt exprStmt)
+        {
+            lowerExpr(exprStmt.expr);
+        }
+    }
+
+    private void forEachStatement(ForEachStmt loop)
+    {
+        integer array = value(loop.iterable);
+        integer local = localBySpan.get(at(loop.name.span))!!;
+        integer ty = irType(checked.locals.get(local).ty);
+        declare(local, ty, loop.name.name);
+        if (irTag(fb.typeOf(array)) != IrTag.ARRAY)
+        {
+            forEachIterable(loop.iterable, array, local, ty, loop.body);
+            return;
+        }
+        integer len = temp(T_I32);
+        emitArrayLength(len, array);
+        integer index = intConst(T_I32, 0L);
+        integer head = fb.block();
+        integer body = fb.block();
+        integer step = fb.block();
+        integer exit = fb.block();
+        jump(head);
+        fb.switchTo(head);
+        integer more = temp(T_BOOL);
+        emitBinary(more, BinOp.LT, index, len, false);
+        branch(more, body, exit);
+        fb.switchTo(body);
+        integer element = temp(program.arrays.get(irId(fb.typeOf(array))));
+        emitArrayGet(element, array, index);
+        element = convert(element, ty);
+        initLocal(local, element);
+        pushLoop(exit, step);
+        stmt(loop.body);
+        popLoop();
+        jump(step);
+        fb.switchTo(step);
+        integer oneValue = intConst(T_I32, 1L);
+        emitBinary(index, BinOp.ADD, index, oneValue, false);
+        jump(head);
+        fb.switchTo(exit);
+    }
+
+    /** A method of a lynx:core interface. */
+    private integer coreMethod(string iface, string name)
+    {
+        for (integer d = 0; d < checked.defs.size(); d++)
+        {
+            TypeDef def = checked.defs.get(d);
+            if (def.name == iface && def.span.file == core)
+            {
+                return def.methods.get(name)!!.get(0);
+            }
+        }
+        return -1;
+    }
+
+    /** `for (T x : iterable)` over an `Iterable<T>` (Specification §16.2). */
+    private void forEachIterable(Expr expr, integer iterable, integer variable, integer ty, Stmt body)
+    {
+        integer iteratorFn = coreMethod("Iterable", "iterator");
+        integer hasNextFn = coreMethod("Iterator", "hasNext");
+        integer nextFn = coreMethod("Iterator", "next");
+        integer iterableTy = concrete(checked.exprTypes.get(expr)!!);
+        TyKind kind = types.kind(iterableTy);
+        if (kind.tag == TyTag.NULLABLE)
+        {
+            iterableTy = kind.inner;
+        }
+        integer iterator = callMethod(iterable, iterableTy, iteratorFn, new List<integer>());
+        // The iterator is an object: `Iterator<T>` is an interface.
+        integer iteratorDef = checked.functions.get(iteratorFn).ret;
+        integer iterableDef = checked.functions.get(iteratorFn).owner;
+        integer instance = instanceOf(iterableTy, iterableDef);
+        TypeMap map = instance >= 0 ? defMap(iterableDef, instance) : new TypeMap();
+        integer iteratorTy = substWith(iteratorDef, map);
+        integer head = fb.block();
+        integer loop = fb.block();
+        integer exit = fb.block();
+        jump(head);
+        fb.switchTo(head);
+        integer more = callMethod(iterator, iteratorTy, hasNextFn, new List<integer>());
+        branch(more, loop, exit);
+        fb.switchTo(loop);
+        integer element = callMethod(iterator, iteratorTy, nextFn, new List<integer>());
+        element = convert(element, ty);
+        initLocal(variable, element);
+        pushLoop(exit, head);
+        stmt(body);
+        popLoop();
+        jump(head);
+        fb.switchTo(exit);
+    }
+
+    /** Calls interface method `method` on `receiver`, a value of the concrete type `receiverTy`. */
+    private integer callMethod(integer receiver, integer receiverTy, integer method, List<integer> args)
+    {
+        FnSig sig = checked.functions.get(method);
+        integer owner = sig.owner;
+        List<integer> ownerArgList = ownerArgs(receiverTy, owner);
+        integer instance = func(method, ownerArgList);
+        integer ret = program.functions.get(instance).ret;
+        integer dst = ret != T_VOID ? temp(ret) : -1;
+        List<integer> operands = one(receiver);
+        operands.addAll(args);
+        TyKind kind = types.kind(receiverTy);
+        if (kind.tag == TyTag.STRUCT)
+        {
+            TypeDef info = checked.defs.get(kind.id);
+            integer row = info.itableInterfaces.indexOf(owner);
+            integer implementation = info.itableMethods.get(row).get(sig.slot);
+            integer f = methodFor(receiverTy, implementation);
+            if (f < 0)
+            {
+                return -1;
+            }
+            emitCall(dst, f, operands);
+        }
+        else
+        {
+            emitCallInterface(dst, irInterface(owner), sig.slot, operands);
+        }
+        return dst;
+    }
+
+    private void localVar(VarDecl decl)
+    {
+        integer local = localBySpan.get(at(decl.name.span))!!;
+        integer ty = irType(checked.locals.get(local).ty);
+        declare(local, ty, decl.name.name);
+        Expr? init = decl.init;
+        integer v = init != null ? value(init) : -1;
+        initLocal(local, v);
+    }
+
+    /** Leaves the `try` statements entered after loop `target` began, for `break` and `continue`. */
+    private void leaveTriesToLoop(integer target)
+    {
+        integer keep = tries.size();
+        for (integer i = 0; i < tries.size(); i++)
+        {
+            if (tries.get(i).loops > target)
+            {
+                keep = i;
+                break;
+            }
+        }
+        leaveTries(keep);
+    }
+
+    /**
+     * Runs what leaving the innermost `try` statements needs, down to `keep` statements:
+     * popping their handlers and running their `finally` blocks or closing resources.
+     */
+    private void leaveTries(integer keep)
+    {
+        integer index = tries.size();
+        while (index > keep && !fb.isTerminated())
+        {
+            index--;
+            TryFrame frame = tries.get(index);
+            if (frame.isProtected)
+            {
+                emitKind(InstKind.TRY_EXIT);
+            }
+            Block? finallyBlock = frame.finallyBlock;
+            if (finallyBlock != null || frame.close >= 0)
+            {
+                // The cleanup runs outside the statements being left.
+                List<TryFrame> inner = new List<TryFrame>();
+                while (tries.size() > index)
+                {
+                    inner.insert(0, tries.removeAt(tries.size() - 1));
+                }
+                if (finallyBlock != null)
+                {
+                    block(finallyBlock);
+                }
+                else
+                {
+                    close(frame.close);
+                }
+                tries.addAll(inner);
+            }
+        }
+    }
+
+    /** `resource.close()`, through the `Closeable` interface. */
+    private void close(integer slot)
+    {
+        integer closeable = -1;
+        for (integer i = 0; i < checked.defs.size(); i++)
+        {
+            TypeDef d = checked.defs.get(i);
+            if (d.name == "Closeable" && d.kind == DefKind.INTERFACE)
+            {
+                closeable = i;
+                break;
+            }
+        }
+        integer method = checked.defs.get(closeable).vtable.get(0);
+        integer slotNumber = checked.functions.get(method).slot;
+        integer resource = temp(fb.typeOf(slot));
+        emitCopy(resource, slot);
+        resource = convert(resource, T_OBJECT);
+        emitCallInterface(-1, irInterface(closeable), slotNumber, one(resource));
+    }
+
+    private TryFrame frame(Block? finallyBlock, integer close)
+    {
+        TryFrame made = new TryFrame(loopExits.size(), true);
+        made.finallyBlock = finallyBlock;
+        made.close = close;
+        return made;
+    }
+
+    /**
+     * `try`/`catch`/`finally` (Specification §20.1). The body runs in a protected region;
+     * its handler tries the catch clauses in order, and rethrows when none matches.
+     */
+    private void tryStatement(TryStmt attempt)
+    {
+        integer after = fb.block();
+        Block? finallyBlock = attempt.finallyBlock;
+        if (attempt.catches.isEmpty() && finallyBlock == null)
+        {
+            resources(attempt.resources, 0, attempt.body);
+            jump(after);
+            fb.switchTo(after);
+            return;
+        }
+        integer handler = fb.block();
+        emitTryEnter(handler);
+        tries.add(frame(finallyBlock, -1));
+        resources(attempt.resources, 0, attempt.body);
+        tries.removeAt(tries.size() - 1);
+        if (!fb.isTerminated())
+        {
+            emitKind(InstKind.TRY_EXIT);
+            if (finallyBlock != null)
+            {
+                block(finallyBlock);
+            }
+            jump(after);
+        }
+        fb.switchTo(handler);
+        integer exception = temp(T_OBJECT);
+        Inst caught = new Inst(InstKind.CATCH_VALUE);
+        caught.dst = exception;
+        fb.emit(caught);
+        for (Catch c : attempt.catches)
+        {
+            integer matched = fb.block();
+            integer next = fb.block();
+            for (TypeNode written : c.types)
+            {
+                integer target = checked.resolvedTypes.get(written)!!;
+                TypeTestOf test = typeTest(target);
+                integer matches = temp(T_BOOL);
+                emitTest(InstKind.INSTANCE_OF, matches, exception, test);
+                integer other = fb.block();
+                branch(matches, matched, other);
+                fb.switchTo(other);
+            }
+            jump(next);
+            fb.switchTo(matched);
+            integer local = localBySpan.get(at(c.name.span))!!;
+            declare(local, T_OBJECT, c.name.name);
+            initLocal(local, exception);
+            if (finallyBlock != null)
+            {
+                // An exception in the catch still runs `finally`, then goes on.
+                integer inner = fb.block();
+                emitTryEnter(inner);
+                tries.add(frame(finallyBlock, -1));
+                block(c.body);
+                tries.removeAt(tries.size() - 1);
+                if (!fb.isTerminated())
+                {
+                    emitKind(InstKind.TRY_EXIT);
+                    block(finallyBlock);
+                    jump(after);
+                }
+                fb.switchTo(inner);
+                integer again = temp(T_OBJECT);
+                Inst caughtAgain = new Inst(InstKind.CATCH_VALUE);
+                caughtAgain.dst = again;
+                fb.emit(caughtAgain);
+                block(finallyBlock);
+                if (!fb.isTerminated())
+                {
+                    fb.terminate(throwTerm(again));
+                }
+            }
+            else
+            {
+                block(c.body);
+                jump(after);
+            }
+            fb.switchTo(next);
+        }
+        // No clause matched: run `finally`, then the exception goes on.
+        if (finallyBlock != null)
+        {
+            block(finallyBlock);
+        }
+        if (!fb.isTerminated())
+        {
+            fb.terminate(throwTerm(exception));
+        }
+        fb.switchTo(after);
+    }
+
+    /**
+     * Try-with-resources (Specification §20.5): each resource is closed when the code after
+     * it leaves, in reverse order.
+     */
+    private void resources(List<VarDecl> declared, integer from, Block body)
+    {
+        if (from >= declared.size())
+        {
+            block(body);
+            return;
+        }
+        VarDecl first = declared.get(from);
+        localVar(first);
+        integer slot = locals.get(localBySpan.get(at(first.name.span))!!)!!;
+        integer handler = fb.block();
+        integer after = fb.block();
+        emitTryEnter(handler);
+        tries.add(frame(null, slot));
+        this.resources(declared, from + 1, body);
+        tries.removeAt(tries.size() - 1);
+        if (!fb.isTerminated())
+        {
+            emitKind(InstKind.TRY_EXIT);
+            close(slot);
+            jump(after);
+        }
+        fb.switchTo(handler);
+        integer exception = temp(T_OBJECT);
+        Inst caught = new Inst(InstKind.CATCH_VALUE);
+        caught.dst = exception;
+        fb.emit(caught);
+        integer quiet = fb.block();
+        emitTryEnter(quiet);
+        close(slot);
+        emitKind(InstKind.TRY_EXIT);
+        fb.terminate(throwTerm(exception));
+        fb.switchTo(quiet);
+        integer ignored = temp(T_OBJECT);
+        Inst caughtQuiet = new Inst(InstKind.CATCH_VALUE);
+        caughtQuiet.dst = ignored;
+        fb.emit(caughtQuiet);
+        fb.terminate(throwTerm(exception));
+        fb.switchTo(after);
+    }
+}

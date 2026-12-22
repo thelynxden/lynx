@@ -1,0 +1,833 @@
+// The Lynx intermediate representation (docs/TASKS.md T4.1), after crates/lynx_ir/src/ir.rs.
+//
+// Typed and non-SSA: every value lives in a function-local slot (`%n`), and functions are
+// lists of basic blocks that end in a terminator. Spans for debug information are not
+// kept: only the text form (ir_print.lynx) is produced.
+
+import { List, Set } from "lynx:collections";
+import { Int128 } from "./int128.lynx";
+
+/**
+ * The kinds of IR value type. A type is an integer: its tag's ordinal plus 32 times the
+ * number of its struct, enum, array, or option type.
+ */
+export enum IrTag
+{
+    VOID,
+    BOOL,
+    I8,
+    I16,
+    I32,
+    I64,
+    U8,
+    U16,
+    U32,
+    U64,
+    F32,
+    F64,
+    /** A Unicode scalar value. */
+    CHAR,
+    /** An immutable UTF-8 string. */
+    STR,
+    /** A struct value, stored inline. */
+    STRUCT,
+    /** An enum value: its constant's ordinal. */
+    ENUM,
+    /** A reference to an object. */
+    OBJECT,
+    /** A reference to an array. */
+    ARRAY,
+    /** A nullable value type: the value and a presence flag. */
+    OPTION
+}
+
+export final integer T_VOID = 0;
+export final integer T_BOOL = 1;
+export final integer T_I8 = 2;
+export final integer T_I16 = 3;
+export final integer T_I32 = 4;
+export final integer T_I64 = 5;
+export final integer T_U8 = 6;
+export final integer T_U16 = 7;
+export final integer T_U32 = 8;
+export final integer T_U64 = 9;
+export final integer T_F32 = 10;
+export final integer T_F64 = 11;
+export final integer T_CHAR = 12;
+export final integer T_STR = 13;
+export final integer T_OBJECT = 16;
+
+/** The tag of a type. */
+export IrTag irTag(integer ty)
+{
+    return IrTag.values()[ty % 32];
+}
+
+/** The struct, enum, array, or option number of a type. */
+export integer irId(integer ty)
+{
+    return ty / 32;
+}
+
+export integer structType(integer id)
+{
+    return IrTag.STRUCT.ordinal() + 32 * id;
+}
+
+export integer enumIrType(integer id)
+{
+    return IrTag.ENUM.ordinal() + 32 * id;
+}
+
+export integer arrayType(integer id)
+{
+    return IrTag.ARRAY.ordinal() + 32 * id;
+}
+
+export integer optionType(integer id)
+{
+    return IrTag.OPTION.ordinal() + 32 * id;
+}
+
+export boolean isArrayType(integer ty)
+{
+    return irTag(ty) == IrTag.ARRAY;
+}
+
+/** Bit width of an integer type, or 0 for other types. */
+export integer intBits(integer ty)
+{
+    return switch (irTag(ty))
+    {
+        case I8, U8 -> 8;
+        case I16, U16 -> 16;
+        case I32, U32 -> 32;
+        case I64, U64 -> 64;
+        default -> 0;
+    };
+}
+
+export boolean isSignedInt(integer ty)
+{
+    IrTag tag = irTag(ty);
+    return tag == IrTag.I8 || tag == IrTag.I16 || tag == IrTag.I32 || tag == IrTag.I64;
+}
+
+export boolean isIntType(integer ty)
+{
+    return intBits(ty) > 0;
+}
+
+export boolean isFloatType(integer ty)
+{
+    return ty == T_F32 || ty == T_F64;
+}
+
+/** The name of a type's kind, as the IR text shows it. */
+export string irTagName(integer ty)
+{
+    return irTag(ty).name().toLowerCase();
+}
+
+export enum ConstKind
+{
+    INT,
+    FLOAT,
+    BOOL,
+    CHAR,
+    STR
+}
+
+/** A constant value. */
+export class IrConst
+{
+    public ConstKind kind;
+    public Int128 intValue = Int128 { hi: 0L, lo: 0uL };
+    public double floatValue = 0.0;
+    public boolean boolValue = false;
+    public integer charValue = 0;
+    public string text = "";
+
+    public IrConst(ConstKind kind)
+    {
+        this.kind = kind;
+    }
+}
+
+export IrConst intIrConst(Int128 value)
+{
+    IrConst c = new IrConst(ConstKind.INT);
+    c.intValue = value;
+    return c;
+}
+
+export IrConst floatIrConst(double value)
+{
+    IrConst c = new IrConst(ConstKind.FLOAT);
+    c.floatValue = value;
+    return c;
+}
+
+export IrConst boolIrConst(boolean value)
+{
+    IrConst c = new IrConst(ConstKind.BOOL);
+    c.boolValue = value;
+    return c;
+}
+
+export IrConst charIrConst(integer value)
+{
+    IrConst c = new IrConst(ConstKind.CHAR);
+    c.charValue = value;
+    return c;
+}
+
+export IrConst strIrConst(string value)
+{
+    IrConst c = new IrConst(ConstKind.STR);
+    c.text = value;
+    return c;
+}
+
+export enum UnOp
+{
+    NEG,
+    NOT,
+    BIT_NOT
+}
+
+export enum BinOp
+{
+    ADD,
+    SUB,
+    MUL,
+    DIV,
+    REM,
+    BIT_AND,
+    BIT_OR,
+    BIT_XOR,
+    /** The shift count is masked to the operand's bit width. */
+    SHL,
+    /** Arithmetic for signed operands, logical for unsigned ones. */
+    SHR,
+    EQ,
+    NE,
+    LT,
+    LE,
+    GT,
+    GE
+}
+
+export string binOpName(BinOp op)
+{
+    return switch (op)
+    {
+        case ADD -> "add";
+        case SUB -> "sub";
+        case MUL -> "mul";
+        case DIV -> "div";
+        case REM -> "rem";
+        case BIT_AND -> "and";
+        case BIT_OR -> "or";
+        case BIT_XOR -> "xor";
+        case SHL -> "shl";
+        case SHR -> "shr";
+        case EQ -> "eq";
+        case NE -> "ne";
+        case LT -> "lt";
+        case LE -> "le";
+        case GT -> "gt";
+        case GE -> "ge";
+    };
+}
+
+/** String methods; the receiver is the first argument. */
+export enum StrOp
+{
+    LENGTH,
+    IS_EMPTY,
+    TRIM,
+    TO_UPPER_CASE,
+    TO_LOWER_CASE,
+    CONTAINS,
+    STARTS_WITH,
+    ENDS_WITH,
+    INDEX_OF,
+    SUBSTRING,
+    COMPARE_TO
+}
+
+export string strOpName(StrOp op)
+{
+    return switch (op)
+    {
+        case LENGTH -> "length";
+        case IS_EMPTY -> "is_empty";
+        case TRIM -> "trim";
+        case TO_UPPER_CASE -> "to_upper";
+        case TO_LOWER_CASE -> "to_lower";
+        case CONTAINS -> "contains";
+        case STARTS_WITH -> "starts_with";
+        case ENDS_WITH -> "ends_with";
+        case INDEX_OF -> "index_of";
+        case SUBSTRING -> "substring";
+        case COMPARE_TO -> "compare";
+    };
+}
+
+/** The result type of a string method. */
+export integer strOpResult(StrOp op)
+{
+    return switch (op)
+    {
+        case LENGTH, INDEX_OF, COMPARE_TO -> T_I32;
+        case IS_EMPTY, CONTAINS, STARTS_WITH, ENDS_WITH -> T_BOOL;
+        case TRIM, TO_UPPER_CASE, TO_LOWER_CASE, SUBSTRING -> T_STR;
+    };
+}
+
+/** The kinds of instruction (crates/lynx_ir/src/ir.rs `Inst`). */
+export enum InstKind
+{
+    CONST,
+    COPY,
+    UNARY,
+    BINARY,
+    CONVERT,
+    TO_STRING,
+    CONCAT,
+    STR_OP,
+    PRINT,
+    CALL,
+    LOAD_GLOBAL,
+    STRUCT,
+    FIELD,
+    SET_FIELD,
+    NEW,
+    GET_FIELD,
+    PUT_FIELD,
+    CALL_VIRTUAL,
+    CALL_INTERFACE,
+    OBJECT_TO_STRING,
+    IDENTITY_HASH,
+    HASH,
+    STRING_CHARS,
+    CHECKED_BINARY,
+    INSTANCE_OF,
+    CHECK_CAST,
+    NEW_ARRAY,
+    ARRAY_GET,
+    ARRAY_SET,
+    ARRAY_LENGTH,
+    NULL,
+    IS_NULL,
+    WRAP,
+    UNWRAP,
+    CHECK_NULL,
+    TRY_ENTER,
+    TRY_EXIT,
+    CATCH_VALUE,
+    TYPE_NAME,
+    STACK_TRACE,
+    STORE_GLOBAL,
+    AWAIT
+}
+
+/**
+ * An instruction. Which fields matter depends on its kind, as in the Rust `Inst`; locals
+ * and other numbers that are absent are -1.
+ */
+export class Inst
+{
+    public InstKind kind;
+    public integer dst = -1;
+    public integer src = -1;
+    public integer lhs = -1;
+    public integer rhs = -1;
+    /** Call arguments, struct fields, and string method operands. */
+    public List<integer> args = new List<integer>();
+    public IrConst? value = null;
+    public UnOp unOp = UnOp.NEG;
+    public BinOp binOp = BinOp.ADD;
+    public StrOp strOp = StrOp.LENGTH;
+    /** Integer overflow traps (Debug) instead of wrapping. */
+    public boolean trap = false;
+    public boolean newline = false;
+    public boolean error = false;
+    public integer func = -1;
+    public integer global = -1;
+    public integer cls = -1;
+    public integer field = -1;
+    public integer slot = -1;
+    /** The method a virtual call names, or -1. */
+    public integer method = -1;
+    public integer iface = -1;
+    /** A type test: of an interface (`testInterface`) or a class, by number. */
+    public boolean testInterface = false;
+    public integer testId = -1;
+    public integer object = -1;
+    public integer array = -1;
+    public integer index = -1;
+    public integer len = -1;
+    public integer task = -1;
+    public integer overflowed = -1;
+    public integer handler = -1;
+    public integer isDone = -1;
+    public integer result = -1;
+    public integer then = -1;
+
+    public Inst(InstKind kind)
+    {
+        this.kind = kind;
+    }
+
+    /** A copy that shares nothing that can change. */
+    public Inst copy()
+    {
+        Inst c = new Inst(kind);
+        c.dst = dst;
+        c.src = src;
+        c.lhs = lhs;
+        c.rhs = rhs;
+        c.args.addAll(args);
+        c.value = value;
+        c.unOp = unOp;
+        c.binOp = binOp;
+        c.strOp = strOp;
+        c.trap = trap;
+        c.newline = newline;
+        c.error = error;
+        c.func = func;
+        c.global = global;
+        c.cls = cls;
+        c.field = field;
+        c.slot = slot;
+        c.method = method;
+        c.iface = iface;
+        c.testInterface = testInterface;
+        c.testId = testId;
+        c.object = object;
+        c.array = array;
+        c.index = index;
+        c.len = len;
+        c.task = task;
+        c.overflowed = overflowed;
+        c.handler = handler;
+        c.isDone = isDone;
+        c.result = result;
+        c.then = then;
+        return c;
+    }
+}
+
+export enum TermKind
+{
+    GOTO,
+    BRANCH,
+    RETURN,
+    THROW,
+    UNREACHABLE
+}
+
+/** The end of a block. */
+export class Terminator
+{
+    public TermKind kind;
+    /** The block a `goto` goes to. */
+    public integer target = -1;
+    public integer cond = -1;
+    public integer then = -1;
+    public integer otherwise = -1;
+    /** What `return` returns (-1 for nothing), or what `throw` throws. */
+    public integer value = -1;
+
+    public Terminator(TermKind kind)
+    {
+        this.kind = kind;
+    }
+
+    public Terminator copy()
+    {
+        Terminator t = new Terminator(kind);
+        t.target = target;
+        t.cond = cond;
+        t.then = then;
+        t.otherwise = otherwise;
+        t.value = value;
+        return t;
+    }
+
+    public boolean same(Terminator other)
+    {
+        return kind == other.kind && target == other.target && cond == other.cond
+            && then == other.then && otherwise == other.otherwise && value == other.value;
+    }
+}
+
+export Terminator gotoTerm(integer target)
+{
+    Terminator t = new Terminator(TermKind.GOTO);
+    t.target = target;
+    return t;
+}
+
+export Terminator branchTerm(integer cond, integer then, integer otherwise)
+{
+    Terminator t = new Terminator(TermKind.BRANCH);
+    t.cond = cond;
+    t.then = then;
+    t.otherwise = otherwise;
+    return t;
+}
+
+export Terminator returnTerm(integer value)
+{
+    Terminator t = new Terminator(TermKind.RETURN);
+    t.value = value;
+    return t;
+}
+
+export Terminator throwTerm(integer value)
+{
+    Terminator t = new Terminator(TermKind.THROW);
+    t.value = value;
+    return t;
+}
+
+export Terminator unreachableTerm()
+{
+    return new Terminator(TermKind.UNREACHABLE);
+}
+
+export class IrBlock
+{
+    public List<Inst> insts;
+    public Terminator terminator;
+
+    public IrBlock(List<Inst> insts, Terminator terminator)
+    {
+        this.insts = insts;
+        this.terminator = terminator;
+    }
+
+    public IrBlock copy()
+    {
+        List<Inst> list = new List<Inst>();
+        for (Inst inst : insts)
+        {
+            list.add(inst.copy());
+        }
+        return new IrBlock(list, terminator.copy());
+    }
+}
+
+export class LocalDecl
+{
+    public integer ty;
+    /** The source name, for locals that are Lynx variables or parameters. */
+    public string? name;
+
+    public LocalDecl(integer ty, string? name)
+    {
+        this.ty = ty;
+        this.name = name;
+    }
+}
+
+export class IrFunction
+{
+    /** The Lynx name, for dumps. */
+    public string name;
+    /** The linker symbol. */
+    public string symbol;
+    public List<integer> params = new List<integer>();
+    public integer ret;
+    public List<LocalDecl> locals = new List<LocalDecl>();
+    /** Empty for `native` and abstract functions. Block 0 is the entry. */
+    public List<IrBlock> blocks = new List<IrBlock>();
+    public boolean isNative = false;
+    public boolean isAbstract = false;
+
+    public IrFunction(string name, string symbol, integer ret)
+    {
+        this.name = name;
+        this.symbol = symbol;
+        this.ret = ret;
+    }
+
+    public integer localType(integer local)
+    {
+        return locals.get(local).ty;
+    }
+}
+
+export class IrGlobal
+{
+    public string name;
+    public string symbol;
+    public integer ty;
+    /** The value before module initialization runs; the type's default when null. */
+    public IrConst? init;
+
+    public IrGlobal(string name, string symbol, integer ty, IrConst? init)
+    {
+        this.name = name;
+        this.symbol = symbol;
+        this.ty = ty;
+        this.init = init;
+    }
+}
+
+export class FieldDef
+{
+    public string name;
+    public integer ty;
+
+    public FieldDef(string name, integer ty)
+    {
+        this.name = name;
+        this.ty = ty;
+    }
+}
+
+export class StructDef
+{
+    public string name;
+    public List<FieldDef> fields = new List<FieldDef>();
+
+    public StructDef(string name)
+    {
+        this.name = name;
+    }
+}
+
+/** A class: its object layout and runtime type information. */
+export class ClassDef
+{
+    public string name;
+    public integer parent = -1;
+    /** Every field of an object, the superclass's first. */
+    public List<FieldDef> fields = new List<FieldDef>();
+    /** The method each virtual slot runs; -1 for abstract methods. */
+    public List<integer> vtable = new List<integer>();
+    /** Each interface implemented, with the method each of its slots runs (-1 for none). */
+    public List<integer> itableInterfaces = new List<integer>();
+    public List<List<integer>> itableSlots = new List<List<integer>>();
+    public boolean isAbstract;
+
+    public ClassDef(string name, boolean isAbstract)
+    {
+        this.name = name;
+        this.isAbstract = isAbstract;
+    }
+}
+
+export class EnumDef
+{
+    public string name;
+    public List<string> constants;
+
+    public EnumDef(string name, List<string> constants)
+    {
+        this.name = name;
+        this.constants = constants;
+    }
+}
+
+export class Entry
+{
+    public integer func;
+    public boolean returnsExitCode;
+    public boolean takesArgs;
+
+    public Entry(integer func, boolean returnsExitCode, boolean takesArgs)
+    {
+        this.func = func;
+        this.returnsExitCode = returnsExitCode;
+        this.takesArgs = takesArgs;
+    }
+}
+
+export class IrProgram
+{
+    public List<StructDef> structs = new List<StructDef>();
+    public List<EnumDef> enums = new List<EnumDef>();
+    /** Class 0 is `Object`. */
+    public List<ClassDef> classes = new List<ClassDef>();
+    /** The element type of each array type. */
+    public List<integer> arrays = new List<integer>();
+    /** The value type of each option type. */
+    public List<integer> options = new List<integer>();
+    public List<string> interfaces = new List<string>();
+    public integer raise = -1;
+    public integer uncaught = -1;
+    public integer runThread = -1;
+    public boolean traces = false;
+    public List<IrFunction> functions = new List<IrFunction>();
+    public List<IrGlobal> globals = new List<IrGlobal>();
+    public integer init = -1;
+    public Entry? entry = null;
+    /** `New` instructions that can live on the stack, as `function:local`. */
+    public Set<string> stack = new Set<string>();
+    /** Array accesses whose index is always in range, as `function:block:index`. */
+    public Set<string> inBounds = new Set<string>();
+
+    public IrProgram()
+    {
+    }
+
+    /** The name of a type, with struct and enum names spelled out. */
+    public string typeName(integer ty)
+    {
+        return switch (irTag(ty))
+        {
+            case STRUCT -> structs.get(irId(ty)).name;
+            case ENUM -> enums.get(irId(ty)).name;
+            case ARRAY -> typeName(arrays.get(irId(ty))) + "[]";
+            case OPTION -> typeName(options.get(irId(ty))) + "?";
+            default -> irTagName(ty);
+        };
+    }
+}
+
+/**
+ * The locals an instruction reads, and the ones it sets entirely. Instructions that change
+ * part of a value (a struct field, an option's flag) read it too.
+ *
+ * @param inst the instruction
+ * @param uses gets the locals it reads
+ * @param defs gets the locals it sets
+ */
+export void operands(Inst inst, List<integer> uses, List<integer> defs)
+{
+    switch (inst.kind)
+    {
+        case CONST, LOAD_GLOBAL, NEW, CATCH_VALUE, STACK_TRACE ->
+        {
+            defs.add(inst.dst);
+        }
+        case COPY, UNARY, CONVERT, TO_STRING, FIELD, HASH, STRING_CHARS, IS_NULL, UNWRAP, WRAP ->
+        {
+            uses.add(inst.src);
+            defs.add(inst.dst);
+        }
+        case BINARY, CONCAT ->
+        {
+            uses.add(inst.lhs);
+            uses.add(inst.rhs);
+            defs.add(inst.dst);
+        }
+        case CHECKED_BINARY ->
+        {
+            uses.add(inst.lhs);
+            uses.add(inst.rhs);
+            defs.add(inst.dst);
+            defs.add(inst.overflowed);
+        }
+        case STR_OP, STRUCT ->
+        {
+            uses.addAll(inst.args);
+            defs.add(inst.dst);
+        }
+        case PRINT ->
+        {
+            if (inst.src >= 0)
+            {
+                uses.add(inst.src);
+            }
+        }
+        case CALL, CALL_VIRTUAL, CALL_INTERFACE ->
+        {
+            uses.addAll(inst.args);
+            if (inst.dst >= 0)
+            {
+                defs.add(inst.dst);
+            }
+        }
+        case SET_FIELD ->
+        {
+            uses.add(inst.dst);
+            uses.add(inst.src);
+        }
+        case GET_FIELD, OBJECT_TO_STRING, IDENTITY_HASH, INSTANCE_OF, TYPE_NAME ->
+        {
+            uses.add(inst.object);
+            defs.add(inst.dst);
+        }
+        case PUT_FIELD ->
+        {
+            uses.add(inst.object);
+            uses.add(inst.src);
+        }
+        case CHECK_CAST ->
+        {
+            uses.add(inst.object);
+        }
+        case NEW_ARRAY ->
+        {
+            uses.add(inst.len);
+            defs.add(inst.dst);
+        }
+        case ARRAY_GET ->
+        {
+            uses.add(inst.array);
+            uses.add(inst.index);
+            defs.add(inst.dst);
+        }
+        case ARRAY_SET ->
+        {
+            uses.add(inst.array);
+            uses.add(inst.index);
+            uses.add(inst.src);
+        }
+        case ARRAY_LENGTH ->
+        {
+            uses.add(inst.array);
+            defs.add(inst.dst);
+        }
+        case NULL ->
+        {
+            // An option's `Null` only clears its flag.
+            uses.add(inst.dst);
+        }
+        case CHECK_NULL, STORE_GLOBAL ->
+        {
+            uses.add(inst.src);
+        }
+        case TRY_ENTER, TRY_EXIT ->
+        {
+        }
+        case AWAIT ->
+        {
+            uses.add(inst.task);
+            if (inst.dst >= 0)
+            {
+                defs.add(inst.dst);
+            }
+        }
+    }
+}
+
+/** The locals a terminator reads. */
+export List<integer> terminatorUses(Terminator t)
+{
+    List<integer> out = new List<integer>();
+    if (t.kind == TermKind.BRANCH)
+    {
+        out.add(t.cond);
+    }
+    else if ((t.kind == TermKind.RETURN || t.kind == TermKind.THROW) && t.value >= 0)
+    {
+        out.add(t.value);
+    }
+    return out;
+}
+
+/** The locals an instruction sets. */
+export List<integer> definedBy(Inst inst)
+{
+    List<integer> uses = new List<integer>();
+    List<integer> defs = new List<integer>();
+    operands(inst, uses, defs);
+    return defs;
+}

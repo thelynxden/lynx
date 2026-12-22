@@ -1,0 +1,323 @@
+// Removes functions, classes, and globals a program never uses (crates/lynx_ir/src/prune.rs):
+// everything not reachable from the entry point and module initialization. A global that
+// only initialization writes is unused too. `Object` is kept only when a class is used.
+
+import { List, Set } from "lynx:collections";
+import { BinOp, ClassDef, Entry, IrBlock, IrFunction, IrGlobal, IrProgram, Inst, InstKind, StrOp, TermKind } from "./ir.lynx";
+
+void markClass(integer start, Set<integer> classes, IrProgram program)
+{
+    integer current = start;
+    while (current >= 0 && classes.add(current))
+    {
+        current = program.classes.get(current).parent;
+    }
+}
+
+/** Whether an instruction names a class by number in `cls` or as its type test. */
+boolean usesClass(Inst inst)
+{
+    switch (inst.kind)
+    {
+        case NEW, GET_FIELD, PUT_FIELD ->
+        {
+            return true;
+        }
+        case INSTANCE_OF, CHECK_CAST ->
+        {
+            return !inst.testInterface;
+        }
+        default ->
+        {
+            return false;
+        }
+    }
+}
+
+integer classOf(Inst inst)
+{
+    return inst.kind == InstKind.INSTANCE_OF || inst.kind == InstKind.CHECK_CAST ? inst.testId : inst.cls;
+}
+
+/** Old numbers to new ones, -1 for those not kept. */
+List<integer> renumber(Set<integer> kept, integer count)
+{
+    List<integer> out = new List<integer>();
+    integer next = 0;
+    for (integer i = 0; i < count; i++)
+    {
+        if (kept.contains(i))
+        {
+            out.add(next);
+            next++;
+        }
+        else
+        {
+            out.add(-1);
+        }
+    }
+    return out;
+}
+
+integer mapped(List<integer> map, integer old)
+{
+    return old < 0 ? -1 : map.get(old);
+}
+
+/**
+ * Removes what a program never uses.
+ *
+ * @param program the lowered program
+ * @return the same program, smaller
+ */
+export IrProgram prune(IrProgram program)
+{
+    Set<integer> functions = new Set<integer>();
+    Set<integer> classes = new Set<integer>();
+    List<integer> work = new List<integer>();
+    Entry? entry = program.entry;
+    if (entry != null)
+    {
+        work.add(entry.func);
+    }
+    if (program.init >= 0)
+    {
+        work.add(program.init);
+    }
+    if (program.runThread >= 0)
+    {
+        work.add(program.runThread);
+    }
+    while (true)
+    {
+        while (!work.isEmpty())
+        {
+            integer func = work.removeAt(work.size() - 1);
+            if (!functions.add(func))
+            {
+                continue;
+            }
+            for (IrBlock block : program.functions.get(func).blocks)
+            {
+                for (Inst inst : block.insts)
+                {
+                    if (inst.kind == InstKind.CALL)
+                    {
+                        work.add(inst.func);
+                    }
+                    else if (usesClass(inst))
+                    {
+                        markClass(classOf(inst), classes, program);
+                    }
+                }
+            }
+        }
+        // Anything that can throw needs the functions that raise and report exceptions.
+        boolean throws = false;
+        for (integer f : functions)
+        {
+            if (canThrow(program.functions.get(f)))
+            {
+                throws = true;
+                break;
+            }
+        }
+        if (throws)
+        {
+            for (integer hook : [program.raise, program.uncaught])
+            {
+                if (hook >= 0 && !functions.contains(hook))
+                {
+                    work.add(hook);
+                }
+            }
+        }
+        // Any method in the vtable of a class in use may run through a virtual call.
+        for (integer c : classes)
+        {
+            ClassDef def = program.classes.get(c);
+            List<integer> slots = new List<integer>();
+            slots.addAll(def.vtable);
+            for (List<integer> row : def.itableSlots)
+            {
+                slots.addAll(row);
+            }
+            for (integer slot : slots)
+            {
+                if (slot >= 0 && !functions.contains(slot))
+                {
+                    work.add(slot);
+                }
+            }
+        }
+        if (work.isEmpty())
+        {
+            break;
+        }
+    }
+    List<integer> functionMap = renumber(functions, program.functions.size());
+    List<integer> classMap = renumber(classes, program.classes.size());
+    // Globals that kept code reads, or writes outside module initialization.
+    Set<integer> globals = new Set<integer>();
+    for (integer f : functions)
+    {
+        for (IrBlock block : program.functions.get(f).blocks)
+        {
+            for (Inst inst : block.insts)
+            {
+                if (inst.kind == InstKind.LOAD_GLOBAL
+                    || (inst.kind == InstKind.STORE_GLOBAL && f != program.init))
+                {
+                    globals.add(inst.global);
+                }
+            }
+        }
+    }
+    List<integer> globalMap = renumber(globals, program.globals.size());
+    if (program.init >= 0)
+    {
+        for (IrBlock block : program.functions.get(program.init).blocks)
+        {
+            List<Inst> kept = new List<Inst>();
+            for (Inst inst : block.insts)
+            {
+                if (inst.kind == InstKind.STORE_GLOBAL && globalMap.get(inst.global) < 0)
+                {
+                    continue;
+                }
+                kept.add(inst);
+            }
+            block.insts = kept;
+        }
+    }
+    List<IrFunction> oldFunctions = program.functions;
+    program.functions = new List<IrFunction>();
+    for (integer index = 0; index < oldFunctions.size(); index++)
+    {
+        if (functionMap.get(index) < 0)
+        {
+            continue;
+        }
+        IrFunction function = oldFunctions.get(index);
+        for (IrBlock block : function.blocks)
+        {
+            for (Inst inst : block.insts)
+            {
+                if (inst.kind == InstKind.CALL)
+                {
+                    inst.func = functionMap.get(inst.func);
+                }
+                else if (inst.kind == InstKind.CALL_VIRTUAL)
+                {
+                    // The method a virtual call names may be gone; the call stays virtual.
+                    inst.method = mapped(functionMap, inst.method);
+                }
+                else if (inst.kind == InstKind.LOAD_GLOBAL || inst.kind == InstKind.STORE_GLOBAL)
+                {
+                    inst.global = globalMap.get(inst.global);
+                }
+                else if (usesClass(inst))
+                {
+                    if (inst.kind == InstKind.INSTANCE_OF || inst.kind == InstKind.CHECK_CAST)
+                    {
+                        inst.testId = classMap.get(inst.testId);
+                    }
+                    else
+                    {
+                        inst.cls = classMap.get(inst.cls);
+                    }
+                }
+            }
+        }
+        program.functions.add(function);
+    }
+    List<ClassDef> oldClasses = program.classes;
+    program.classes = new List<ClassDef>();
+    for (integer index = 0; index < oldClasses.size(); index++)
+    {
+        if (classMap.get(index) < 0)
+        {
+            continue;
+        }
+        ClassDef def = oldClasses.get(index);
+        def.parent = mapped(classMap, def.parent);
+        for (integer s = 0; s < def.vtable.size(); s++)
+        {
+            def.vtable.set(s, mapped(functionMap, def.vtable.get(s)));
+        }
+        for (List<integer> row : def.itableSlots)
+        {
+            for (integer s = 0; s < row.size(); s++)
+            {
+                row.set(s, mapped(functionMap, row.get(s)));
+            }
+        }
+        program.classes.add(def);
+    }
+    List<IrGlobal> oldGlobals = program.globals;
+    program.globals = new List<IrGlobal>();
+    for (integer index = 0; index < oldGlobals.size(); index++)
+    {
+        if (globalMap.get(index) >= 0)
+        {
+            program.globals.add(oldGlobals.get(index));
+        }
+    }
+    Entry? kept = program.entry;
+    if (kept != null)
+    {
+        kept.func = functionMap.get(kept.func);
+    }
+    program.init = mapped(functionMap, program.init);
+    program.raise = mapped(functionMap, program.raise);
+    program.uncaught = mapped(functionMap, program.uncaught);
+    program.runThread = mapped(functionMap, program.runThread);
+    return program;
+}
+
+/** Whether running `f` can throw an exception, including the runtime's own errors. */
+boolean canThrow(IrFunction f)
+{
+    for (IrBlock block : f.blocks)
+    {
+        if (block.terminator.kind == TermKind.THROW)
+        {
+            return true;
+        }
+        for (Inst inst : block.insts)
+        {
+            switch (inst.kind)
+            {
+                case BINARY ->
+                {
+                    if (inst.trap || inst.binOp == BinOp.DIV || inst.binOp == BinOp.REM)
+                    {
+                        return true;
+                    }
+                }
+                case UNARY ->
+                {
+                    if (inst.trap)
+                    {
+                        return true;
+                    }
+                }
+                case STR_OP ->
+                {
+                    if (inst.strOp == StrOp.SUBSTRING)
+                    {
+                        return true;
+                    }
+                }
+                case NEW_ARRAY, ARRAY_GET, ARRAY_SET, CHECK_NULL, CHECK_CAST ->
+                {
+                    return true;
+                }
+                default ->
+                {
+                }
+            }
+        }
+    }
+    return false;
+}

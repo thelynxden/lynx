@@ -372,6 +372,21 @@ fn unbounded_instantiation_is_an_error() {
     assert!(stderr.contains("E0143"), "{stderr}");
 }
 
+/// The same for a generic function whose result is used: the call left out after the error
+/// has no value, which once stopped the compiler with an internal error.
+#[test]
+fn unbounded_instantiation_of_a_value_is_an_error() {
+    let dir = Scratch::new("unbounded-value");
+    let source = dir.file(
+        "deep.lynx",
+        "class Wrap<T>\n{\n    public T value;\n\n    public Wrap(T value)\n    {\n        this.value = value;\n    }\n}\n\ninteger deep<T>(T value, integer n)\n{\n    if (n == 0)\n    {\n        return 0;\n    }\n    return deep(new Wrap<T>(value), n - 1);\n}\n\nvoid main()\n{\n    println(deep(1, 3));\n}\n",
+    );
+    let output = lynxc(&["run", "--backend", "interp", source.to_str().unwrap()]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("E0143"), "{stderr}");
+}
+
 /// T14.7: a program of 50 modules, each importing the one before it, compiles and runs.
 #[test]
 fn fifty_modules_compile() {

@@ -1306,7 +1306,7 @@ impl Checker<'_> {
             return self.error_ty();
         }
         if let Some(def) = self.def_of(ty) {
-            let overloads = self.find_methods(def, &name.name);
+            let overloads = self.method_overloads(def, &name.name);
             let def_name = self.out.defs[def.0 as usize].name.clone();
             if overloads.is_empty() {
                 if self.out.defs[def.0 as usize].kind == DefKind::Struct {
@@ -1465,7 +1465,7 @@ impl Checker<'_> {
     ) -> Ty {
         match found {
             TypeRef::Def(s) => {
-                let overloads = self.find_methods(s, &name.name);
+                let overloads = self.method_overloads(s, &name.name);
                 let statics: Vec<FnId> = overloads
                     .iter()
                     .copied()

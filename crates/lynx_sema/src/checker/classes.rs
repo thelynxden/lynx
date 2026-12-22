@@ -233,6 +233,21 @@ impl Checker<'_> {
         found
     }
 
+    /// The overloads of method `name` that a call on `def` chooses from: `find_methods`, with
+    /// parameters compared as `def` sees them, so that a method implementing or overriding
+    /// one of a generic interface or superclass (`load(string)` for `load(K)` of
+    /// `Store<string>`) hides it.
+    pub(super) fn method_overloads(&mut self, def: DefId, name: &str) -> Vec<FnId> {
+        let mut found: Vec<(FnId, Vec<Ty>)> = Vec::new();
+        for f in self.find_methods(def, name) {
+            let (params, _) = self.signature_in(def, f);
+            if !found.iter().any(|(_, other)| *other == params) {
+                found.push((f, params));
+            }
+        }
+        found.into_iter().map(|(f, _)| f).collect()
+    }
+
     /// Resolves `extends` for every class and returns the classes ordered superclasses
     /// first. Classes without `extends` extend `Object`.
     pub(super) fn resolve_parents(&mut self, classes: &[(&TypeDecl, DefId)]) -> Vec<DefId> {

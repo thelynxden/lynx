@@ -2806,7 +2806,7 @@ impl Checker<'_> {
                             .expect("methods by name are in a type")
                             .id;
                         (
-                            self.find_methods(here, &name.name),
+                            self.method_overloads(here, &name.name),
                             Some(self.out.defs[here.0 as usize].ty),
                         )
                     }

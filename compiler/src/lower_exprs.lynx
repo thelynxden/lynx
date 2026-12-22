@@ -1,0 +1,2665 @@
+// Lowering expressions to IR (crates/lynx_ir/src/lower.rs): values and conversions, names
+// and places, operators, calls, closures, switches, and the functions the compiler writes
+// (struct `toString()`, `==`, and `hashCode()`, enum names, array texts, and boxes).
+
+import { List, Map } from "lynx:collections";
+import * as Strings from "lynx:strings";
+import { TypeMap } from "./check_base.lynx";
+import { Int128, int128Of, int128OfUnsigned, negate128 } from "./int128.lynx";
+import { BinOp, ClassDef, FieldDef, IrConst, IrFunction, IrTag, Inst, InstKind, LocalDecl, StrOp, TermKind, Terminator, T_BOOL, T_CHAR, T_F32, T_F64, T_I32, T_OBJECT, T_STR, T_VOID, UnOp, arrayType, boolIrConst, branchTerm, charIrConst, enumIrType, floatIrConst, gotoTerm, intBits, intIrConst, irId, irTag, isFloatType, isIntType, isSignedInt, returnTerm, strIrConst, strOpResult, structType, throwTerm, unreachableTerm } from "./ir.lynx";
+import { FnBuilder, Generated, GeneratedKind, LowerBase, TryFrame, at, int128ToDouble } from "./lower_base.lynx";
+import { Program } from "./program.lynx";
+import { BuiltinMethod, Checked, DefKind, FnKind, FnSig, Intrinsic, ResKind, Resolution, TypeDef } from "./semantic.lynx";
+import { FloatSuffix, Span } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { ArmBodyKind, ArrayExpr, AsExpr, AssignExpr, AssignOp, BinaryExpr, BinaryOp, Block, CallExpr, ConditionalExpr, Expr, FieldInit, Ident, IndexExpr, IsExpr, LambdaExpr, LiteralExpr, LiteralKind, LiteralPattern, MemberExpr, NameExpr, NamePattern, NewArrayExpr, NewExpr, Pattern, PostfixExpr, PostfixOp, PrimitiveKind, StructExpr, SuperExpr, Switch, SwitchArm, SwitchExpr, ThisExpr, TypePattern, UnaryExpr, UnaryOp } from "./ast.lynx";
+
+/** Code run for an index of an array (`forEachIndex`). */
+export interface IndexBody
+{
+    void run(integer index);
+}
+
+/** A value made from a present value (`mapPresent`). */
+export interface PresentMap
+{
+    integer apply(integer present);
+}
+
+/** A member lowered once the object of `?.` is known to be present; -1 for no value. */
+export interface MemberLowering
+{
+    integer run();
+}
+
+export enum PlaceKind
+{
+    /** A variable, a global or static field, or a field of `this` written by its name. */
+    NAMED,
+    ELEMENT,
+    OBJECT_FIELD,
+    /** A field of a struct, which changes in the place that holds the struct. */
+    STRUCT_FIELD
+}
+
+/** Where an assignment stores, with any array, index, or object already evaluated once. */
+export class Place
+{
+    public PlaceKind kind;
+    public Expr? named = null;
+    public integer array = -1;
+    public integer index = -1;
+    public integer object = -1;
+    public integer cls = -1;
+    public integer field = -1;
+    public integer ty = -1;
+    public Place? base = null;
+
+    public Place(PlaceKind kind)
+    {
+        this.kind = kind;
+    }
+}
+
+/** The runtime test for a type, and the struct to unbox for a struct type (or -1). */
+export class TypeTestOf
+{
+    public boolean isInterface;
+    public integer id;
+    public integer boxed;
+
+    public TypeTestOf(boolean isInterface, integer id, integer boxed)
+    {
+        this.isInterface = isInterface;
+        this.id = id;
+        this.boxed = boxed;
+    }
+}
+
+boolean isNullLiteral(Expr expr)
+{
+    return expr is LiteralExpr literal && literal.kind == LiteralKind.NULL;
+}
+
+boolean isNullPattern(Pattern pattern)
+{
+    return pattern is LiteralPattern literal && isNullLiteral(literal.value);
+}
+
+/**
+ * Expressions, and what they need.
+ */
+export abstract class LowerExprs extends LowerBase
+{
+    public LowerExprs(Program module, Checked checked, boolean overflowChecks)
+    {
+        super(module, checked, overflowChecks);
+    }
+
+    public abstract void block(Block block);
+
+    // Instructions.
+
+    public void emitCopy(integer dst, integer src)
+    {
+        Inst inst = new Inst(InstKind.COPY);
+        inst.dst = dst;
+        inst.src = src;
+        fb.emit(inst);
+    }
+
+    public void emitSrc(InstKind kind, integer dst, integer src)
+    {
+        Inst inst = new Inst(kind);
+        inst.dst = dst;
+        inst.src = src;
+        fb.emit(inst);
+    }
+
+    public void emitBinary(integer dst, BinOp op, integer lhs, integer rhs, boolean trap)
+    {
+        Inst inst = new Inst(InstKind.BINARY);
+        inst.dst = dst;
+        inst.binOp = op;
+        inst.lhs = lhs;
+        inst.rhs = rhs;
+        inst.trap = trap;
+        fb.emit(inst);
+    }
+
+    public void emitUnary(integer dst, UnOp op, integer src, boolean trap)
+    {
+        Inst inst = new Inst(InstKind.UNARY);
+        inst.dst = dst;
+        inst.unOp = op;
+        inst.src = src;
+        inst.trap = trap;
+        fb.emit(inst);
+    }
+
+    public void emitNull(integer dst)
+    {
+        Inst inst = new Inst(InstKind.NULL);
+        inst.dst = dst;
+        fb.emit(inst);
+    }
+
+    public void emitNew(integer dst, integer cls)
+    {
+        Inst inst = new Inst(InstKind.NEW);
+        inst.dst = dst;
+        inst.cls = cls;
+        fb.emit(inst);
+    }
+
+    public void emitGetField(integer dst, integer object, integer cls, integer field)
+    {
+        Inst inst = new Inst(InstKind.GET_FIELD);
+        inst.dst = dst;
+        inst.object = object;
+        inst.cls = cls;
+        inst.field = field;
+        fb.emit(inst);
+    }
+
+    public void emitPutField(integer object, integer cls, integer field, integer src)
+    {
+        Inst inst = new Inst(InstKind.PUT_FIELD);
+        inst.object = object;
+        inst.cls = cls;
+        inst.field = field;
+        inst.src = src;
+        fb.emit(inst);
+    }
+
+    public void emitField(integer dst, integer src, integer field)
+    {
+        Inst inst = new Inst(InstKind.FIELD);
+        inst.dst = dst;
+        inst.src = src;
+        inst.field = field;
+        fb.emit(inst);
+    }
+
+    public void emitSetField(integer dst, integer field, integer src)
+    {
+        Inst inst = new Inst(InstKind.SET_FIELD);
+        inst.dst = dst;
+        inst.field = field;
+        inst.src = src;
+        fb.emit(inst);
+    }
+
+    public void emitCall(integer dst, integer func, List<integer> args)
+    {
+        Inst inst = new Inst(InstKind.CALL);
+        inst.dst = dst;
+        inst.func = func;
+        inst.args = args;
+        fb.emit(inst);
+    }
+
+    public void emitCallVirtual(integer dst, integer slot, List<integer> args, integer method)
+    {
+        Inst inst = new Inst(InstKind.CALL_VIRTUAL);
+        inst.dst = dst;
+        inst.slot = slot;
+        inst.args = args;
+        inst.method = method;
+        fb.emit(inst);
+    }
+
+    public void emitCallInterface(integer dst, integer iface, integer slot, List<integer> args)
+    {
+        Inst inst = new Inst(InstKind.CALL_INTERFACE);
+        inst.dst = dst;
+        inst.iface = iface;
+        inst.slot = slot;
+        inst.args = args;
+        fb.emit(inst);
+    }
+
+    public void emitArraySet(integer array, integer index, integer src)
+    {
+        Inst inst = new Inst(InstKind.ARRAY_SET);
+        inst.array = array;
+        inst.index = index;
+        inst.src = src;
+        fb.emit(inst);
+    }
+
+    public void emitArrayGet(integer dst, integer array, integer index)
+    {
+        Inst inst = new Inst(InstKind.ARRAY_GET);
+        inst.dst = dst;
+        inst.array = array;
+        inst.index = index;
+        fb.emit(inst);
+    }
+
+    public void emitArrayLength(integer dst, integer array)
+    {
+        Inst inst = new Inst(InstKind.ARRAY_LENGTH);
+        inst.dst = dst;
+        inst.array = array;
+        fb.emit(inst);
+    }
+
+    public void emitTest(InstKind kind, integer dst, integer object, TypeTestOf test)
+    {
+        Inst inst = new Inst(kind);
+        inst.dst = dst;
+        inst.object = object;
+        inst.testInterface = test.isInterface;
+        inst.testId = test.id;
+        fb.emit(inst);
+    }
+
+    public void emitKind(InstKind kind)
+    {
+        fb.emit(new Inst(kind));
+    }
+
+    public void emitTryEnter(integer handler)
+    {
+        Inst inst = new Inst(InstKind.TRY_ENTER);
+        inst.handler = handler;
+        fb.emit(inst);
+    }
+
+    public List<integer> one(integer a)
+    {
+        List<integer> list = new List<integer>();
+        list.add(a);
+        return list;
+    }
+
+    public List<integer> two(integer a, integer b)
+    {
+        List<integer> list = one(a);
+        list.add(b);
+        return list;
+    }
+
+    public integer intConst(integer ty, long value)
+    {
+        return constant(ty, intIrConst(int128Of(value)));
+    }
+
+    public integer strConst(string value)
+    {
+        return constant(T_STR, strIrConst(value));
+    }
+
+    public integer concat(integer lhs, integer rhs)
+    {
+        integer dst = temp(T_STR);
+        Inst inst = new Inst(InstKind.CONCAT);
+        inst.dst = dst;
+        inst.lhs = lhs;
+        inst.rhs = rhs;
+        fb.emit(inst);
+        return dst;
+    }
+
+    /** Jumps to `target` unless the current block already ended. */
+    public void jump(integer target)
+    {
+        if (!fb.isTerminated())
+        {
+            fb.terminate(gotoTerm(target));
+        }
+    }
+
+    public void branch(integer cond, integer then, integer otherwise)
+    {
+        fb.terminate(branchTerm(cond, then, otherwise));
+    }
+
+    public boolean mayBeNullIr(integer ty)
+    {
+        IrTag tag = irTag(ty);
+        return tag == IrTag.OPTION || tag == IrTag.OBJECT || tag == IrTag.ARRAY;
+    }
+
+    public integer isNull(integer value)
+    {
+        integer dst = temp(T_BOOL);
+        emitSrc(InstKind.IS_NULL, dst, value);
+        return dst;
+    }
+
+    // Variables and closures.
+
+    /** The class of cells holding a `ty`. */
+    public integer cellClass(integer ty)
+    {
+        integer? known = cellClasses.get(ty);
+        if (known != null)
+        {
+            return known;
+        }
+        integer object = objectClass();
+        ClassDef def = new ClassDef("cell", false);
+        def.parent = object;
+        def.fields.add(new FieldDef("value", ty));
+        def.vtable.addAll(program.classes.get(object).vtable);
+        program.classes.add(def);
+        integer cls = program.classes.size() - 1;
+        cellClasses.put(ty, cls);
+        return cls;
+    }
+
+    /** Makes the slot of a Lynx variable: a cell object for shared variables. */
+    public integer declare(integer local, integer ty, string? name)
+    {
+        if (isCell(local))
+        {
+            integer cell = cellClass(ty);
+            cells.put(local, cell);
+            integer slot = fb.local(T_OBJECT, name);
+            locals.put(local, slot);
+            return slot;
+        }
+        integer slot = fb.local(ty, name);
+        locals.put(local, slot);
+        return slot;
+    }
+
+    /** Where a variable's declaration runs: a shared variable gets a new cell each time. */
+    public void initLocal(integer local, integer value)
+    {
+        integer slot = locals.get(local)!!;
+        integer? cls = cells.get(local);
+        if (cls != null)
+        {
+            emitNew(slot, cls);
+            if (value >= 0)
+            {
+                emitPutField(slot, cls, 0, value);
+            }
+        }
+        else if (value >= 0)
+        {
+            emitCopy(slot, value);
+        }
+    }
+
+    /** A new lambda or anonymous class object, holding what it captures. */
+    public integer closure(Expr id)
+    {
+        integer def = checked.closures.get(id)!!;
+        // The closure's class is generic over the type parameters of the code around it.
+        integer cls = classFor(thisType(def));
+        List<integer> args = new List<integer>();
+        if (id is NewExpr created)
+        {
+            for (Expr arg : created.args)
+            {
+                args.add(value(arg));
+            }
+        }
+        integer dst = temp(T_OBJECT);
+        emitNew(dst, cls);
+        integer inherited = inheritedFields(def);
+        TypeDef info = checked.defs.get(def);
+        integer own = info.fields.size();
+        // Captures first: the superclass constructor may call methods that use them.
+        for (integer i = 0; i < info.captures.size(); i++)
+        {
+            emitPutField(dst, cls, inherited + own + i, locals.get(info.captures.get(i))!!);
+        }
+        Resolution? resolution = checked.resolutions.get(id);
+        if (resolution != null && resolution.kind == ResKind.FUNCTION)
+        {
+            List<integer> operands = one(dst);
+            operands.addAll(args);
+            emitCall(-1, resolution.id, operands);
+        }
+        for (integer index = 0; index < info.fields.size(); index++)
+        {
+            var field = info.fields.get(index);
+            Expr? init = field.init;
+            integer v = -1;
+            if (init != null)
+            {
+                v = value(init);
+            }
+            else if (hasDefaultTy(field.ty))
+            {
+                v = defaultOf(field.ty);
+            }
+            else
+            {
+                continue;
+            }
+            emitPutField(dst, cls, inherited + index, v);
+        }
+        return dst;
+    }
+
+    /** Specification §4.6: primitives and structs of them have default values. */
+    public boolean hasDefaultTy(integer ty)
+    {
+        TyKind kind = types.kind(ty);
+        if (kind.tag == TyTag.PRIMITIVE)
+        {
+            return true;
+        }
+        if (kind.tag == TyTag.STRUCT)
+        {
+            for (var f : checked.defs.get(kind.id).fields)
+            {
+                if (f.init == null && !hasDefaultTy(f.ty))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // Values.
+
+    /** Lowers an expression that produces a value, applying its implicit conversion. */
+    @Override
+    public integer value(Expr expr)
+    {
+        integer v = lowerExpr(expr);
+        if (v < 0 && !diagnostics.isEmpty())
+        {
+            // A call of generic code left out after E0143 has no value; the program is not
+            // built, so any value of the right type lets lowering go on.
+            return temp(exprType(expr));
+        }
+        return v;
+    }
+
+    /** Lowers an expression and applies its implicit conversion; -1 for `void` calls. */
+    public integer lowerExpr(Expr expr)
+    {
+        integer v = exprRaw(expr);
+        if (v < 0)
+        {
+            return -1;
+        }
+        integer? target = checked.coercions.get(expr);
+        if (target != null)
+        {
+            return convert(v, irType(target));
+        }
+        return v;
+    }
+
+    public integer convert(integer v, integer to)
+    {
+        integer from = fb.typeOf(v);
+        if (from == to)
+        {
+            return v;
+        }
+        if (irTag(to) == IrTag.OPTION)
+        {
+            integer valueTy = program.options.get(irId(to));
+            if (irTag(from) == IrTag.OPTION)
+            {
+                // `S?` to `T?`: null stays null, a value converts.
+                return mapPresent(v, to, present ->
+                {
+                    integer converted = convert(present, valueTy);
+                    integer dst = temp(to);
+                    emitSrc(InstKind.WRAP, dst, converted);
+                    return dst;
+                });
+            }
+            integer converted = convert(v, valueTy);
+            integer dst = temp(to);
+            emitSrc(InstKind.WRAP, dst, converted);
+            return dst;
+        }
+        if (irTag(from) == IrTag.STRUCT && to == T_OBJECT)
+        {
+            // A struct converted to an interface is copied into a box object (§12.2).
+            integer cls = boxClass(irId(from));
+            integer dst = temp(T_OBJECT);
+            emitNew(dst, cls);
+            emitPutField(dst, cls, 0, v);
+            return dst;
+        }
+        integer dst = temp(to);
+        emitSrc(InstKind.CONVERT, dst, v);
+        return dst;
+    }
+
+    /** A value's `toString()` text. */
+    public integer stringify(integer v)
+    {
+        // Values that may be null print as "null" then.
+        if (mayBeNullIr(fb.typeOf(v)))
+        {
+            integer text = temp(T_STR);
+            integer nul = isNull(v);
+            integer whenNull = fb.block();
+            integer present = fb.block();
+            integer join = fb.block();
+            branch(nul, whenNull, present);
+            fb.switchTo(whenNull);
+            integer word = strConst("null");
+            emitCopy(text, word);
+            jump(join);
+            fb.switchTo(present);
+            integer presentValue = unwrap(v);
+            integer shown = stringifyPresent(presentValue);
+            emitCopy(text, shown);
+            jump(join);
+            fb.switchTo(join);
+            return text;
+        }
+        return stringifyPresent(v);
+    }
+
+    /** The value inside an option, or an object or array as non-null. */
+    public integer unwrap(integer v)
+    {
+        integer ty = fb.typeOf(v);
+        if (irTag(ty) == IrTag.OPTION)
+        {
+            integer dst = temp(program.options.get(irId(ty)));
+            emitSrc(InstKind.UNWRAP, dst, v);
+            return dst;
+        }
+        return v;
+    }
+
+    /** A result that is null when `v` is, and otherwise `present(unwrapped v)`. */
+    public integer mapPresent(integer v, integer resultTy, PresentMap present)
+    {
+        integer result = temp(resultTy);
+        integer nul = isNull(v);
+        integer whenNull = fb.block();
+        integer some = fb.block();
+        integer join = fb.block();
+        branch(nul, whenNull, some);
+        fb.switchTo(whenNull);
+        emitNull(result);
+        jump(join);
+        fb.switchTo(some);
+        integer inner = unwrap(v);
+        integer mapped = present.apply(inner);
+        emitCopy(result, mapped);
+        jump(join);
+        fb.switchTo(join);
+        return result;
+    }
+
+    public integer stringifyPresent(integer v)
+    {
+        integer ty = fb.typeOf(v);
+        integer f = -1;
+        switch (irTag(ty))
+        {
+            case STR ->
+            {
+                return v;
+            }
+            case OBJECT ->
+            {
+                // Slot 0 is `Object.toString()`, which every class inherits or overrides.
+                integer dst = temp(T_STR);
+                emitCallVirtual(dst, 0, one(v), -1);
+                return dst;
+            }
+            case STRUCT ->
+            {
+                integer s = irId(ty);
+                integer declared = checked.defs.get(structDefIds.get(s)).toStringFn;
+                f = declared >= 0 ? func(declared, structDefArgs.get(s)) : generated(
+                    GeneratedKind.STRUCT_TO_STRING,
+                    s,
+                    -1
+                );
+            }
+            case ENUM ->
+            {
+                f = generated(GeneratedKind.ENUM_NAME, irId(ty), -1);
+            }
+            case ARRAY ->
+            {
+                f = generated(GeneratedKind.ARRAY_TO_STRING, irId(ty), -1);
+            }
+            default ->
+            {
+                integer dst = temp(T_STR);
+                emitSrc(InstKind.TO_STRING, dst, v);
+                return dst;
+            }
+        }
+        integer dst = temp(T_STR);
+        emitCall(dst, f, one(v));
+        return dst;
+    }
+
+    private integer literalValue(LiteralExpr literal, Expr id)
+    {
+        integer ty = exprType(id);
+        IrConst c = intIrConst(int128OfUnsigned(literal.intValue));
+        switch (literal.kind)
+        {
+            case INT ->
+            {
+                c = isFloatType(ty) ? floatIrConst(literal.intValue as double) : intIrConst(
+                    int128OfUnsigned(literal.intValue)
+                );
+            }
+            case FLOAT ->
+            {
+                double parsed = Strings.parseDouble(literal.text);
+                c = floatIrConst(ty == T_F32 ? (parsed as float) as double : parsed);
+            }
+            case CHAR ->
+            {
+                c = charIrConst(literal.charValue);
+            }
+            case STRING ->
+            {
+                c = strIrConst(literal.text);
+            }
+            case BOOL ->
+            {
+                c = boolIrConst(literal.boolValue);
+            }
+            default ->
+            {
+            }
+        }
+        return constant(ty, c);
+    }
+
+    /** Lowers an expression without its implicit conversion; -1 for no value. */
+    public integer exprRaw(Expr id)
+    {
+        if (isNullLiteral(id))
+        {
+            // `null` takes the nullable type it converts to.
+            integer dst = temp(irType(checked.coercions.get(id)!!));
+            emitNull(dst);
+            return dst;
+        }
+        if (id is NameExpr)
+        {
+            // A narrowed local reads as its non-null type (Specification §7.3).
+            integer v = read(id);
+            if (irTag(fb.typeOf(v)) == IrTag.OPTION && irTag(exprType(id)) != IrTag.OPTION)
+            {
+                return unwrap(v);
+            }
+            return v;
+        }
+        if (id is PostfixExpr nonNull && nonNull.op == PostfixOp.NON_NULL)
+        {
+            integer v = value(nonNull.operand);
+            if (mayBeNullIr(fb.typeOf(v)))
+            {
+                Inst check = new Inst(InstKind.CHECK_NULL);
+                check.src = v;
+                fb.emit(check);
+            }
+            return unwrap(v);
+        }
+        if (id is MemberExpr safeMember && safeMember.nullSafe)
+        {
+            return nullSafe(id, safeMember.object, () -> read(id));
+        }
+        if (id is CallExpr safeCall && safeCall.callee is MemberExpr calleeMember
+            && calleeMember.nullSafe)
+        {
+            return nullSafe(id, calleeMember.object, () -> call(id, safeCall.callee, safeCall.args));
+        }
+        if (id is LiteralExpr literal)
+        {
+            return literalValue(literal, id);
+        }
+        if (id is UnaryExpr unary)
+        {
+            return unaryValue(unary);
+        }
+        if (id is PostfixExpr postfix)
+        {
+            Place place = place(postfix.operand);
+            integer old = readPlace(place);
+            integer ty = fb.typeOf(old);
+            integer oneValue = intConst(ty, 1L);
+            integer changed = temp(ty);
+            emitBinary(
+                changed,
+                postfix.op == PostfixOp.INCREMENT ? BinOp.ADD : BinOp.SUB,
+                old,
+                oneValue,
+                trap()
+            );
+            writePlace(place, changed);
+            return old;
+        }
+        if (id is BinaryExpr binary)
+        {
+            return binaryValue(binary);
+        }
+        if (id is AssignExpr assign)
+        {
+            return assignValue(assign.op, assign.target, assign.value);
+        }
+        if (id is ConditionalExpr conditional)
+        {
+            integer result = temp(exprType(id));
+            integer cond = value(conditional.cond);
+            integer thenBlock = fb.block();
+            integer elseBlock = fb.block();
+            integer join = fb.block();
+            branch(cond, thenBlock, elseBlock);
+            fb.switchTo(thenBlock);
+            emitCopy(result, value(conditional.then));
+            jump(join);
+            fb.switchTo(elseBlock);
+            emitCopy(result, value(conditional.otherwise));
+            jump(join);
+            fb.switchTo(join);
+            return result;
+        }
+        if (id is AsExpr cast)
+        {
+            integer v = value(cast.expr);
+            integer to = exprType(id);
+            if (fb.typeOf(v) == T_OBJECT)
+            {
+                // A checked downcast; a struct target is unboxed.
+                TypeTestOf test = typeTest(checked.exprTypes.get(id)!!);
+                Inst check = new Inst(InstKind.CHECK_CAST);
+                check.object = v;
+                check.testInterface = test.isInterface;
+                check.testId = test.id;
+                fb.emit(check);
+                return test.boxed >= 0 ? unbox(v, test.boxed) : v;
+            }
+            return convert(v, to);
+        }
+        if (id is CallExpr plainCall)
+        {
+            return call(id, plainCall.callee, plainCall.args);
+        }
+        if (id is ThisExpr || id is SuperExpr)
+        {
+            // `super` as a receiver is `this`, seen as its superclass.
+            return read(id);
+        }
+        if (id is IndexExpr indexed)
+        {
+            integer array = value(indexed.object);
+            integer index = value(indexed.index);
+            integer dst = temp(exprType(id));
+            emitArrayGet(dst, array, index);
+            return dst;
+        }
+        if (id is ArrayExpr arrayLiteral)
+        {
+            List<integer> values = new List<integer>();
+            for (Expr e : arrayLiteral.elements)
+            {
+                values.add(value(e));
+            }
+            return arrayOf(exprType(id), values);
+        }
+        if (id is NewArrayExpr newArray)
+        {
+            integer len = value(newArray.length);
+            integer ty = exprType(id);
+            integer dst = temp(ty);
+            Inst made = new Inst(InstKind.NEW_ARRAY);
+            made.dst = dst;
+            made.len = len;
+            fb.emit(made);
+            // Zero is the default of numbers, booleans, and characters; strings and structs
+            // get theirs stored.
+            integer element = types.kind(checked.exprTypes.get(id)!!).inner;
+            integer elementIr = program.arrays.get(irId(ty));
+            if (elementIr == T_STR || irTag(elementIr) == IrTag.STRUCT)
+            {
+                integer fill = defaultOf(element);
+                forEachIndex(dst, index -> emitArraySet(dst, index, fill));
+            }
+            return dst;
+        }
+        if (id is IsExpr test)
+        {
+            return isValue(test);
+        }
+        if (id is MemberExpr)
+        {
+            return read(id);
+        }
+        if (id is StructExpr literal2)
+        {
+            return structLiteral(id, literal2.fields);
+        }
+        if (id is LambdaExpr)
+        {
+            return closure(id);
+        }
+        if (id is NewExpr created)
+        {
+            if (created.body != null)
+            {
+                return closure(id);
+            }
+            return newObject(created);
+        }
+        if (id is SwitchExpr switchExpr)
+        {
+            integer result = temp(exprType(id));
+            lowerSwitch(switchExpr.switchBody, result);
+            return result;
+        }
+        return -1;
+    }
+
+    private integer isValue(IsExpr test)
+    {
+        integer object = value(test.expr);
+        integer target = checked.resolvedTypes.get(test.type)!!;
+        Ident? binding = test.binding;
+        IrTag tag = irTag(fb.typeOf(object));
+        if (tag != IrTag.OPTION && tag != IrTag.OBJECT)
+        {
+            // A value that is never null, tested for its own type: always true.
+            if (binding != null)
+            {
+                bindPattern(binding, target, object, -1);
+            }
+            return constant(T_BOOL, boolIrConst(true));
+        }
+        if (tag == IrTag.OPTION)
+        {
+            // `x is T` on a `T?` tests for null.
+            integer nul = isNull(object);
+            integer dst = temp(T_BOOL);
+            emitUnary(dst, UnOp.NOT, nul, false);
+            if (binding != null)
+            {
+                integer bind = fb.block();
+                integer join = fb.block();
+                branch(dst, bind, join);
+                fb.switchTo(bind);
+                integer v = unwrap(object);
+                integer targetTy = irType(target);
+                v = convert(v, targetTy);
+                integer local = localBySpan.get(at(binding.span))!!;
+                integer? slot = locals.get(local);
+                if (slot == null)
+                {
+                    slot = fb.local(targetTy, binding.name);
+                    locals.put(local, slot!!);
+                }
+                emitCopy(slot!!, v);
+                jump(join);
+                fb.switchTo(join);
+            }
+            return dst;
+        }
+        TypeTestOf typeTest = typeTest(target);
+        integer dst = temp(T_BOOL);
+        emitTest(InstKind.INSTANCE_OF, dst, object, typeTest);
+        if (binding != null)
+        {
+            // The variable gets the value only when the test succeeds.
+            integer bind = fb.block();
+            integer join = fb.block();
+            branch(dst, bind, join);
+            fb.switchTo(bind);
+            bindPattern(binding, target, object, typeTest.boxed);
+            jump(join);
+            fb.switchTo(join);
+        }
+        return dst;
+    }
+
+    private integer newObject(NewExpr created)
+    {
+        integer constructor = checked.resolutions.get(created)!!.id;
+        List<integer> operands = new List<integer>();
+        for (Expr arg : created.args)
+        {
+            operands.add(value(arg));
+        }
+        integer owner = checked.functions.get(constructor).owner;
+        integer dst = temp(exprType(created));
+        List<integer> typeArgs = recordedArgs(created);
+        integer f = func(constructor, typeArgs);
+        if (isClass(owner))
+        {
+            integer instance = concrete(checked.exprTypes.get(created)!!);
+            integer cls = classFor(instance);
+            emitNew(dst, cls);
+            operands.insert(0, dst);
+            emitCall(-1, f, operands);
+        }
+        else
+        {
+            emitCall(dst, f, operands);
+        }
+        return dst;
+    }
+
+    public integer structLiteral(Expr id, List<FieldInit> fields)
+    {
+        integer ty = exprType(id);
+        integer s = irId(ty);
+        TypeDef info = checked.defs.get(structDefIds.get(s));
+        List<integer> values = new List<integer>();
+        for (integer i = 0; i < info.fields.size(); i++)
+        {
+            values.add(-1);
+        }
+        // Given fields run in source order; the rest take their defaults.
+        for (FieldInit f : fields)
+        {
+            values.set(info.field(f.name.name), value(f.value));
+        }
+        // Initializers are written in the struct's own type parameters.
+        TypeMap saved = subst;
+        subst = structMap(s);
+        for (integer index = 0; index < info.fields.size(); index++)
+        {
+            if (values.get(index) >= 0)
+            {
+                continue;
+            }
+            var field = info.fields.get(index);
+            Expr? init = field.init;
+            values.set(index, init != null ? value(init) : defaultOf(field.ty));
+        }
+        subst = saved;
+        integer dst = temp(ty);
+        Inst made = new Inst(InstKind.STRUCT);
+        made.dst = dst;
+        made.args = values;
+        fb.emit(made);
+        return dst;
+    }
+
+    /**
+     * A switch statement, or a switch expression storing its value in `result` (-1 for a
+     * statement). Cases are compared in order; `default` runs when none matches.
+     */
+    public void lowerSwitch(Switch switchBody, integer result)
+    {
+        integer scrutinee = value(switchBody.scrutinee);
+        integer exit = fb.block();
+        List<integer> bodies = new List<integer>();
+        for (SwitchArm arm : switchBody.arms)
+        {
+            bodies.add(fb.block());
+        }
+        boolean nullable = types.kind(checked.exprTypes.get(switchBody.scrutinee)!!).tag
+            == TyTag.NULLABLE;
+        if (nullable)
+        {
+            // Null goes to `case null`, or throws `NullException` (Specification §16.5).
+            integer nul = isNull(scrutinee);
+            integer whenNull = fb.block();
+            integer present = fb.block();
+            branch(nul, whenNull, present);
+            fb.switchTo(whenNull);
+            integer target = -1;
+            for (integer a = 0; a < switchBody.arms.size() && target < 0; a++)
+            {
+                for (Pattern p : switchBody.arms.get(a).patterns)
+                {
+                    if (isNullPattern(p))
+                    {
+                        target = a;
+                        break;
+                    }
+                }
+            }
+            if (target >= 0)
+            {
+                jump(bodies.get(target));
+            }
+            else
+            {
+                Inst check = new Inst(InstKind.CHECK_NULL);
+                check.src = scrutinee;
+                fb.emit(check);
+                fb.terminate(unreachableTerm());
+            }
+            fb.switchTo(present);
+            scrutinee = unwrap(scrutinee);
+        }
+        integer ty = fb.typeOf(scrutinee);
+        SwitchArm? defaultArm = null;
+        for (integer armIndex = 0; armIndex < switchBody.arms.size(); armIndex++)
+        {
+            SwitchArm arm = switchBody.arms.get(armIndex);
+            if (arm.patterns.isEmpty())
+            {
+                defaultArm = arm;
+                continue;
+            }
+            integer body = bodies.get(armIndex);
+            TypePattern? binding = null;
+            TypeTestOf? bindingTest = null;
+            integer bindingTarget = -1;
+            for (Pattern pattern : arm.patterns)
+            {
+                if (isNullPattern(pattern))
+                {
+                    continue;
+                }
+                if (pattern is TypePattern typed)
+                {
+                    integer target = checked.resolvedTypes.get(typed.type)!!;
+                    TypeTestOf test = typeTest(target);
+                    integer matches = temp(T_BOOL);
+                    emitTest(InstKind.INSTANCE_OF, matches, scrutinee, test);
+                    binding = typed;
+                    bindingTest = test;
+                    bindingTarget = target;
+                    integer next = fb.block();
+                    branch(matches, body, next);
+                    fb.switchTo(next);
+                    continue;
+                }
+                integer v = -1;
+                if (pattern is LiteralPattern literal)
+                {
+                    v = value(literal.value);
+                }
+                else if (pattern is NamePattern named)
+                {
+                    integer ordinal = checked.enums.get(irId(ty)).constants.indexOf(named.name.name);
+                    v = intConst(ty, ordinal as long);
+                }
+                integer matches = temp(T_BOOL);
+                emitBinary(matches, BinOp.EQ, scrutinee, v, false);
+                integer next = fb.block();
+                branch(matches, body, next);
+                fb.switchTo(next);
+            }
+            integer noMatch = fb.current;
+            fb.switchTo(body);
+            if (binding != null)
+            {
+                bindPattern(binding.binding, bindingTarget, scrutinee, bindingTest!!.boxed);
+            }
+            lowerArm(arm, result, exit);
+            fb.switchTo(noMatch);
+        }
+        if (defaultArm != null)
+        {
+            lowerArm(defaultArm!!, result, exit);
+        }
+        else if (result >= 0)
+        {
+            // The type checker proved some case matches.
+            fb.terminate(unreachableTerm());
+        }
+        else
+        {
+            jump(exit);
+        }
+        fb.switchTo(exit);
+    }
+
+    private void lowerArm(SwitchArm arm, integer result, integer exit)
+    {
+        switch (arm.bodyKind)
+        {
+            case EXPR ->
+            {
+                if (result >= 0)
+                {
+                    emitCopy(result, value(arm.expr!!));
+                }
+                else
+                {
+                    lowerExpr(arm.expr!!);
+                }
+            }
+            case THROW ->
+            {
+                integer v = value(arm.expr!!);
+                fb.terminate(throwTerm(v));
+            }
+            case BLOCK ->
+            {
+                // `break` inside a switch statement leaves the switch.
+                loopExits.add(exit);
+                loopNexts.add(-1);
+                block(arm.block!!);
+                loopExits.removeAt(loopExits.size() - 1);
+                loopNexts.removeAt(loopNexts.size() - 1);
+            }
+        }
+        jump(exit);
+    }
+
+    /** The object of a member access, or null. */
+    private Expr? memberObject(Expr expr)
+    {
+        if (expr is MemberExpr member)
+        {
+            return member.object;
+        }
+        return null;
+    }
+
+    /** Reads a variable, field, or enum constant into a fresh temporary. */
+    public integer read(Expr place)
+    {
+        Resolution resolution = checked.resolutions.get(place)!!;
+        switch (resolution.kind)
+        {
+            case LOCAL ->
+            {
+                integer slot = locals.get(resolution.id)!!;
+                integer? cls = cells.get(resolution.id);
+                if (cls != null)
+                {
+                    integer dst = temp(program.classes.get(cls).fields.get(0).ty);
+                    emitGetField(dst, slot, cls, 0);
+                    return dst;
+                }
+                integer dst = temp(fb.typeOf(slot));
+                emitCopy(dst, slot);
+                return dst;
+            }
+            case GLOBAL ->
+            {
+                integer dst = temp(irType(checked.globals.get(resolution.id).ty));
+                Inst load = new Inst(InstKind.LOAD_GLOBAL);
+                load.dst = dst;
+                load.global = resolution.id;
+                fb.emit(load);
+                return dst;
+            }
+            case FIELD ->
+            {
+                integer owner = resolution.id;
+                Expr? object = memberObject(place);
+                integer src = object != null ? objectValue(object) : self;
+                if (isClass(owner))
+                {
+                    integer cls = ownerClass(object, owner);
+                    integer field = inheritedFields(owner) + resolution.index;
+                    integer dst = temp(program.classes.get(cls).fields.get(field).ty);
+                    emitGetField(dst, src, cls, field);
+                    return dst;
+                }
+                integer s = ownerStruct(object, owner);
+                integer dst = temp(program.structs.get(s).fields.get(resolution.index).ty);
+                emitField(dst, src, resolution.index);
+                return dst;
+            }
+            case ENUM_CONSTANT ->
+            {
+                return intConst(enumIrType(resolution.id), resolution.index as long);
+            }
+            default ->
+            {
+                return -1;
+            }
+        }
+    }
+
+    /** Stores `v` into a variable or field. */
+    public void write(Expr place, integer v)
+    {
+        Resolution resolution = checked.resolutions.get(place)!!;
+        switch (resolution.kind)
+        {
+            case LOCAL ->
+            {
+                integer slot = locals.get(resolution.id)!!;
+                integer? cls = cells.get(resolution.id);
+                if (cls != null)
+                {
+                    emitPutField(slot, cls, 0, v);
+                }
+                else
+                {
+                    emitCopy(slot, v);
+                }
+            }
+            case GLOBAL ->
+            {
+                Inst store = new Inst(InstKind.STORE_GLOBAL);
+                store.global = resolution.id;
+                store.src = v;
+                fb.emit(store);
+            }
+            case FIELD ->
+            {
+                integer owner = resolution.id;
+                if (isClass(owner))
+                {
+                    // An object's field: the object is a reference, so it changes in place.
+                    Expr? objectExpr = memberObject(place);
+                    integer object = objectExpr != null ? value(objectExpr) : self;
+                    integer cls = ownerClass(objectExpr, owner);
+                    emitPutField(object, cls, inheritedFields(owner) + resolution.index, v);
+                }
+                else
+                {
+                    // A field of `this` written by its plain name.
+                    emitSetField(self, resolution.index, v);
+                }
+            }
+            default ->
+            {
+            }
+        }
+    }
+
+    private integer unaryValue(UnaryExpr unary)
+    {
+        Expr operand = unary.operand;
+        UnOp op = UnOp.NEG;
+        boolean overflow = false;
+        switch (unary.op)
+        {
+            case PLUS ->
+            {
+                return value(operand);
+            }
+            case NEG ->
+            {
+                // A negative integer literal is one constant (it may not fit without the sign).
+                if (operand is LiteralExpr literal && literal.kind == LiteralKind.INT)
+                {
+                    integer ty = exprType(unary);
+                    Int128 negative = negate128(int128OfUnsigned(literal.intValue));
+                    return constant(
+                        ty,
+                        isFloatType(ty) ? floatIrConst(int128ToDouble(negative)) : intIrConst(
+                            negative
+                        )
+                    );
+                }
+                op = UnOp.NEG;
+                overflow = trap();
+            }
+            case NOT ->
+            {
+                op = UnOp.NOT;
+            }
+            case BIT_NOT ->
+            {
+                op = UnOp.BIT_NOT;
+            }
+            case PRE_INCREMENT, PRE_DECREMENT ->
+            {
+                Place place = place(operand);
+                integer old = readPlace(place);
+                integer ty = fb.typeOf(old);
+                integer oneValue = intConst(ty, 1L);
+                integer changed = temp(ty);
+                emitBinary(
+                    changed,
+                    unary.op == UnaryOp.PRE_INCREMENT ? BinOp.ADD : BinOp.SUB,
+                    old,
+                    oneValue,
+                    trap()
+                );
+                writePlace(place, changed);
+                return changed;
+            }
+            case AWAIT ->
+            {
+                // Turned into the state machine's suspension by ir_async.lynx.
+                integer taskTy = concrete(checked.exprTypes.get(operand)!!);
+                integer task = value(operand);
+                taskValue(taskTy);
+                integer isDone = taskMethod(taskTy, "isDone", 0);
+                integer result = taskMethod(taskTy, "__result", 0);
+                integer then = taskMethod(taskTy, "__then", 1);
+                // A `Task<void>`'s result is lynx:core's `__Void`, which nothing reads.
+                integer dst = temp(program.functions.get(result).ret);
+                Inst wait = new Inst(InstKind.AWAIT);
+                wait.dst = dst;
+                wait.task = task;
+                wait.isDone = isDone;
+                wait.result = result;
+                wait.then = then;
+                fb.emit(wait);
+                boolean writtenVoid = types.isPrim(
+                    checked.exprTypes.get(unary)!!,
+                    PrimitiveKind.VOID
+                );
+                return writtenVoid ? -1 : dst;
+            }
+        }
+        integer src = value(operand);
+        integer dst = temp(exprType(unary));
+        emitUnary(dst, op, src, isIntType(fb.typeOf(src)) && overflow);
+        return dst;
+    }
+
+    private integer binaryValue(BinaryExpr binary)
+    {
+        BinaryOp op = binary.op;
+        Expr lhs = binary.lhs;
+        Expr rhs = binary.rhs;
+        if (op == BinaryOp.COALESCE)
+        {
+            // `a ?? b`: the value of `a`, or `b` when it is null; `b` runs only then.
+            integer left = value(lhs);
+            if (!mayBeNullIr(fb.typeOf(left)))
+            {
+                return left; // never null
+            }
+            integer resultTy = exprType(binary);
+            integer result = temp(resultTy);
+            integer nul = isNull(left);
+            integer whenNull = fb.block();
+            integer some = fb.block();
+            integer join = fb.block();
+            branch(nul, whenNull, some);
+            fb.switchTo(some);
+            integer present = resultTy == fb.typeOf(left) ? left : unwrap(left);
+            emitCopy(result, present);
+            jump(join);
+            fb.switchTo(whenNull);
+            emitCopy(result, value(rhs));
+            jump(join);
+            fb.switchTo(join);
+            return result;
+        }
+        if ((op == BinaryOp.EQ || op == BinaryOp.NOT_EQ)
+            && (isNullLiteral(lhs) || isNullLiteral(rhs)))
+        {
+            Expr other = isNullLiteral(lhs) ? rhs : lhs;
+            integer v = value(other);
+            integer nul = mayBeNullIr(fb.typeOf(v)) ? isNull(v) : constant(
+                T_BOOL,
+                boolIrConst(false)
+            );
+            if (op == BinaryOp.EQ)
+            {
+                return nul;
+            }
+            integer dst = temp(T_BOOL);
+            emitUnary(dst, UnOp.NOT, nul, false);
+            return dst;
+        }
+        if (op == BinaryOp.AND || op == BinaryOp.OR)
+        {
+            // Short-circuit: the right side runs only when it decides the result.
+            integer result = temp(T_BOOL);
+            integer left = value(lhs);
+            emitCopy(result, left);
+            integer rightBlock = fb.block();
+            integer join = fb.block();
+            if (op == BinaryOp.AND)
+            {
+                branch(left, rightBlock, join);
+            }
+            else
+            {
+                branch(left, join, rightBlock);
+            }
+            fb.switchTo(rightBlock);
+            emitCopy(result, value(rhs));
+            jump(join);
+            fb.switchTo(join);
+            return result;
+        }
+        integer left = value(lhs);
+        integer right = value(rhs);
+        return operate(op, left, right, exprType(binary));
+    }
+
+    /** `left op right` with already-lowered, already-converted operands. */
+    public integer operate(BinaryOp op, integer left, integer right, integer resultTy)
+    {
+        if (op == BinaryOp.ADD && resultTy == T_STR)
+        {
+            integer a = stringify(left);
+            integer b = stringify(right);
+            return concat(a, b);
+        }
+        integer leftTy = fb.typeOf(left);
+        if (irTag(leftTy) == IrTag.OPTION)
+        {
+            // Equal when both are null, or both hold equal values.
+            integer equal = temp(T_BOOL);
+            integer leftNull = temp(T_BOOL);
+            integer rightNull = temp(T_BOOL);
+            emitSrc(InstKind.IS_NULL, leftNull, left);
+            emitSrc(InstKind.IS_NULL, rightNull, right);
+            integer either = temp(T_BOOL);
+            emitBinary(either, BinOp.BIT_OR, leftNull, rightNull, false);
+            integer someNull = fb.block();
+            integer values = fb.block();
+            integer join = fb.block();
+            branch(either, someNull, values);
+            fb.switchTo(someNull);
+            emitBinary(equal, BinOp.EQ, leftNull, rightNull, false);
+            jump(join);
+            fb.switchTo(values);
+            integer a = unwrap(left);
+            integer b = unwrap(right);
+            integer same = operate(BinaryOp.EQ, a, b, T_BOOL);
+            emitCopy(equal, same);
+            jump(join);
+            fb.switchTo(join);
+            if (op == BinaryOp.EQ)
+            {
+                return equal;
+            }
+            integer dst = temp(T_BOOL);
+            emitUnary(dst, UnOp.NOT, equal, false);
+            return dst;
+        }
+        if (irTag(leftTy) == IrTag.STRUCT)
+        {
+            // Field by field, through the generated function (Specification §13.2).
+            integer equal = temp(T_BOOL);
+            integer f = generated(GeneratedKind.STRUCT_EQ, irId(leftTy), -1);
+            emitCall(equal, f, two(left, right));
+            if (op == BinaryOp.EQ)
+            {
+                return equal;
+            }
+            integer dst = temp(T_BOOL);
+            emitUnary(dst, UnOp.NOT, equal, false);
+            return dst;
+        }
+        BinOp irOp = switch (op)
+        {
+            case ADD -> BinOp.ADD;
+            case SUB -> BinOp.SUB;
+            case MUL -> BinOp.MUL;
+            case DIV -> BinOp.DIV;
+            case REM -> BinOp.REM;
+            case BIT_AND -> BinOp.BIT_AND;
+            case BIT_OR -> BinOp.BIT_OR;
+            case BIT_XOR -> BinOp.BIT_XOR;
+            case SHL -> BinOp.SHL;
+            case SHR -> BinOp.SHR;
+            case EQ -> BinOp.EQ;
+            case NOT_EQ -> BinOp.NE;
+            case LT -> BinOp.LT;
+            case LT_EQ -> BinOp.LE;
+            case GT -> BinOp.GT;
+            case GT_EQ -> BinOp.GE;
+            default -> BinOp.ADD;
+        };
+        boolean arithmetic = irOp == BinOp.ADD || irOp == BinOp.SUB || irOp == BinOp.MUL
+            || irOp == BinOp.DIV || irOp == BinOp.REM;
+        integer dst = temp(resultTy);
+        emitBinary(dst, irOp, left, right, arithmetic && isIntType(resultTy) && trap());
+        return dst;
+    }
+
+    private integer assignValue(AssignOp op, Expr target, Expr source)
+    {
+        // Left to right: the target's array, index, or object, then the value.
+        Place place = place(target);
+        if (op == AssignOp.COALESCE)
+        {
+            // `a ??= b`: assigns `b` only when `a` is null; the result is `a` afterwards.
+            integer old = readPlace(place);
+            integer ty = fb.typeOf(old);
+            integer result = temp(ty);
+            emitCopy(result, old);
+            integer nul = isNull(old);
+            integer whenNull = fb.block();
+            integer join = fb.block();
+            branch(nul, whenNull, join);
+            fb.switchTo(whenNull);
+            integer changed = value(source);
+            changed = convert(changed, ty);
+            writePlace(place, changed);
+            emitCopy(result, changed);
+            jump(join);
+            fb.switchTo(join);
+            return result;
+        }
+        integer result = -1;
+        if (op == AssignOp.ASSIGN)
+        {
+            result = value(source);
+        }
+        else
+        {
+            integer old = readPlace(place);
+            integer right = value(source);
+            integer ty = fb.typeOf(old);
+            BinaryOp binary = switch (op)
+            {
+                case ADD -> BinaryOp.ADD;
+                case SUB -> BinaryOp.SUB;
+                case MUL -> BinaryOp.MUL;
+                case DIV -> BinaryOp.DIV;
+                case REM -> BinaryOp.REM;
+                case BIT_AND -> BinaryOp.BIT_AND;
+                case BIT_OR -> BinaryOp.BIT_OR;
+                case BIT_XOR -> BinaryOp.BIT_XOR;
+                case SHL -> BinaryOp.SHL;
+                case SHR -> BinaryOp.SHR;
+                default -> BinaryOp.ADD;
+            };
+            result = operate(binary, old, right, ty);
+        }
+        writePlace(place, result);
+        return result;
+    }
+
+    /** The object of a member access: already evaluated by `?.`, or evaluated now. */
+    public integer objectValue(Expr object)
+    {
+        integer? known = receivers.get(object);
+        return known != null ? known : value(object);
+    }
+
+    /** `object?.member`: null when the object is, and otherwise the member. */
+    private integer nullSafe(Expr id, Expr object, MemberLowering member)
+    {
+        integer v = value(object);
+        integer resultTy = exprType(id);
+        if (!mayBeNullIr(fb.typeOf(v)))
+        {
+            // A value that is never null here, such as a narrowed variable: no test.
+            receivers.put(object, v);
+            integer direct = member.run();
+            receivers.remove(object);
+            return direct >= 0 && resultTy != T_VOID ? convert(direct, resultTy) : -1;
+        }
+        integer result = resultTy != T_VOID ? temp(resultTy) : -1;
+        integer nul = isNull(v);
+        integer whenNull = fb.block();
+        integer some = fb.block();
+        integer join = fb.block();
+        branch(nul, whenNull, some);
+        fb.switchTo(whenNull);
+        if (result >= 0)
+        {
+            emitNull(result);
+        }
+        jump(join);
+        fb.switchTo(some);
+        integer present = unwrap(v);
+        receivers.put(object, present);
+        integer produced = member.run();
+        receivers.remove(object);
+        if (result >= 0 && produced >= 0)
+        {
+            emitCopy(result, convert(produced, resultTy));
+        }
+        jump(join);
+        fb.switchTo(join);
+        return result;
+    }
+
+    /** Evaluates the parts of an assignment target once. */
+    public Place place(Expr target)
+    {
+        if (target is IndexExpr indexed)
+        {
+            Place p = new Place(PlaceKind.ELEMENT);
+            p.array = value(indexed.object);
+            p.index = value(indexed.index);
+            return p;
+        }
+        if (target is MemberExpr member)
+        {
+            Resolution resolution = checked.resolutions.get(target)!!;
+            if (resolution.kind == ResKind.FIELD && isClass(resolution.id))
+            {
+                Place p = new Place(PlaceKind.OBJECT_FIELD);
+                p.object = value(member.object);
+                p.cls = ownerClass(member.object, resolution.id);
+                p.field = inheritedFields(resolution.id) + resolution.index;
+                return p;
+            }
+            if (resolution.kind == ResKind.FIELD)
+            {
+                integer s = ownerStruct(member.object, resolution.id);
+                Place p = new Place(PlaceKind.STRUCT_FIELD);
+                p.ty = program.structs.get(s).fields.get(resolution.index).ty;
+                p.base = place(member.object);
+                p.field = resolution.index;
+                return p;
+            }
+        }
+        Place p = new Place(PlaceKind.NAMED);
+        p.named = target;
+        return p;
+    }
+
+    public integer readPlace(Place place)
+    {
+        switch (place.kind)
+        {
+            case NAMED ->
+            {
+                return read(place.named!!);
+            }
+            case ELEMENT ->
+            {
+                integer dst = temp(program.arrays.get(irId(fb.typeOf(place.array))));
+                emitArrayGet(dst, place.array, place.index);
+                return dst;
+            }
+            case OBJECT_FIELD ->
+            {
+                integer dst = temp(program.classes.get(place.cls).fields.get(place.field).ty);
+                emitGetField(dst, place.object, place.cls, place.field);
+                return dst;
+            }
+            case STRUCT_FIELD ->
+            {
+                integer src = readPlace(place.base!!);
+                integer dst = temp(place.ty);
+                emitField(dst, src, place.field);
+                return dst;
+            }
+        }
+    }
+
+    public void writePlace(Place place, integer v)
+    {
+        switch (place.kind)
+        {
+            case NAMED ->
+            {
+                write(place.named!!, v);
+            }
+            case ELEMENT ->
+            {
+                emitArraySet(place.array, place.index, v);
+            }
+            case OBJECT_FIELD ->
+            {
+                emitPutField(place.object, place.cls, place.field, v);
+            }
+            case STRUCT_FIELD ->
+            {
+                // A struct is a value: change it where it lives.
+                Place base = place.base!!;
+                integer slot = slotOf(base);
+                if (slot >= 0)
+                {
+                    emitSetField(slot, place.field, v);
+                    return;
+                }
+                integer copy = readPlace(base);
+                emitSetField(copy, place.field, v);
+                writePlace(base, copy);
+            }
+        }
+    }
+
+    /** The slot of a place that is a local variable or `this`, or -1. */
+    private integer slotOf(Place place)
+    {
+        if (place.kind != PlaceKind.NAMED)
+        {
+            return -1;
+        }
+        Expr expr = place.named!!;
+        if (expr is ThisExpr)
+        {
+            return self;
+        }
+        Resolution? resolution = checked.resolutions.get(expr);
+        if (expr is NameExpr && resolution != null && resolution.kind == ResKind.LOCAL
+            && !cells.containsKey(resolution.id))
+        {
+            return locals.get(resolution.id)!!;
+        }
+        return -1;
+    }
+
+    /** A new array holding `values`. */
+    public integer arrayOf(integer ty, List<integer> values)
+    {
+        integer len = intConst(T_I32, values.size() as long);
+        integer dst = temp(ty);
+        Inst made = new Inst(InstKind.NEW_ARRAY);
+        made.dst = dst;
+        made.len = len;
+        fb.emit(made);
+        for (integer i = 0; i < values.size(); i++)
+        {
+            integer index = intConst(T_I32, i as long);
+            emitArraySet(dst, index, values.get(i));
+        }
+        return dst;
+    }
+
+    /** Runs `body` for each index of `array`, in order. */
+    public void forEachIndex(integer array, IndexBody body)
+    {
+        integer len = temp(T_I32);
+        emitArrayLength(len, array);
+        integer index = intConst(T_I32, 0L);
+        integer head = fb.block();
+        integer loop = fb.block();
+        integer exit = fb.block();
+        jump(head);
+        fb.switchTo(head);
+        integer more = temp(T_BOOL);
+        emitBinary(more, BinOp.LT, index, len, false);
+        branch(more, loop, exit);
+        fb.switchTo(loop);
+        body.run(index);
+        integer oneValue = intConst(T_I32, 1L);
+        // Below the length, so it cannot overflow.
+        emitBinary(index, BinOp.ADD, index, oneValue, false);
+        jump(head);
+        fb.switchTo(exit);
+    }
+
+    public integer call(Expr id, Expr callee, List<Expr> args)
+    {
+        Resolution resolution = checked.resolutions.get(callee)!!;
+        if (resolution.kind == ResKind.INTRINSIC)
+        {
+            switch (resolution.intrinsic)
+            {
+                case TYPE_NAME ->
+                {
+                    integer object = value(args.get(0));
+                    integer dst = temp(T_STR);
+                    Inst inst = new Inst(InstKind.TYPE_NAME);
+                    inst.dst = dst;
+                    inst.object = object;
+                    fb.emit(inst);
+                    return dst;
+                }
+                case UNCHECKED_VALUE ->
+                {
+                    // The value without a null check: when `T` is itself nullable, nothing changes.
+                    integer v = value(args.get(0));
+                    if (fb.typeOf(v) == exprType(id))
+                    {
+                        return v;
+                    }
+                    return unwrap(v);
+                }
+                case STACK_TRACE ->
+                {
+                    integer dst = temp(T_STR);
+                    Inst inst = new Inst(InstKind.STACK_TRACE);
+                    inst.dst = dst;
+                    fb.emit(inst);
+                    return dst;
+                }
+                default ->
+                {
+                    integer src = -1;
+                    if (!args.isEmpty())
+                    {
+                        src = stringify(value(args.get(0)));
+                    }
+                    Inst print = new Inst(InstKind.PRINT);
+                    print.src = src;
+                    print.newline = resolution.intrinsic != Intrinsic.PRINT;
+                    print.error = resolution.intrinsic == Intrinsic.PRINT_ERROR;
+                    fb.emit(print);
+                    return -1;
+                }
+            }
+        }
+        if (resolution.kind == ResKind.FUNCTION)
+        {
+            return callFunction(callee, resolution.id, args);
+        }
+        if (resolution.method == BuiltinMethod.VALUES)
+        {
+            // Every constant of the enum, in order.
+            integer ty = exprType(id);
+            integer e = irId(program.arrays.get(irId(ty)));
+            List<integer> values = new List<integer>();
+            for (integer i = 0; i < program.enums.get(e).constants.size(); i++)
+            {
+                values.add(intConst(enumIrType(e), i as long));
+            }
+            return arrayOf(ty, values);
+        }
+        return builtinCall(id, callee, resolution.method, args);
+    }
+
+    private integer callFunction(Expr callee, integer function, List<Expr> args)
+    {
+        FnSig sig = checked.functions.get(function);
+        List<integer> typeArgs = recordedArgs(callee);
+        List<integer> operands = new List<integer>();
+        integer virtualSlot = -1;
+        integer iface = -1;
+        if (sig.kind == FnKind.CONSTRUCTOR)
+        {
+            // `this(...)` or `super(...)`: the same object, another constructor.
+            operands.add(self);
+        }
+        if (sig.kind == FnKind.METHOD)
+        {
+            Expr? object = memberObject(callee);
+            boolean viaSuper = object != null && object is SuperExpr;
+            // Final methods have one implementation, and `super.m()` means a specific one:
+            // both are direct calls.
+            if (!viaSuper && !sig.isFinal)
+            {
+                virtualSlot = sig.slot;
+            }
+            if (checked.defs.get(sig.owner).kind == DefKind.INTERFACE)
+            {
+                iface = irInterface(sig.owner);
+            }
+            // A value of a type parameter calls what its type argument has.
+            if (object != null)
+            {
+                boolean handled = callOnParamHandled(object, function, args);
+                if (handled)
+                {
+                    return paramCallResult;
+                }
+            }
+            if (object != null)
+            {
+                operands.add(objectValue(object));
+            }
+            else
+            {
+                integer copy = temp(fb.typeOf(self));
+                emitCopy(copy, self);
+                operands.add(copy);
+            }
+        }
+        for (Expr arg : args)
+        {
+            operands.add(value(arg));
+        }
+        integer f = func(function, typeArgs);
+        // Class constructors return nothing: they initialize an object.
+        integer ret = program.functions.get(f).ret;
+        integer dst = ret != T_VOID ? temp(ret) : -1;
+        if (iface >= 0 && virtualSlot >= 0)
+        {
+            emitCallInterface(dst, iface, virtualSlot, operands);
+        }
+        else if (virtualSlot >= 0)
+        {
+            emitCallVirtual(dst, virtualSlot, operands, f);
+        }
+        else
+        {
+            emitCall(dst, f, operands);
+        }
+        return dst;
+    }
+
+    /** The result of the last call handled by `callOnParamHandled`. */
+    private integer paramCallResult = -1;
+
+    /**
+     * A method called on a value whose declared type is a type parameter, when its type
+     * argument is a primitive or a struct, which have no method tables. Returns false for
+     * objects, which are called as usual; the result is then in `paramCallResult`.
+     */
+    private boolean callOnParamHandled(Expr object, integer method, List<Expr> args)
+    {
+        integer declared = checked.exprTypes.getOrDefault(object, -1);
+        if (declared < 0)
+        {
+            return false;
+        }
+        TyKind declaredKind = types.kind(declared);
+        if (declaredKind.tag == TyTag.NULLABLE)
+        {
+            declared = declaredKind.inner;
+        }
+        if (types.kind(declared).tag != TyTag.PARAM)
+        {
+            return false;
+        }
+        integer ty = concrete(declared);
+        TyKind kind = types.kind(ty);
+        if (kind.tag == TyTag.PRIMITIVE)
+        {
+            // Only `Comparable.compareTo` reaches a primitive.
+            integer receiver = value(object);
+            integer other = value(args.get(0));
+            paramCallResult = compare(receiver, other);
+            return true;
+        }
+        if (kind.tag != TyTag.STRUCT)
+        {
+            return false;
+        }
+        FnSig sig = checked.functions.get(method);
+        if (sig.owner < 0)
+        {
+            return false;
+        }
+        integer implementation = -1;
+        if (kind.id == sig.owner)
+        {
+            implementation = method;
+        }
+        else
+        {
+            TypeDef info = checked.defs.get(kind.id);
+            integer row = info.itableInterfaces.indexOf(sig.owner);
+            if (row >= 0 && sig.slot >= 0)
+            {
+                implementation = info.itableMethods.get(row).get(sig.slot);
+            }
+        }
+        if (implementation < 0)
+        {
+            return false;
+        }
+        integer f = methodFor(ty, implementation);
+        if (f < 0)
+        {
+            return false;
+        }
+        List<integer> operands = one(value(object));
+        for (Expr arg : args)
+        {
+            operands.add(value(arg));
+        }
+        integer ret = program.functions.get(f).ret;
+        integer dst = ret != T_VOID ? temp(ret) : -1;
+        emitCall(dst, f, operands);
+        paramCallResult = dst;
+        return true;
+    }
+
+    private integer builtinCall(Expr id, Expr callee, BuiltinMethod method, List<Expr> args)
+    {
+        integer receiver = objectValue(memberObject(callee)!!);
+        if (irTag(fb.typeOf(receiver)) == IrTag.ARRAY && method == BuiltinMethod.LENGTH)
+        {
+            integer dst = temp(T_I32);
+            emitArrayLength(dst, receiver);
+            return dst;
+        }
+        StrOp op = StrOp.LENGTH;
+        switch (method)
+        {
+            case TO_STRING, NAME ->
+            {
+                return stringify(receiver);
+            }
+            case HASH_CODE ->
+            {
+                return hashValue(receiver);
+            }
+            case EQUALS ->
+            {
+                integer other = value(args.get(0));
+                return equalValues(receiver, other);
+            }
+            case CHARS ->
+            {
+                integer dst = temp(exprType(id));
+                emitSrc(InstKind.STRING_CHARS, dst, receiver);
+                return dst;
+            }
+            case WRAPPING_ADD, WRAPPING_SUB, WRAPPING_MUL, CHECKED_ADD, CHECKED_SUB, CHECKED_MUL, SATURATING_ADD, SATURATING_SUB, SATURATING_MUL ->
+            {
+                integer other = value(args.get(0));
+                return integerMethod(method, receiver, other, exprType(id));
+            }
+            case ORDINAL ->
+            {
+                return convert(receiver, T_I32);
+            }
+            case COMPARE_TO ->
+            {
+                integer other = value(args.get(0));
+                return compare(receiver, other);
+            }
+            case LENGTH ->
+            {
+                op = StrOp.LENGTH;
+            }
+            case IS_EMPTY ->
+            {
+                op = StrOp.IS_EMPTY;
+            }
+            case TRIM ->
+            {
+                op = StrOp.TRIM;
+            }
+            case TO_UPPER_CASE ->
+            {
+                op = StrOp.TO_UPPER_CASE;
+            }
+            case TO_LOWER_CASE ->
+            {
+                op = StrOp.TO_LOWER_CASE;
+            }
+            case CONTAINS ->
+            {
+                op = StrOp.CONTAINS;
+            }
+            case STARTS_WITH ->
+            {
+                op = StrOp.STARTS_WITH;
+            }
+            case ENDS_WITH ->
+            {
+                op = StrOp.ENDS_WITH;
+            }
+            case INDEX_OF ->
+            {
+                op = StrOp.INDEX_OF;
+            }
+            case SUBSTRING ->
+            {
+                op = StrOp.SUBSTRING;
+            }
+            default ->
+            {
+            }
+        }
+        List<integer> operands = one(receiver);
+        for (Expr arg : args)
+        {
+            operands.add(value(arg));
+        }
+        integer dst = temp(strOpResult(op));
+        Inst inst = new Inst(InstKind.STR_OP);
+        inst.dst = dst;
+        inst.strOp = op;
+        inst.args = operands;
+        fb.emit(inst);
+        return dst;
+    }
+
+    /** `hashCode()` of any value (Specification §4.5). */
+    public integer hashValue(integer v)
+    {
+        integer ty = fb.typeOf(v);
+        IrTag tag = irTag(ty);
+        if (tag == IrTag.OBJECT || tag == IrTag.ARRAY || tag == IrTag.OPTION)
+        {
+            // Null hashes to 0; anything else by its own rule.
+            integer result = temp(T_I32);
+            integer nul = isNull(v);
+            integer whenNull = fb.block();
+            integer present = fb.block();
+            integer join = fb.block();
+            branch(nul, whenNull, present);
+            fb.switchTo(whenNull);
+            emitCopy(result, intConst(T_I32, 0L));
+            jump(join);
+            fb.switchTo(present);
+            integer hash = -1;
+            if (tag == IrTag.OBJECT)
+            {
+                hash = temp(T_I32);
+                emitCallVirtual(hash, 1, one(v), -1);
+            }
+            else if (tag == IrTag.ARRAY)
+            {
+                // Arrays are equal only to themselves, so their length is a valid hash.
+                hash = temp(T_I32);
+                emitArrayLength(hash, v);
+            }
+            else
+            {
+                hash = hashValue(unwrap(v));
+            }
+            emitCopy(result, hash);
+            jump(join);
+            fb.switchTo(join);
+            return result;
+        }
+        if (tag == IrTag.STRUCT)
+        {
+            integer s = irId(ty);
+            integer def = structDefIds.get(s);
+            integer own = -1;
+            List<integer>? named = checked.defs.get(def).methods.get("hashCode");
+            if (named != null)
+            {
+                for (integer f : named)
+                {
+                    if (checked.functions.get(f).params.isEmpty())
+                    {
+                        own = f;
+                        break;
+                    }
+                }
+            }
+            integer f = own >= 0 ? func(own, structDefArgs.get(s)) : generated(
+                GeneratedKind.STRUCT_HASH,
+                s,
+                -1
+            );
+            integer dst = temp(T_I32);
+            emitCall(dst, f, one(v));
+            return dst;
+        }
+        if (tag == IrTag.ENUM)
+        {
+            return convert(v, T_I32);
+        }
+        integer dst = temp(T_I32);
+        emitSrc(InstKind.HASH, dst, v);
+        return dst;
+    }
+
+    /** `a.equals(b)` of any value. */
+    public integer equalValues(integer a, integer b)
+    {
+        if (fb.typeOf(a) != T_OBJECT)
+        {
+            return operate(BinaryOp.EQ, a, b, T_BOOL);
+        }
+        integer result = temp(T_BOOL);
+        integer aNull = isNull(a);
+        integer whenNull = fb.block();
+        integer present = fb.block();
+        integer join = fb.block();
+        branch(aNull, whenNull, present);
+        fb.switchTo(whenNull);
+        emitSrc(InstKind.IS_NULL, result, b);
+        jump(join);
+        fb.switchTo(present);
+        emitCallVirtual(result, 2, two(a, b), -1);
+        jump(join);
+        fb.switchTo(join);
+        return result;
+    }
+
+    /** `a.wrappingAdd(b)`, `a.checkedAdd(b)`, `a.saturatingAdd(b)`, and their relatives. */
+    private integer integerMethod(BuiltinMethod method, integer a, integer b, integer resultTy)
+    {
+        integer ty = fb.typeOf(a);
+        BinOp op = BinOp.ADD;
+        if (method == BuiltinMethod.WRAPPING_SUB || method == BuiltinMethod.CHECKED_SUB
+            || method == BuiltinMethod.SATURATING_SUB)
+        {
+            op = BinOp.SUB;
+        }
+        else if (method == BuiltinMethod.WRAPPING_MUL || method == BuiltinMethod.CHECKED_MUL
+            || method == BuiltinMethod.SATURATING_MUL)
+        {
+            op = BinOp.MUL;
+        }
+        if (method == BuiltinMethod.WRAPPING_ADD || method == BuiltinMethod.WRAPPING_SUB
+            || method == BuiltinMethod.WRAPPING_MUL)
+        {
+            integer dst = temp(ty);
+            emitBinary(dst, op, a, b, false);
+            return dst;
+        }
+        boolean isChecked = method == BuiltinMethod.CHECKED_ADD
+            || method == BuiltinMethod.CHECKED_SUB || method == BuiltinMethod.CHECKED_MUL;
+        integer v = temp(ty);
+        integer overflowed = temp(T_BOOL);
+        Inst inst = new Inst(InstKind.CHECKED_BINARY);
+        inst.dst = v;
+        inst.overflowed = overflowed;
+        inst.binOp = op;
+        inst.lhs = a;
+        inst.rhs = b;
+        fb.emit(inst);
+        integer result = temp(resultTy);
+        integer over = fb.block();
+        integer fine = fb.block();
+        integer join = fb.block();
+        branch(overflowed, over, fine);
+        fb.switchTo(fine);
+        integer fineValue = v;
+        if (isChecked)
+        {
+            fineValue = temp(resultTy);
+            emitSrc(InstKind.WRAP, fineValue, v);
+        }
+        emitCopy(result, fineValue);
+        jump(join);
+        fb.switchTo(over);
+        if (isChecked)
+        {
+            emitNull(result);
+        }
+        else
+        {
+            // The limit the exact result went past.
+            integer bits = intBits(ty);
+            boolean signed = isSignedInt(ty);
+            Int128 min = int128Of(0L);
+            Int128 max = int128Of(0L);
+            if (bits == 64)
+            {
+                min = signed ? int128Of(-9223372036854775807L - 1L) : int128Of(0L);
+                max = signed ? int128Of(9223372036854775807L) : int128OfUnsigned(
+                    18446744073709551615uL
+                );
+            }
+            else
+            {
+                long half = 1L << (bits - 1);
+                min = signed ? int128Of(-half) : int128Of(0L);
+                max = signed ? int128Of(half - 1L) : int128Of(half * 2L - 1L);
+            }
+            integer high = constant(ty, intIrConst(max));
+            integer low = constant(ty, intIrConst(min));
+            // Whether the exact result was above the type's range (else below it).
+            integer zero = intConst(ty, 0L);
+            integer above = -1;
+            if (!signed)
+            {
+                if (op != BinOp.SUB)
+                {
+                    above = constant(T_BOOL, boolIrConst(true));
+                }
+            }
+            else if (op == BinOp.ADD)
+            {
+                above = compareOp(BinOp.GT, b, zero);
+            }
+            else if (op == BinOp.SUB)
+            {
+                above = compareOp(BinOp.LT, b, zero);
+            }
+            else
+            {
+                integer aNegative = compareOp(BinOp.LT, a, zero);
+                integer bNegative = compareOp(BinOp.LT, b, zero);
+                above = compareOp(BinOp.EQ, aNegative, bNegative);
+            }
+            if (above < 0)
+            {
+                emitCopy(result, low);
+            }
+            else
+            {
+                integer toHigh = fb.block();
+                integer toLow = fb.block();
+                branch(above, toHigh, toLow);
+                fb.switchTo(toHigh);
+                emitCopy(result, high);
+                jump(join);
+                fb.switchTo(toLow);
+                emitCopy(result, low);
+            }
+        }
+        jump(join);
+        fb.switchTo(join);
+        return result;
+    }
+
+    /** A comparison of two values of the same type. */
+    private integer compareOp(BinOp op, integer a, integer b)
+    {
+        integer dst = temp(T_BOOL);
+        emitBinary(dst, op, a, b, false);
+        return dst;
+    }
+
+    /** `a.compareTo(b)` of numbers, characters, and strings: -1, 0, or 1. */
+    public integer compare(integer a, integer b)
+    {
+        if (fb.typeOf(a) == T_STR)
+        {
+            integer dst = temp(T_I32);
+            Inst inst = new Inst(InstKind.STR_OP);
+            inst.dst = dst;
+            inst.strOp = StrOp.COMPARE_TO;
+            inst.args = two(a, b);
+            fb.emit(inst);
+            return dst;
+        }
+        integer result = temp(T_I32);
+        integer less = fb.block();
+        integer notLess = fb.block();
+        integer greater = fb.block();
+        integer notGreater = fb.block();
+        integer done = fb.block();
+        integer isLess = compareOp(BinOp.LT, a, b);
+        branch(isLess, less, notLess);
+        fb.switchTo(less);
+        emitCopy(result, intConst(T_I32, -1L));
+        jump(done);
+        fb.switchTo(notLess);
+        integer isGreater = compareOp(BinOp.GT, a, b);
+        branch(isGreater, greater, notGreater);
+        fb.switchTo(greater);
+        emitCopy(result, intConst(T_I32, 1L));
+        jump(done);
+        fb.switchTo(notGreater);
+        emitCopy(result, intConst(T_I32, 0L));
+        jump(done);
+        fb.switchTo(done);
+        return result;
+    }
+
+    /** The generated function for `kind`, declared now and built at the end. */
+    public integer generated(GeneratedKind kind, integer id, integer f)
+    {
+        Generated which = new Generated(kind, id, f);
+        integer? known = generatedFns.get(which.key());
+        if (known != null)
+        {
+            return known;
+        }
+        string name = "";
+        string symbol = "";
+        List<integer> params = new List<integer>();
+        integer ret = T_STR;
+        switch (kind)
+        {
+            case STRUCT_TO_STRING ->
+            {
+                name = program.structs.get(id).name + ".toString";
+                symbol = "lx__str_S" + id;
+                params.add(structType(id));
+            }
+            case STRUCT_EQ ->
+            {
+                name = program.structs.get(id).name + ".==";
+                symbol = "lx__eq_S" + id;
+                params.add(structType(id));
+                params.add(structType(id));
+                ret = T_BOOL;
+            }
+            case STRUCT_HASH ->
+            {
+                name = program.structs.get(id).name + ".hashCode";
+                symbol = "lx__hash_S" + id;
+                params.add(structType(id));
+                ret = T_I32;
+            }
+            case ENUM_NAME ->
+            {
+                name = program.enums.get(id).name + ".name";
+                symbol = "lx__name_E" + id;
+                params.add(enumIrType(id));
+            }
+            case ARRAY_TO_STRING ->
+            {
+                name = program.typeName(arrayType(id)) + ".toString";
+                symbol = "lx__arrstr_A" + id;
+                params.add(arrayType(id));
+            }
+            case BOX_TO_STRING ->
+            {
+                name = program.structs.get(id).name + "(boxed).toString";
+                symbol = "lx__boxstr_S" + id;
+                params.add(T_OBJECT);
+            }
+            case BOX_METHOD ->
+            {
+                IrFunction method = program.functions.get(f);
+                for (integer p : method.params)
+                {
+                    params.add(method.localType(p));
+                }
+                params.set(0, T_OBJECT);
+                name = method.name + "(boxed)";
+                symbol = "lx__box_S" + id + "_" + method.symbol;
+                ret = method.ret;
+            }
+        }
+        integer fid = program.functions.size();
+        IrFunction function = new IrFunction(name, symbol, ret);
+        for (integer i = 0; i < params.size(); i++)
+        {
+            function.params.add(i);
+            function.locals.add(new LocalDecl(params.get(i), null));
+        }
+        program.functions.add(function);
+        generatedFns.put(which.key(), fid);
+        pendingGenerated.add(which);
+        pendingGeneratedIds.add(fid);
+        return fid;
+    }
+
+    /** The runtime test for a type, and the struct to unbox for a struct type. */
+    public TypeTestOf typeTest(integer target)
+    {
+        integer t = concrete(target);
+        TyKind kind = types.kind(t);
+        if (kind.tag == TyTag.CLASS)
+        {
+            return new TypeTestOf(false, classFor(t), -1);
+        }
+        if (kind.tag == TyTag.INTERFACE)
+        {
+            return new TypeTestOf(true, irInterface(kind.id), -1);
+        }
+        integer s = structFor(t);
+        return new TypeTestOf(false, boxClass(s), s);
+    }
+
+    public integer unbox(integer object, integer id)
+    {
+        integer cls = boxClass(id);
+        integer dst = temp(structType(id));
+        emitGetField(dst, object, cls, 0);
+        return dst;
+    }
+
+    /** Gives a pattern's variable the matched object, unboxed for a struct. */
+    public void bindPattern(Ident name, integer target, integer object, integer boxed)
+    {
+        integer local = localBySpan.get(at(name.span))!!;
+        integer ty = irType(target);
+        if (!locals.containsKey(local))
+        {
+            declare(local, ty, name.name);
+        }
+        integer v = boxed >= 0 ? unbox(object, boxed) : object;
+        initLocal(local, v);
+    }
+
+    /** The class of boxed values of a struct. */
+    public integer boxClass(integer id)
+    {
+        integer? known = boxes.get(id);
+        if (known != null)
+        {
+            return known;
+        }
+        integer def = structDefIds.get(id);
+        integer structTy = types.withArgs(checked.defs.get(def).ty, structDefArgs.get(id));
+        integer cls = program.classes.size();
+        boxes.put(id, cls);
+        integer object = objectClass();
+        integer hashCode = checked.defs.get(0).vtable.get(1);
+        integer equals = checked.defs.get(0).vtable.get(2);
+        ClassDef boxDef = new ClassDef(program.structs.get(id).name, false);
+        boxDef.parent = object;
+        boxDef.fields.add(new FieldDef("value", structType(id)));
+        program.classes.add(boxDef);
+        integer toStringFn = generated(GeneratedKind.BOX_TO_STRING, id, -1);
+        List<integer> interfaces = new List<integer>();
+        List<List<integer>> rows = new List<List<integer>>();
+        irItables(def, structTy, interfaces, rows);
+        TypeDef info = checked.defs.get(def);
+        for (integer k = 0; k < rows.size(); k++)
+        {
+            List<integer> slots = rows.get(k);
+            List<integer> semaSlots = info.itableMethods.get(k);
+            for (integer s = 0; s < slots.size() && s < semaSlots.size(); s++)
+            {
+                // Struct methods take the struct; interface `default` methods take the box.
+                integer f = slots.get(s);
+                integer sema = semaSlots.get(s);
+                if (f < 0 || sema < 0)
+                {
+                    continue;
+                }
+                if (checked.functions.get(sema).owner == def)
+                {
+                    slots.set(s, generated(GeneratedKind.BOX_METHOD, id, f));
+                }
+            }
+        }
+        ClassDef out = program.classes.get(cls);
+        out.vtable = new List<integer>();
+        out.vtable.add(toStringFn);
+        out.vtable.add(hashCode);
+        out.vtable.add(equals);
+        out.itableInterfaces = interfaces;
+        out.itableSlots = rows;
+        return cls;
+    }
+
+    /** Builds the body of a generated function. */
+    public void generate(Generated which, integer id)
+    {
+        beginFunction();
+        List<integer> params = new List<integer>();
+        for (LocalDecl l : program.functions.get(id).locals)
+        {
+            params.add(fb.local(l.ty, null));
+        }
+        integer s = which.id;
+        switch (which.kind)
+        {
+            case STRUCT_TO_STRING ->
+            {
+                // `Name { a: 1, b: 2 }`, or `Name {}` without fields (Specification §13.2).
+                var def = program.structs.get(s);
+                integer text = strConst(def.name + " {" + (def.fields.isEmpty() ? "" : " "));
+                for (integer index = 0; index < def.fields.size(); index++)
+                {
+                    FieldDef field = def.fields.get(index);
+                    integer label = strConst((index == 0 ? "" : ", ") + field.name + ": ");
+                    text = concat(text, label);
+                    integer v = temp(field.ty);
+                    emitField(v, params.get(0), index);
+                    text = concat(text, stringify(v));
+                }
+                integer end = strConst(def.fields.isEmpty() ? "}" : " }");
+                fb.terminate(returnTerm(concat(text, end)));
+            }
+            case STRUCT_EQ ->
+            {
+                List<integer> fieldTypes = new List<integer>();
+                for (FieldDef f : program.structs.get(s).fields)
+                {
+                    fieldTypes.add(f.ty);
+                }
+                integer different = fb.block();
+                for (integer index = 0; index < fieldTypes.size(); index++)
+                {
+                    integer a = temp(fieldTypes.get(index));
+                    emitField(a, params.get(0), index);
+                    integer b = temp(fieldTypes.get(index));
+                    emitField(b, params.get(1), index);
+                    integer equal = operate(BinaryOp.EQ, a, b, T_BOOL);
+                    integer next = fb.block();
+                    branch(equal, next, different);
+                    fb.switchTo(next);
+                }
+                integer yes = constant(T_BOOL, boolIrConst(true));
+                fb.terminate(returnTerm(yes));
+                fb.switchTo(different);
+                integer no = constant(T_BOOL, boolIrConst(false));
+                fb.terminate(returnTerm(no));
+            }
+            case STRUCT_HASH ->
+            {
+                // 31 * hash + each field's hash, wrapping, starting at 17.
+                List<integer> fieldTypes = new List<integer>();
+                for (FieldDef f : program.structs.get(s).fields)
+                {
+                    fieldTypes.add(f.ty);
+                }
+                integer hash = fb.local(T_I32, null);
+                emitCopy(hash, intConst(T_I32, 17L));
+                for (integer index = 0; index < fieldTypes.size(); index++)
+                {
+                    integer field = temp(fieldTypes.get(index));
+                    emitField(field, params.get(0), index);
+                    integer fieldHash = hashValue(field);
+                    integer factor = intConst(T_I32, 31L);
+                    integer scaled = temp(T_I32);
+                    emitBinary(scaled, BinOp.MUL, hash, factor, false);
+                    emitBinary(hash, BinOp.ADD, scaled, fieldHash, false);
+                }
+                fb.terminate(returnTerm(hash));
+            }
+            case ARRAY_TO_STRING ->
+            {
+                // `[a, b, c]`, each element with its own `toString()`.
+                integer text = fb.local(T_STR, null);
+                emitCopy(text, strConst("["));
+                integer array = params.get(0);
+                integer elementTy = program.arrays.get(s);
+                forEachIndex(array, index ->
+                {
+                    integer zero = intConst(T_I32, 0L);
+                    integer first = temp(T_BOOL);
+                    emitBinary(first, BinOp.EQ, index, zero, false);
+                    integer separate = fb.block();
+                    integer join = fb.block();
+                    branch(first, join, separate);
+                    fb.switchTo(separate);
+                    integer comma = strConst(", ");
+                    emitCopy(text, concat(text, comma));
+                    jump(join);
+                    fb.switchTo(join);
+                    integer element = temp(elementTy);
+                    emitArrayGet(element, array, index);
+                    integer shown = stringify(element);
+                    emitCopy(text, concat(text, shown));
+                });
+                integer close = strConst("]");
+                fb.terminate(returnTerm(concat(text, close)));
+            }
+            case BOX_TO_STRING ->
+            {
+                integer cls = boxClass(s);
+                integer v = temp(structType(s));
+                emitGetField(v, params.get(0), cls, 0);
+                fb.terminate(returnTerm(stringify(v)));
+            }
+            case BOX_METHOD ->
+            {
+                integer cls = boxClass(s);
+                integer v = temp(structType(s));
+                emitGetField(v, params.get(0), cls, 0);
+                List<integer> args = new List<integer>();
+                args.addAll(params);
+                args.set(0, v);
+                integer ret = program.functions.get(id).ret;
+                integer dst = ret != T_VOID ? temp(ret) : -1;
+                emitCall(dst, which.func, args);
+                fb.terminate(returnTerm(dst));
+            }
+            case ENUM_NAME ->
+            {
+                List<string> constants = program.enums.get(s).constants;
+                for (integer ordinal = 0; ordinal < constants.size(); ordinal++)
+                {
+                    integer v = intConst(enumIrType(s), ordinal as long);
+                    integer matches = temp(T_BOOL);
+                    emitBinary(matches, BinOp.EQ, params.get(0), v, false);
+                    integer found = fb.block();
+                    integer next = fb.block();
+                    branch(matches, found, next);
+                    fb.switchTo(found);
+                    integer name = strConst(constants.get(ordinal));
+                    fb.terminate(returnTerm(name));
+                    fb.switchTo(next);
+                }
+                fb.terminate(unreachableTerm());
+            }
+        }
+        IrFunction out = program.functions.get(id);
+        out.params = params;
+        out.locals = fb.locals;
+        out.blocks = fb.finish(unreachableTerm());
+    }
+}

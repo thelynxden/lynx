@@ -331,20 +331,19 @@ impl Checker<'_> {
             current = self.out.defs[d.0 as usize].parent;
         }
         // No method of its own: a `default` method, from the most specific interface.
+        // Its parameters are compared as `def` sees them: a generic interface's `default`
+        // method is written in the interface's own type parameters.
         let closure = self.interface_closure(def);
-        let defaults: Vec<(DefId, FnId)> = closure
-            .iter()
-            .flat_map(|&i| {
-                self.out.defs[i.0 as usize]
-                    .vtable
-                    .iter()
-                    .map(move |&f| (i, f))
-            })
-            .filter(|&(_, f)| {
+        let mut defaults: Vec<(DefId, FnId)> = Vec::new();
+        for &i in &closure {
+            for f in self.out.defs[i.0 as usize].vtable.clone() {
                 let other = &self.out.functions[f.0 as usize];
-                other.name == name && other.params == params && !other.is_abstract
-            })
-            .collect();
+                if other.name == name && !other.is_abstract && self.signature_in(def, f).0 == params
+                {
+                    defaults.push((i, f));
+                }
+            }
+        }
         let most_specific: Vec<(DefId, FnId)> = defaults
             .iter()
             .copied()

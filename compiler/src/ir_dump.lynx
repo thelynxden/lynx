@@ -1,0 +1,50 @@
+// `dump-ir`: a program's optimized IR, as `lynxc dump-ir` prints it, so that the lowering
+// written in Lynx can be compared with the Rust one.
+
+import { List } from "lynx:collections";
+import { Checked, checkProgram } from "./checker.lynx";
+import { IrProgram } from "./ir.lynx";
+import { printProgram } from "./ir_print.lynx";
+import { Loaded, loadProgram } from "./loader.lynx";
+import { Lowered, lowerProgram } from "./lower.lynx";
+import { Diagnostic } from "./token.lynx";
+
+/**
+ * Loads, checks, and lowers a program, and prints its IR.
+ *
+ * @param entry the entry file
+ * @param stdlib the directory of the `lynx:` modules
+ * @param release whether to lower in release mode, where integer overflow wraps
+ * @return the IR's text, or null when the program does not compile
+ * @throws IOException when the entry cannot be read
+ */
+export string? dumpIr(string entry, string stdlib, boolean release)
+{
+    Loaded loaded = loadProgram(entry, stdlib);
+    for (Diagnostic diagnostic : loaded.diagnostics)
+    {
+        if (diagnostic.isError())
+        {
+            return null;
+        }
+    }
+    Checked checked = checkProgram(loaded.program, loaded.sources, true);
+    if (!loaded.unresolved.isEmpty())
+    {
+        return null;
+    }
+    for (Diagnostic diagnostic : checked.diagnostics)
+    {
+        if (diagnostic.isError())
+        {
+            return null;
+        }
+    }
+    Lowered lowered = lowerProgram(loaded.program, checked, !release);
+    IrProgram? program = lowered.program;
+    if (program == null)
+    {
+        return null;
+    }
+    return printProgram(program);
+}

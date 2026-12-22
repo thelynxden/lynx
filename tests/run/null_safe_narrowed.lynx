@@ -1,0 +1,25 @@
+// `?.` on a variable that flow analysis already knows is not null: the member is simply
+// read or called, with no null test on a value that cannot be null.
+
+class Box
+{
+    public integer size = 2;
+
+    public integer doubled()
+    {
+        return size * 2;
+    }
+}
+
+void main()
+{
+    string? maybe = null;
+    maybe ??= "set";
+    println(maybe?.length());
+
+    Box? box = null;
+    box ??= new Box();
+    println(box?.size);
+    println(box?.doubled());
+    box?.doubled();
+}

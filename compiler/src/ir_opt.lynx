@@ -1,0 +1,1054 @@
+// Optimizations on the IR, over the whole program (crates/lynx_ir/src/opt.rs):
+//
+// - Devirtualization: a virtual or interface call that only one method can answer becomes
+//   a direct call.
+// - Null checks: `CheckNull` and `IsNull` on a local that is never null are removed.
+// - Bounds checks: an array access whose index counts up from 0 and was just checked
+//   against the array's length by the loop condition needs no check.
+// - Escape analysis: a new object that never outlives the call can live on the stack.
+
+import { List, Map, Set } from "lynx:collections";
+import { BinOp, ConstKind, IrBlock, IrConst, IrFunction, IrProgram, IrTag, Inst, InstKind, TermKind, Terminator, T_I32, boolIrConst, irTag, operands, terminatorUses } from "./ir.lynx";
+
+/** Objects of classes with more fields than this stay on the heap. */
+final integer MAX_STACK_FIELDS = 16;
+
+/**
+ * Optimizes a program.
+ *
+ * @param program the pruned program
+ * @return the same program, optimized
+ */
+export IrProgram optimize(IrProgram program)
+{
+    Optimizer optimizer = new Optimizer(program);
+    optimizer.devirtualize();
+    optimizer.removeNullChecks();
+    optimizer.findInBounds();
+    optimizer.findStackObjects();
+    return program;
+}
+
+/** The locals an instruction sets. */
+List<integer> defsOf(Inst inst)
+{
+    List<integer> uses = new List<integer>();
+    List<integer> defs = new List<integer>();
+    operands(inst, uses, defs);
+    return defs;
+}
+
+/** A position in a function: block and instruction index. */
+class At
+{
+    public integer block;
+    public integer index;
+
+    public At(integer block, integer index)
+    {
+        this.block = block;
+        this.index = index;
+    }
+}
+
+/** The facts about one function that the bounds-check analysis uses. */
+class BoundsFunction
+{
+    public IrFunction function;
+    /** Where each local is set. */
+    public Map<integer, List<At>> defs = new Map<integer, List<At>>();
+
+    public BoundsFunction(IrFunction function)
+    {
+        this.function = function;
+        for (integer b = 0; b < function.blocks.size(); b++)
+        {
+            List<Inst> insts = function.blocks.get(b).insts;
+            for (integer i = 0; i < insts.size(); i++)
+            {
+                for (integer def : defsOf(insts.get(i)))
+                {
+                    List<At>? list = defs.get(def);
+                    if (list == null)
+                    {
+                        List<At> made = new List<At>();
+                        made.add(new At(b, i));
+                        defs.put(def, made);
+                    }
+                    else
+                    {
+                        list.add(new At(b, i));
+                    }
+                }
+            }
+        }
+    }
+
+    public At? onlyDef(integer local)
+    {
+        List<At>? list = defs.get(local);
+        return list != null && list.size() == 1 ? list.get(0) : null;
+    }
+
+    public Inst instAt(At at)
+    {
+        return function.blocks.get(at.block).insts.get(at.index);
+    }
+
+    /** The only instruction that sets a local, or null. */
+    public Inst? onlyInst(integer local)
+    {
+        At? at = onlyDef(local);
+        return at == null ? null : instAt(at);
+    }
+
+    /** Where a temporary was copied from, or null. */
+    public At? copiedAt(integer local)
+    {
+        At? at = onlyDef(local);
+        if (at == null || instAt(at).kind != InstKind.COPY)
+        {
+            return null;
+        }
+        return at;
+    }
+
+    /** What a temporary was copied from, or -1. */
+    public integer copiedFrom(integer local)
+    {
+        At? at = copiedAt(local);
+        return at == null ? -1 : instAt(at).src;
+    }
+
+    public boolean isInt(integer local, long value)
+    {
+        integer l = local;
+        integer from = copiedFrom(l);
+        if (from >= 0)
+        {
+            l = from;
+        }
+        Inst? inst = onlyInst(l);
+        if (inst == null || inst.kind != InstKind.CONST)
+        {
+            return false;
+        }
+        IrConst c = inst.value!!;
+        return c.kind == ConstKind.INT && c.intValue.hi == 0L && c.intValue.lo == value as ulong;
+    }
+
+    public boolean writes(integer local, integer b, integer from, integer to)
+    {
+        List<Inst> insts = function.blocks.get(b).insts;
+        for (integer i = from; i < to; i++)
+        {
+            if (defsOf(insts.get(i)).contains(local))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** `a` holds one array for the whole call: a parameter never set, or set once. */
+    public boolean setOnce(integer a)
+    {
+        List<At>? list = defs.get(a);
+        if (list == null)
+        {
+            return function.params.contains(a);
+        }
+        return list.size() == 1 && !function.params.contains(a);
+    }
+}
+
+List<integer> successorsOf(IrFunction function, integer block)
+{
+    Terminator t = function.blocks.get(block).terminator;
+    List<integer> out = new List<integer>();
+    if (t.kind == TermKind.GOTO)
+    {
+        out.add(t.target);
+    }
+    else if (t.kind == TermKind.BRANCH)
+    {
+        out.add(t.then);
+        out.add(t.otherwise);
+    }
+    return out;
+}
+
+List<List<integer>> predecessorsOf(IrFunction function)
+{
+    List<List<integer>> out = new List<List<integer>>();
+    for (integer b = 0; b < function.blocks.size(); b++)
+    {
+        out.add(new List<integer>());
+    }
+    for (integer b = 0; b < function.blocks.size(); b++)
+    {
+        for (integer s : successorsOf(function, b))
+        {
+            if (!out.get(s).contains(b))
+            {
+                out.get(s).add(b);
+            }
+        }
+    }
+    return out;
+}
+
+/** Each block's dominators: the blocks every path from the entry to it passes through. */
+List<Set<integer>> dominatorsOf(IrFunction function, List<List<integer>> predecessors)
+{
+    integer blocks = function.blocks.size();
+    List<Set<integer>> out = new List<Set<integer>>();
+    for (integer b = 0; b < blocks; b++)
+    {
+        Set<integer> set = new Set<integer>();
+        if (b == 0)
+        {
+            set.add(0);
+        }
+        else
+        {
+            for (integer k = 0; k < blocks; k++)
+            {
+                set.add(k);
+            }
+        }
+        out.add(set);
+    }
+    while (true)
+    {
+        boolean changed = false;
+        for (integer b = 1; b < blocks; b++)
+        {
+            Set<integer> set = new Set<integer>();
+            List<integer> preds = predecessors.get(b);
+            if (!preds.isEmpty())
+            {
+                for (integer k : out.get(preds.get(0)))
+                {
+                    boolean inAll = true;
+                    for (integer p = 1; p < preds.size(); p++)
+                    {
+                        inAll = inAll && out.get(preds.get(p)).contains(k);
+                    }
+                    if (inAll)
+                    {
+                        set.add(k);
+                    }
+                }
+            }
+            set.add(b);
+            if (!sameSet(set, out.get(b)))
+            {
+                out.set(b, set);
+                changed = true;
+            }
+        }
+        if (!changed)
+        {
+            break;
+        }
+    }
+    return out;
+}
+
+boolean sameSet(Set<integer> a, Set<integer> b)
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+    for (integer x : a)
+    {
+        if (!b.contains(x))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * The whole-program optimizations, with what they share: each class's ancestors and the
+ * targets of virtual calls.
+ */
+class Optimizer
+{
+    private IrProgram program;
+    /** Each class's ancestors, itself first. */
+    private List<List<integer>> ancestors = new List<List<integer>>();
+    /** The targets of each kind of virtual call, by `slot:method` or `interface#slot`. */
+    private Map<string, List<integer>?> targetCache = new Map<string, List<integer>?>();
+
+    public Optimizer(IrProgram program)
+    {
+        this.program = program;
+        computeAncestors();
+    }
+
+    private void computeAncestors()
+    {
+        ancestors = new List<List<integer>>();
+        for (integer c = 0; c < program.classes.size(); c++)
+        {
+            List<integer> chain = new List<integer>();
+            chain.add(c);
+            integer at = c;
+            while (program.classes.get(at).parent >= 0)
+            {
+                at = program.classes.get(at).parent;
+                chain.add(at);
+            }
+            ancestors.add(chain);
+        }
+    }
+
+    /**
+     * The methods a virtual or interface call can run, given every class; null when that is
+     * not known (a virtual call that names no method, or an abstract slot in a class that
+     * can be created). In the order they are found.
+     */
+    private List<integer>? callTargets(Inst inst)
+    {
+        string key = "";
+        if (inst.kind == InstKind.CALL_VIRTUAL)
+        {
+            if (inst.method < 0)
+            {
+                return null;
+            }
+            key = inst.slot + ":" + inst.method;
+        }
+        else if (inst.kind == InstKind.CALL_INTERFACE)
+        {
+            key = inst.iface + "#" + inst.slot;
+        }
+        else
+        {
+            return null;
+        }
+        if (targetCache.containsKey(key))
+        {
+            return targetCache.get(key);
+        }
+        List<integer>? found = computeTargets(inst);
+        targetCache.put(key, found);
+        return found;
+    }
+
+    private List<integer>? computeTargets(Inst inst)
+    {
+        List<integer> targets = new List<integer>();
+        for (integer index = 0; index < program.classes.size(); index++)
+        {
+            var c = program.classes.get(index);
+            if (c.isAbstract)
+            {
+                continue;
+            }
+            if (inst.kind == InstKind.CALL_VIRTUAL)
+            {
+                boolean inherits = false;
+                for (integer a : ancestors.get(index))
+                {
+                    List<integer> vtable = program.classes.get(a).vtable;
+                    if (inst.slot < vtable.size() && vtable.get(inst.slot) >= 0
+                        && vtable.get(inst.slot) == inst.method)
+                    {
+                        inherits = true;
+                        break;
+                    }
+                }
+                if (inherits)
+                {
+                    if (inst.slot >= c.vtable.size() || c.vtable.get(inst.slot) < 0)
+                    {
+                        return null;
+                    }
+                    integer target = c.vtable.get(inst.slot);
+                    if (!targets.contains(target))
+                    {
+                        targets.add(target);
+                    }
+                }
+            }
+            else
+            {
+                integer row = c.itableInterfaces.indexOf(inst.iface);
+                if (row >= 0)
+                {
+                    List<integer> methods = c.itableSlots.get(row);
+                    if (inst.slot >= methods.size() || methods.get(inst.slot) < 0)
+                    {
+                        return null;
+                    }
+                    integer target = methods.get(inst.slot);
+                    if (!targets.contains(target))
+                    {
+                        targets.add(target);
+                    }
+                }
+            }
+        }
+        return targets;
+    }
+
+    public void devirtualize()
+    {
+        for (IrFunction function : program.functions)
+        {
+            for (IrBlock block : function.blocks)
+            {
+                for (integer i = 0; i < block.insts.size(); i++)
+                {
+                    Inst inst = block.insts.get(i);
+                    List<integer>? targets = callTargets(inst);
+                    if (targets == null || targets.size() != 1)
+                    {
+                        continue;
+                    }
+                    integer target = targets.get(0);
+                    // Instances of a generic interface share its slots: a target for another
+                    // type argument does not fit this call (which then never runs).
+                    if (fits(function, inst, target))
+                    {
+                        Inst call = new Inst(InstKind.CALL);
+                        call.dst = inst.dst;
+                        call.func = target;
+                        call.args = inst.args;
+                        block.insts.set(i, call);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Whether `target` takes the call's arguments and returns what it expects. */
+    private boolean fits(IrFunction caller, Inst call, integer target)
+    {
+        IrFunction callee = program.functions.get(target);
+        if (callee.params.size() != call.args.size())
+        {
+            return false;
+        }
+        if (call.dst >= 0 && callee.ret != caller.localType(call.dst))
+        {
+            return false;
+        }
+        for (integer i = 1; i < call.args.size(); i++)
+        {
+            if (callee.localType(callee.params.get(i)) != caller.localType(call.args.get(i)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Locals that are never null: every value they are given is a new object or array,
+     * `this`, or another such local.
+     */
+    private Set<integer> nonNull(IrFunction function)
+    {
+        // -1: a value that may be null; else as non-null as that local.
+        Map<integer, List<integer>> sources = new Map<integer, List<integer>>();
+        Set<integer> fresh = new Set<integer>();
+        for (IrBlock block : function.blocks)
+        {
+            for (Inst inst : block.insts)
+            {
+                if (inst.kind == InstKind.NEW || inst.kind == InstKind.NEW_ARRAY
+                    || inst.kind == InstKind.STRING_CHARS)
+                {
+                    fresh.add(inst.dst);
+                }
+                else if (inst.kind == InstKind.COPY || inst.kind == InstKind.UNWRAP)
+                {
+                    addSource(sources, inst.dst, inst.src);
+                }
+                else
+                {
+                    for (integer def : defsOf(inst))
+                    {
+                        addSource(sources, def, -1);
+                    }
+                }
+            }
+        }
+        Set<integer> known = new Set<integer>();
+        for (integer local : fresh)
+        {
+            if (!sources.containsKey(local))
+            {
+                known.add(local);
+            }
+        }
+        // `this`: the first parameter of a method.
+        if (!function.params.isEmpty())
+        {
+            integer first = function.params.get(0);
+            string? name = function.locals.get(first).name;
+            if (name != null && name == "this" && !sources.containsKey(first))
+            {
+                known.add(first);
+            }
+        }
+        // Copies of known locals, until nothing changes.
+        while (true)
+        {
+            integer before = known.size();
+            for (integer local : sources.keys())
+            {
+                if (fresh.contains(local) || known.contains(local))
+                {
+                    continue;
+                }
+                boolean all = true;
+                for (integer s : sources.get(local)!!)
+                {
+                    all = all && s >= 0 && known.contains(s);
+                }
+                if (all)
+                {
+                    known.add(local);
+                }
+            }
+            if (known.size() == before)
+            {
+                break;
+            }
+        }
+        return known;
+    }
+
+    private void addSource(Map<integer, List<integer>> sources, integer local, integer from)
+    {
+        List<integer>? list = sources.get(local);
+        if (list == null)
+        {
+            List<integer> made = new List<integer>();
+            made.add(from);
+            sources.put(local, made);
+        }
+        else
+        {
+            list.add(from);
+        }
+    }
+
+    public void removeNullChecks()
+    {
+        for (IrFunction function : program.functions)
+        {
+            Set<integer> known = nonNull(function);
+            for (IrBlock block : function.blocks)
+            {
+                List<Inst> kept = new List<Inst>();
+                for (Inst inst : block.insts)
+                {
+                    if (inst.kind == InstKind.CHECK_NULL && known.contains(inst.src))
+                    {
+                        continue;
+                    }
+                    if (inst.kind == InstKind.IS_NULL && known.contains(inst.src))
+                    {
+                        IrTag tag = irTag(function.localType(inst.src));
+                        if (tag == IrTag.OBJECT || tag == IrTag.ARRAY)
+                        {
+                            Inst constant = new Inst(InstKind.CONST);
+                            constant.dst = inst.dst;
+                            constant.value = boolIrConst(false);
+                            kept.add(constant);
+                            continue;
+                        }
+                    }
+                    kept.add(inst);
+                }
+                block.insts = kept;
+            }
+        }
+    }
+
+    /**
+     * Array accesses `a[i]` in a loop body, made before anything changes `i`, right after the
+     * loop's condition `i < a.length()` held.
+     */
+    public void findInBounds()
+    {
+        for (integer f = 0; f < program.functions.size(); f++)
+        {
+            IrFunction function = program.functions.get(f);
+            if (function.blocks.isEmpty())
+            {
+                continue;
+            }
+            BoundsFunction facts = new BoundsFunction(function);
+            List<List<integer>> predecessors = predecessorsOf(function);
+            List<Set<integer>>? dominators = null;
+            for (integer h = 0; h < function.blocks.size(); h++)
+            {
+                IrBlock header = function.blocks.get(h);
+                if (header.terminator.kind != TermKind.BRANCH)
+                {
+                    continue;
+                }
+                integer cond = header.terminator.cond;
+                integer body = header.terminator.then;
+                List<integer> preds = predecessors.get(body);
+                if (preds.size() != 1 || preds.get(0) != h || body == h)
+                {
+                    continue;
+                }
+                // `cond = lhs < len` in the header, `lhs` a copy of `i` made after its last change.
+                integer at = -1;
+                for (integer k = header.insts.size() - 1; k >= 0; k--)
+                {
+                    if (defsOf(header.insts.get(k)).contains(cond))
+                    {
+                        at = k;
+                        break;
+                    }
+                }
+                if (at < 0)
+                {
+                    continue;
+                }
+                Inst compare = header.insts.get(at);
+                if (compare.kind != InstKind.BINARY || compare.binOp != BinOp.LT)
+                {
+                    continue;
+                }
+                At? copy = facts.copiedAt(compare.lhs);
+                if (copy == null)
+                {
+                    continue;
+                }
+                integer i = facts.instAt(copy).src;
+                if (copy.block != h || facts.writes(i, h, copy.index + 1, header.insts.size())
+                    || facts.writes(cond, h, at + 1, header.insts.size()))
+                {
+                    continue;
+                }
+                Inst? length = facts.onlyInst(compare.rhs);
+                if (length == null || length.kind != InstKind.ARRAY_LENGTH)
+                {
+                    continue;
+                }
+                integer array = facts.copiedFrom(length.array);
+                if (array < 0)
+                {
+                    array = length.array;
+                }
+                if (!facts.setOnce(array) || function.localType(i) != T_I32)
+                {
+                    continue;
+                }
+                if (dominators == null)
+                {
+                    dominators = dominatorsOf(function, predecessors);
+                }
+                // Every change to `i`: a 0, or `i + 1` in a block that goes straight back.
+                boolean countsUp = true;
+                for (At def : facts.defs.get(i)!!)
+                {
+                    Inst inst = facts.instAt(def);
+                    boolean ok = false;
+                    if (inst.kind == InstKind.COPY && facts.isInt(inst.src, 0L))
+                    {
+                        ok = true;
+                    }
+                    else if (inst.kind == InstKind.CONST && inst.value!!.kind == ConstKind.INT
+                        && inst.value!!.intValue.hi == 0L && inst.value!!.intValue.lo == 0uL)
+                    {
+                        ok = true;
+                    }
+                    else if (inst.kind == InstKind.COPY)
+                    {
+                        Inst? add = facts.onlyInst(inst.src);
+                        if (add != null && add.kind == InstKind.BINARY && add.binOp == BinOp.ADD)
+                        {
+                            boolean fromI = facts.copiedFrom(add.lhs) == i || add.lhs == i;
+                            Terminator back = function.blocks.get(def.block).terminator;
+                            ok = fromI && facts.isInt(add.rhs, 1L) && back.kind == TermKind.GOTO
+                                && back.target == h && dominators!!.get(def.block).contains(body);
+                        }
+                    }
+                    if (!ok)
+                    {
+                        countsUp = false;
+                        break;
+                    }
+                }
+                if (!countsUp)
+                {
+                    continue;
+                }
+                // Accesses in the body with index `i` (or a copy made before `i` changes).
+                List<Inst> insts = function.blocks.get(body).insts;
+                for (integer index = 0; index < insts.size(); index++)
+                {
+                    Inst inst = insts.get(index);
+                    if (inst.kind != InstKind.ARRAY_GET && inst.kind != InstKind.ARRAY_SET)
+                    {
+                        continue;
+                    }
+                    integer a = facts.copiedFrom(inst.array);
+                    boolean sameArray = (a < 0 ? inst.array : a) == array;
+                    boolean sameIndex = inst.index == i;
+                    if (!sameIndex)
+                    {
+                        At? x = facts.copiedAt(inst.index);
+                        sameIndex = x != null && facts.instAt(x).src == i && x.block == body
+                            && !facts.writes(i, body, 0, x.index);
+                    }
+                    if (sameArray && sameIndex && !facts.writes(i, body, 0, index))
+                    {
+                        program.inBounds.add(f + ":" + body + ":" + index);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Locals connected by copies hold the same object: one group each. */
+    private integer[] groups(IrFunction function)
+    {
+        integer n = function.locals.size();
+        integer[] parent = new integer[n];
+        for (integer l = 0; l < n; l++)
+        {
+            parent[l] = l;
+        }
+        for (IrBlock block : function.blocks)
+        {
+            for (Inst inst : block.insts)
+            {
+                if (inst.kind == InstKind.COPY || inst.kind == InstKind.UNWRAP)
+                {
+                    integer a = find(parent, inst.dst);
+                    integer b = find(parent, inst.src);
+                    parent[a] = b;
+                }
+            }
+        }
+        integer[] out = new integer[n];
+        for (integer l = 0; l < n; l++)
+        {
+            out[l] = find(parent, l);
+        }
+        return out;
+    }
+
+    private integer find(integer[] parent, integer x)
+    {
+        integer root = x;
+        while (parent[root] != root)
+        {
+            root = parent[root];
+        }
+        integer at = x;
+        while (parent[at] != root)
+        {
+            integer next = parent[at];
+            parent[at] = root;
+            at = next;
+        }
+        return root;
+    }
+
+    private boolean keeps(List<List<boolean>> escapes, integer f, integer p)
+    {
+        List<boolean> list = escapes.get(f);
+        return p >= list.size() || list.get(p);
+    }
+
+    /** The groups whose object may outlive the call. */
+    private Set<integer> escaping(IrFunction function, integer[] group, List<List<boolean>> escapes)
+    {
+        Set<integer> out = new Set<integer>();
+        for (IrBlock block : function.blocks)
+        {
+            for (Inst inst : block.insts)
+            {
+                switch (inst.kind)
+                {
+                    case PUT_FIELD, ARRAY_SET, STORE_GLOBAL, SET_FIELD, WRAP ->
+                    {
+                        out.add(group[inst.src]);
+                    }
+                    case STRUCT ->
+                    {
+                        for (integer field : inst.args)
+                        {
+                            out.add(group[field]);
+                        }
+                    }
+                    case CALL ->
+                    {
+                        for (integer p = 0; p < inst.args.size(); p++)
+                        {
+                            if (keeps(escapes, inst.func, p))
+                            {
+                                out.add(group[inst.args.get(p)]);
+                            }
+                        }
+                    }
+                    case CALL_VIRTUAL, CALL_INTERFACE ->
+                    {
+                        // Kept if any method the call can run keeps it.
+                        List<integer>? targets = callTargets(inst);
+                        for (integer p = 0; p < inst.args.size(); p++)
+                        {
+                            boolean kept = targets == null;
+                            if (targets != null)
+                            {
+                                for (integer t : targets)
+                                {
+                                    kept = kept || keeps(escapes, t, p);
+                                }
+                            }
+                            if (kept)
+                            {
+                                out.add(group[inst.args.get(p)]);
+                            }
+                        }
+                    }
+                    case AWAIT ->
+                    {
+                        out.add(group[inst.task]);
+                    }
+                    default ->
+                    {
+                    }
+                }
+            }
+            Terminator t = block.terminator;
+            if ((t.kind == TermKind.RETURN || t.kind == TermKind.THROW) && t.value >= 0)
+            {
+                out.add(group[t.value]);
+            }
+        }
+        return out;
+    }
+
+    public void findStackObjects()
+    {
+        List<integer[]> groupsOf = new List<integer[]>();
+        for (IrFunction function : program.functions)
+        {
+            groupsOf.add(groups(function));
+        }
+        // Which parameters each function keeps, until nothing changes. Functions without a
+        // body (native, abstract) keep everything.
+        List<List<boolean>> escapes = new List<List<boolean>>();
+        for (IrFunction function : program.functions)
+        {
+            List<boolean> row = new List<boolean>();
+            for (integer p = 0; p < function.params.size(); p++)
+            {
+                row.add(function.blocks.isEmpty());
+            }
+            escapes.add(row);
+        }
+        while (true)
+        {
+            boolean changed = false;
+            for (integer f = 0; f < program.functions.size(); f++)
+            {
+                IrFunction function = program.functions.get(f);
+                if (function.blocks.isEmpty())
+                {
+                    continue;
+                }
+                Set<integer> out = escaping(function, groupsOf.get(f), escapes);
+                for (integer p = 0; p < function.params.size(); p++)
+                {
+                    if (out.contains(groupsOf.get(f)[function.params.get(p)])
+                        && !escapes.get(f).get(p))
+                    {
+                        escapes.get(f).set(p, true);
+                        changed = true;
+                    }
+                }
+            }
+            if (!changed)
+            {
+                break;
+            }
+        }
+        for (integer f = 0; f < program.functions.size(); f++)
+        {
+            IrFunction function = program.functions.get(f);
+            if (function.blocks.isEmpty())
+            {
+                continue;
+            }
+            List<Inst> news = new List<Inst>();
+            for (IrBlock block : function.blocks)
+            {
+                for (Inst inst : block.insts)
+                {
+                    if (inst.kind == InstKind.NEW)
+                    {
+                        news.add(inst);
+                    }
+                }
+            }
+            if (news.isEmpty())
+            {
+                continue;
+            }
+            integer[] group = groupsOf.get(f);
+            Set<integer> escaped = escaping(function, group, escapes);
+            Set<integer> around = liveAroundLoops(function);
+            for (Inst inst : news)
+            {
+                integer g = group[inst.dst];
+                boolean small = program.classes.get(inst.cls).fields.size() <= MAX_STACK_FIELDS;
+                // A parameter in the group: the object may be the caller's.
+                boolean hasParam = false;
+                for (integer p : function.params)
+                {
+                    hasParam = hasParam || group[p] == g;
+                }
+                // A variable of the group still holding last iteration's object.
+                boolean carried = false;
+                for (integer l = 0; l < function.locals.size(); l++)
+                {
+                    carried = carried || (group[l] == g && around.contains(l));
+                }
+                if (small && !escaped.contains(g) && !hasParam && !carried)
+                {
+                    program.stack.add(f + ":" + inst.dst);
+                }
+            }
+        }
+    }
+
+    /**
+     * Locals live on entry to a loop header: they may hold a value from the last time
+     * around. Exception handlers count as successors of every block.
+     */
+    private Set<integer> liveAroundLoops(IrFunction function)
+    {
+        integer blocks = function.blocks.size();
+        List<integer> handlers = new List<integer>();
+        for (IrBlock block : function.blocks)
+        {
+            for (Inst inst : block.insts)
+            {
+                if (inst.kind == InstKind.TRY_ENTER)
+                {
+                    handlers.add(inst.handler);
+                }
+            }
+        }
+        List<List<integer>> succ = new List<List<integer>>();
+        for (integer b = 0; b < blocks; b++)
+        {
+            List<integer> s = successorsOf(function, b);
+            s.addAll(handlers);
+            succ.add(s);
+        }
+        List<Set<integer>> liveIn = new List<Set<integer>>();
+        for (integer b = 0; b < blocks; b++)
+        {
+            liveIn.add(new Set<integer>());
+        }
+        while (true)
+        {
+            boolean changed = false;
+            for (integer b = blocks - 1; b >= 0; b--)
+            {
+                Set<integer> live = new Set<integer>();
+                for (integer s : succ.get(b))
+                {
+                    for (integer l : liveIn.get(s))
+                    {
+                        live.add(l);
+                    }
+                }
+                for (integer l : terminatorUses(function.blocks.get(b).terminator))
+                {
+                    live.add(l);
+                }
+                List<Inst> insts = function.blocks.get(b).insts;
+                for (integer k = insts.size() - 1; k >= 0; k--)
+                {
+                    List<integer> uses = new List<integer>();
+                    List<integer> defs = new List<integer>();
+                    operands(insts.get(k), uses, defs);
+                    for (integer d : defs)
+                    {
+                        live.remove(d);
+                    }
+                    for (integer u : uses)
+                    {
+                        live.add(u);
+                    }
+                }
+                if (!sameSet(live, liveIn.get(b)))
+                {
+                    liveIn.set(b, live);
+                    changed = true;
+                }
+            }
+            if (!changed)
+            {
+                break;
+            }
+        }
+        // Loop headers: targets of edges back to a block on the depth-first path.
+        Set<integer> headers = new Set<integer>();
+        integer[] state = new integer[blocks];
+        List<integer> stackBlocks = new List<integer>();
+        List<integer> stackNext = new List<integer>();
+        if (blocks > 0)
+        {
+            state[0] = 1;
+            stackBlocks.add(0);
+            stackNext.add(0);
+        }
+        while (!stackBlocks.isEmpty())
+        {
+            integer top = stackBlocks.size() - 1;
+            integer b = stackBlocks.get(top);
+            integer next = stackNext.get(top);
+            if (next < succ.get(b).size())
+            {
+                integer s = succ.get(b).get(next);
+                stackNext.set(top, next + 1);
+                if (state[s] == 0)
+                {
+                    state[s] = 1;
+                    stackBlocks.add(s);
+                    stackNext.add(0);
+                }
+                else if (state[s] == 1)
+                {
+                    headers.add(s);
+                }
+            }
+            else
+            {
+                state[b] = 2;
+                stackBlocks.removeAt(top);
+                stackNext.removeAt(top);
+            }
+        }
+        Set<integer> out = new Set<integer>();
+        for (integer h : headers)
+        {
+            for (integer l : liveIn.get(h))
+            {
+                out.add(l);
+            }
+        }
+        return out;
+    }
+}

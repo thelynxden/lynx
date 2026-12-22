@@ -4,11 +4,14 @@
 //!   `dump-syntax` must print the same tokens, syntax tree, and syntax errors
 //!   (crates/lynx_syntax/src/dump.rs describes the form);
 //! - for every entry program of the tests and examples, `lynxc dump-check` and the Lynx
-//!   front end's `dump-check` must print the same diagnostics and expression types.
+//!   front end's `dump-check` must print the same diagnostics and expression types;
+//! - for every entry program that compiles, `lynxc dump-ir` and the Lynx front end's
+//!   `dump-ir` must print the same optimized IR, in Debug and in Release mode.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -198,6 +201,40 @@ fn entry_programs(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
     (entries, skipped)
 }
 
+/// Runs `compare` on every item, on several threads, and collects what it returns. The
+/// items are independent; each thread takes the next one left, so a slow item does not
+/// hold back a whole share of them.
+fn in_parallel<T: Sync>(items: &[T], compare: impl Fn(&T) -> Option<String> + Sync) -> Vec<String> {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads.min(items.len()).max(1))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut found = Vec::new();
+                    while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        found.extend(compare(item));
+                    }
+                    found
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("a comparison thread"))
+            .collect()
+    })
+}
+
+/// The relative name of a file, with forward slashes.
+fn relative_name(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .display()
+        .to_string()
+        .replace('\\', "/")
+}
+
 #[test]
 fn lynx_checker_matches_rust() {
     let root = repo_root();
@@ -231,19 +268,7 @@ fn lynx_checker_matches_rust() {
             )
         })
     };
-    // The programs are independent: compare them on several threads.
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let chunk = entries.len().div_ceil(threads).max(1);
-    let mut failures: Vec<String> = std::thread::scope(|scope| {
-        let handles: Vec<_> = entries
-            .chunks(chunk)
-            .map(|files| scope.spawn(|| files.iter().filter_map(compare).collect::<Vec<_>>()))
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|h| h.join().expect("a comparison thread"))
-            .collect()
-    });
+    let mut failures = in_parallel(&entries, compare);
     failures.sort();
     eprintln!(
         "compared {} entry programs; skipped {} that need a Den build plan ({}) and {} that are not UTF-8",
@@ -251,12 +276,7 @@ fn lynx_checker_matches_rust() {
         plans.len(),
         plans
             .iter()
-            .map(|p| p
-                .strip_prefix(&root)
-                .unwrap_or(p)
-                .display()
-                .to_string()
-                .replace('\\', "/"))
+            .map(|p| relative_name(&root, p))
             .collect::<Vec<_>>()
             .join(", "),
         not_utf8.len()
@@ -271,6 +291,93 @@ fn lynx_checker_matches_rust() {
         "{} of {} programs differ:\n\n{}",
         failures.len(),
         entries.len(),
+        failures
+            .iter()
+            .take(10)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    );
+}
+
+#[test]
+fn lynx_ir_matches_rust() {
+    let root = repo_root();
+    let front_end = front_end();
+    let stdlib = root.join("stdlib");
+    let (entries, plans) = entry_programs(&root);
+    // Error tests do not compile; the rest do, apart from a few examples that import
+    // packages, which both front ends must then refuse.
+    let errors = root.join("tests/errors");
+    let mut runs: Vec<(PathBuf, bool)> = entries
+        .into_iter()
+        .filter(|path| !path.starts_with(&errors) && is_utf8(path))
+        .flat_map(|path| [(path.clone(), false), (path, true)])
+        .collect();
+    // The compiler itself is by far the largest: start it first.
+    runs.sort_by_key(|(path, _)| !path.ends_with("compiler/src/main.lynx"));
+    let compiled = AtomicUsize::new(0);
+    let compare = |(file, release): &(PathBuf, bool)| -> Option<String> {
+        let command = |program: &Path| {
+            let mut command = Command::new(program);
+            command.arg("dump-ir").arg(file).env("LYNX_STDLIB", &stdlib);
+            if *release {
+                command.arg("--release");
+            }
+            command
+        };
+        let expected = command(Path::new(env!("CARGO_BIN_EXE_lynxc"))).output();
+        let expected = expected.expect("cannot start lynxc");
+        let actual = command(front_end)
+            .output()
+            .expect("cannot start the front end");
+        let mode = if *release { "--release" } else { "debug" };
+        let name = format!("{} ({mode})", relative_name(&root, file));
+        if !expected.status.success() {
+            // A program that does not compile: the Lynx front end must refuse it too.
+            return actual
+                .status
+                .success()
+                .then(|| format!("{name}: lynxc refuses it, the Lynx front end lowers it"));
+        }
+        compiled.fetch_add(1, Ordering::Relaxed);
+        let expected = String::from_utf8_lossy(&expected.stdout);
+        let mut text = String::from_utf8_lossy(&actual.stdout).into_owned();
+        if !actual.status.success() {
+            text.push_str(&format!(
+                "exit {:?}\n{}",
+                actual.status.code(),
+                String::from_utf8_lossy(&actual.stderr)
+            ));
+        }
+        (expected != text).then(|| {
+            format!(
+                "{name}: {}",
+                first_difference_of(&expected, &text, "dump-ir")
+            )
+        })
+    };
+    let mut failures = in_parallel(&runs, compare);
+    failures.sort();
+    let compiled = compiled.into_inner();
+    eprintln!(
+        "compared the IR of {} programs in both modes ({} lowerings); skipped {} that do not compile and {} that need a Den build plan ({})",
+        compiled / 2,
+        compiled,
+        (runs.len() - compiled) / 2,
+        plans.len(),
+        plans
+            .iter()
+            .map(|p| relative_name(&root, p))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    assert!(compiled > 100, "lowered only {compiled} programs");
+    assert!(
+        failures.is_empty(),
+        "{} of {} lowerings differ:\n\n{}",
+        failures.len(),
+        runs.len(),
         failures
             .iter()
             .take(10)

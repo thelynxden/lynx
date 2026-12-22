@@ -1,0 +1,588 @@
+// Text form of the IR, as `lynxc dump-ir` and `--dump-ir` print it
+// (crates/lynx_ir/src/print.rs). Constants are written the way Rust's `Debug` writes them.
+
+import { List } from "lynx:collections";
+import { StringBuilder } from "lynx:strings";
+import { hex } from "./lexer.lynx";
+import { ClassDef, ConstKind, FieldDef, InstKind, Inst, IrBlock, IrConst, IrFunction, IrGlobal, IrProgram, IrTag, StructDef, TermKind, Terminator, UnOp, binOpName, irId, irTag, strOpName } from "./ir.lynx";
+
+/**
+ * Returns the text form of a program.
+ *
+ * @param program the program
+ * @return its IR, as text
+ */
+export string printProgram(IrProgram program)
+{
+    StringBuilder out = new StringBuilder();
+    for (StructDef def : program.structs)
+    {
+        List<string> fields = fieldTexts(program, def.fields);
+        if (fields.isEmpty())
+        {
+            out.append("struct " + def.name + " {}\n");
+        }
+        else
+        {
+            out.append("struct " + def.name + " { " + joined(fields, ", ") + " }\n");
+        }
+    }
+    for (var def : program.enums)
+    {
+        out.append("enum " + def.name + " { " + joined(def.constants, ", ") + " }\n");
+    }
+    // `Object` (class 0) is in every program; only classes the program declares are shown.
+    for (integer c = 1; c < program.classes.size(); c++)
+    {
+        ClassDef def = program.classes.get(c);
+        string parent = def.parent >= 0 ? program.classes.get(def.parent).name : "";
+        out.append((def.isAbstract ? "abstract " : "") + "class " + def.name + " extends " + parent
+            + " { " + joined(fieldTexts(program, def.fields), ", ") + " } vtable ["
+            + slotsText(program, def.vtable) + "]\n");
+        for (integer i = 0; i < def.itableInterfaces.size(); i++)
+        {
+            out.append("  implements " + program.interfaces.get(def.itableInterfaces.get(i)) + " ["
+                + slotsText(program, def.itableSlots.get(i)) + "]\n");
+        }
+    }
+    if (!program.structs.isEmpty() || !program.enums.isEmpty() || program.classes.size() > 1)
+    {
+        out.append("\n");
+    }
+    for (IrGlobal global : program.globals)
+    {
+        IrConst? init = global.init;
+        string value = init == null ? "default" : constantText(init);
+        out.append("global " + global.name + ": " + program.typeName(global.ty) + " = " + value
+            + "\n");
+    }
+    if (!program.globals.isEmpty())
+    {
+        out.append("\n");
+    }
+    for (integer index = 0; index < program.functions.size(); index++)
+    {
+        if (index > 0)
+        {
+            out.append("\n");
+        }
+        printFunction(out, program, index, program.functions.get(index));
+    }
+    return out.toString();
+}
+
+List<string> fieldTexts(IrProgram program, List<FieldDef> fields)
+{
+    List<string> out = new List<string>();
+    for (FieldDef f : fields)
+    {
+        out.add(f.name + ": " + program.typeName(f.ty));
+    }
+    return out;
+}
+
+string slotsText(IrProgram program, List<integer> slots)
+{
+    List<string> out = new List<string>();
+    for (integer f : slots)
+    {
+        out.add(f < 0 ? "abstract" : program.functions.get(f).name);
+    }
+    return joined(out, ", ");
+}
+
+string joined(List<string> parts, string separator)
+{
+    StringBuilder out = new StringBuilder();
+    for (integer i = 0; i < parts.size(); i++)
+    {
+        if (i > 0)
+        {
+            out.append(separator);
+        }
+        out.append(parts.get(i));
+    }
+    return out.toString();
+}
+
+string locals(List<integer> list)
+{
+    StringBuilder out = new StringBuilder();
+    for (integer i = 0; i < list.size(); i++)
+    {
+        if (i > 0)
+        {
+            out.append(", ");
+        }
+        out.append("%");
+        out.append(list.get(i));
+    }
+    return out.toString();
+}
+
+void printFunction(StringBuilder out, IrProgram program, integer id, IrFunction f)
+{
+    List<string> params = new List<string>();
+    for (integer p : f.params)
+    {
+        params.add("%" + p + ": " + program.typeName(f.localType(p)));
+    }
+    string kind = f.isNative ? "native fn" : f.isAbstract ? "abstract fn" : "fn";
+    out.append(kind + " " + f.name + "(" + joined(params, ", ") + ") -> " + program.typeName(f.ret)
+        + " [" + f.symbol + "]\n");
+    for (integer index = 0; index < f.locals.size(); index++)
+    {
+        if (f.params.contains(index))
+        {
+            continue;
+        }
+        var local = f.locals.get(index);
+        string? name = local.name;
+        out.append("  %" + index + ": " + program.typeName(local.ty));
+        if (name != null)
+        {
+            out.append(" (" + name + ")");
+        }
+        out.append("\n");
+    }
+    for (integer index = 0; index < f.blocks.size(); index++)
+    {
+        IrBlock block = f.blocks.get(index);
+        out.append("bb" + index + ":\n");
+        for (integer at = 0; at < block.insts.size(); at++)
+        {
+            Inst inst = block.insts.get(at);
+            string text = instruction(program, f, inst);
+            // What the optimizer proved (opt.lynx).
+            if (inst.kind == InstKind.NEW && program.stack.contains(id + ":" + inst.dst))
+            {
+                text = "%" + inst.dst + " = new stack " + program.classes.get(inst.cls).name;
+            }
+            else if ((inst.kind == InstKind.ARRAY_GET || inst.kind == InstKind.ARRAY_SET)
+                && program.inBounds.contains(id + ":" + index + ":" + at))
+            {
+                text = text + " unchecked";
+            }
+            out.append("  " + text + "\n");
+        }
+        out.append("  " + terminatorText(block.terminator) + "\n");
+    }
+}
+
+/**
+ * A float as Rust's `Debug` writes an `f64`: the shortest digits that read back the same,
+ * in plain decimal for magnitudes from 1e-4 up to 1e16, else in exponent form.
+ */
+export string rustFloat(double value)
+{
+    string text = value.toString();
+    if (text == "NaN")
+    {
+        return "NaN";
+    }
+    if (text == "Infinity")
+    {
+        return "inf";
+    }
+    if (text == "-Infinity")
+    {
+        return "-inf";
+    }
+    boolean negative = text.startsWith("-");
+    if (negative)
+    {
+        text = text.substring(1, text.length());
+    }
+    // The digits, and where the decimal point goes after the first `point` of them.
+    integer exponent = 0;
+    integer e = text.indexOf("e");
+    string mantissa = text;
+    if (e >= 0)
+    {
+        mantissa = text.substring(0, e);
+        string power = text.substring(e + 1, text.length());
+        boolean down = power.startsWith("-");
+        integer amount = 0;
+        for (character c : (down ? power.substring(1, power.length()) : power).chars())
+        {
+            amount = amount * 10 + ((c as integer) - 48);
+        }
+        exponent = down ? -amount : amount;
+    }
+    integer dot = mantissa.indexOf(".");
+    string digits = dot < 0 ? mantissa : mantissa.substring(0, dot)
+        + mantissa.substring(dot + 1, mantissa.length());
+    integer point = (dot < 0 ? mantissa.length() : dot) + exponent;
+    // Without leading and trailing zeros.
+    integer start = 0;
+    while (start < digits.length() && digits.substring(start, start + 1) == "0")
+    {
+        start++;
+        point--;
+    }
+    integer end = digits.length();
+    while (end > start && digits.substring(end - 1, end) == "0")
+    {
+        end--;
+    }
+    digits = digits.substring(start, end);
+    string sign = negative ? "-" : "";
+    if (digits.isEmpty())
+    {
+        return sign + "0.0";
+    }
+    // The value is 0.digits * 10^point; its decimal exponent is point - 1.
+    integer decimalExponent = point - 1;
+    if (decimalExponent < -4 || decimalExponent >= 16)
+    {
+        string first = digits.substring(0, 1);
+        string rest = digits.substring(1, digits.length());
+        return sign + first + (rest.isEmpty() ? "" : "." + rest) + "e" + decimalExponent;
+    }
+    if (point <= 0)
+    {
+        StringBuilder zeros = new StringBuilder();
+        for (integer i = 0; i < -point; i++)
+        {
+            zeros.append("0");
+        }
+        return sign + "0." + zeros.toString() + digits;
+    }
+    if (point >= digits.length())
+    {
+        StringBuilder zeros = new StringBuilder();
+        for (integer i = digits.length(); i < point; i++)
+        {
+            zeros.append("0");
+        }
+        return sign + digits + zeros.toString() + ".0";
+    }
+    return sign + digits.substring(0, point) + "." + digits.substring(point, digits.length());
+}
+
+/** Whether Rust's `Debug` shows a character as itself. */
+boolean printable(integer code)
+{
+    if (code < 0x20 || (code >= 0x7F && code < 0xA0))
+    {
+        return false;
+    }
+    return code != 0xAD && !(code >= 0x200B && code <= 0x200F)
+        && !(code >= 0x2028 && code <= 0x202E) && !(code >= 0x2060 && code <= 0x2064)
+        && code != 0xFEFF;
+}
+
+/** A character as Rust's `escape_debug` writes it, in a string (`inString`) or alone. */
+string escaped(character c, boolean inString)
+{
+    integer code = c as integer;
+    if (c == '\0')
+    {
+        return "\\0";
+    }
+    if (c == '\t')
+    {
+        return "\\t";
+    }
+    if (c == '\r')
+    {
+        return "\\r";
+    }
+    if (c == '\n')
+    {
+        return "\\n";
+    }
+    if (c == '\\')
+    {
+        return "\\\\";
+    }
+    if (c == '"' && inString)
+    {
+        return "\\\"";
+    }
+    if (c == '\'' && !inString)
+    {
+        return "\\'";
+    }
+    if (!printable(code))
+    {
+        return "\\u{" + hex(code) + "}";
+    }
+    return c.toString();
+}
+
+/** A constant as Rust's `Debug` writes it. */
+export string constantText(IrConst value)
+{
+    switch (value.kind)
+    {
+        case INT ->
+        {
+            return value.intValue.toString();
+        }
+        case FLOAT ->
+        {
+            return rustFloat(value.floatValue);
+        }
+        case BOOL ->
+        {
+            return value.boolValue ? "true" : "false";
+        }
+        case CHAR ->
+        {
+            return "'" + escaped(value.charValue as character, false) + "'";
+        }
+        case STR ->
+        {
+            StringBuilder out = new StringBuilder();
+            out.append("\"");
+            for (character c : value.text.chars())
+            {
+                out.append(escaped(c, true));
+            }
+            out.append("\"");
+            return out.toString();
+        }
+    }
+}
+
+/** The name of field `field` of the struct in `local`. */
+string fieldName(IrProgram program, IrFunction f, integer local, integer field)
+{
+    integer ty = f.localType(local);
+    if (irTag(ty) == IrTag.STRUCT)
+    {
+        return program.structs.get(irId(ty)).fields.get(field).name;
+    }
+    return "#" + field;
+}
+
+string testName(IrProgram program, Inst inst)
+{
+    return inst.testInterface ? program.interfaces.get(inst.testId) : program.classes
+        .get(inst.testId)
+        .name;
+}
+
+string call(Inst inst, string name)
+{
+    string text = name + "(" + locals(inst.args) + ")";
+    return inst.dst >= 0 ? "%" + inst.dst + " = call " + text : "call " + text;
+}
+
+string instruction(IrProgram program, IrFunction f, Inst inst)
+{
+    string d = "%" + inst.dst;
+    string trap = inst.trap ? ".trap" : "";
+    switch (inst.kind)
+    {
+        case CONST ->
+        {
+            return d + " = const " + constantText(inst.value!!);
+        }
+        case COPY ->
+        {
+            return d + " = %" + inst.src;
+        }
+        case UNARY ->
+        {
+            string name = switch (inst.unOp)
+            {
+                case NEG -> "neg";
+                case NOT -> "not";
+                case BIT_NOT -> "bitnot";
+            };
+            return d + " = " + name + trap + " %" + inst.src;
+        }
+        case BINARY ->
+        {
+            return d + " = " + binOpName(inst.binOp) + trap + " %" + inst.lhs + ", %" + inst.rhs;
+        }
+        case CONVERT ->
+        {
+            return d + " = convert %" + inst.src;
+        }
+        case TO_STRING ->
+        {
+            return d + " = to_string %" + inst.src;
+        }
+        case CONCAT ->
+        {
+            return d + " = concat %" + inst.lhs + ", %" + inst.rhs;
+        }
+        case STR_OP ->
+        {
+            return d + " = str." + strOpName(inst.strOp) + " " + locals(inst.args);
+        }
+        case PRINT ->
+        {
+            string name = inst.newline ? (inst.error ? "println_error" : "println") : (inst.error ? "print_error" : "print");
+            return inst.src >= 0 ? name + " %" + inst.src : name;
+        }
+        case CALL ->
+        {
+            return call(inst, program.functions.get(inst.func).name);
+        }
+        case LOAD_GLOBAL ->
+        {
+            return d + " = load " + program.globals.get(inst.global).name;
+        }
+        case STORE_GLOBAL ->
+        {
+            return "store " + program.globals.get(inst.global).name + ", %" + inst.src;
+        }
+        case AWAIT ->
+        {
+            return inst.dst >= 0 ? d + " = await %" + inst.task : "await %" + inst.task;
+        }
+        case STRUCT ->
+        {
+            return d + " = " + program.typeName(f.localType(inst.dst)) + " { " + locals(inst.args)
+                + " }";
+        }
+        case FIELD ->
+        {
+            return d + " = %" + inst.src + "." + fieldName(program, f, inst.src, inst.field);
+        }
+        case SET_FIELD ->
+        {
+            return d + "." + fieldName(program, f, inst.dst, inst.field) + " = %" + inst.src;
+        }
+        case NEW ->
+        {
+            return d + " = new " + program.classes.get(inst.cls).name;
+        }
+        case GET_FIELD ->
+        {
+            return d + " = %" + inst.object + "->"
+                + program.classes.get(inst.cls).fields.get(inst.field).name;
+        }
+        case PUT_FIELD ->
+        {
+            return "%" + inst.object + "->"
+                + program.classes.get(inst.cls).fields.get(inst.field).name + " = %" + inst.src;
+        }
+        case CALL_VIRTUAL ->
+        {
+            return call(inst, "virtual #" + inst.slot);
+        }
+        case CALL_INTERFACE ->
+        {
+            return call(inst, program.interfaces.get(inst.iface) + "#" + inst.slot);
+        }
+        case OBJECT_TO_STRING ->
+        {
+            return d + " = object.to_string %" + inst.object;
+        }
+        case IDENTITY_HASH ->
+        {
+            return d + " = object.hash %" + inst.object;
+        }
+        case HASH ->
+        {
+            return d + " = hash %" + inst.src;
+        }
+        case STRING_CHARS ->
+        {
+            return d + " = str.chars %" + inst.src;
+        }
+        case CHECKED_BINARY ->
+        {
+            return d + ", %" + inst.overflowed + " = checked." + inst.binOp.name().toLowerCase()
+                + " %" + inst.lhs + ", %" + inst.rhs;
+        }
+        case INSTANCE_OF ->
+        {
+            return d + " = %" + inst.object + " is " + testName(program, inst);
+        }
+        case CHECK_CAST ->
+        {
+            return "check %" + inst.object + " is " + testName(program, inst);
+        }
+        case NEW_ARRAY ->
+        {
+            integer ty = f.localType(inst.dst);
+            integer element = irTag(ty) == IrTag.ARRAY ? program.arrays.get(irId(ty)) : ty;
+            return d + " = new " + program.typeName(element) + "[%" + inst.len + "]";
+        }
+        case ARRAY_GET ->
+        {
+            return d + " = %" + inst.array + "[%" + inst.index + "]";
+        }
+        case ARRAY_SET ->
+        {
+            return "%" + inst.array + "[%" + inst.index + "] = %" + inst.src;
+        }
+        case ARRAY_LENGTH ->
+        {
+            return d + " = length %" + inst.array;
+        }
+        case NULL ->
+        {
+            return d + " = null";
+        }
+        case IS_NULL ->
+        {
+            return d + " = is_null %" + inst.src;
+        }
+        case WRAP ->
+        {
+            return d + " = wrap %" + inst.src;
+        }
+        case UNWRAP ->
+        {
+            return d + " = unwrap %" + inst.src;
+        }
+        case CHECK_NULL ->
+        {
+            return "check_not_null %" + inst.src;
+        }
+        case TRY_ENTER ->
+        {
+            return "try bb" + inst.handler;
+        }
+        case TRY_EXIT ->
+        {
+            return "end_try";
+        }
+        case CATCH_VALUE ->
+        {
+            return d + " = caught";
+        }
+        case TYPE_NAME ->
+        {
+            return d + " = type_name %" + inst.object;
+        }
+        case STACK_TRACE ->
+        {
+            return d + " = stack_trace";
+        }
+    }
+}
+
+string terminatorText(Terminator t)
+{
+    switch (t.kind)
+    {
+        case GOTO ->
+        {
+            return "goto bb" + t.target;
+        }
+        case BRANCH ->
+        {
+            return "branch %" + t.cond + ", bb" + t.then + ", bb" + t.otherwise;
+        }
+        case RETURN ->
+        {
+            return t.value >= 0 ? "return %" + t.value : "return";
+        }
+        case THROW ->
+        {
+            return "throw %" + t.value;
+        }
+        case UNREACHABLE ->
+        {
+            return "unreachable";
+        }
+    }
+}

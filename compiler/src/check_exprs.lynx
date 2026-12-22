@@ -1244,7 +1244,7 @@ export abstract class ExprsChecker extends DeclsChecker
                 if (out.functions.get(resolution.id).owner >= 0)
                 {
                     integer here = context!!.id;
-                    overloads = findMethods(here, name.name);
+                    overloads = methodOverloads(here, name.name);
                     receiver = out.defs.get(here).ty;
                 }
                 else

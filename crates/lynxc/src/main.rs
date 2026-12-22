@@ -244,6 +244,16 @@ enum Command {
         /// The entry `.lynx` file
         file: PathBuf,
     },
+    /// Print a program's optimized IR, without building it, for comparison with the IR the
+    /// compiler written in Lynx produces (T24.2)
+    #[command(hide = true)]
+    DumpIr {
+        /// The entry `.lynx` file
+        file: PathBuf,
+        /// Lower in release mode (integer overflow wraps)
+        #[arg(long)]
+        release: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -423,6 +433,25 @@ fn run(command: Command) -> ExitCode {
         }
         Command::Lex { file } => lex(&file),
         Command::DumpCheck { file } => dump_check(&file),
+        Command::DumpIr { file, release } => {
+            let mode = if release { Mode::Release } else { Mode::Debug };
+            match lynx_driver::front_end(&file, mode) {
+                Ok(compiled) => match compiled.program {
+                    Some(program) => {
+                        print!("{}", lynx_ir::print_program(&program));
+                        ExitCode::SUCCESS
+                    }
+                    None => {
+                        error!("{} does not compile", file.display());
+                        ExitCode::from(1)
+                    }
+                },
+                Err(error) => {
+                    error!("cannot read {}: {error}", file.display());
+                    ExitCode::from(1)
+                }
+            }
+        }
         Command::DumpSyntax { file } => match std::fs::read(&file) {
             Ok(bytes) => {
                 print!(
