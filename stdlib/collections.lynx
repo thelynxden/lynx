@@ -3,27 +3,55 @@
 // `List` keeps its elements in order. `Map` and `Set` hash their keys with `hashCode()`
 // and compare them with `equals()`, and iterate in the order keys were first added.
 
-// A growable array.
+/**
+ * A list that grows as needed and keeps its elements in order.
+ *
+ * Indexes start at 0. Lists work with for-each.
+ *
+ * @param <T> the element type
+ * @example
+ * List<string> names = new List<>();
+ * names.add("Ada");
+ * names.add("Grace");
+ * println(names.get(1)); // Grace
+ */
 export class List<T> implements Iterable<T>
 {
     private T?[] items = new T?[8];
     private integer count = 0;
 
+    /**
+     * Creates an empty list.
+     */
     public List()
     {
     }
 
+    /**
+     * Returns the number of elements.
+     *
+     * @return the number of elements
+     */
     public integer size()
     {
         return count;
     }
 
+    /**
+     * Returns whether the list has no elements.
+     *
+     * @return whether {@link List.size} is 0
+     */
     public boolean isEmpty()
     {
         return count == 0;
     }
 
-    // Adds an element at the end.
+    /**
+     * Adds an element at the end.
+     *
+     * @param item the element to add
+     */
     public void add(T item)
     {
         grow(count + 1);
@@ -31,7 +59,11 @@ export class List<T> implements Iterable<T>
         count++;
     }
 
-    // Adds every element of another list at the end.
+    /**
+     * Adds every element of another list at the end, in order.
+     *
+     * @param other the list whose elements to add
+     */
     public void addAll(List<T> other)
     {
         for (T item : other)
@@ -40,7 +72,16 @@ export class List<T> implements Iterable<T>
         }
     }
 
-    // Inserts an element before the one at `index` (or at the end, for `index == size()`).
+    /**
+     * Inserts an element before the one at an index.
+     *
+     * The elements from `index` on move one place up. An `index` equal to `size()` adds the
+     * element at the end.
+     *
+     * @param index the position of the new element, from 0 to `size()`
+     * @param item the element to insert
+     * @throws IndexOutOfBoundsException when `index` is negative or greater than `size()`
+     */
     public void insert(integer index, T item)
     {
         if (index < 0 || index > count)
@@ -59,19 +100,41 @@ export class List<T> implements Iterable<T>
         count++;
     }
 
+    /**
+     * Returns the element at an index.
+     *
+     * @param index the position, from 0
+     * @return the element
+     * @throws IndexOutOfBoundsException when `index` is negative or not below `size()`
+     */
     public T get(integer index)
     {
         check(index);
         return uncheckedValue(items[index]);
     }
 
+    /**
+     * Replaces the element at an index.
+     *
+     * @param index the position, from 0
+     * @param item the new element
+     * @throws IndexOutOfBoundsException when `index` is negative or not below `size()`
+     */
     public void set(integer index, T item)
     {
         check(index);
         items[index] = item;
     }
 
-    // Removes the element at `index` and returns it.
+    /**
+     * Removes the element at an index and returns it.
+     *
+     * The elements after it move one place down.
+     *
+     * @param index the position, from 0
+     * @return the removed element
+     * @throws IndexOutOfBoundsException when `index` is negative or not below `size()`
+     */
     public T removeAt(integer index)
     {
         check(index);
@@ -85,7 +148,12 @@ export class List<T> implements Iterable<T>
         return removed;
     }
 
-    // Removes the first element equal to `item`; returns whether there was one.
+    /**
+     * Removes the first element equal to a value.
+     *
+     * @param item the value to remove, compared with `equals()`
+     * @return whether an element was removed
+     */
     public boolean remove(T item)
     {
         integer index = indexOf(item);
@@ -97,7 +165,12 @@ export class List<T> implements Iterable<T>
         return true;
     }
 
-    // The index of the first element equal to `item`, or -1.
+    /**
+     * Returns the index of the first element equal to a value.
+     *
+     * @param item the value to look for, compared with `equals()`
+     * @return the index, or -1 when no element is equal
+     */
     public integer indexOf(T item)
     {
         for (integer i = 0; i < count; i++)
@@ -110,28 +183,54 @@ export class List<T> implements Iterable<T>
         return -1;
     }
 
+    /**
+     * Returns whether an element is equal to a value.
+     *
+     * @param item the value to look for, compared with `equals()`
+     * @return whether the list contains `item`
+     */
     public boolean contains(T item)
     {
         return indexOf(item) >= 0;
     }
 
+    /**
+     * Removes every element.
+     */
     public void clear()
     {
         items = new T?[8];
         count = 0;
     }
 
+    /**
+     * Returns the first element.
+     *
+     * @return the element at index 0
+     * @throws IndexOutOfBoundsException when the list is empty
+     */
     public T first()
     {
         return get(0);
     }
 
+    /**
+     * Returns the last element.
+     *
+     * @return the element at index `size() - 1`
+     * @throws IndexOutOfBoundsException when the list is empty
+     */
     public T last()
     {
         return get(count - 1);
     }
 
-    // The elements that satisfy `predicate`, in order.
+    /**
+     * Returns a new list with the elements that satisfy a predicate, in order.
+     *
+     * @param predicate the test each element must pass
+     * @return the elements for which `predicate` returns true
+     */
     public List<T> filter(Predicate<T> predicate)
     {
         List<T> result = new List<T>();
@@ -145,7 +244,13 @@ export class List<T> implements Iterable<T>
         return result;
     }
 
-    // Each element converted with `mapper`, in order.
+    /**
+     * Returns a new list with each element converted, in order.
+     *
+     * @param <R> the type of the converted elements
+     * @param mapper the conversion
+     * @return the converted elements
+     */
     public List<R> map<R>(Function<T, R> mapper)
     {
         List<R> result = new List<R>();
@@ -156,12 +261,22 @@ export class List<T> implements Iterable<T>
         return result;
     }
 
+    /**
+     * Returns an iterator over the elements, from first to last.
+     *
+     * @return the iterator
+     */
     @Override
     public Iterator<T> iterator()
     {
         return new ListIterator<T>(this);
     }
 
+    /**
+     * Returns the elements as text, such as `[1, 2, 3]`.
+     *
+     * @return the elements in brackets, separated by commas
+     */
     @Override
     public string toString()
     {
@@ -231,7 +346,20 @@ class ListIterator<T> implements Iterator<T>
     }
 }
 
-// A hash map from keys to values, iterated in the order keys were first added.
+/**
+ * A hash map from keys to values.
+ *
+ * Keys are hashed with `hashCode()` and compared with `equals()`. The map iterates in the
+ * order keys were first added; replacing a value keeps the key's place. A key that is
+ * removed and added again goes to the end.
+ *
+ * @param <K> the key type
+ * @param <V> the value type
+ * @example
+ * Map<string, integer> scores = new Map<>();
+ * scores.put("Ada", 100);
+ * integer? score = scores.get("Bob"); // null
+ */
 export class Map<K, V>
 {
     // Entries in the order they were added; removed ones are marked dead until the next
@@ -244,21 +372,39 @@ export class Map<K, V>
     private integer count = 0;
     private integer[] table = emptyTable(16);
 
+    /**
+     * Creates an empty map.
+     */
     public Map()
     {
     }
 
+    /**
+     * Returns the number of keys.
+     *
+     * @return the number of keys
+     */
     public integer size()
     {
         return count;
     }
 
+    /**
+     * Returns whether the map has no keys.
+     *
+     * @return whether {@link Map.size} is 0
+     */
     public boolean isEmpty()
     {
         return count == 0;
     }
 
-    // Sets the value for `key`, replacing any earlier one.
+    /**
+     * Sets the value for a key, replacing any earlier one.
+     *
+     * @param key the key
+     * @param value the value to store for `key`
+     */
     public void put(K key, V value)
     {
         integer hash = key.hashCode();
@@ -281,7 +427,12 @@ export class Map<K, V>
         count++;
     }
 
-    // The value for `key`, or null when there is none.
+    /**
+     * Returns the value for a key.
+     *
+     * @param key the key
+     * @return the value, or null when the map has no such key
+     */
     public V? get(K key)
     {
         integer found = find(key, key.hashCode());
@@ -292,7 +443,13 @@ export class Map<K, V>
         return entryValues[found];
     }
 
-    // The value for `key`, or `fallback` when there is none.
+    /**
+     * Returns the value for a key, or a fallback when the map has no such key.
+     *
+     * @param key the key
+     * @param fallback what to return when `key` is missing
+     * @return the value, or `fallback`
+     */
     public V getOrDefault(K key, V fallback)
     {
         integer found = find(key, key.hashCode());
@@ -303,12 +460,23 @@ export class Map<K, V>
         return uncheckedValue(entryValues[found]);
     }
 
+    /**
+     * Returns whether the map has a key.
+     *
+     * @param key the key
+     * @return whether `key` is in the map
+     */
     public boolean containsKey(K key)
     {
         return find(key, key.hashCode()) >= 0;
     }
 
-    // Removes `key` and its value; returns whether it was there.
+    /**
+     * Removes a key and its value.
+     *
+     * @param key the key
+     * @return whether `key` was in the map
+     */
     public boolean remove(K key)
     {
         integer found = find(key, key.hashCode());
@@ -323,6 +491,9 @@ export class Map<K, V>
         return true;
     }
 
+    /**
+     * Removes every key and value.
+     */
     public void clear()
     {
         entryKeys = new K?[8];
@@ -334,7 +505,11 @@ export class Map<K, V>
         table = emptyTable(16);
     }
 
-    // The keys, in the order they were added.
+    /**
+     * Returns the keys, in the order they were first added.
+     *
+     * @return a new list of the keys
+     */
     public List<K> keys()
     {
         List<K> result = new List<K>();
@@ -348,7 +523,11 @@ export class Map<K, V>
         return result;
     }
 
-    // The values, in the order their keys were added.
+    /**
+     * Returns the values, in the order their keys were first added.
+     *
+     * @return a new list of the values
+     */
     public List<V> values()
     {
         List<V> result = new List<V>();
@@ -362,6 +541,11 @@ export class Map<K, V>
         return result;
     }
 
+    /**
+     * Returns the entries as text, such as `{a: 1, b: 2}`.
+     *
+     * @return the `key: value` pairs in braces, separated by commas
+     */
     @Override
     public string toString()
     {
@@ -382,7 +566,7 @@ export class Map<K, V>
         return text + "}";
     }
 
-    // The entry index of `key`, or -1.
+    /** Returns the entry index of `key`, or -1. */
     private integer find(K key, integer hash)
     {
         integer mask = table.length() - 1;
@@ -413,7 +597,7 @@ export class Map<K, V>
         table[slot] = entry;
     }
 
-    // Copies the live entries into arrays with room for `capacity`, dropping dead ones.
+    /** Copies the live entries into arrays with room for `capacity`, dropping dead ones. */
     private void rebuild(integer capacity)
     {
         K?[] oldKeys = entryKeys;
@@ -457,26 +641,51 @@ integer[] emptyTable(integer size)
     return table;
 }
 
-// A set of distinct values, iterated in the order they were first added.
+/**
+ * A set of distinct values.
+ *
+ * Values are hashed with `hashCode()` and compared with `equals()`. The set iterates in the
+ * order values were first added, and works with for-each.
+ *
+ * @param <T> the element type
+ */
 export class Set<T> implements Iterable<T>
 {
     private Map<T, boolean> members = new Map<T, boolean>();
 
+    /**
+     * Creates an empty set.
+     */
     public Set()
     {
     }
 
+    /**
+     * Returns the number of elements.
+     *
+     * @return the number of elements
+     */
     public integer size()
     {
         return members.size();
     }
 
+    /**
+     * Returns whether the set has no elements.
+     *
+     * @return whether {@link Set.size} is 0
+     */
     public boolean isEmpty()
     {
         return members.isEmpty();
     }
 
-    // Adds `item`; returns whether it was new.
+    /**
+     * Adds a value unless the set already has it.
+     *
+     * @param item the value to add
+     * @return whether `item` was new
+     */
     public boolean add(T item)
     {
         if (members.containsKey(item))
@@ -487,28 +696,54 @@ export class Set<T> implements Iterable<T>
         return true;
     }
 
+    /**
+     * Returns whether the set has a value.
+     *
+     * @param item the value to look for
+     * @return whether `item` is in the set
+     */
     public boolean contains(T item)
     {
         return members.containsKey(item);
     }
 
-    // Removes `item`; returns whether it was there.
+    /**
+     * Removes a value.
+     *
+     * @param item the value to remove
+     * @return whether `item` was in the set
+     */
     public boolean remove(T item)
     {
         return members.remove(item);
     }
 
+    /**
+     * Removes every element.
+     */
     public void clear()
     {
         members.clear();
     }
 
+    /**
+     * Returns an iterator over the elements, in the order they were first added.
+     *
+     * The iterator goes over a copy, so changing the set while iterating does not affect it.
+     *
+     * @return the iterator
+     */
     @Override
     public Iterator<T> iterator()
     {
         return members.keys().iterator();
     }
 
+    /**
+     * Returns the elements as text, such as `{a, b}`.
+     *
+     * @return the elements in braces, separated by commas
+     */
     @Override
     public string toString()
     {
@@ -527,11 +762,23 @@ export class Set<T> implements Iterable<T>
     }
 }
 
-// Sorts a list in place, smallest first. The sort is stable: equal elements keep their
-// order.
+/**
+ * Sorts a list in place, smallest first.
+ *
+ * The sort is stable: equal elements keep their order. Elements are compared with
+ * `compareTo`.
+ *
+ * @param <T> the element type
+ * @param list the list to sort
+ * @example
+ * List<integer> numbers = new List<>();
+ * numbers.add(3);
+ * numbers.add(1);
+ * sort(numbers);
+ * println(numbers); // [1, 3]
+ */
 export void sort<T extends Comparable<T>>(List<T> list)
 {
-    // Insertion sort into a merge sort for larger lists.
     integer n = list.size();
     if (n < 2)
     {

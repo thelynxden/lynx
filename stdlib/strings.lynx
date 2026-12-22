@@ -7,27 +7,51 @@ native long lynx_parse_long(string text);
 native double lynx_parse_double(string text);
 native string lynx_format_fixed(double value, integer decimals);
 
-// Text that is not a valid number.
+/**
+ * An exception for text that does not have the expected form, such as text that is not a
+ * number, or a template whose placeholders do not match its values.
+ */
 export class FormatException extends Exception
 {
+    /**
+     * Creates the exception.
+     *
+     * @param message what was wrong with the text
+     */
     public FormatException(string message)
     {
         super(message);
     }
 }
 
-// Builds a string from pieces without copying it at every step.
+/**
+ * A builder that makes a string from pieces without copying it at every step.
+ *
+ * @example
+ * StringBuilder builder = new StringBuilder();
+ * builder.append("x = ").append(42);
+ * println(builder.toString()); // x = 42
+ */
 export class StringBuilder
 {
     private string?[] parts = new string?[16];
     private integer count = 0;
     private integer bytes = 0;
 
+    /**
+     * Creates an empty builder.
+     */
     public StringBuilder()
     {
     }
 
-    // Appends a value's text.
+    /**
+     * Appends a value's text.
+     *
+     * @param <T> the value's type
+     * @param value the value, converted to text as string concatenation converts it
+     * @return this builder, so calls can be chained
+     */
     public StringBuilder append<T>(T value)
     {
         string text = "" + value;
@@ -46,19 +70,32 @@ export class StringBuilder
         return this;
     }
 
-    // Appends a value's text and a line break.
+    /**
+     * Appends a value's text and a line break (`\n`).
+     *
+     * @param <T> the value's type
+     * @param value the value, converted to text as string concatenation converts it
+     * @return this builder, so calls can be chained
+     */
     public StringBuilder appendLine<T>(T value)
     {
         append(value);
         return append("\n");
     }
 
-    // The length of the text so far, in bytes.
+    /**
+     * Returns the length of the text so far.
+     *
+     * @return the length, in bytes
+     */
     public integer length()
     {
         return bytes;
     }
 
+    /**
+     * Removes all the text.
+     */
     public void clear()
     {
         parts = new string?[16];
@@ -66,6 +103,11 @@ export class StringBuilder
         bytes = 0;
     }
 
+    /**
+     * Returns the text built so far.
+     *
+     * @return the appended pieces, joined
+     */
     @Override
     public string toString()
     {
@@ -83,14 +125,30 @@ export class StringBuilder
     }
 }
 
-// The parts joined, with `separator` between them.
+/**
+ * Joins strings, with a separator between them.
+ *
+ * @param parts the strings to join
+ * @param separator what goes between two parts
+ * @return the joined text
+ */
 export string join(string[] parts, string separator)
 {
     return lynx_str_join(parts, separator);
 }
 
-// The parts of `text` between occurrences of `separator`. An empty separator splits after
-// every character.
+/**
+ * Splits text at each occurrence of a separator.
+ *
+ * Text without the separator gives one part. An empty separator splits after every
+ * character.
+ *
+ * @param text the text to split
+ * @param separator where to split; not part of the result
+ * @return the parts between the separators, in order
+ * @example
+ * string[] parts = split("a,b,,c", ","); // ["a", "b", "", "c"]
+ */
 export string[] split(string text, string separator)
 {
     if (separator.isEmpty())
@@ -124,7 +182,14 @@ export string[] split(string text, string separator)
     return pieces;
 }
 
-// `text` with every occurrence of `target` replaced.
+/**
+ * Replaces every occurrence of a string in text.
+ *
+ * @param text the text to change
+ * @param target the string to replace; when empty, `text` is returned unchanged
+ * @param replacement what goes in place of each `target`
+ * @return the text with the replacements
+ */
 export string replace(string text, string target, string replacement)
 {
     if (target.isEmpty())
@@ -134,7 +199,13 @@ export string replace(string text, string target, string replacement)
     return join(split(text, target), replacement);
 }
 
-// `text` repeated `times` times.
+/**
+ * Repeats text a number of times.
+ *
+ * @param text the text to repeat
+ * @param times how many copies; 0 or less gives an empty string
+ * @return the copies, one after another
+ */
 export string repeat(string text, integer times)
 {
     StringBuilder builder = new StringBuilder();
@@ -145,21 +216,40 @@ export string repeat(string text, integer times)
     return builder.toString();
 }
 
-// `text` with `fill` added at the start until it has `width` characters.
+/**
+ * Adds a fill character at the start of text until it has a width.
+ *
+ * @param text the text to pad
+ * @param width the length to reach, in characters
+ * @param fill the character to add
+ * @return the padded text, or `text` itself when it already has `width` characters or more
+ */
 export string padLeft(string text, integer width, character fill)
 {
     integer missing = width - text.chars().length();
     return missing > 0 ? repeat(fill.toString(), missing) + text : text;
 }
 
-// `text` with `fill` added at the end until it has `width` characters.
+/**
+ * Adds a fill character at the end of text until it has a width.
+ *
+ * @param text the text to pad
+ * @param width the length to reach, in characters
+ * @param fill the character to add
+ * @return the padded text, or `text` itself when it already has `width` characters or more
+ */
 export string padRight(string text, integer width, character fill)
 {
     integer missing = width - text.chars().length();
     return missing > 0 ? text + repeat(fill.toString(), missing) : text;
 }
 
-// The characters of `text` in reverse order.
+/**
+ * Reverses the characters of text.
+ *
+ * @param text the text to reverse
+ * @return the characters of `text` in reverse order
+ */
 export string reverse(string text)
 {
     character[] characters = text.chars();
@@ -171,7 +261,12 @@ export string reverse(string text)
     return builder.toString();
 }
 
-// The characters as a string.
+/**
+ * Makes a string from characters.
+ *
+ * @param characters the characters, in order
+ * @return the string
+ */
 export string fromChars(character[] characters)
 {
     StringBuilder builder = new StringBuilder();
@@ -182,7 +277,16 @@ export string fromChars(character[] characters)
     return builder.toString();
 }
 
-// `template` with each `{}` replaced by the next value: `format("{} of {}", ["1", "2"])`.
+/**
+ * Fills in a template: each `{}` in it is replaced by the next value.
+ *
+ * @param template the text with `{}` placeholders
+ * @param values one string for each placeholder, in order
+ * @return the filled-in text
+ * @throws FormatException when the number of placeholders and values differ
+ * @example
+ * format("{} of {}", ["1", "2"]) // "1 of 2"
+ */
 export string format(string template, string[] values)
 {
     string[] pieces = split(template, "{}");
@@ -203,14 +307,29 @@ export string format(string template, string[] values)
     return builder.toString();
 }
 
-// `value` with exactly `decimals` digits after the point, rounded: `formatFixed(2.5, 2)` is
-// `2.50`.
+/**
+ * Formats a number with a fixed number of digits after the point, rounded.
+ *
+ * `formatFixed(2.5, 2)` is `2.50`. NaN and the infinities give `NaN`, `Infinity`, and
+ * `-Infinity`. A `decimals` below 0 counts as 0, and one above 20 as 20.
+ *
+ * @param value the number
+ * @param decimals how many digits after the point
+ * @return the formatted number
+ */
 export string formatFixed(double value, integer decimals)
 {
     return lynx_format_fixed(value, decimals);
 }
 
-// An optional sign and decimal digits, as an `integer`.
+/**
+ * Parses an optional sign and decimal digits as an `integer`.
+ *
+ * @param text the text to parse, without spaces
+ * @return the number
+ * @throws FormatException when `text` is not a whole number or does not fit in an `integer`
+ * @see tryParseInteger
+ */
 export integer parseInteger(string text)
 {
     long value = parseLong(text);
@@ -221,7 +340,13 @@ export integer parseInteger(string text)
     return value as integer;
 }
 
-// An optional sign and decimal digits, as a `long`.
+/**
+ * Parses an optional sign and decimal digits as a `long`.
+ *
+ * @param text the text to parse, without spaces
+ * @return the number
+ * @throws FormatException when `text` is not a whole number or does not fit in a `long`
+ */
 export long parseLong(string text)
 {
     long value = lynx_parse_long(text);
@@ -232,7 +357,16 @@ export long parseLong(string text)
     return value;
 }
 
-// A decimal number such as `-1.5` or `2e10`, as a `double`.
+/**
+ * Parses a decimal number such as `-1.5` or `2e10` as a `double`.
+ *
+ * Spaces, hexadecimal, and `NaN` are not accepted.
+ *
+ * @param text the text to parse
+ * @return the number
+ * @throws FormatException when `text` is not a decimal number
+ * @see tryParseDouble
+ */
 export double parseDouble(string text)
 {
     double value = lynx_parse_double(text);
@@ -243,7 +377,12 @@ export double parseDouble(string text)
     return value;
 }
 
-// `parseInteger`, but null instead of an exception.
+/**
+ * Parses an `integer` like {@link parseInteger}, but returns null instead of throwing.
+ *
+ * @param text the text to parse
+ * @return the number, or null when `text` is not a whole number that fits in an `integer`
+ */
 export integer? tryParseInteger(string text)
 {
     long value = lynx_parse_long(text);
@@ -254,7 +393,12 @@ export integer? tryParseInteger(string text)
     return value as integer;
 }
 
-// `parseDouble`, but null instead of an exception.
+/**
+ * Parses a `double` like {@link parseDouble}, but returns null instead of throwing.
+ *
+ * @param text the text to parse
+ * @return the number, or null when `text` is not a decimal number
+ */
 export double? tryParseDouble(string text)
 {
     double value = lynx_parse_double(text);
@@ -265,18 +409,37 @@ export double? tryParseDouble(string text)
     return value;
 }
 
+/**
+ * Returns whether a character is an ASCII digit, `0` to `9`.
+ *
+ * @param c the character
+ * @return whether `c` is a digit
+ */
 export boolean isDigit(character c)
 {
     return c >= '0' && c <= '9';
 }
 
-// ASCII letters only, until the Unicode tables arrive.
+/**
+ * Returns whether a character is an ASCII letter, `a` to `z` or `A` to `Z`.
+ *
+ * Letters outside ASCII are not recognized yet.
+ *
+ * @param c the character
+ * @return whether `c` is an ASCII letter
+ */
 export boolean isLetter(character c)
 {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
-// ASCII whitespace: space, tab, line feed, carriage return, vertical tab, and form feed.
+/**
+ * Returns whether a character is ASCII whitespace: space, tab, line feed, carriage return,
+ * vertical tab, or form feed.
+ *
+ * @param c the character
+ * @return whether `c` is whitespace
+ */
 export boolean isWhitespace(character c)
 {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u{0B}' || c == '\u{0C}';

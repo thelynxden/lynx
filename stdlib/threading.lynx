@@ -19,16 +19,36 @@ native void lynx_atomic_set(Object cell, long value);
 native long lynx_atomic_add(Object cell, long delta);
 native boolean lynx_atomic_compare_set(Object cell, long expected, long value);
 
-/// Thrown by `Thread.start` when the system cannot start another thread.
+/**
+ * An exception that {@link Thread.start} throws when the system cannot start another thread.
+ */
 export class ThreadException extends Exception
 {
+    /**
+     * Creates the exception.
+     *
+     * @param message why the thread could not start
+     */
     public ThreadException(string message)
     {
         super(message);
     }
 }
 
-/// A thread running an action.
+/**
+ * A thread running an action.
+ *
+ * Start one with {@link Thread.start} and wait for it with {@link Thread.join}.
+ *
+ * @example
+ * AtomicLong counter = new AtomicLong(0L);
+ * Thread thread = Thread.start(() ->
+ * {
+ *     counter.increment();
+ * });
+ * thread.join();
+ * println(counter.get()); // 1
+ */
 export class Thread
 {
     private Action action;
@@ -40,7 +60,15 @@ export class Thread
         this.action = action;
     }
 
-    /// Runs `action` on a new thread.
+    /**
+     * Runs an action on a new thread.
+     *
+     * Everything the starting thread did before the call happens before the action starts.
+     *
+     * @param action what the new thread runs
+     * @return the running thread
+     * @throws ThreadException when the system cannot start another thread
+     */
     public static Thread start(Action action)
     {
         Thread thread = new Thread(action);
@@ -52,8 +80,13 @@ export class Thread
         return thread;
     }
 
-    /// Waits until the thread's action has finished; throws what it threw, if anything.
-    /// Everything the thread did happens before `join` returns.
+    /**
+     * Waits until the thread's action has finished.
+     *
+     * Everything the thread did happens before `join` returns.
+     *
+     * @throws Exception whatever exception the action threw, if it threw one
+     */
     public void join()
     {
         lynx_thread_join(handle);
@@ -64,7 +97,11 @@ export class Thread
         }
     }
 
-    /// Pauses the running thread.
+    /**
+     * Pauses the running thread.
+     *
+     * @param milliseconds how long to pause; 0 or less does not pause
+     */
     public static void sleep(long milliseconds)
     {
         lynx_sleep_ms(milliseconds);
@@ -83,39 +120,62 @@ export class Thread
     }
 }
 
-/// What a new thread runs (the runtime calls it).
+// What a new thread runs (the runtime calls it).
 void __runThread(Thread thread)
 {
     thread.__run();
 }
 
-/// Mutual exclusion: one thread at a time holds the lock. Not reentrant: a thread that
-/// locks a mutex it holds waits forever.
+/**
+ * A lock that one thread at a time can hold.
+ *
+ * Not reentrant: a thread that locks a mutex it already holds waits forever. Unlocking a
+ * mutex happens before the next lock of it.
+ */
 export class Mutex
 {
     private Object handle = lynx_mutex_new();
 
+    /**
+     * Creates an unlocked mutex.
+     */
     public Mutex()
     {
     }
 
+    /**
+     * Locks the mutex, waiting until no other thread holds it.
+     */
     public void lock()
     {
         lynx_mutex_lock(handle);
     }
 
+    /**
+     * Unlocks the mutex, which the running thread must hold.
+     */
     public void unlock()
     {
         lynx_mutex_unlock(handle);
     }
 
-    /// Locks the mutex if no thread holds it; returns whether it did.
+    /**
+     * Locks the mutex if no thread holds it, without waiting.
+     *
+     * @return whether the mutex was locked
+     */
     public boolean tryLock()
     {
         return lynx_mutex_try_lock(handle);
     }
 
-    /// Runs `action` while holding the lock, which is released even if it throws.
+    /**
+     * Runs an action while holding the lock.
+     *
+     * The lock is released even if the action throws.
+     *
+     * @param action what to run
+     */
     public void withLock(Action action)
     {
         lock();
@@ -130,43 +190,83 @@ export class Mutex
     }
 }
 
-/// A `long` that threads read and change atomically, in one order all threads agree on.
+/**
+ * A `long` that threads read and change atomically.
+ *
+ * Every operation is sequentially consistent: all threads agree on one order of them.
+ */
 export class AtomicLong
 {
     private Object cell;
 
+    /**
+     * Creates an atomic number.
+     *
+     * @param value the starting value
+     */
     public AtomicLong(long value)
     {
         cell = lynx_atomic_new(value);
     }
 
+    /**
+     * Returns the current value.
+     *
+     * @return the value
+     */
     public long get()
     {
         return lynx_atomic_get(cell);
     }
 
+    /**
+     * Replaces the value.
+     *
+     * @param value the new value
+     */
     public void set(long value)
     {
         lynx_atomic_set(cell, value);
     }
 
-    /// Adds `delta` (wrapping on overflow) and returns the new value.
+    /**
+     * Adds to the value, wrapping on overflow.
+     *
+     * @param delta how much to add; negative to subtract
+     * @return the new value
+     */
     public long add(long delta)
     {
         return lynx_atomic_add(cell, delta);
     }
 
+    /**
+     * Adds 1 to the value, wrapping on overflow.
+     *
+     * @return the new value
+     */
     public long increment()
     {
         return lynx_atomic_add(cell, 1);
     }
 
-    /// Sets `value` if the current value is `expected`; returns whether it did.
+    /**
+     * Sets a new value if the current value is an expected one.
+     *
+     * @param expected the value the number must have
+     * @param value the new value
+     * @return whether the value was set
+     */
     public boolean compareAndSet(long expected, long value)
     {
         return lynx_atomic_compare_set(cell, expected, value);
     }
 
+    /**
+     * Returns the current value as text.
+     *
+     * @return the value in decimal
+     */
     @Override
     public string toString()
     {
