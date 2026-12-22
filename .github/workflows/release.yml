@@ -270,6 +270,11 @@ jobs:
           }
           winget --version
           winget settings --enable LocalManifestFiles
+          # winget marks the download as from the internet, so SmartScreen asks about the unsigned
+          # setup in a prompt nobody can see here, and the install waits forever. Off on this runner.
+          New-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Force | Out-Null
+          Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System' -Name EnableSmartScreen -Value 0 -Type DWord
+          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' -Name SmartScreenEnabled -Value Off
           ./installers/smoke/windows.ps1 -Winget ./manifests/winget -Mode CurrentUser -Version ${{ steps.manifests.outputs.version }}
 
   packages-homebrew:
