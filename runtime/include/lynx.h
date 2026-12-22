@@ -71,6 +71,8 @@ typedef struct lynx_object {
 
 /* A new object of a class, every field zeroed. */
 void *lynx_new(const lynx_class *klass);
+/* Gives zeroed memory an object's class and identity hash (objects on the stack). */
+void lynx_init_object(void *memory, const lynx_class *klass);
 /* Object.toString(): the class name, "@", and the hash in hexadecimal. */
 lynx_str lynx_object_to_string(void *object);
 int32_t lynx_identity_hash(void *object);

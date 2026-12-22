@@ -570,7 +570,9 @@ impl Machine<'_> {
                     .fields
                     .borrow_mut()[*field as usize] = value;
             }
-            Inst::CallVirtual { dst, slot, args } => {
+            Inst::CallVirtual {
+                dst, slot, args, ..
+            } => {
                 let class = expect_object(&locals[args[0].0 as usize]).class;
                 let func = self.program.classes[class.0 as usize].vtable[*slot as usize]
                     .expect("validated: objects of abstract classes are never created");

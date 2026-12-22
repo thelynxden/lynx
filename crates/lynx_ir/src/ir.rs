@@ -374,11 +374,14 @@ pub enum Inst {
         field: u32,
         src: LocalId,
     },
-    /// Calls the method in vtable slot `slot` of the object `args[0]`'s class.
+    /// Calls the method in vtable slot `slot` of the object `args[0]`'s class. `method` is
+    /// the method the call names, when there is one: every class that can run the call
+    /// inherits it or overrides it, which lets the optimizer turn the call into a direct one.
     CallVirtual {
         dst: Option<LocalId>,
         slot: u32,
         args: Vec<LocalId>,
+        method: Option<FuncId>,
     },
     /// Calls the method in slot `slot` of the object `args[0]`'s table for `interface`.
     CallInterface {
@@ -626,6 +629,17 @@ pub struct Entry {
     pub takes_args: bool,
 }
 
+/// What the optimizer (crate::opt) proved, for the backends to use.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Facts {
+    /// `New` instructions, by function and destination local, whose object never outlives
+    /// the call: it can live on the stack.
+    pub stack: std::collections::HashSet<(FuncId, LocalId)>,
+    /// `ArrayGet` and `ArraySet` instructions, by function, block, and index in the block,
+    /// whose index is always in range.
+    pub in_bounds: std::collections::HashSet<(FuncId, BlockId, u32)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Program {
     pub structs: Vec<StructDef>,
@@ -652,6 +666,7 @@ pub struct Program {
     /// Runs the top-level variable initializers that are not constants, before `main`.
     pub init: Option<FuncId>,
     pub entry: Option<Entry>,
+    pub facts: Facts,
 }
 
 impl Program {

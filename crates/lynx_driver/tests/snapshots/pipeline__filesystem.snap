@@ -158,10 +158,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -419,13 +419,13 @@ bb4:
   try bb10
   %56 = %53
   %57 = const "Started."
-  call virtual #6(%56, %57)
+  call File.writeLine(%56, %57)
   %58 = %53
   %59 = const "Unicode: é"
-  call virtual #5(%58, %59)
+  call File.write(%58, %59)
   end_try
   %60 = %53
-  call Closeable#0(%60)
+  call File.close(%60)
   goto bb11
 bb5:
   unreachable
@@ -442,19 +442,19 @@ bb9:
   try bb18
   %67 = %64
   %68 = const ""
-  call virtual #6(%67, %68)
+  call File.writeLine(%67, %68)
   %69 = %64
   %70 = const "Appended."
-  call virtual #6(%69, %70)
+  call File.writeLine(%69, %70)
   end_try
   %71 = %64
-  call Closeable#0(%71)
+  call File.close(%71)
   goto bb19
 bb10:
   %61 = caught
   try bb13
   %62 = %53
-  call Closeable#0(%62)
+  call File.close(%62)
   end_try
   throw %61
 bb11:
@@ -476,14 +476,14 @@ bb17:
   %75 = %77
   try bb26
   %79 = %75
-  %80 = call virtual #3(%79)
+  %80 = call File.readLine(%79)
   %78 = %80
   goto bb28
 bb18:
   %72 = caught
   try bb21
   %73 = %64
-  call Closeable#0(%73)
+  call File.close(%73)
   end_try
   throw %72
 bb19:
@@ -527,7 +527,7 @@ bb26:
   %91 = caught
   try bb35
   %92 = %75
-  call Closeable#0(%92)
+  call File.close(%92)
   end_try
   throw %91
 bb27:
@@ -544,13 +544,13 @@ bb29:
   %87 = concat %84, %86
   call println<string>(%87)
   %88 = %75
-  %89 = call virtual #3(%88)
+  %89 = call File.readLine(%88)
   %78 = %89
   goto bb28
 bb30:
   end_try
   %90 = %75
-  call Closeable#0(%90)
+  call File.close(%90)
   goto bb27
 bb31:
   unreachable
@@ -1112,7 +1112,7 @@ bb35:
   %46 = %30
   %47 = %41
   %48 = %38
-  %49 = call virtual #3(%48)
+  %49 = call File.readLine(%48)
   %51 = is_null %49
   branch %51, bb40, bb41
 bb36:
@@ -1123,7 +1123,7 @@ bb36:
   goto bb34
 bb37:
   %57 = %38
-  call virtual #7(%57)
+  call File.close(%57)
   %58 = %30
   return %58
 bb38:
@@ -2213,7 +2213,7 @@ bb0:
   %3 = %1
   %4 = const "\n"
   %5 = concat %3, %4
-  call virtual #5(%2, %5)
+  call File.write(%2, %5)
   return
 
 fn File.close(%0: object) -> void [lxm2_4File_close__]

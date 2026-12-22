@@ -627,7 +627,9 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             "((lx_class{} *)l{})->f{field} = l{};",
             class.0, object.0, src.0
         ),
-        Inst::CallVirtual { dst, slot, args } => {
+        Inst::CallVirtual {
+            dst, slot, args, ..
+        } => {
             // The slot holds a `lynx_fn`; call it as the method's real type.
             let ret = dst.map_or_else(|| "void".to_string(), |d| c_type(ty(d)));
             let params: Vec<String> = args.iter().map(|&a| c_type(ty(a))).collect();

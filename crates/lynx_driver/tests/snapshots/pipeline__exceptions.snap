@@ -149,10 +149,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -704,7 +704,7 @@ bb0:
   %13 = const "] "
   %14 = concat %12, %13
   %15 = %0
-  %17 = is_null %15
+  %17 = const false
   branch %17, bb1, bb2
 bb1:
   %18 = const "null"
@@ -863,7 +863,7 @@ bb35:
   %74 = concat %71, %73
   call println<string>(%74)
   %75 = %65
-  %76 = call virtual #3(%75)
+  %76 = call Exception.getStackTrace(%75)
   call println<string>(%76)
   end_try
   %77 = %54
@@ -1221,7 +1221,7 @@ bb130:
   try bb141
   %203 = %171
   check %203 is Resource
-  %204 = is_null %203
+  %204 = const false
   call println<boolean>(%204)
   end_try
   goto bb140
@@ -1360,7 +1360,7 @@ bb170:
   call println<string>(%240)
   end_try
   %241 = %236
-  call Closeable#0(%241)
+  call Resource.close(%241)
   goto bb184
 bb171:
   %228 = caught
@@ -1401,7 +1401,7 @@ bb181:
   %246 = caught
   try bb190
   %247 = %232
-  call Closeable#0(%247)
+  call Resource.close(%247)
   end_try
   throw %246
 bb182:
@@ -1410,13 +1410,13 @@ bb183:
   %242 = caught
   try bb186
   %243 = %236
-  call Closeable#0(%243)
+  call Resource.close(%243)
   end_try
   throw %242
 bb184:
   end_try
   %245 = %232
-  call Closeable#0(%245)
+  call Resource.close(%245)
   goto bb182
 bb185:
   unreachable
@@ -1461,7 +1461,7 @@ bb197:
   %256 = caught
   try bb201
   %257 = %249
-  call Closeable#0(%257)
+  call Resource.close(%257)
   end_try
   throw %256
 bb198:
@@ -1469,7 +1469,7 @@ bb198:
 bb199:
   end_try
   %255 = %249
-  call Closeable#0(%255)
+  call Resource.close(%255)
   goto bb198
 bb200:
   unreachable
@@ -1516,7 +1516,7 @@ bb213:
   call println<string>(%287)
   end_try
   %288 = %283
-  call Closeable#0(%288)
+  call Resource.close(%288)
   goto bb236
 bb214:
   %276 = caught
@@ -1529,7 +1529,7 @@ bb216:
   %273 = caught
   try bb220
   %274 = %266
-  call Closeable#0(%274)
+  call Resource.close(%274)
   end_try
   throw %273
 bb217:
@@ -1537,7 +1537,7 @@ bb217:
 bb218:
   end_try
   %272 = %266
-  call Closeable#0(%272)
+  call Resource.close(%272)
   goto bb217
 bb219:
   unreachable
@@ -1585,7 +1585,7 @@ bb235:
   %289 = caught
   try bb238
   %290 = %283
-  call Closeable#0(%290)
+  call Resource.close(%290)
   end_try
   throw %289
 bb236:

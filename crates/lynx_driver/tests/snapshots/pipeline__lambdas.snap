@@ -180,10 +180,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -216,8 +216,8 @@ bb0:
   %3 = %0
   %4 = %0
   %5 = %1
-  %6 = call Transform#0(%4, %5)
-  %7 = call Transform#0(%3, %6)
+  %6 = call lambda#6.apply(%4, %5)
+  %7 = call lambda#6.apply(%3, %6)
   call println<string>(%7)
   %8 = %2
   %9 = const 3
@@ -259,7 +259,7 @@ bb2:
   %5 = %9
   %10 = %1
   %11 = %5
-  %12 = call Check#0(%10, %11)
+  %12 = call lambda#5.test(%10, %11)
   branch %12, bb7, bb8
 bb3:
   %16 = const 1
@@ -479,9 +479,9 @@ fn main() -> void [lx_main__]
   %180: i32
   %181: i32?
 bb0:
-  %1 = new lambda#2
+  %1 = new stack lambda#2
   %0 = %1
-  %3 = new lambda#3
+  %3 = new stack lambda#3
   %2 = %3
   %4 = %0
   %5 = const 2
@@ -504,24 +504,24 @@ bb0:
   %22 = call makeCounter(%21)
   %20 = %22
   %23 = %17
-  %24 = call Counter#0(%23)
+  %24 = call lambda#1.next(%23)
   %25 = const " "
   %26 = to_string %24
   %27 = concat %26, %25
   %28 = %17
-  %29 = call Counter#0(%28)
+  %29 = call lambda#1.next(%28)
   %30 = to_string %29
   %31 = concat %27, %30
   %32 = const " "
   %33 = concat %31, %32
   %34 = %20
-  %35 = call Counter#0(%34)
+  %35 = call lambda#1.next(%34)
   %36 = to_string %35
   %37 = concat %33, %36
   %38 = const " "
   %39 = concat %37, %38
   %40 = %17
-  %41 = call Counter#0(%40)
+  %41 = call lambda#1.next(%40)
   %42 = to_string %41
   %43 = concat %39, %42
   call println<string>(%43)
@@ -530,7 +530,7 @@ bb0:
   %44->value = %45
   %47 = const ">"
   %46 = %47
-  %49 = new lambda#4
+  %49 = new stack lambda#4
   %49->calls = %44
   %48 = %49
   %50 = %48
@@ -567,14 +567,14 @@ bb0:
   %68[%72] = %65
   %73 = const 4
   %68[%73] = %66
-  %74 = new lambda#5
+  %74 = new stack lambda#5
   %74->limit = %60
   %75 = call countMatching(%68, %74)
   call println<integer>(%75)
-  %76 = new lambda#6
+  %76 = new stack lambda#6
   %76->prefix = %46
   %77 = const "x"
-  %78 = new lambda#7
+  %78 = new stack lambda#7
   %78->limit = %60
   %79 = call applyTwice(%76, %77, %78)
   call println<integer>(%79)
@@ -637,7 +637,7 @@ bb12:
   %107 = const 0
   %106 = new cell
   %106->value = %107
-  %109 = new lambda#10
+  %109 = new stack lambda#10
   %109->total = %106
   %108 = %109
   %110 = %108
@@ -652,7 +652,7 @@ bb12:
   %115 = %116
   %118 = %115
   %119 = const 25
-  %120 = call virtual #3(%118, %119)
+  %120 = call Account.depositor(%118, %119)
   %117 = %120
   %121 = %117
   call Runner#0(%121)
@@ -660,19 +660,19 @@ bb12:
   call Runner#0(%122)
   %123 = const "balance "
   %124 = %115
-  %125 = call virtual #4(%124)
+  %125 = call Account.getBalance(%124)
   %126 = to_string %125
   %127 = concat %123, %126
   call println<string>(%127)
-  %129 = new lambda#11
+  %129 = new stack lambda#11
   %128 = %129
   %130 = %128
-  %131 = call Greeter#0(%130)
+  %131 = call Greeter.greet(%130)
   call println<string>(%131)
   %133 = const 0
   %132 = new cell
   %132->value = %133
-  %135 = new Named#12
+  %135 = new stack Named#12
   %135->created = %132
   %136 = const 0
   %135->uses = %136
@@ -699,12 +699,12 @@ bb12:
   call Shape.new(%153, %152)
   %151 = %153
   %154 = %151
-  %155 = call virtual #4(%154)
+  %155 = call Shape.describe(%154)
   call println<string>(%155)
   %156 = const 4.0
   %149->value = %156
   %157 = %151
-  %158 = call virtual #4(%157)
+  %158 = call Shape.describe(%157)
   call println<string>(%158)
   %159 = %151
   %160 = %159 is Shape
@@ -712,7 +712,7 @@ bb12:
   %162 = null
   %161 = new cell
   %161->value = %162
-  %164 = new lambda#14
+  %164 = new stack lambda#14
   %164->message = %161
   %163 = %164
   %165 = %161->value
@@ -1117,7 +1117,7 @@ fn lambda#10.run(%0: object) -> void [lxc_10_run__]
   %5: object
 bb0:
   %1 = %0->total
-  %3 = new lambda#9
+  %3 = new stack lambda#9
   %3->total = %1
   %2 = %3
   %4 = %2

@@ -208,10 +208,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -270,56 +270,56 @@ fn configure(%0: object) -> object [lx_configure__C16LynxBuildContext]
   %51: object
 bb0:
   %1 = %0
-  %2 = call virtual #3(%1)
+  %2 = call LynxBuildContext.project(%1)
   %3 = const "Shop"
-  %4 = call virtual #3(%2, %3)
+  %4 = call ProjectSettings.setName(%2, %3)
   %5 = const "2.1.0"
-  %6 = call virtual #4(%4, %5)
+  %6 = call ProjectSettings.setVersion(%4, %5)
   %7 = const "A \"quoted\" shop"
-  %8 = call virtual #5(%6, %7)
+  %8 = call ProjectSettings.setDescription(%6, %7)
   %9 = %0
-  %10 = call virtual #4(%9)
+  %10 = call LynxBuildContext.compiler(%9)
   %11 = const 1
-  %12 = call virtual #4(%10, %11)
+  %12 = call CompilerSettings.setOptimization(%10, %11)
   %13 = const "out/"
-  %14 = call virtual #5(%12, %13)
+  %14 = call CompilerSettings.setOutput(%12, %13)
   %15 = %0
-  %16 = call virtual #5(%15)
+  %16 = call LynxBuildContext.output(%15)
   %17 = const "src/shop.lynx"
-  %18 = call virtual #3(%16, %17)
+  %18 = call OutputSettings.setEntry(%16, %17)
   %19 = const "shop-server"
-  %20 = call virtual #5(%18, %19)
+  %20 = call OutputSettings.setName(%18, %19)
   %21 = %0
   %22 = const "json"
   %23 = const "1.2.0"
-  %24 = call virtual #6(%21, %22, %23)
+  %24 = call LynxBuildContext.addDependency(%21, %22, %23)
   %25 = %0
   %26 = const "models"
   %27 = const "../models"
-  %28 = call virtual #7(%25, %26, %27)
+  %28 = call LynxBuildContext.addPathDependency(%25, %26, %27)
   %29 = %0
   %30 = const "http"
   %31 = const "https://example.com/http.git"
   %32 = const "v3.0.0"
-  %33 = call virtual #8(%29, %30, %31, %32)
+  %33 = call LynxBuildContext.addGitDependency(%29, %30, %31, %32)
   %34 = %0
   %35 = const "generate"
   %36 = new lambda#1
-  %37 = call virtual #9(%34, %35, %36)
+  %37 = call LynxBuildContext.addTask(%34, %35, %36)
   %38 = %0
   %39 = const "check"
   %40 = new BuildTask#2
-  %41 = call virtual #9(%38, %39, %40)
+  %41 = call LynxBuildContext.addTask(%38, %39, %40)
   %42 = const "generate"
-  %43 = call virtual #3(%41, %42)
+  %43 = call TaskHandle.dependsOn(%41, %42)
   %44 = const "lint"
-  %45 = call virtual #3(%43, %44)
+  %45 = call TaskHandle.dependsOn(%43, %44)
   %46 = %0
   %47 = const "fail"
   %48 = new lambda#3
-  %49 = call virtual #9(%46, %47, %48)
+  %49 = call LynxBuildContext.addTask(%46, %47, %48)
   %50 = %0
-  %51 = call virtual #10(%50)
+  %51 = call LynxBuildContext.createInformation(%50)
   return %51
 bb1:
   unreachable
@@ -339,17 +339,17 @@ fn library(%0: object) -> object [lx_library__C16LynxBuildContext]
   %12: object
 bb0:
   %1 = %0
-  %2 = call virtual #3(%1)
+  %2 = call LynxBuildContext.project(%1)
   %3 = const "Lib"
-  %4 = call virtual #3(%2, %3)
+  %4 = call ProjectSettings.setName(%2, %3)
   %5 = const "0.1.0"
-  %6 = call virtual #4(%4, %5)
+  %6 = call ProjectSettings.setVersion(%4, %5)
   %7 = %0
-  %8 = call virtual #5(%7)
+  %8 = call LynxBuildContext.output(%7)
   %9 = const 1
-  %10 = call virtual #4(%8, %9)
+  %10 = call OutputSettings.setType(%8, %9)
   %11 = %0
-  %12 = call virtual #10(%11)
+  %12 = call LynxBuildContext.createInformation(%11)
   return %12
 bb1:
   unreachable
@@ -410,26 +410,26 @@ fn main() -> void [lx_main__]
   %52: object
   %53: i32
 bb0:
-  %1 = new LynxBuildContext
+  %1 = new stack LynxBuildContext
   call LynxBuildContext.new(%1)
   %2 = call configure(%1)
   %0 = %2
   %3 = %0
-  %4 = call virtual #3(%3)
+  %4 = call LynxBuildInformation.projectName(%3)
   call println<string>(%4)
   %5 = %0
-  %6 = call virtual #5(%5)
+  %6 = call LynxBuildInformation.toJson(%5)
   call println<string>(%6)
-  %7 = new LynxBuildContext
+  %7 = new stack LynxBuildContext
   call LynxBuildContext.new(%7)
   %8 = call library(%7)
-  %9 = call virtual #5(%8)
+  %9 = call LynxBuildInformation.toJson(%8)
   call println<string>(%9)
   %11 = const 0
   %12 = new str[%11]
   %10 = %12
   %13 = %10
-  %14 = new lambda#4
+  %14 = new stack lambda#4
   %15 = call __runBuild(%13, %14)
   call println<integer>(%15)
   %16 = const "run"
@@ -440,7 +440,7 @@ bb0:
   %19[%20] = %16
   %21 = const 1
   %19[%21] = %17
-  %22 = new lambda#5
+  %22 = new stack lambda#5
   %23 = call __runBuild(%19, %22)
   call println<integer>(%23)
   %24 = const "run"
@@ -451,7 +451,7 @@ bb0:
   %27[%28] = %24
   %29 = const 1
   %27[%29] = %25
-  %30 = new lambda#6
+  %30 = new stack lambda#6
   %31 = call __runBuild(%27, %30)
   call println<integer>(%31)
   %32 = const "run"
@@ -462,7 +462,7 @@ bb0:
   %35[%36] = %32
   %37 = const 1
   %35[%37] = %33
-  %38 = new lambda#7
+  %38 = new stack lambda#7
   %39 = call __runBuild(%35, %38)
   call println<integer>(%39)
   %40 = const "run"
@@ -473,7 +473,7 @@ bb0:
   %43[%44] = %40
   %45 = const 1
   %43[%45] = %41
-  %46 = new lambda#8
+  %46 = new stack lambda#8
   %47 = call __runBuild(%43, %46)
   call println<integer>(%47)
   %48 = const "what"
@@ -481,7 +481,7 @@ bb0:
   %50 = new str[%49]
   %51 = const 0
   %50[%51] = %48
-  %52 = new lambda#9
+  %52 = new stack lambda#9
   %53 = call __runBuild(%50, %52)
   call println<integer>(%53)
   return
@@ -551,7 +551,7 @@ fn __runBuild(%0: str[], %1: object) -> i32 [lxm2___runBuild__Astr_C8FunctionG_C
   %63: i32
 bb0:
   %3 = %1
-  %4 = new LynxBuildContext
+  %4 = new stack LynxBuildContext
   call LynxBuildContext.new(%4)
   %5 = call Function#0(%3, %4)
   %2 = %5
@@ -562,7 +562,7 @@ bb0:
   branch %9, bb1, bb2
 bb1:
   %10 = %2
-  %11 = call virtual #5(%10)
+  %11 = call LynxBuildInformation.toJson(%10)
   call println<string>(%11)
   %12 = const 0
   return %12
@@ -602,7 +602,7 @@ bb12:
   %25 = %0
   %26 = const 1
   %27 = %25[%26]
-  %28 = call virtual #4(%24, %27)
+  %28 = call LynxBuildInformation.task(%24, %27)
   %23 = %28
   %29 = %23
   %30 = is_null %29
@@ -637,8 +637,8 @@ bb18:
   %42 = const 1
   %43 = %41[%42]
   %44 = %2
-  %45 = call virtual #3(%44)
-  %46 = new BuildTaskContext
+  %45 = call LynxBuildInformation.projectName(%44)
+  %46 = new stack BuildTaskContext
   call BuildTaskContext.new(%46, %43, %45)
   call BuildTask#0(%40, %46)
   %47 = const 0
@@ -673,7 +673,7 @@ bb27:
   %56 = const "` failed: "
   %57 = concat %55, %56
   %58 = %50
-  %59 = call virtual #0(%58)
+  %59 = call Exception.toString(%58)
   %60 = concat %57, %59
   call __printError(%60)
   %61 = const 1
@@ -1038,7 +1038,7 @@ fn stringify(%0: object) -> str [lxm4_stringify__C9JsonValue]
   %2: str
 bb0:
   %1 = %0
-  %2 = call virtual #0(%1)
+  %2 = call JsonValue.toString(%1)
   return %2
 bb1:
   unreachable
@@ -1422,7 +1422,7 @@ fn TaskHandle.dependsOn(%0: object, %1: str) -> object [lxm2_10TaskHandle_depend
 bb0:
   %2 = %0->dependencies
   %3 = %1
-  call virtual #5(%2, %3)
+  call List.add<string>(%2, %3)
   %4 = %0
   return %4
 bb1:
@@ -1496,7 +1496,7 @@ bb0:
   %6->version = %7
   %8 = %0->dependencies
   %9 = %3
-  call virtual #5(%8, %9)
+  call List.add<Dependency>(%8, %9)
   %10 = %3
   return %10
 bb1:
@@ -1521,7 +1521,7 @@ bb0:
   %6->path = %7
   %8 = %0->dependencies
   %9 = %3
-  call virtual #5(%8, %9)
+  call List.add<Dependency>(%8, %9)
   %10 = %3
   return %10
 bb1:
@@ -1551,7 +1551,7 @@ bb0:
   %9->tag = %10
   %11 = %0->dependencies
   %12 = %4
-  call virtual #5(%11, %12)
+  call List.add<Dependency>(%11, %12)
   %13 = %4
   return %13
 bb1:
@@ -1573,7 +1573,7 @@ bb0:
   %3 = %6
   %7 = %0->tasks
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<TaskHandle>(%7, %8)
   %9 = %3
   return %9
 bb1:
@@ -1852,19 +1852,19 @@ bb0:
   %5 = %4->name
   %6 = new JsonString
   call JsonString.new(%6, %5)
-  %7 = call virtual #5(%2, %3, %6)
+  %7 = call JsonObject.put(%2, %3, %6)
   %8 = const "version"
   %9 = %0->project
   %10 = %9->version
   %11 = new JsonString
   call JsonString.new(%11, %10)
-  %12 = call virtual #5(%7, %8, %11)
+  %12 = call JsonObject.put(%7, %8, %11)
   %13 = const "description"
   %14 = %0->project
   %15 = %14->description
   %16 = new JsonString
   call JsonString.new(%16, %15)
-  %17 = call virtual #5(%12, %13, %16)
+  %17 = call JsonObject.put(%12, %13, %16)
   %1 = %17
   %19 = new JsonObject
   call JsonObject.new(%19)
@@ -1872,7 +1872,7 @@ bb0:
   %21 = const "Native"
   %22 = new JsonString
   call JsonString.new(%22, %21)
-  %23 = call virtual #5(%19, %20, %22)
+  %23 = call JsonObject.put(%19, %20, %22)
   %24 = const "optimization"
   %26 = %0->compiler
   %27 = %26->optimization
@@ -1890,13 +1890,13 @@ bb2:
 bb3:
   %32 = new JsonString
   call JsonString.new(%32, %25)
-  %33 = call virtual #5(%23, %24, %32)
+  %33 = call JsonObject.put(%23, %24, %32)
   %34 = const "output"
   %35 = %0->compiler
   %36 = %35->output
   %37 = new JsonString
   call JsonString.new(%37, %36)
-  %38 = call virtual #5(%33, %34, %37)
+  %38 = call JsonObject.put(%33, %34, %37)
   %18 = %38
   %40 = new JsonObject
   call JsonObject.new(%40)
@@ -1905,7 +1905,7 @@ bb3:
   %43 = %42->entry
   %44 = new JsonString
   call JsonString.new(%44, %43)
-  %45 = call virtual #5(%40, %41, %44)
+  %45 = call JsonObject.put(%40, %41, %44)
   %46 = const "type"
   %48 = %0->output
   %49 = %48->type
@@ -1929,13 +1929,13 @@ bb8:
 bb9:
   %54 = new JsonString
   call JsonString.new(%54, %47)
-  %55 = call virtual #5(%45, %46, %54)
+  %55 = call JsonObject.put(%45, %46, %54)
   %56 = const "name"
   %57 = %0->output
   %58 = %57->name
   %59 = new JsonString
   call JsonString.new(%59, %58)
-  %60 = call virtual #5(%55, %56, %59)
+  %60 = call JsonObject.put(%55, %56, %59)
   %39 = %60
   %62 = new JsonArray
   call JsonArray.new(%62)
@@ -1963,38 +1963,38 @@ bb14:
   %72 = %71->name
   %73 = new JsonString
   call JsonString.new(%73, %72)
-  %74 = call virtual #5(%69, %70, %73)
+  %74 = call JsonObject.put(%69, %70, %73)
   %75 = const "version"
   %76 = %64
   %77 = %76->version
   %78 = new JsonString
   call JsonString.new(%78, %77)
-  %79 = call virtual #5(%74, %75, %78)
+  %79 = call JsonObject.put(%74, %75, %78)
   %80 = const "path"
   %81 = %64
   %82 = %81->path
   %83 = new JsonString
   call JsonString.new(%83, %82)
-  %84 = call virtual #5(%79, %80, %83)
+  %84 = call JsonObject.put(%79, %80, %83)
   %85 = const "git"
   %86 = %64
   %87 = %86->git
   %88 = new JsonString
   call JsonString.new(%88, %87)
-  %89 = call virtual #5(%84, %85, %88)
+  %89 = call JsonObject.put(%84, %85, %88)
   %90 = const "tag"
   %91 = %64
   %92 = %91->tag
   %93 = new JsonString
   call JsonString.new(%93, %92)
-  %94 = call virtual #5(%89, %90, %93)
+  %94 = call JsonObject.put(%89, %90, %93)
   %95 = const "commit"
   %96 = %64
   %97 = %96->commit
   %98 = new JsonString
   call JsonString.new(%98, %97)
-  %99 = call virtual #5(%94, %95, %98)
-  %100 = call virtual #5(%68, %99)
+  %99 = call JsonObject.put(%94, %95, %98)
+  %100 = call JsonArray.add(%68, %99)
   goto bb13
 bb15:
   %102 = new JsonArray
@@ -2029,22 +2029,22 @@ bb21:
   %133 = const 1.0
   %134 = new JsonNumber
   call JsonNumber.new(%134, %133)
-  %135 = call virtual #5(%131, %132, %134)
+  %135 = call JsonObject.put(%131, %132, %134)
   %136 = const "project"
   %137 = %1
-  %138 = call virtual #5(%135, %136, %137)
+  %138 = call JsonObject.put(%135, %136, %137)
   %139 = const "compiler"
   %140 = %18
-  %141 = call virtual #5(%138, %139, %140)
+  %141 = call JsonObject.put(%138, %139, %140)
   %142 = const "output"
   %143 = %39
-  %144 = call virtual #5(%141, %142, %143)
+  %144 = call JsonObject.put(%141, %142, %143)
   %145 = const "dependencies"
   %146 = %61
-  %147 = call virtual #5(%144, %145, %146)
+  %147 = call JsonObject.put(%144, %145, %146)
   %148 = const "tasks"
   %149 = %101
-  %150 = call virtual #5(%147, %148, %149)
+  %150 = call JsonObject.put(%147, %148, %149)
   %151 = call stringify(%150)
   return %151
 bb22:
@@ -2061,7 +2061,7 @@ bb25:
   %117 = %112
   %118 = new JsonString
   call JsonString.new(%118, %117)
-  %119 = call virtual #5(%116, %118)
+  %119 = call JsonArray.add(%116, %118)
   goto bb24
 bb26:
   %120 = %101
@@ -2072,11 +2072,11 @@ bb26:
   %124 = %123->name
   %125 = new JsonString
   call JsonString.new(%125, %124)
-  %126 = call virtual #5(%121, %122, %125)
+  %126 = call JsonObject.put(%121, %122, %125)
   %127 = const "dependsOn"
   %128 = %108
-  %129 = call virtual #5(%126, %127, %128)
-  %130 = call virtual #5(%120, %129)
+  %129 = call JsonObject.put(%126, %127, %128)
+  %130 = call JsonArray.add(%120, %129)
   goto bb19
 bb27:
   unreachable
@@ -2119,7 +2119,7 @@ bb0:
   %4 = %1
   call virtual #4(%3, %4)
   %5 = %1
-  %6 = call virtual #0(%5)
+  %6 = call StringBuilder.toString(%5)
   return %6
 bb1:
   unreachable
@@ -2325,7 +2325,7 @@ fn JsonArray.add(%0: object, %1: object) -> object [lxm4_9JsonArray_add__C9JsonV
 bb0:
   %2 = %0->items
   %3 = %1
-  call virtual #5(%2, %3)
+  call List.add<JsonValue>(%2, %3)
   %4 = %0
   return %4
 bb1:
@@ -2338,7 +2338,7 @@ fn JsonArray.get(%0: object, %1: i32) -> object [lxm4_9JsonArray_get__i32]
 bb0:
   %2 = %0->items
   %3 = %1
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<JsonValue>(%2, %3)
   return %4
 bb1:
   unreachable
@@ -2348,7 +2348,7 @@ fn JsonArray.size(%0: object) -> i32 [lxm4_9JsonArray_size__]
   %2: i32
 bb0:
   %1 = %0->items
-  %2 = call virtual #3(%1)
+  %2 = call List.size<JsonValue>(%1)
   return %2
 bb1:
   unreachable
@@ -2358,7 +2358,7 @@ fn JsonArray.iterator(%0: object) -> object [lxm4_9JsonArray_iterator__]
   %2: object
 bb0:
   %1 = %0->items
-  %2 = call virtual #18(%1)
+  %2 = call List.iterator<JsonValue>(%1)
   return %2
 bb1:
   unreachable
@@ -2399,7 +2399,7 @@ bb0:
 bb1:
   %7 = %5
   %8 = %0->items
-  %9 = call virtual #3(%8)
+  %9 = call List.size<JsonValue>(%8)
   %10 = lt %7, %9
   branch %10, bb2, bb4
 bb2:
@@ -2432,7 +2432,7 @@ bb8:
 bb9:
   %17 = %0->items
   %18 = %5
-  %19 = call virtual #8(%17, %18)
+  %19 = call List.get<JsonValue>(%17, %18)
   %20 = %1
   call virtual #4(%19, %20)
   goto bb3
@@ -2465,7 +2465,7 @@ bb0:
   %3 = %0->members
   %4 = %1
   %5 = %2
-  call virtual #5(%3, %4, %5)
+  call Map.put<string, JsonValue>(%3, %4, %5)
   %6 = %0
   return %6
 bb1:
@@ -2478,7 +2478,7 @@ fn JsonObject.get(%0: object, %1: str) -> object [lxm4_10JsonObject_get__str]
 bb0:
   %2 = %0->members
   %3 = %1
-  %4 = call virtual #6(%2, %3)
+  %4 = call Map.get<string, JsonValue>(%2, %3)
   return %4
 bb1:
   unreachable
@@ -2490,7 +2490,7 @@ fn JsonObject.has(%0: object, %1: str) -> bool [lxm4_10JsonObject_has__str]
 bb0:
   %2 = %0->members
   %3 = %1
-  %4 = call virtual #8(%2, %3)
+  %4 = call Map.containsKey<string, JsonValue>(%2, %3)
   return %4
 bb1:
   unreachable
@@ -2500,7 +2500,7 @@ fn JsonObject.names(%0: object) -> object [lxm4_10JsonObject_names__]
   %2: object
 bb0:
   %1 = %0->members
-  %2 = call virtual #11(%1)
+  %2 = call Map.keys<string, JsonValue>(%1)
   return %2
 bb1:
   unreachable
@@ -2510,7 +2510,7 @@ fn JsonObject.size(%0: object) -> i32 [lxm4_10JsonObject_size__]
   %2: i32
 bb0:
   %1 = %0->members
-  %2 = call virtual #3(%1)
+  %2 = call Map.size<string, JsonValue>(%1)
   return %2
 bb1:
   unreachable
@@ -2553,7 +2553,7 @@ bb0:
   %6 = const true
   %5 = %6
   %7 = %0->members
-  %8 = call virtual #11(%7)
+  %8 = call Map.keys<string, JsonValue>(%7)
   %10 = call Iterable#0(%8)
   goto bb1
 bb1:
@@ -2594,7 +2594,7 @@ bb8:
   %25 = %9
   %26 = new JsonNull
   call JsonNull.new(%26)
-  %27 = call virtual #7(%24, %25, %26)
+  %27 = call Map.getOrDefault<string, JsonValue>(%24, %25, %26)
   %28 = %1
   call virtual #4(%27, %28)
   goto bb1
@@ -2782,7 +2782,7 @@ fn lambda#1.run(%0: object, %1: object) -> void [lxc_1_run__C16BuildTaskContext]
 bb0:
   %2 = const "generating for "
   %3 = %1
-  %4 = call virtual #4(%3)
+  %4 = call BuildTaskContext.getProjectName(%3)
   %5 = concat %2, %4
   call println<string>(%5)
   return
@@ -2797,7 +2797,7 @@ fn BuildTask#2.run(%0: object, %1: object) -> void [lxc_2_run__C16BuildTaskConte
 bb0:
   %2 = const "task "
   %3 = %1
-  %4 = call virtual #3(%3)
+  %4 = call BuildTaskContext.getName(%3)
   %5 = concat %2, %4
   %6 = const " runs"
   %7 = concat %5, %6
@@ -3298,7 +3298,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<string>(%7, %8)
   goto bb1
 bb3:
   return
@@ -3582,7 +3582,7 @@ fn List.remove<string>(%0: object, %1: str) -> bool [lxm3_4List_remove__str__G_s
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<string>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -3596,7 +3596,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<string>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -3688,7 +3688,7 @@ fn List.contains<string>(%0: object, %1: str) -> bool [lxm3_4List_contains__str_
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<string>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -3714,7 +3714,7 @@ fn List.first<string>(%0: object) -> str [lxm3_4List_first____G_str]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<string>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -3730,7 +3730,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<string>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -3776,7 +3776,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<string>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -3990,7 +3990,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<Dependency>(%7, %8)
   goto bb1
 bb3:
   return
@@ -4266,7 +4266,7 @@ fn List.remove<Dependency>(%0: object, %1: object) -> bool [lxm3_4List_remove__C
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<Dependency>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -4280,7 +4280,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<Dependency>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -4385,7 +4385,7 @@ fn List.contains<Dependency>(%0: object, %1: object) -> bool [lxm3_4List_contain
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<Dependency>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -4411,7 +4411,7 @@ fn List.first<Dependency>(%0: object) -> object [lxm3_4List_first____G_C10Depend
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<Dependency>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -4427,7 +4427,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<Dependency>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -4473,7 +4473,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<Dependency>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -4687,7 +4687,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<TaskHandle>(%7, %8)
   goto bb1
 bb3:
   return
@@ -4963,7 +4963,7 @@ fn List.remove<TaskHandle>(%0: object, %1: object) -> bool [lxm3_4List_remove__C
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<TaskHandle>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -4977,7 +4977,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<TaskHandle>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -5082,7 +5082,7 @@ fn List.contains<TaskHandle>(%0: object, %1: object) -> bool [lxm3_4List_contain
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<TaskHandle>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -5108,7 +5108,7 @@ fn List.first<TaskHandle>(%0: object) -> object [lxm3_4List_first____G_C10TaskHa
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<TaskHandle>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -5124,7 +5124,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<TaskHandle>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -5170,7 +5170,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<TaskHandle>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -5624,7 +5624,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<JsonValue>(%7, %8)
   goto bb1
 bb3:
   return
@@ -5900,7 +5900,7 @@ fn List.remove<JsonValue>(%0: object, %1: object) -> bool [lxm3_4List_remove__C9
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<JsonValue>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -5914,7 +5914,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<JsonValue>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -6019,7 +6019,7 @@ fn List.contains<JsonValue>(%0: object, %1: object) -> bool [lxm3_4List_contains
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<JsonValue>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -6045,7 +6045,7 @@ fn List.first<JsonValue>(%0: object) -> object [lxm3_4List_first____G_C9JsonValu
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<JsonValue>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -6061,7 +6061,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<JsonValue>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -6107,7 +6107,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<JsonValue>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -6738,7 +6738,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<string>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -6811,7 +6811,7 @@ bb7:
   %12 = %0->entryValues
   %13 = %3
   %14 = %12[%13]
-  call virtual #5(%11, %14)
+  call List.add<JsonValue>(%11, %14)
   goto bb9
 bb8:
   goto bb9
@@ -7266,7 +7266,7 @@ fn ListIterator.hasNext<JsonValue>(%0: object) -> bool [lxm3_12ListIterator_hasN
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<JsonValue>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -7284,7 +7284,7 @@ fn ListIterator.next<JsonValue>(%0: object) -> object [lxm3_12ListIterator_next_
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<JsonValue>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -7492,7 +7492,7 @@ fn ListIterator.hasNext<TaskHandle>(%0: object) -> bool [lxm3_12ListIterator_has
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<TaskHandle>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -7510,7 +7510,7 @@ fn ListIterator.next<TaskHandle>(%0: object) -> object [lxm3_12ListIterator_next
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<TaskHandle>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -7718,7 +7718,7 @@ fn ListIterator.hasNext<Dependency>(%0: object) -> bool [lxm3_12ListIterator_has
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<Dependency>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -7736,7 +7736,7 @@ fn ListIterator.next<Dependency>(%0: object) -> object [lxm3_12ListIterator_next
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<Dependency>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -7944,7 +7944,7 @@ fn ListIterator.hasNext<string>(%0: object) -> bool [lxm3_12ListIterator_hasNext
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<string>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -7962,7 +7962,7 @@ fn ListIterator.next<string>(%0: object) -> str [lxm3_12ListIterator_next____G_s
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<string>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1

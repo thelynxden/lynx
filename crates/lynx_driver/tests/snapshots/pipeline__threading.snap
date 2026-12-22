@@ -173,10 +173,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -242,7 +242,7 @@ bb0:
   %2 = call __eventLoop()
   %3 = %0
   %4 = %1
-  call virtual #6(%2, %3, %4)
+  call __Loop.startTimer(%2, %3, %4)
   return
 
 fn countdown.start(%0: i32) -> object [lx_countdown__i32]
@@ -404,7 +404,7 @@ bb2:
   %11 = new lambda#1
   %11->counter = %0
   %12 = call Thread.start(%11)
-  call virtual #5(%10, %12)
+  call List.add<Thread>(%10, %12)
   goto bb3
 bb3:
   %13 = %5
@@ -414,7 +414,7 @@ bb3:
   goto bb1
 bb4:
   %16 = %3
-  %18 = call Iterable#0(%16)
+  %18 = call List.iterator<Thread>(%16)
   goto bb9
 bb5:
   unreachable
@@ -425,18 +425,18 @@ bb7:
 bb8:
   unreachable
 bb9:
-  %19 = call Iterator#0(%18)
+  %19 = call ListIterator.hasNext<Thread>(%18)
   branch %19, bb10, bb11
 bb10:
-  %20 = call Iterator#1(%18)
+  %20 = call ListIterator.next<Thread>(%18)
   %17 = %20
   %21 = %17
-  call virtual #3(%21)
+  call Thread.join(%21)
   goto bb9
 bb11:
   %22 = const "atomic: "
   %23 = %0
-  %25 = is_null %23
+  %25 = const false
   branch %25, bb15, bb16
 bb12:
   unreachable
@@ -467,12 +467,12 @@ bb17:
   %36 = call Thread.start(%35)
   %34 = %36
   %37 = %31
-  call virtual #3(%37)
+  call Thread.join(%37)
   %38 = %34
-  call virtual #3(%38)
+  call Thread.join(%38)
   %39 = const "mutex: "
   %40 = %29
-  %41 = call virtual #4(%40)
+  %41 = call Account.total(%40)
   %42 = to_string %41
   %43 = concat %39, %42
   call println<string>(%43)
@@ -481,8 +481,8 @@ bb17:
   %44 = %45
   try bb22
   %46 = %44
-  %47 = new lambda#4
-  call virtual #6(%46, %47)
+  %47 = new stack lambda#4
+  call Mutex.withLock(%46, %47)
   end_try
   goto bb21
 bb18:
@@ -493,14 +493,14 @@ bb20:
   unreachable
 bb21:
   %63 = const 1
-  %64 = new AtomicLong
+  %64 = new stack AtomicLong
   call AtomicLong.new(%64, %63)
   %62 = %64
   %65 = const "swap 1 -> 5: "
   %66 = %62
   %67 = const 1
   %68 = const 5
-  %69 = call virtual #7(%66, %67, %68)
+  %69 = call AtomicLong.compareAndSet(%66, %67, %68)
   %70 = to_string %69
   %71 = concat %65, %70
   %72 = const ", swap 1 -> 7: "
@@ -508,13 +508,13 @@ bb21:
   %74 = %62
   %75 = const 1
   %76 = const 7
-  %77 = call virtual #7(%74, %75, %76)
+  %77 = call AtomicLong.compareAndSet(%74, %75, %76)
   %78 = to_string %77
   %79 = concat %73, %78
   %80 = const ", now "
   %81 = concat %79, %80
   %82 = %62
-  %83 = call virtual #3(%82)
+  %83 = call AtomicLong.get(%82)
   %84 = to_string %83
   %85 = concat %81, %84
   call println<string>(%85)
@@ -523,7 +523,7 @@ bb21:
   %86 = %88
   try bb32
   %89 = %86
-  call virtual #3(%89)
+  call Thread.join(%89)
   end_try
   goto bb31
 bb22:
@@ -541,12 +541,12 @@ bb24:
   %55 = const ", free again: "
   %56 = concat %54, %55
   %57 = %44
-  %58 = call virtual #5(%57)
+  %58 = call Mutex.tryLock(%57)
   %59 = to_string %58
   %60 = concat %56, %59
   call println<string>(%60)
   %61 = %44
-  call virtual #4(%61)
+  call Mutex.unlock(%61)
   goto bb21
 bb25:
   throw %48
@@ -572,10 +572,10 @@ bb31:
   %104 = const 1
   %105 = const 30
   %106 = call countdown.start(%105)
-  %107 = call virtual #8(%106)
+  %107 = call Task.wait<integer>(%106)
   %103[%104] = %107
   %108 = %100
-  call virtual #3(%108)
+  call Thread.join(%108)
   %109 = const "loops: "
   %110 = %97
   %111 = const 0
@@ -664,7 +664,7 @@ fn __runThread(%0: object) -> void [lxm4___runThread__C6Thread]
   %1: object
 bb0:
   %1 = %0
-  call virtual #4(%1)
+  call Thread.__run(%1)
   return
 
 fn Exception.new(%0: object, %1: str) -> void [lxm0_9Exception_new__str]
@@ -1094,7 +1094,7 @@ bb1:
   %19 = sub.trap %17, %18
   %0->readyCount = %19
   %20 = %4
-  call __Resumable#0(%20)
+  call countdown(%20)
   %21 = const true
   return %21
 bb2:
@@ -1233,7 +1233,7 @@ bb34:
   %75[%76] = %77
   %78 = %58
   %79 = %42
-  call virtual #5(%78, %79)
+  call Task.complete<long>(%78, %79)
   %80 = const true
   return %80
 bb35:
@@ -1329,7 +1329,7 @@ bb58:
   branch %124, bb62, bb63
 bb59:
   %152 = %97
-  call virtual #6(%152)
+  call Task.complete<void>(%152)
   %153 = const true
   return %153
 bb60:
@@ -2045,13 +2045,13 @@ fn Account.deposit(%0: object, %1: i64) -> void [lx_7Account_deposit__i64]
   %6: object
 bb0:
   %2 = %0->mutex
-  call virtual #3(%2)
+  call Mutex.lock(%2)
   %3 = %0->balance
   %4 = %1
   %5 = add.trap %3, %4
   %0->balance = %5
   %6 = %0->mutex
-  call virtual #4(%6)
+  call Mutex.unlock(%6)
   return
 
 fn Account.total(%0: object) -> i64 [lx_7Account_total__]
@@ -2255,20 +2255,20 @@ fn Mutex.withLock(%0: object, %1: object) -> void [lxm4_5Mutex_withLock__C6Actio
   %6: object
 bb0:
   %2 = %0
-  call virtual #3(%2)
+  call Mutex.lock(%2)
   try bb2
   %3 = %1
   call Action#0(%3)
   end_try
   %4 = %0
-  call virtual #4(%4)
+  call Mutex.unlock(%4)
   goto bb1
 bb1:
   return
 bb2:
   %5 = caught
   %6 = %0
-  call virtual #4(%6)
+  call Mutex.unlock(%6)
   throw %5
 bb3:
   unreachable
@@ -2351,7 +2351,7 @@ fn AtomicLong.toString(%0: object) -> str [lxm4_10AtomicLong_toString__]
 bb0:
   %1 = const ""
   %2 = %0
-  %3 = call virtual #3(%2)
+  %3 = call AtomicLong.get(%2)
   %4 = to_string %3
   %5 = concat %1, %4
   return %5
@@ -2382,7 +2382,7 @@ bb1:
   branch %6, bb2, bb4
 bb2:
   %7 = %1
-  %8 = call virtual #6(%7)
+  %8 = call AtomicLong.increment(%7)
   goto bb3
 bb3:
   %9 = %2
@@ -2426,7 +2426,7 @@ bb1:
 bb2:
   %7 = %1
   %8 = const 2
-  call virtual #3(%7, %8)
+  call Account.deposit(%7, %8)
   goto bb3
 bb3:
   %9 = %2
@@ -2470,7 +2470,7 @@ bb1:
 bb2:
   %7 = %1
   %8 = const 3
-  call virtual #3(%7, %8)
+  call Account.deposit(%7, %8)
   goto bb3
 bb3:
   %9 = %2
@@ -2524,7 +2524,7 @@ bb0:
   %3 = const 0
   %4 = const 50
   %5 = call countdown.start(%4)
-  %6 = call virtual #8(%5)
+  %6 = call Task.wait<integer>(%5)
   %2[%3] = %6
   return
 bb1:
@@ -2743,12 +2743,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<integer>(%8)
   return %9
 bb4:
   unreachable
@@ -3215,17 +3215,17 @@ fn List.addAll<Thread>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4Lis
   %8: object
 bb0:
   %2 = %1
-  %4 = call Iterable#0(%2)
+  %4 = call List.iterator<Thread>(%2)
   goto bb1
 bb1:
-  %5 = call Iterator#0(%4)
+  %5 = call ListIterator.hasNext<Thread>(%4)
   branch %5, bb2, bb3
 bb2:
-  %6 = call Iterator#1(%4)
+  %6 = call ListIterator.next<Thread>(%4)
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<Thread>(%7, %8)
   goto bb1
 bb3:
   return
@@ -3501,7 +3501,7 @@ fn List.remove<Thread>(%0: object, %1: object) -> bool [lxm2_4List_remove__C6Thr
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<Thread>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -3515,7 +3515,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<Thread>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -3620,7 +3620,7 @@ fn List.contains<Thread>(%0: object, %1: object) -> bool [lxm2_4List_contains__C
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<Thread>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -3646,7 +3646,7 @@ fn List.first<Thread>(%0: object) -> object [lxm2_4List_first____G_C6Thread]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<Thread>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -3662,7 +3662,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<Thread>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -3686,13 +3686,13 @@ bb0:
   call List.new<Thread>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %6 = call List.iterator<Thread>(%4)
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Thread>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Thread>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -3708,7 +3708,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<Thread>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -3831,12 +3831,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<void>(%8)
   return %9
 bb4:
   unreachable
@@ -3962,12 +3962,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<long>(%8)
   return %9
 bb4:
   unreachable
@@ -4185,7 +4185,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null
@@ -4269,7 +4269,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null
@@ -4315,7 +4315,7 @@ fn ListIterator.hasNext<Thread>(%0: object) -> bool [lxm2_12ListIterator_hasNext
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<Thread>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -4333,7 +4333,7 @@ fn ListIterator.next<Thread>(%0: object) -> object [lxm2_12ListIterator_next____
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<Thread>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -4579,7 +4579,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null

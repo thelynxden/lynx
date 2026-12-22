@@ -100,7 +100,7 @@ pub fn lower(
     };
     let program = lowerer.program(module);
     if lowerer.diagnostics.is_empty() {
-        Ok(crate::prune::prune(program))
+        Ok(crate::opt::optimize(crate::prune::prune(program)))
     } else {
         Err(lowerer.diagnostics)
     }
@@ -2279,6 +2279,7 @@ impl<'a> Lowerer<'a> {
                     dst: Some(dst),
                     slot: 0,
                     args: vec![value],
+                    method: None,
                 });
                 return dst;
             }
@@ -3837,7 +3838,12 @@ impl<'a> Lowerer<'a> {
                         slot,
                         args,
                     }),
-                    (None, Some(slot)) => self.fb.emit(Inst::CallVirtual { dst, slot, args }),
+                    (None, Some(slot)) => self.fb.emit(Inst::CallVirtual {
+                        dst,
+                        slot,
+                        args,
+                        method: Some(func),
+                    }),
                     (_, None) => self.fb.emit(Inst::Call { dst, func, args }),
                 }
                 dst
@@ -4017,6 +4023,7 @@ impl<'a> Lowerer<'a> {
                             dst: Some(dst),
                             slot: 1,
                             args: vec![value],
+                            method: None,
                         });
                         dst
                     }
@@ -4099,6 +4106,7 @@ impl<'a> Lowerer<'a> {
             dst: Some(result),
             slot: 2,
             args: vec![a, b],
+            method: None,
         });
         self.goto(join);
         self.fb.switch_to(join);

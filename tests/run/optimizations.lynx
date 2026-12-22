@@ -1,0 +1,119 @@
+// T23.2: the optimizer (crates/lynx_ir/src/opt.rs). The IR snapshot shows what it did; the
+// output shows the program means the same.
+class Box
+{
+    public integer value;
+
+    public Box(integer value)
+    {
+        this.value = value;
+    }
+
+    // No subclass overrides it: calls become direct.
+    public integer twice()
+    {
+        return value * 2;
+    }
+
+    // Overridden: calls through a `Box` stay virtual.
+    public string name()
+    {
+        return "box";
+    }
+}
+
+class Crate extends Box
+{
+    public Crate(integer value)
+    {
+        super(value);
+    }
+
+    @Override
+    public string name()
+    {
+        return "crate";
+    }
+}
+
+Box kept = new Box(0);
+
+Box pick(integer i)
+{
+    if (i % 2 == 0)
+    {
+        return new Box(i);
+    }
+    return new Crate(i);
+}
+
+void keep(Box box)
+{
+    kept = box;
+}
+
+integer sum(integer[] values)
+{
+    integer total = 0;
+    // `values[i]` right after `i < values.length`: no bounds check.
+    for (integer i = 0; i < values.length(); i++)
+    {
+        total += values[i];
+    }
+    return total;
+}
+
+integer shifted(integer[] values)
+{
+    integer total = 0;
+    // `values[i + 1]` keeps its check, and throws at the end.
+    try
+    {
+        for (integer i = 0; i < values.length(); i++)
+        {
+            total += values[i + 1];
+        }
+    }
+    catch (IndexOutOfBoundsException error)
+    {
+        total = -total;
+    }
+    return total;
+}
+
+void main()
+{
+    // Never leaves `main`: on the stack.
+    Box local = new Box(21);
+    println(local.twice());
+    // Never null: the test and the `!!` go.
+    Box? maybe = new Box(5);
+    println(maybe == null);
+    println(maybe!!.value);
+    // Returned, stored in a global: on the heap.
+    println(pick(3).name() + " " + pick(4).name());
+    keep(new Box(7));
+    println(kept.value);
+    // Still held when the loop goes around: on the heap, or `best` would change with `box`.
+    Box best = new Box(0);
+    for (integer i = 0; i < 10; i++)
+    {
+        Box box = new Box((i * 7) % 10);
+        if (box.value > best.value)
+        {
+            best = box;
+        }
+    }
+    println(best.value);
+    // Made fresh each time around and dropped: on the stack.
+    integer total = 0;
+    for (integer i = 0; i < 1000; i++)
+    {
+        Box box = new Box(i);
+        total += box.twice();
+    }
+    println(total);
+    integer[] values = [1, 2, 3, 4];
+    println(sum(values));
+    println(shifted(values));
+}

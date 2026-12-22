@@ -87,12 +87,12 @@ pub fn print_program(program: &Program) -> String {
         if index > 0 {
             out.push('\n');
         }
-        print_function(&mut out, program, function).unwrap();
+        print_function(&mut out, program, FuncId(index as u32), function).unwrap();
     }
     out
 }
 
-fn print_function(out: &mut String, program: &Program, f: &Function) -> fmt::Result {
+fn print_function(out: &mut String, program: &Program, id: FuncId, f: &Function) -> fmt::Result {
     let params: Vec<String> = f
         .params
         .iter()
@@ -126,8 +126,25 @@ fn print_function(out: &mut String, program: &Program, f: &Function) -> fmt::Res
     }
     for (index, block) in f.blocks.iter().enumerate() {
         writeln!(out, "bb{index}:")?;
-        for inst in &block.insts {
-            writeln!(out, "  {}", instruction(program, f, inst))?;
+        for (at, inst) in block.insts.iter().enumerate() {
+            let mut text = instruction(program, f, inst);
+            // What the optimizer proved (crate::opt).
+            match inst {
+                Inst::New { dst, .. } if program.facts.stack.contains(&(id, *dst)) => {
+                    text = text.replacen(" = new ", " = new stack ", 1);
+                }
+                Inst::ArrayGet { .. } | Inst::ArraySet { .. }
+                    if program.facts.in_bounds.contains(&(
+                        id,
+                        BlockId(index as u32),
+                        at as u32,
+                    )) =>
+                {
+                    text.push_str(" unchecked");
+                }
+                _ => {}
+            }
+            writeln!(out, "  {text}")?;
         }
         writeln!(out, "  {}", terminator(&block.terminator))?;
     }
@@ -280,7 +297,9 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             "%{}->{} = %{}",
             object.0, program.classes[class.0 as usize].fields[*field as usize].name, src.0
         ),
-        Inst::CallVirtual { dst, slot, args } => {
+        Inst::CallVirtual {
+            dst, slot, args, ..
+        } => {
             let args: Vec<String> = args.iter().map(|a| format!("%{}", a.0)).collect();
             match dst {
                 Some(dst) => format!("%{} = call virtual #{slot}({})", dst.0, args.join(", ")),

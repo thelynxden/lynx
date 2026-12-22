@@ -165,10 +165,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -237,7 +237,7 @@ fn catchesExceptions() -> void [lx_catchesExceptions__]
   %3: object
   %4: bool
 bb0:
-  %1 = new lambda#1
+  %1 = new stack lambda#1
   %2 = call assertThrows(%1)
   %0 = %2
   %3 = %0
@@ -249,7 +249,7 @@ fn reportsMissingExceptions() -> void [lx_reportsMissingExceptions__]
   %0: object
   %1: object
 bb0:
-  %0 = new lambda#2
+  %0 = new stack lambda#2
   %1 = call assertThrows(%0)
   return
 
@@ -281,31 +281,31 @@ fn main() -> i32 [lx_main__]
   %17: object
   %18: i32
 bb0:
-  %1 = new TestRunner
+  %1 = new stack TestRunner
   call TestRunner.new(%1)
   %0 = %1
   %2 = %0
   %3 = const "addsNumbers"
-  %4 = new lambda#3
-  call virtual #3(%2, %3, %4)
+  %4 = new stack lambda#3
+  call TestRunner.run(%2, %3, %4)
   %5 = %0
   %6 = const "reportsWrongSums"
-  %7 = new lambda#4
-  call virtual #3(%5, %6, %7)
+  %7 = new stack lambda#4
+  call TestRunner.run(%5, %6, %7)
   %8 = %0
   %9 = const "catchesExceptions"
-  %10 = new lambda#5
-  call virtual #3(%8, %9, %10)
+  %10 = new stack lambda#5
+  call TestRunner.run(%8, %9, %10)
   %11 = %0
   %12 = const "reportsMissingExceptions"
-  %13 = new lambda#6
-  call virtual #3(%11, %12, %13)
+  %13 = new stack lambda#6
+  call TestRunner.run(%11, %12, %13)
   %14 = %0
   %15 = const "failsOnPurpose"
-  %16 = new lambda#7
-  call virtual #3(%14, %15, %16)
+  %16 = new stack lambda#7
+  call TestRunner.run(%14, %15, %16)
   %17 = %0
-  %18 = call virtual #4(%17)
+  %18 = call TestRunner.finish(%17)
   return %18
 bb1:
   unreachable
@@ -709,10 +709,10 @@ fn lambda#1.run(%0: object) -> void [lxc_1_run__]
   %2: i32
   %3: i32
 bb0:
-  %1 = new List<integer>
+  %1 = new stack List<integer>
   call List.new<integer>(%1)
   %2 = const 3
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<integer>(%1, %2)
   return
 bb1:
   return
@@ -1073,17 +1073,17 @@ fn List.addAll<integer>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4Li
   %8: i32
 bb0:
   %2 = %1
-  %4 = call Iterable#0(%2)
+  %4 = call List.iterator<integer>(%2)
   goto bb1
 bb1:
-  %5 = call Iterator#0(%4)
+  %5 = call ListIterator.hasNext<integer>(%4)
   branch %5, bb2, bb3
 bb2:
-  %6 = call Iterator#1(%4)
+  %6 = call ListIterator.next<integer>(%4)
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<integer>(%7, %8)
   goto bb1
 bb3:
   return
@@ -1367,7 +1367,7 @@ fn List.remove<integer>(%0: object, %1: i32) -> bool [lxm2_4List_remove__i32__G_
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<integer>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -1381,7 +1381,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<integer>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -1473,7 +1473,7 @@ fn List.contains<integer>(%0: object, %1: i32) -> bool [lxm2_4List_contains__i32
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<integer>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -1499,7 +1499,7 @@ fn List.first<integer>(%0: object) -> i32 [lxm2_4List_first____G_i32]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<integer>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -1515,7 +1515,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<integer>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -1539,13 +1539,13 @@ bb0:
   call List.new<integer>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %6 = call List.iterator<integer>(%4)
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<integer>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<integer>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -1561,7 +1561,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<integer>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -1610,7 +1610,7 @@ fn ListIterator.hasNext<integer>(%0: object) -> bool [lxm2_12ListIterator_hasNex
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<integer>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -1628,7 +1628,7 @@ fn ListIterator.next<integer>(%0: object) -> i32 [lxm2_12ListIterator_next____G_
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<integer>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1

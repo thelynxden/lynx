@@ -211,10 +211,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -280,7 +280,7 @@ bb0:
   %2 = call __eventLoop()
   %3 = %0
   %4 = %1
-  call virtual #6(%2, %3, %4)
+  call __Loop.startTimer(%2, %3, %4)
   return
 
 fn twice.start(%0: i32) -> object [lx_twice__i32]
@@ -288,7 +288,7 @@ fn twice.start(%0: i32) -> object [lx_twice__i32]
   %2: object
   %3: i32
 bb0:
-  %1 = new twice.frame
+  %1 = new stack twice.frame
   %2 = new Task<integer>
   call Task.new<integer>(%2)
   %1->task = %2
@@ -412,7 +412,7 @@ fn syncCaller() -> i32 [lx_syncCaller__]
 bb0:
   %0 = const 99
   %1 = call echo<integer>.start(%0)
-  %2 = call virtual #8(%1)
+  %2 = call Task.wait<integer>(%1)
   return %2
 bb1:
   unreachable
@@ -1001,7 +1001,7 @@ bb34:
   %75[%76] = %77
   %78 = %58
   %79 = %42
-  call virtual #5(%78, %79)
+  call Task.complete<long>(%78, %79)
   %80 = const true
   return %80
 bb35:
@@ -1097,7 +1097,7 @@ bb58:
   branch %124, bb62, bb63
 bb59:
   %152 = %97
-  call virtual #6(%152)
+  call Task.complete<void>(%152)
   %153 = const true
   return %153
 bb60:
@@ -1942,7 +1942,7 @@ bb1:
   %14 = const 0
   %15 = %13[%14]
   check_not_null %15
-  call virtual #3(%15)
+  call Timer.cancel(%15)
   goto bb3
 bb2:
   goto bb3
@@ -1973,12 +1973,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<void>(%8)
   return %9
 bb4:
   unreachable
@@ -2090,12 +2090,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<integer>(%8)
   return %9
 bb4:
   unreachable
@@ -2627,12 +2627,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<string>(%8)
   return %9
 bb4:
   unreachable
@@ -3178,7 +3178,7 @@ bb3:
   %5 = call Task.__result<void>(%4)
   %6 = %2
   %7 = %1
-  call virtual #5(%6, %7)
+  call List.add<string>(%6, %7)
   end_try
   %9 = %8->task
   call Task.complete<void>(%9)
@@ -3492,12 +3492,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<long>(%8)
   return %9
 bb4:
   unreachable
@@ -3796,7 +3796,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<string>(%7, %8)
   goto bb1
 bb3:
   return
@@ -4080,7 +4080,7 @@ fn List.remove<string>(%0: object, %1: str) -> bool [lxm2_4List_remove__str__G_s
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<string>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -4094,7 +4094,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<string>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -4186,7 +4186,7 @@ fn List.contains<string>(%0: object, %1: str) -> bool [lxm2_4List_contains__str_
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<string>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -4212,7 +4212,7 @@ fn List.first<string>(%0: object) -> str [lxm2_4List_first____G_str]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<string>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -4228,7 +4228,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<string>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -4274,7 +4274,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<string>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -4488,7 +4488,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<Task<void>>(%7, %8)
   goto bb1
 bb3:
   return
@@ -4764,7 +4764,7 @@ fn List.remove<Task<void>>(%0: object, %1: object) -> bool [lxm2_4List_remove__C
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<Task<void>>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -4778,7 +4778,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<Task<void>>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -4883,7 +4883,7 @@ fn List.contains<Task<void>>(%0: object, %1: object) -> bool [lxm2_4List_contain
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<Task<void>>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -4909,7 +4909,7 @@ fn List.first<Task<void>>(%0: object) -> object [lxm2_4List_first____G_C4TaskG_C
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<Task<void>>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -4925,7 +4925,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<Task<void>>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -4971,7 +4971,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<Task<void>>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -5506,7 +5506,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<Task<integer>>(%7, %8)
   goto bb1
 bb3:
   return
@@ -5782,7 +5782,7 @@ fn List.remove<Task<integer>>(%0: object, %1: object) -> bool [lxm2_4List_remove
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<Task<integer>>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -5796,7 +5796,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<Task<integer>>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -5901,7 +5901,7 @@ fn List.contains<Task<integer>>(%0: object, %1: object) -> bool [lxm2_4List_cont
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<Task<integer>>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -5927,7 +5927,7 @@ fn List.first<Task<integer>>(%0: object) -> object [lxm2_4List_first____G_C4Task
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<Task<integer>>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -5943,7 +5943,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<Task<integer>>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -5989,7 +5989,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<Task<integer>>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -6441,25 +6441,25 @@ bb1:
   %45 = const "fourth"
   %46 = %39
   %47 = call after.start(%44, %45, %46)
-  call virtual #5(%43, %47)
+  call List.add<Task<void>>(%43, %47)
   %48 = %41
   %49 = const 10
   %50 = const "first"
   %51 = %39
   %52 = call after.start(%49, %50, %51)
-  call virtual #5(%48, %52)
+  call List.add<Task<void>>(%48, %52)
   %53 = %41
   %54 = const 30
   %55 = const "third"
   %56 = %39
   %57 = call after.start(%54, %55, %56)
-  call virtual #5(%53, %57)
+  call List.add<Task<void>>(%53, %57)
   %58 = %41
   %59 = const 20
   %60 = const "second"
   %61 = %39
   %62 = call after.start(%59, %60, %61)
-  call virtual #5(%58, %62)
+  call List.add<Task<void>>(%58, %62)
   %63 = %41
   %64 = call all<void>.start(%63)
   %201 = call Task.isDone<List<void>>(%64)
@@ -6479,7 +6479,7 @@ bb4:
   %33 = const ", failed: "
   %34 = concat %32, %33
   %35 = %21
-  %36 = call virtual #4(%35)
+  %36 = call Task.isFailed<string>(%35)
   %37 = to_string %36
   %38 = concat %34, %37
   call println<string>(%38)
@@ -6512,7 +6512,7 @@ bb13:
   %73 = %74
   %75 = %73
   %76 = const 5
-  %77 = call virtual #3(%75, %76)
+  %77 = call Counter.addLater.start(%75, %76)
   %203 = call Task.isDone<integer>(%77)
   branch %203, bb42, bb43
 bb14:
@@ -6549,7 +6549,7 @@ bb19:
   %142 = %136
   %140[%141] = %142
   %143 = %136
-  %144 = call virtual #4(%143)
+  %144 = call Timer.stopped(%143)
   %205 = call Task.isDone<void>(%144)
   branch %205, bb45, bb46
 bb20:
@@ -6568,7 +6568,7 @@ bb24:
   %168 = %158
   %169 = %162
   %170 = call waitFor.start(%168, %169)
-  call virtual #5(%167, %170)
+  call List.add<Task<integer>>(%167, %170)
   goto bb25
 bb25:
   %171 = %162
@@ -6579,7 +6579,7 @@ bb25:
 bb26:
   %174 = %158
   %175 = const 1
-  call virtual #5(%174, %175)
+  call Task.complete<integer>(%174, %175)
   %177 = const 0
   %176 = %177
   %178 = %160
@@ -6635,13 +6635,13 @@ bb37:
   %2 = %6
   %7 = const "finished before completing: "
   %8 = %2
-  %9 = call virtual #3(%8)
+  %9 = call Task.isDone<integer>(%8)
   %10 = to_string %9
   %11 = concat %7, %10
   call println<string>(%11)
   %12 = %0
   %13 = const 2
-  call virtual #5(%12, %13)
+  call Task.complete<integer>(%12, %13)
   %14 = const "sum: "
   %15 = %2
   %209 = call Task.isDone<integer>(%15)
@@ -6675,7 +6675,7 @@ bb42:
   %79 = const "counter: "
   %80 = %73
   %81 = const 7
-  %82 = call virtual #3(%80, %81)
+  %82 = call Counter.addLater.start(%80, %81)
   %211 = call Task.isDone<integer>(%82)
   branch %211, bb54, bb55
 bb43:
@@ -6910,15 +6910,15 @@ bb72:
   %110 = %108
   %111 = const 1
   %112 = call twice.start(%111)
-  call virtual #5(%110, %112)
+  call List.add<Task<integer>>(%110, %112)
   %113 = %108
   %114 = const 2
   %115 = call twice.start(%114)
-  call virtual #5(%113, %115)
+  call List.add<Task<integer>>(%113, %115)
   %116 = %108
   %117 = const 3
   %118 = call twice.start(%117)
-  call virtual #5(%116, %118)
+  call List.add<Task<integer>>(%116, %118)
   %120 = %108
   %121 = call all<integer>.start(%120)
   %225 = call Task.isDone<List<integer>>(%121)
@@ -7219,7 +7219,7 @@ bb5:
   unreachable
 bb6:
   %10 = %2
-  call Action#0(%10)
+  call lambda#1.run(%10)
   goto bb8
 bb7:
   goto bb8
@@ -7405,12 +7405,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<List<integer>>(%8)
   return %9
 bb4:
   unreachable
@@ -7497,7 +7497,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null
@@ -7693,7 +7693,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<integer>(%7, %8)
   goto bb1
 bb3:
   return
@@ -7977,7 +7977,7 @@ fn List.remove<integer>(%0: object, %1: i32) -> bool [lxm2_4List_remove__i32__G_
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<integer>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -7991,7 +7991,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<integer>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -8083,7 +8083,7 @@ fn List.contains<integer>(%0: object, %1: i32) -> bool [lxm2_4List_contains__i32
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<integer>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -8109,7 +8109,7 @@ fn List.first<integer>(%0: object) -> i32 [lxm2_4List_first____G_i32]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<integer>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -8125,7 +8125,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<integer>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -8171,7 +8171,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<integer>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -8287,7 +8287,7 @@ bb9:
   return
 bb10:
   %10 = call Task.__result<integer>(%9)
-  call virtual #5(%8, %10)
+  call List.add<integer>(%8, %10)
   goto bb1
 bb11:
   %16 = const 1
@@ -8338,7 +8338,7 @@ fn ListIterator.hasNext<integer>(%0: object) -> bool [lxm2_12ListIterator_hasNex
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<integer>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -8356,7 +8356,7 @@ fn ListIterator.next<integer>(%0: object) -> i32 [lxm2_12ListIterator_next____G_
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<integer>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -8564,7 +8564,7 @@ fn ListIterator.hasNext<Task<integer>>(%0: object) -> bool [lxm2_12ListIterator_
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<Task<integer>>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -8582,7 +8582,7 @@ fn ListIterator.next<Task<integer>>(%0: object) -> object [lxm2_12ListIterator_n
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<Task<integer>>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -8837,12 +8837,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<double>(%8)
   return %9
 bb4:
   unreachable
@@ -8929,7 +8929,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null
@@ -9170,12 +9170,12 @@ bb1:
   branch %2, bb2, bb3
 bb2:
   %3 = call __eventLoop()
-  %4 = call virtual #4(%3)
+  %4 = call __Loop.step(%3)
   %5 = not %4
   branch %5, bb6, bb7
 bb3:
   %8 = %0
-  %9 = call virtual #9(%8)
+  %9 = call Task.__result<List<void>>(%8)
   return %9
 bb4:
   unreachable
@@ -9262,7 +9262,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null
@@ -9473,7 +9473,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<void>(%7, %8)
   goto bb1
 bb3:
   return
@@ -9749,7 +9749,7 @@ fn List.remove<void>(%0: object, %1: object) -> bool [lxm2_4List_remove__C6__Voi
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<void>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -9763,7 +9763,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<void>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -9868,7 +9868,7 @@ fn List.contains<void>(%0: object, %1: object) -> bool [lxm2_4List_contains__C6_
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<void>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -9894,7 +9894,7 @@ fn List.first<void>(%0: object) -> object [lxm2_4List_first____G_C6__Void]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<void>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -9910,7 +9910,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<void>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -9956,7 +9956,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<void>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -10072,7 +10072,7 @@ bb9:
   return
 bb10:
   %10 = call Task.__result<void>(%9)
-  call virtual #5(%8, %10)
+  call List.add<void>(%8, %10)
   goto bb1
 bb11:
   %16 = const 1
@@ -10123,7 +10123,7 @@ fn ListIterator.hasNext<void>(%0: object) -> bool [lxm2_12ListIterator_hasNext__
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<void>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -10141,7 +10141,7 @@ fn ListIterator.next<void>(%0: object) -> object [lxm2_12ListIterator_next____G_
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<void>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -10349,7 +10349,7 @@ fn ListIterator.hasNext<Task<void>>(%0: object) -> bool [lxm2_12ListIterator_has
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<Task<void>>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -10367,7 +10367,7 @@ fn ListIterator.next<Task<void>>(%0: object) -> object [lxm2_12ListIterator_next
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<Task<void>>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -10575,7 +10575,7 @@ fn ListIterator.hasNext<string>(%0: object) -> bool [lxm2_12ListIterator_hasNext
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<string>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -10593,7 +10593,7 @@ fn ListIterator.next<string>(%0: object) -> str [lxm2_12ListIterator_next____G_s
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<string>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -10839,7 +10839,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null
@@ -10923,7 +10923,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null
@@ -11007,7 +11007,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null
@@ -11091,7 +11091,7 @@ bb2:
   %7 = %0->waiting
   %8 = %1
   %9 = %7[%8]
-  call virtual #3(%6, %9)
+  call __Loop.schedule(%6, %9)
   %10 = %0->waiting
   %11 = %1
   %12 = null

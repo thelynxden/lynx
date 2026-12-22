@@ -154,10 +154,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -200,7 +200,7 @@ fn rename(%0: object) -> void [lx_rename__C3Dog]
   %1: object
 bb0:
   %1 = %0
-  call virtual #6(%1)
+  call Dog.learn(%1)
   return
 
 fn main() -> void [lx_main__]
@@ -326,25 +326,25 @@ fn main() -> void [lx_main__]
   %119: object
   %120: str
 bb0:
-  %1 = new Counter
+  %1 = new stack Counter
   call Counter.new(%1)
   %0 = %1
   %3 = const 10
   %4 = call Counter.startingAt(%3)
   %2 = %4
   %5 = %0
-  call virtual #3(%5)
+  call Counter.increment(%5)
   %6 = %0
-  call virtual #3(%6)
+  call Counter.increment(%6)
   %7 = %2
-  call virtual #3(%7)
+  call Counter.increment(%7)
   %8 = %0
-  %9 = call virtual #4(%8)
+  %9 = call Counter.get(%8)
   %10 = const " "
   %11 = to_string %9
   %12 = concat %11, %10
   %13 = %2
-  %14 = call virtual #4(%13)
+  %14 = call Counter.get(%13)
   %15 = to_string %14
   %16 = concat %12, %15
   %17 = const " "
@@ -365,9 +365,9 @@ bb0:
   %31 = %0
   %30 = %31
   %32 = %30
-  call virtual #3(%32)
+  call Counter.increment(%32)
   %33 = %0
-  %34 = call virtual #4(%33)
+  %34 = call Counter.get(%33)
   call println<integer>(%34)
   %36 = %2
   %35 = %36
@@ -433,7 +433,7 @@ bb0:
   %81 = const ", tricks: "
   %82 = concat %80, %81
   %83 = %68
-  %84 = call virtual #7(%83)
+  %84 = call Dog.getTricks(%83)
   %85 = to_string %84
   %86 = concat %82, %85
   call println<string>(%86)
@@ -456,7 +456,7 @@ bb0:
   call println<Dog>(%96)
   %97 = const "I am "
   %98 = %71
-  %100 = is_null %98
+  %100 = const false
   branch %100, bb1, bb2
 bb1:
   %101 = const "null"
@@ -474,12 +474,12 @@ bb3:
   %106 = %104
   call println<Object>(%106)
   %107 = %104
-  %108 = call virtual #1(%107)
+  %108 = call Object.hashCode(%107)
   %109 = %57
-  %110 = call virtual #1(%109)
+  %110 = call Object.hashCode(%109)
   %111 = eq %108, %110
   call println<boolean>(%111)
-  %112 = new Settings
+  %112 = new stack Settings
   call Settings.new(%112)
   %113 = call virtual #0(%112)
   call println<string>(%113)

@@ -172,10 +172,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -438,13 +438,13 @@ bb0:
   %5 = call virtual #3(%4)
   %6 = const 1
   %7 = add.trap %5, %6
-  call virtual #4(%3, %7)
+  call Box.set<integer>(%3, %7)
   %9 = const "hello"
-  %10 = new Box<string>
+  %10 = new stack Box<string>
   call Box.new<string>(%10, %9)
   %8 = %10
   %12 = const 0.5
-  %13 = new Box<double>
+  %13 = new stack Box<double>
   call Box.new<double>(%13, %12)
   %11 = %13
   %14 = %0
@@ -453,19 +453,19 @@ bb0:
   %17 = to_string %15
   %18 = concat %17, %16
   %19 = %8
-  %20 = call virtual #3(%19)
+  %20 = call Box.get<string>(%19)
   %21 = concat %18, %20
   %22 = const " "
   %23 = concat %21, %22
   %24 = %11
-  %25 = call virtual #3(%24)
+  %25 = call Box.get<double>(%24)
   %26 = to_string %25
   %27 = concat %23, %26
   call println<string>(%27)
   %28 = %0
   call println<Box<integer>>(%28)
   %29 = %8
-  %30 = new lambda#2
+  %30 = new stack lambda#2
   %31 = call Box.map<string, integer>(%29, %30)
   call println<Box<integer>>(%31)
   %32 = const true
@@ -481,7 +481,7 @@ bb0:
   call Box.new<Box<integer>>(%39, %38)
   %36 = %39
   %40 = %36
-  %41 = call virtual #3(%40)
+  %41 = call Box.get<Box<integer>>(%40)
   %42 = call virtual #3(%41)
   %43 = const 1
   %44 = add.trap %42, %43
@@ -498,16 +498,16 @@ bb0:
   %52 = %50
   call println<Box<string>>(%52)
   %53 = %46
-  %54 = call virtual #3(%53)
+  %54 = call Box.get<string>(%53)
   %55 = str.to_upper %54
   call println<string>(%55)
-  %57 = new Counter
+  %57 = new stack Counter
   call Counter.new(%57)
   %56 = %57
   %58 = %56
-  call virtual #5(%58)
+  call Counter.increment(%58)
   %59 = %56
-  call virtual #5(%59)
+  call Counter.increment(%59)
   %61 = %56
   %60 = %61
   %62 = %60
@@ -653,7 +653,7 @@ bb0:
   %164[%166] = %161
   %167 = const 2
   %164[%167] = %162
-  %168 = new lambda#3
+  %168 = new stack lambda#3
   %168->sum = %158
   call each<integer>(%164, %168)
   %169 = const "a"
@@ -664,7 +664,7 @@ bb0:
   %172[%173] = %169
   %174 = const 1
   %172[%174] = %170
-  %175 = new lambda#4
+  %175 = new stack lambda#4
   call each<string>(%172, %175)
   %176 = %158->value
   call println<integer>(%176)
@@ -690,18 +690,18 @@ bb0:
   %195 = concat %194, %193
   %196 = %188
   %197 = const 42
-  %198 = new Box<integer>
+  %198 = new stack Box<integer>
   call Box.new<integer>(%198, %197)
   %199 = call same<Box<integer>>(%196, %198)
   %200 = to_string %199
   %201 = concat %195, %200
   call println<string>(%201)
   %203 = null
-  %204 = new Box<string?>
+  %204 = new stack Box<string?>
   call Box.new<string?>(%204, %203)
   %202 = %204
   %205 = %202
-  %206 = call virtual #3(%205)
+  %206 = call Box.get<string?>(%205)
   %208 = is_null %206
   branch %208, bb1, bb2
 bb1:
@@ -717,9 +717,9 @@ bb3:
   %211 = %202
   %212 = const "full"
   %213 = wrap %212
-  call virtual #4(%211, %213)
+  call Box.set<string?>(%211, %213)
   %214 = %202
-  %215 = call virtual #3(%214)
+  %215 = call Box.get<string?>(%214)
   %217 = is_null %215
   branch %217, bb7, bb8
 bb4:
@@ -1863,7 +1863,7 @@ fn max<Version>(%0: object, %1: object) -> object [lx_max__C7Version_C7Version__
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call Comparable#0(%3, %4)
+  %5 = call Version.compareTo(%3, %4)
   %6 = const 0
   %7 = ge %5, %6
   branch %7, bb1, bb2
@@ -2161,7 +2161,7 @@ bb2:
   %6 = %10
   %11 = %6
   %12 = %1
-  %13 = call Comparable#0(%11, %12)
+  %13 = call Version.compareTo(%11, %12)
   %14 = const 0
   %15 = gt %13, %14
   branch %15, bb7, bb8

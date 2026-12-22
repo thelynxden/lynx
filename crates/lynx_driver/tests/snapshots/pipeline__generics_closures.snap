@@ -160,10 +160,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -229,15 +229,15 @@ bb0:
   %0 = %1
   %2 = %0
   %3 = const "a"
-  call virtual #3(%2, %3)
+  call Stack.push<string>(%2, %3)
   %4 = %0
   %5 = const "b"
-  call virtual #3(%4, %5)
+  call Stack.push<string>(%4, %5)
   %6 = %0
   %7 = const "c"
-  call virtual #3(%6, %7)
+  call Stack.push<string>(%6, %7)
   %9 = %0
-  %10 = call virtual #6(%9)
+  %10 = call Stack.popper<string>(%9)
   %8 = %10
   %11 = %8
   %12 = call Source#0(%11)
@@ -247,15 +247,15 @@ bb0:
   call println<string>(%15)
   %16 = %0
   %17 = const "d"
-  call virtual #3(%16, %17)
+  call Stack.push<string>(%16, %17)
   %18 = %8
   %19 = call Source#1(%18)
   call println<string>(%19)
   %20 = %0
-  %21 = call virtual #5(%20)
+  %21 = call Stack.isEmpty<string>(%20)
   call println<boolean>(%21)
   %23 = %0
-  %24 = call virtual #7(%23)
+  %24 = call Stack.counter<string>(%23)
   %22 = %24
   %25 = %22
   %26 = call Source#1(%25)
@@ -264,7 +264,7 @@ bb0:
   %29 = Holder<double> { %28 }
   %27 = %29
   %31 = %27
-  %32 = new Holder<double>
+  %32 = new stack Holder<double>
   %32->value = %31
   %30 = %32
   %33 = %30
@@ -273,22 +273,22 @@ bb0:
   %36 = call Source#1(%35)
   %37 = add %34, %36
   call println<double>(%37)
-  %39 = new Stack<integer>
+  %39 = new stack Stack<integer>
   call Stack.new<integer>(%39)
   %38 = %39
   %40 = load Stack.created
   call println<integer>(%40)
   %41 = %38
   %42 = const 7
-  call virtual #3(%41, %42)
+  call Stack.push<integer>(%41, %42)
   %43 = %38
-  %44 = call virtual #4(%43)
+  %44 = call Stack.pop<integer>(%43)
   %45 = const 6
   %46 = mul.trap %44, %45
   call println<integer>(%46)
   try bb2
   %47 = %38
-  %48 = call virtual #4(%47)
+  %48 = call Stack.pop<integer>(%47)
   end_try
   goto bb1
 bb1:
@@ -758,7 +758,7 @@ fn lambda#1.next<integer>(%0: object) -> i32 [lxc_1_next____G_i32]
 bb0:
   %1 = %0->this
   %2 = %1
-  %3 = call virtual #4(%2)
+  %3 = call Stack.pop<integer>(%2)
   return %3
 bb1:
   unreachable
@@ -785,7 +785,7 @@ fn lambda#1.next<string>(%0: object) -> str [lxc_1_next____G_str]
 bb0:
   %1 = %0->this
   %2 = %1
-  %3 = call virtual #4(%2)
+  %3 = call Stack.pop<string>(%2)
   return %3
 bb1:
   unreachable

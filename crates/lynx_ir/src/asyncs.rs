@@ -493,7 +493,7 @@ fn regions(f: &Function, entry: BlockId) -> Vec<Option<Vec<BlockId>>> {
 
 /// The locals an instruction reads, and the ones it sets entirely. Instructions that change
 /// part of a value (a struct field, an option's flag) read it too.
-fn operands(inst: &Inst) -> (Vec<LocalId>, Vec<LocalId>) {
+pub(crate) fn operands(inst: &Inst) -> (Vec<LocalId>, Vec<LocalId>) {
     use Inst::*;
     let (uses, defs): (Vec<LocalId>, Vec<LocalId>) = match inst {
         Const { dst, .. }
@@ -546,7 +546,7 @@ fn operands(inst: &Inst) -> (Vec<LocalId>, Vec<LocalId>) {
     (uses, defs)
 }
 
-fn terminator_uses(terminator: &Terminator) -> Vec<LocalId> {
+pub(crate) fn terminator_uses(terminator: &Terminator) -> Vec<LocalId> {
     match terminator {
         Terminator::Branch { cond, .. } => vec![*cond],
         Terminator::Return(Some(value)) | Terminator::Throw(value) => vec![*value],

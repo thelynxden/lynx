@@ -182,10 +182,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -633,7 +633,7 @@ bb2:
   %8 = %2
   %9 = %2
   %10 = mul.trap %8, %9
-  call virtual #5(%7, %10)
+  call List.add<integer>(%7, %10)
   goto bb3
 bb3:
   %11 = %2
@@ -643,71 +643,71 @@ bb3:
   goto bb1
 bb4:
   %14 = %0
-  %15 = call virtual #3(%14)
+  %15 = call List.size<integer>(%14)
   %16 = const " "
   %17 = to_string %15
   %18 = concat %17, %16
   %19 = %0
   %20 = const 19
-  %21 = call virtual #8(%19, %20)
+  %21 = call List.get<integer>(%19, %20)
   %22 = to_string %21
   %23 = concat %18, %22
   %24 = const " "
   %25 = concat %23, %24
   %26 = %0
-  %27 = call virtual #15(%26)
+  %27 = call List.first<integer>(%26)
   %28 = to_string %27
   %29 = concat %25, %28
   %30 = const " "
   %31 = concat %29, %30
   %32 = %0
-  %33 = call virtual #16(%32)
+  %33 = call List.last<integer>(%32)
   %34 = to_string %33
   %35 = concat %31, %34
   call println<string>(%35)
   %36 = %0
   %37 = const 0
   %38 = const -1
-  call virtual #7(%36, %37, %38)
+  call List.insert<integer>(%36, %37, %38)
   %39 = %0
   %40 = const 5
-  %41 = call virtual #10(%39, %40)
+  %41 = call List.removeAt<integer>(%39, %40)
   %42 = %0
   %43 = const 400
-  %44 = call virtual #11(%42, %43)
+  %44 = call List.remove<integer>(%42, %43)
   %45 = const " "
   %46 = to_string %44
   %47 = concat %46, %45
   %48 = %0
   %49 = const 1000
-  %50 = call virtual #11(%48, %49)
+  %50 = call List.remove<integer>(%48, %49)
   %51 = to_string %50
   %52 = concat %47, %51
   %53 = const " "
   %54 = concat %52, %53
   %55 = %0
   %56 = const 9
-  %57 = call virtual #13(%55, %56)
+  %57 = call List.contains<integer>(%55, %56)
   %58 = to_string %57
   %59 = concat %54, %58
   %60 = const " "
   %61 = concat %59, %60
   %62 = %0
   %63 = const 16
-  %64 = call virtual #12(%62, %63)
+  %64 = call List.indexOf<integer>(%62, %63)
   %65 = to_string %64
   %66 = concat %61, %65
   call println<string>(%66)
   %67 = %0
-  %68 = new lambda#1
-  %69 = call virtual #17(%67, %68)
-  %70 = new lambda#2
+  %68 = new stack lambda#1
+  %69 = call List.filter<integer>(%67, %68)
+  %70 = new stack lambda#2
   %71 = call List.map<integer, string>(%69, %70)
   call println<List<string>>(%71)
   try bb10
   %72 = %0
   %73 = const 100
-  %74 = call virtual #8(%72, %73)
+  %74 = call List.get<integer>(%72, %73)
   end_try
   goto bb9
 bb5:
@@ -724,14 +724,14 @@ bb9:
   %80 = %81
   %82 = %80
   %83 = null
-  call virtual #5(%82, %83)
+  call List.add<string?>(%82, %83)
   %84 = %80
   %85 = const "x"
   %86 = wrap %85
-  call virtual #5(%84, %86)
+  call List.add<string?>(%84, %86)
   %87 = %80
   %88 = const " "
-  %90 = is_null %87
+  %90 = const false
   branch %90, bb19, bb20
 bb10:
   %75 = caught
@@ -769,7 +769,7 @@ bb21:
   %93 = concat %89, %88
   %94 = %80
   %95 = const 0
-  %96 = call virtual #8(%94, %95)
+  %96 = call List.get<string?>(%94, %95)
   %98 = is_null %96
   branch %98, bb25, bb26
 bb22:
@@ -792,7 +792,7 @@ bb27:
   %103 = concat %101, %102
   %104 = %80
   %105 = null
-  %106 = call virtual #13(%104, %105)
+  %106 = call List.contains<string?>(%104, %105)
   %107 = to_string %106
   %108 = concat %103, %107
   call println<string>(%108)
@@ -833,7 +833,7 @@ bb32:
   %123 = %127
   %128 = %109
   %129 = %123
-  call virtual #5(%128, %129)
+  call List.add<string>(%128, %129)
   goto bb33
 bb33:
   %130 = const 1
@@ -850,22 +850,22 @@ bb34:
   %135 = %133
   %136 = const "Ada"
   %137 = const 36
-  call virtual #5(%135, %136, %137)
+  call Map.put<string, integer>(%135, %136, %137)
   %138 = %133
   %139 = const "Grace"
   %140 = const 85
-  call virtual #5(%138, %139, %140)
+  call Map.put<string, integer>(%138, %139, %140)
   %141 = %133
   %142 = const "Alan"
   %143 = const 41
-  call virtual #5(%141, %142, %143)
+  call Map.put<string, integer>(%141, %142, %143)
   %144 = %133
   %145 = const "Ada"
   %146 = const 37
-  call virtual #5(%144, %145, %146)
+  call Map.put<string, integer>(%144, %145, %146)
   %147 = %133
   %148 = const " "
-  %150 = is_null %147
+  %150 = const false
   branch %150, bb39, bb40
 bb35:
   unreachable
@@ -886,14 +886,14 @@ bb40:
 bb41:
   %153 = concat %149, %148
   %154 = %133
-  %155 = call virtual #3(%154)
+  %155 = call Map.size<string, integer>(%154)
   %156 = to_string %155
   %157 = concat %153, %156
   %158 = const " "
   %159 = concat %157, %158
   %160 = %133
   %161 = const "Ada"
-  %162 = call virtual #6(%160, %161)
+  %162 = call Map.get<string, integer>(%160, %161)
   %164 = is_null %162
   branch %164, bb45, bb46
 bb42:
@@ -917,7 +917,7 @@ bb47:
   %170 = concat %168, %169
   %171 = %133
   %172 = const "Bob"
-  %173 = call virtual #6(%171, %172)
+  %173 = call Map.get<string, integer>(%171, %172)
   %175 = is_null %173
   branch %175, bb51, bb52
 bb48:
@@ -942,32 +942,32 @@ bb53:
   %182 = %133
   %183 = const "Bob"
   %184 = const 0
-  %185 = call virtual #7(%182, %183, %184)
+  %185 = call Map.getOrDefault<string, integer>(%182, %183, %184)
   %186 = to_string %185
   %187 = concat %181, %186
   call println<string>(%187)
   %188 = %133
   %189 = const "Grace"
-  %190 = call virtual #9(%188, %189)
+  %190 = call Map.remove<string, integer>(%188, %189)
   %191 = const " "
   %192 = to_string %190
   %193 = concat %192, %191
   %194 = %133
   %195 = const "Grace"
-  %196 = call virtual #9(%194, %195)
+  %196 = call Map.remove<string, integer>(%194, %195)
   %197 = to_string %196
   %198 = concat %193, %197
   %199 = const " "
   %200 = concat %198, %199
   %201 = %133
   %202 = const "Grace"
-  %203 = call virtual #8(%201, %202)
+  %203 = call Map.containsKey<string, integer>(%201, %202)
   %204 = to_string %203
   %205 = concat %200, %204
   %206 = const " "
   %207 = concat %205, %206
   %208 = %133
-  %209 = call virtual #11(%208)
+  %209 = call Map.keys<string, integer>(%208)
   %211 = is_null %209
   branch %211, bb57, bb58
 bb54:
@@ -989,7 +989,7 @@ bb59:
   %215 = const " "
   %216 = concat %214, %215
   %217 = %133
-  %218 = call virtual #12(%217)
+  %218 = call Map.values<string, integer>(%217)
   %220 = is_null %218
   branch %220, bb63, bb64
 bb60:
@@ -1012,7 +1012,7 @@ bb65:
   %224 = %133
   %225 = const "Grace"
   %226 = const 1
-  call virtual #5(%224, %225, %226)
+  call Map.put<string, integer>(%224, %225, %226)
   %227 = %133
   call println<Map<string, integer>>(%227)
   %229 = new Map<integer, string>
@@ -1039,7 +1039,7 @@ bb70:
   %238 = %230
   %239 = to_string %238
   %240 = concat %237, %239
-  call virtual #5(%235, %236, %240)
+  call Map.put<integer, string>(%235, %236, %240)
   goto bb71
 bb71:
   %241 = %230
@@ -1067,7 +1067,7 @@ bb77:
 bb78:
   %249 = %228
   %250 = %244
-  %251 = call virtual #9(%249, %250)
+  %251 = call Map.remove<integer, string>(%249, %250)
   goto bb79
 bb79:
   %252 = %244
@@ -1097,7 +1097,7 @@ bb85:
 bb86:
   %262 = %228
   %263 = %257
-  %264 = call virtual #8(%262, %263)
+  %264 = call Map.containsKey<integer, string>(%262, %263)
   branch %264, bb91, bb92
 bb87:
   %268 = %257
@@ -1107,7 +1107,7 @@ bb87:
   goto bb85
 bb88:
   %271 = %228
-  %272 = call virtual #3(%271)
+  %272 = call Map.size<integer, string>(%271)
   %273 = const " "
   %274 = to_string %272
   %275 = concat %274, %273
@@ -1118,7 +1118,7 @@ bb88:
   %280 = concat %278, %279
   %281 = %228
   %282 = const 999
-  %283 = call virtual #6(%281, %282)
+  %283 = call Map.get<integer, string>(%281, %282)
   %285 = is_null %283
   branch %285, bb99, bb100
 bb89:
@@ -1158,12 +1158,12 @@ bb101:
   %289 = const " "
   %290 = concat %288, %289
   %291 = %228
-  %292 = call virtual #11(%291)
-  %293 = call virtual #15(%292)
+  %292 = call Map.keys<integer, string>(%291)
+  %293 = call List.first<integer>(%292)
   %294 = to_string %293
   %295 = concat %290, %294
   call println<string>(%295)
-  %297 = new Map<Point, string>
+  %297 = new stack Map<Point, string>
   call Map.new<Point, string>(%297)
   %296 = %297
   %298 = %296
@@ -1171,12 +1171,12 @@ bb101:
   %300 = const 2
   %301 = Point { %299, %300 }
   %302 = const "home"
-  call virtual #5(%298, %301, %302)
+  call Map.put<Point, string>(%298, %301, %302)
   %303 = %296
   %304 = const 1
   %305 = const 2
   %306 = Point { %304, %305 }
-  %307 = call virtual #6(%303, %306)
+  %307 = call Map.get<Point, string>(%303, %306)
   %308 = const " "
   %310 = is_null %307
   branch %310, bb105, bb106
@@ -1200,7 +1200,7 @@ bb107:
   %315 = const 2
   %316 = const 1
   %317 = Point { %315, %316 }
-  %318 = call virtual #6(%314, %317)
+  %318 = call Map.get<Point, string>(%314, %317)
   %320 = is_null %318
   branch %320, bb111, bb112
 bb108:
@@ -1228,15 +1228,15 @@ bb113:
   %328 = new Key
   call Key.new(%328, %327)
   %329 = const 1
-  call virtual #5(%326, %328, %329)
+  call Map.put<Key, integer>(%326, %328, %329)
   %330 = %324
   %331 = const "a"
   %332 = new Key
   call Key.new(%332, %331)
   %333 = const 2
-  call virtual #5(%330, %332, %333)
+  call Map.put<Key, integer>(%330, %332, %333)
   %334 = %324
-  %335 = call virtual #3(%334)
+  %335 = call Map.size<Key, integer>(%334)
   %336 = const " "
   %337 = to_string %335
   %338 = concat %337, %336
@@ -1244,7 +1244,7 @@ bb113:
   %340 = const "a"
   %341 = new Key
   call Key.new(%341, %340)
-  %342 = call virtual #6(%339, %341)
+  %342 = call Map.get<Key, integer>(%339, %341)
   %344 = is_null %342
   branch %344, bb117, bb118
 bb114:
@@ -1267,7 +1267,7 @@ bb119:
   %349 = const " "
   %350 = concat %348, %349
   %351 = %324
-  %353 = is_null %351
+  %353 = const false
   branch %353, bb123, bb124
 bb120:
   unreachable
@@ -1323,7 +1323,7 @@ bb130:
   %371 = %375
   %376 = %357
   %377 = %371
-  %378 = call virtual #5(%376, %377)
+  %378 = call Set.add<string>(%376, %377)
   goto bb131
 bb131:
   %379 = const 1
@@ -1332,7 +1332,7 @@ bb131:
 bb132:
   %380 = %357
   %381 = const " "
-  %383 = is_null %380
+  %383 = const false
   branch %383, bb137, bb138
 bb133:
   unreachable
@@ -1353,27 +1353,27 @@ bb138:
 bb139:
   %386 = concat %382, %381
   %387 = %357
-  %388 = call virtual #3(%387)
+  %388 = call Set.size<string>(%387)
   %389 = to_string %388
   %390 = concat %386, %389
   %391 = const " "
   %392 = concat %390, %391
   %393 = %357
   %394 = const "c"
-  %395 = call virtual #6(%393, %394)
+  %395 = call Set.contains<string>(%393, %394)
   %396 = to_string %395
   %397 = concat %392, %396
   %398 = const " "
   %399 = concat %397, %398
   %400 = %357
   %401 = const "b"
-  %402 = call virtual #7(%400, %401)
+  %402 = call Set.remove<string>(%400, %401)
   %403 = to_string %402
   %404 = concat %399, %403
   %405 = const " "
   %406 = concat %404, %405
   %407 = %357
-  %409 = is_null %407
+  %409 = const false
   branch %409, bb143, bb144
 bb140:
   unreachable
@@ -1869,7 +1869,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<integer>(%7, %8)
   goto bb1
 bb3:
   return
@@ -2153,7 +2153,7 @@ fn List.remove<integer>(%0: object, %1: i32) -> bool [lxm2_4List_remove__i32__G_
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<integer>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -2167,7 +2167,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<integer>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -2259,7 +2259,7 @@ fn List.contains<integer>(%0: object, %1: i32) -> bool [lxm2_4List_contains__i32
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<integer>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -2285,7 +2285,7 @@ fn List.first<integer>(%0: object) -> i32 [lxm2_4List_first____G_i32]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<integer>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -2301,7 +2301,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<integer>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -2335,7 +2335,7 @@ bb2:
   %5 = %8
   %9 = %1
   %10 = %5
-  %11 = call Predicate#0(%9, %10)
+  %11 = call lambda#1.test(%9, %10)
   branch %11, bb6, bb7
 bb3:
   %14 = %2
@@ -2347,7 +2347,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<integer>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -2411,8 +2411,8 @@ bb2:
   %9 = %2
   %10 = %1
   %11 = %5
-  %12 = call Function#0(%10, %11)
-  call virtual #5(%9, %12)
+  %12 = call lambda#2.apply(%10, %11)
+  call List.add<string>(%9, %12)
   goto bb1
 bb3:
   %13 = %2
@@ -2640,7 +2640,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<string?>(%7, %8)
   goto bb1
 bb3:
   return
@@ -2916,7 +2916,7 @@ fn List.remove<string?>(%0: object, %1: str?) -> bool [lxm2_4List_remove__Nstr__
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<string?>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -2930,7 +2930,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<string?>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -3045,7 +3045,7 @@ fn List.contains<string?>(%0: object, %1: str?) -> bool [lxm2_4List_contains__Ns
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<string?>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -3071,7 +3071,7 @@ fn List.first<string?>(%0: object) -> str? [lxm2_4List_first____G_Nstr]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<string?>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -3087,7 +3087,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<string?>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -3133,7 +3133,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<string?>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -3330,7 +3330,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<string>(%7, %8)
   goto bb1
 bb3:
   return
@@ -3614,7 +3614,7 @@ fn List.remove<string>(%0: object, %1: str) -> bool [lxm2_4List_remove__str__G_s
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<string>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -3628,7 +3628,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<string>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -3720,7 +3720,7 @@ fn List.contains<string>(%0: object, %1: str) -> bool [lxm2_4List_contains__str_
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<string>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -3746,7 +3746,7 @@ fn List.first<string>(%0: object) -> str [lxm2_4List_first____G_str]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<string>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -3762,7 +3762,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<string>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -3808,7 +3808,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<string>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -3858,7 +3858,7 @@ fn sort<string>(%0: object) -> void [lxm2_sort__C4ListG_str_E__G_str]
   %19: i32
 bb0:
   %2 = %0
-  %3 = call virtual #3(%2)
+  %3 = call List.size<string>(%2)
   %1 = %3
   %4 = %1
   %5 = const 2
@@ -3891,7 +3891,7 @@ bb9:
   %10 = %13
   %14 = %7
   %15 = %10
-  call virtual #5(%14, %15)
+  call List.add<string>(%14, %15)
   goto bb8
 bb10:
   %16 = %0
@@ -4499,7 +4499,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<string>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -4574,7 +4574,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<integer>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -5213,7 +5213,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<integer>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -5288,7 +5288,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<string>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -5899,7 +5899,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<Point>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -5974,7 +5974,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<string>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -6695,7 +6695,7 @@ bb7:
   %12 = %0->entryKeys
   %13 = %3
   %14 = %12[%13]
-  call virtual #5(%11, %14)
+  call List.add<Key>(%11, %14)
   goto bb9
 bb8:
   goto bb9
@@ -6770,7 +6770,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<integer>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -6878,7 +6878,7 @@ fn Set.size<string>(%0: object) -> i32 [lxm2_3Set_size____G_str]
   %2: i32
 bb0:
   %1 = %0->members
-  %2 = call virtual #3(%1)
+  %2 = call Map.size<string, boolean>(%1)
   return %2
 bb1:
   unreachable
@@ -6888,7 +6888,7 @@ fn Set.isEmpty<string>(%0: object) -> bool [lxm2_3Set_isEmpty____G_str]
   %2: bool
 bb0:
   %1 = %0->members
-  %2 = call virtual #4(%1)
+  %2 = call Map.isEmpty<string, boolean>(%1)
   return %2
 bb1:
   unreachable
@@ -6905,7 +6905,7 @@ fn Set.add<string>(%0: object, %1: str) -> bool [lxm2_3Set_add__str__G_str]
 bb0:
   %2 = %0->members
   %3 = %1
-  %4 = call virtual #8(%2, %3)
+  %4 = call Map.containsKey<string, boolean>(%2, %3)
   branch %4, bb1, bb2
 bb1:
   %5 = const false
@@ -6916,7 +6916,7 @@ bb3:
   %6 = %0->members
   %7 = %1
   %8 = const true
-  call virtual #5(%6, %7, %8)
+  call Map.put<string, boolean>(%6, %7, %8)
   %9 = const true
   return %9
 bb4:
@@ -6937,7 +6937,7 @@ fn Set.contains<string>(%0: object, %1: str) -> bool [lxm2_3Set_contains__str__G
 bb0:
   %2 = %0->members
   %3 = %1
-  %4 = call virtual #8(%2, %3)
+  %4 = call Map.containsKey<string, boolean>(%2, %3)
   return %4
 bb1:
   unreachable
@@ -6949,7 +6949,7 @@ fn Set.remove<string>(%0: object, %1: str) -> bool [lxm2_3Set_remove__str__G_str
 bb0:
   %2 = %0->members
   %3 = %1
-  %4 = call virtual #9(%2, %3)
+  %4 = call Map.remove<string, boolean>(%2, %3)
   return %4
 bb1:
   unreachable
@@ -6958,7 +6958,7 @@ fn Set.clear<string>(%0: object) -> void [lxm2_3Set_clear____G_str]
   %1: object
 bb0:
   %1 = %0->members
-  call virtual #10(%1)
+  call Map.clear<string, boolean>(%1)
   return
 
 fn Set.iterator<string>(%0: object) -> object [lxm2_3Set_iterator____G_str]
@@ -6967,8 +6967,8 @@ fn Set.iterator<string>(%0: object) -> object [lxm2_3Set_iterator____G_str]
   %3: object
 bb0:
   %1 = %0->members
-  %2 = call virtual #11(%1)
-  %3 = call virtual #18(%2)
+  %2 = call Map.keys<string, boolean>(%1)
+  %3 = call List.iterator<string>(%2)
   return %3
 bb1:
   unreachable
@@ -7038,7 +7038,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<string>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -7613,7 +7613,7 @@ bb7:
   %13 = %3
   %14 = %12[%13]
   %15 = unwrap %14
-  call virtual #5(%11, %15)
+  call List.add<boolean>(%11, %15)
   goto bb9
 bb8:
   goto bb9
@@ -7803,7 +7803,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<boolean>(%7, %8)
   goto bb1
 bb3:
   return
@@ -8087,7 +8087,7 @@ fn List.remove<boolean>(%0: object, %1: bool) -> bool [lxm2_4List_remove__bool__
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<boolean>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -8101,7 +8101,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<boolean>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -8193,7 +8193,7 @@ fn List.contains<boolean>(%0: object, %1: bool) -> bool [lxm2_4List_contains__bo
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<boolean>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -8219,7 +8219,7 @@ fn List.first<boolean>(%0: object) -> bool [lxm2_4List_first____G_bool]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<boolean>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -8235,7 +8235,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<boolean>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -8281,7 +8281,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<boolean>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -8330,7 +8330,7 @@ fn ListIterator.hasNext<boolean>(%0: object) -> bool [lxm2_12ListIterator_hasNex
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<boolean>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -8348,7 +8348,7 @@ fn ListIterator.next<boolean>(%0: object) -> bool [lxm2_12ListIterator_next____G
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<boolean>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -9172,7 +9172,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<Key>(%7, %8)
   goto bb1
 bb3:
   return
@@ -9448,7 +9448,7 @@ fn List.remove<Key>(%0: object, %1: object) -> bool [lxm2_4List_remove__C3Key__G
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<Key>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -9462,7 +9462,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<Key>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -9567,7 +9567,7 @@ fn List.contains<Key>(%0: object, %1: object) -> bool [lxm2_4List_contains__C3Ke
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<Key>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -9593,7 +9593,7 @@ fn List.first<Key>(%0: object) -> object [lxm2_4List_first____G_C3Key]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<Key>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -9609,7 +9609,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<Key>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -9655,7 +9655,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<Key>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -9704,7 +9704,7 @@ fn ListIterator.hasNext<Key>(%0: object) -> bool [lxm2_12ListIterator_hasNext___
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<Key>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -9722,7 +9722,7 @@ fn ListIterator.next<Key>(%0: object) -> object [lxm2_12ListIterator_next____G_C
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<Key>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -10508,7 +10508,7 @@ bb2:
   %3 = %6
   %7 = %0
   %8 = %3
-  call virtual #5(%7, %8)
+  call List.add<Point>(%7, %8)
   goto bb1
 bb3:
   return
@@ -10792,7 +10792,7 @@ fn List.remove<Point>(%0: object, %1: Point) -> bool [lxm2_4List_remove__S5Point
 bb0:
   %3 = %0
   %4 = %1
-  %5 = call virtual #12(%3, %4)
+  %5 = call List.indexOf<Point>(%3, %4)
   %2 = %5
   %6 = %2
   %7 = const 0
@@ -10806,7 +10806,7 @@ bb2:
 bb3:
   %10 = %0
   %11 = %2
-  %12 = call virtual #10(%10, %11)
+  %12 = call List.removeAt<Point>(%10, %11)
   %13 = const true
   return %13
 bb4:
@@ -10898,7 +10898,7 @@ fn List.contains<Point>(%0: object, %1: Point) -> bool [lxm2_4List_contains__S5P
 bb0:
   %2 = %0
   %3 = %1
-  %4 = call virtual #12(%2, %3)
+  %4 = call List.indexOf<Point>(%2, %3)
   %5 = const 0
   %6 = ge %4, %5
   return %6
@@ -10924,7 +10924,7 @@ fn List.first<Point>(%0: object) -> Point [lxm2_4List_first____G_S5Point]
 bb0:
   %1 = %0
   %2 = const 0
-  %3 = call virtual #8(%1, %2)
+  %3 = call List.get<Point>(%1, %2)
   return %3
 bb1:
   unreachable
@@ -10940,7 +10940,7 @@ bb0:
   %2 = %0->count
   %3 = const 1
   %4 = sub.trap %2, %3
-  %5 = call virtual #8(%1, %4)
+  %5 = call List.get<Point>(%1, %4)
   return %5
 bb1:
   unreachable
@@ -10986,7 +10986,7 @@ bb5:
 bb6:
   %12 = %2
   %13 = %5
-  call virtual #5(%12, %13)
+  call List.add<Point>(%12, %13)
   goto bb8
 bb7:
   goto bb8
@@ -11035,7 +11035,7 @@ fn ListIterator.hasNext<Point>(%0: object) -> bool [lxm2_12ListIterator_hasNext_
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<Point>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -11053,7 +11053,7 @@ fn ListIterator.next<Point>(%0: object) -> Point [lxm2_12ListIterator_next____G_
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<Point>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -12742,10 +12742,10 @@ bb16:
 bb17:
   %42 = %0
   %43 = %25
-  %44 = call virtual #8(%42, %43)
+  %44 = call List.get<string>(%42, %43)
   %45 = %0
   %46 = %27
-  %47 = call virtual #8(%45, %46)
+  %47 = call List.get<string>(%45, %46)
   %48 = str.compare %44, %47
   %49 = const 0
   %50 = le %48, %49
@@ -12765,8 +12765,8 @@ bb22:
   %52 = %29
   %53 = %0
   %54 = %25
-  %55 = call virtual #8(%53, %54)
-  call virtual #9(%51, %52, %55)
+  %55 = call List.get<string>(%53, %54)
+  call List.set<string>(%51, %52, %55)
   %56 = %25
   %57 = const 1
   %58 = add.trap %56, %57
@@ -12777,8 +12777,8 @@ bb23:
   %60 = %29
   %61 = %0
   %62 = %27
-  %63 = call virtual #8(%61, %62)
-  call virtual #9(%59, %60, %63)
+  %63 = call List.get<string>(%61, %62)
+  call List.set<string>(%59, %60, %63)
   %64 = %27
   %65 = const 1
   %66 = add.trap %64, %65
@@ -12806,8 +12806,8 @@ bb31:
   %76 = %70
   %77 = %1
   %78 = %70
-  %79 = call virtual #8(%77, %78)
-  call virtual #9(%75, %76, %79)
+  %79 = call List.get<string>(%77, %78)
+  call List.set<string>(%75, %76, %79)
   goto bb32
 bb32:
   %80 = %70
@@ -12847,7 +12847,7 @@ fn ListIterator.hasNext<string>(%0: object) -> bool [lxm2_12ListIterator_hasNext
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<string>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -12865,7 +12865,7 @@ fn ListIterator.next<string>(%0: object) -> str [lxm2_12ListIterator_next____G_s
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<string>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -13073,7 +13073,7 @@ fn ListIterator.hasNext<string?>(%0: object) -> bool [lxm2_12ListIterator_hasNex
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<string?>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -13091,7 +13091,7 @@ fn ListIterator.next<string?>(%0: object) -> str? [lxm2_12ListIterator_next____G
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<string?>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1
@@ -13299,7 +13299,7 @@ fn ListIterator.hasNext<integer>(%0: object) -> bool [lxm2_12ListIterator_hasNex
 bb0:
   %1 = %0->position
   %2 = %0->list
-  %3 = call virtual #3(%2)
+  %3 = call List.size<integer>(%2)
   %4 = lt %1, %3
   return %4
 bb1:
@@ -13317,7 +13317,7 @@ fn ListIterator.next<integer>(%0: object) -> i32 [lxm2_12ListIterator_next____G_
 bb0:
   %2 = %0->list
   %3 = %0->position
-  %4 = call virtual #8(%2, %3)
+  %4 = call List.get<integer>(%2, %3)
   %1 = %4
   %5 = %0->position
   %6 = const 1

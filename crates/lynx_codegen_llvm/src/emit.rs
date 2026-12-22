@@ -29,6 +29,7 @@ const RUNTIME: &[(&str, C, &[C])] = &[
     ("lynx_throw", C::Void, &[C::Ptr]),
     ("lynx_caught", C::Ptr, &[]),
     ("lynx_new", C::Ptr, &[C::Ptr]),
+    ("lynx_init_object", C::Void, &[C::Ptr, C::Ptr]),
     ("lynx_new_array", C::Ptr, &[C::I32, C::I64]),
     ("lynx_args", C::Ptr, &[C::I32, C::Ptr]),
     ("lynx_object_to_string", C::Str, &[C::Ptr]),
@@ -673,6 +674,9 @@ struct FnGen<'g, 'a> {
     handlers: Vec<BlockId>,
     /// The source span of the instruction being emitted, for debug locations.
     location: String,
+    /// The block and index of the instruction being emitted, to look up the optimizer's
+    /// facts about it.
+    at: (BlockId, u32),
 }
 
 impl<'g, 'a> FnGen<'g, 'a> {
@@ -690,6 +694,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
             str_slots: 0,
             handlers: Vec::new(),
             location: String::new(),
+            at: (BlockId(0), 0),
         }
     }
 
@@ -707,6 +712,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
             str_slots: 0,
             handlers: Vec::new(),
             location: String::new(),
+            at: (BlockId(0), 0),
         }
     }
 
@@ -1130,7 +1136,10 @@ impl<'g, 'a> FnGen<'g, 'a> {
                     Inst::TryExit => {
                         stack.pop();
                     }
-                    other => self.inst(other)?,
+                    other => {
+                        self.at = (BlockId(block as u32), index as u32);
+                        self.inst(other)?
+                    }
                 }
             }
             self.unwind = stack.last().map(|&h| self.handler_label(h));
@@ -1400,8 +1409,41 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 self.line(&format!("store {fty} {v}, ptr {p}"));
             }
             Inst::New { dst, class } => {
-                let r = self.runtime_call("lynx_new", &[(C::Ptr, format!("@class{}", class.0))])?;
-                self.set(*dst, &r.expect("an object"));
+                let on_stack = self
+                    .id
+                    .is_some_and(|id| self.g.p.facts.stack.contains(&(id, *dst)));
+                if on_stack {
+                    // Escape analysis: a slot in the frame, with room before the object for a
+                    // collector's header, zeroed each time the `new` runs.
+                    let slot = format!("%stack{}", dst.0);
+                    writeln!(
+                        self.entry,
+                        "  {slot} = alloca <{{ [2 x i64], %c{} }}>, align 16",
+                        class.0
+                    )
+                    .unwrap();
+                    self.line(&format!(
+                        "store <{{ [2 x i64], %c{} }}> zeroinitializer, ptr {slot}",
+                        class.0
+                    ));
+                    let object = self.tmp();
+                    self.line(&format!(
+                        "{object} = getelementptr <{{ [2 x i64], %c{} }}>, ptr {slot}, i32 0, i32 1",
+                        class.0
+                    ));
+                    self.runtime_call(
+                        "lynx_init_object",
+                        &[
+                            (C::Ptr, object.clone()),
+                            (C::Ptr, format!("@class{}", class.0)),
+                        ],
+                    )?;
+                    self.set(*dst, &object);
+                } else {
+                    let r =
+                        self.runtime_call("lynx_new", &[(C::Ptr, format!("@class{}", class.0))])?;
+                    self.set(*dst, &r.expect("an object"));
+                }
             }
             Inst::GetField {
                 dst,
@@ -1437,7 +1479,9 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 ));
                 self.line(&format!("store {fty} {v}, ptr {p}"));
             }
-            Inst::CallVirtual { dst, slot, args } => {
+            Inst::CallVirtual {
+                dst, slot, args, ..
+            } => {
                 let ret = self.virtual_ret(*dst, |class| {
                     class.vtable.get(*slot as usize).copied().flatten()
                 });
@@ -1737,15 +1781,24 @@ impl<'g, 'a> FnGen<'g, 'a> {
         let ety = self.g.ty(self.g.p.element(id));
         let a = self.get(array);
         let i = self.get(index);
-        let (len, outside) = (self.tmp(), self.tmp());
-        self.line(&format!("{len} = load i32, ptr {a}"));
-        // Unsigned, so negative indexes are out of range too.
-        self.line(&format!("{outside} = icmp uge i32 {i}, {len}"));
-        self.fail_if(
-            &outside,
-            "lynx_index_out_of_bounds",
-            &[(C::I32, i.clone()), (C::I32, len)],
-        )?;
+        let checked = !self.id.is_some_and(|id| {
+            self.g
+                .p
+                .facts
+                .in_bounds
+                .contains(&(id, self.at.0, self.at.1))
+        });
+        if checked {
+            let (len, outside) = (self.tmp(), self.tmp());
+            self.line(&format!("{len} = load i32, ptr {a}"));
+            // Unsigned, so negative indexes are out of range too.
+            self.line(&format!("{outside} = icmp uge i32 {i}, {len}"));
+            self.fail_if(
+                &outside,
+                "lynx_index_out_of_bounds",
+                &[(C::I32, i.clone()), (C::I32, len)],
+            )?;
+        }
         let (data, p) = (self.tmp(), self.tmp());
         self.line(&format!(
             "{data} = getelementptr i8, ptr {a}, i64 {ARRAY_HEADER}"

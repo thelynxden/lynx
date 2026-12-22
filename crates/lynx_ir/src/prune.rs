@@ -146,6 +146,10 @@ pub fn prune(mut program: Program) -> Program {
             for inst in &mut block.insts {
                 match inst {
                     Inst::Call { func: f, .. } => *f = func(*f),
+                    // The method a virtual call names may be gone; the call stays virtual.
+                    Inst::CallVirtual { method, .. } => {
+                        *method = method.and_then(|m| function_map[m.0 as usize]).map(FuncId);
+                    }
                     Inst::LoadGlobal { global: g, .. } | Inst::StoreGlobal { global: g, .. } => {
                         *g = global(*g)
                     }

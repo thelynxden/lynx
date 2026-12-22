@@ -158,10 +158,10 @@ fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
 bb0:
   %1 = const "Uncaught "
   %2 = %0
-  %3 = call virtual #0(%2)
+  %3 = call Exception.toString(%2)
   %4 = concat %1, %3
   %5 = %0
-  %6 = call virtual #3(%5)
+  %6 = call Exception.getStackTrace(%5)
   %7 = concat %4, %6
   println_error %7
   return
@@ -1242,7 +1242,7 @@ bb107:
 bb108:
   %213 = const "hi"
   %214 = call counted(%213)
-  %215 = call virtual #3(%210, %214)
+  %215 = call Player.greet(%210, %214)
   %216 = wrap %215
   %211 = %216
   goto bb109
@@ -1288,7 +1288,7 @@ bb119:
 bb120:
   %229 = const "hello"
   %230 = call counted(%229)
-  %231 = call virtual #3(%226, %230)
+  %231 = call Player.greet(%226, %230)
   %232 = wrap %231
   %227 = %232
   goto bb121
@@ -1716,36 +1716,36 @@ bb217:
   %422 = concat %420, %421
   %423 = %408
   %424 = const "Kim"
-  %425 = new Player
+  %425 = new stack Player
   call Player.new(%425, %424)
   %426 = call virtual #2(%423, %425)
   %427 = to_string %426
   %428 = concat %422, %427
   call println<string>(%428)
   %430 = const 500
-  %431 = new Money
+  %431 = new stack Money
   call Money.new(%431, %430)
   %429 = %431
   %432 = %429
   %433 = const 500
-  %434 = new Money
+  %434 = new stack Money
   call Money.new(%434, %433)
-  %435 = call virtual #2(%432, %434)
+  %435 = call Money.equals(%432, %434)
   %436 = const " "
   %437 = to_string %435
   %438 = concat %437, %436
   %439 = %429
   %440 = const 1
-  %441 = new Money
+  %441 = new stack Money
   call Money.new(%441, %440)
-  %442 = call virtual #2(%439, %441)
+  %442 = call Money.equals(%439, %441)
   %443 = to_string %442
   %444 = concat %438, %443
   %445 = const " "
   %446 = concat %444, %445
   %447 = %429
   %448 = %194
-  %449 = call virtual #2(%447, %448)
+  %449 = call Money.equals(%447, %448)
   %450 = to_string %449
   %451 = concat %446, %450
   call println<string>(%451)

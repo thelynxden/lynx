@@ -184,6 +184,18 @@ LYNX_NORETURN static void lynx_out_of_memory(void) { lynx_fatal("Fatal error: ou
 
 static int32_t lynx_next_hash = 1;
 
+/* Gives a zeroed object its class and identity hash: a new heap object, or one the compiler
+ * placed on the stack because it never outlives its function (escape analysis). */
+void lynx_init_object(void *memory, const lynx_class *klass) {
+    lynx_object *object = (lynx_object *)memory;
+    object->klass = klass;
+#if defined(_WIN32)
+    object->hash = (int32_t)InterlockedIncrement((volatile LONG *)&lynx_next_hash) - 1;
+#else
+    object->hash = __atomic_fetch_add(&lynx_next_hash, 1, __ATOMIC_RELAXED);
+#endif
+}
+
 void *lynx_new(const lynx_class *klass) {
     lynx_object *object = (lynx_object *)lynx_alloc_object(klass->size);
     object->klass = klass;

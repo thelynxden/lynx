@@ -38,9 +38,9 @@ fn main() -> void [lx_main__]
   %0: object
   %1: str
 bb0:
-  %0 = new Greeter
+  %0 = new stack Greeter
   call Greeter.new(%0)
-  %1 = call virtual #3(%0)
+  %1 = call Greeter.greet(%0)
   call println<string>(%1)
   return
 
