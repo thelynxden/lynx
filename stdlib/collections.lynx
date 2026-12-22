@@ -45,7 +45,8 @@ export class List<T> implements Iterable<T>
     {
         if (index < 0 || index > count)
         {
-            throw new IndexOutOfBoundsException("index " + index + " is out of range for a list of size " + count);
+            throw new IndexOutOfBoundsException("index " + index
+                + " is out of range for a list of size " + count);
         }
         grow(count + 1);
         integer i = count;
@@ -180,7 +181,8 @@ export class List<T> implements Iterable<T>
     {
         if (index < 0 || index >= count)
         {
-            throw new IndexOutOfBoundsException("index " + index + " is out of range for a list of size " + count);
+            throw new IndexOutOfBoundsException("index " + index
+                + " is out of range for a list of size " + count);
         }
     }
 

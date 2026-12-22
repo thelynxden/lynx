@@ -29,6 +29,9 @@ pub fn print_module(module: &Module, mode: PrintMode) -> String {
         indent: 0,
         mode,
         fmt: None,
+        flat: false,
+        decided: Default::default(),
+        forced: Default::default(),
     };
     printer.module(module);
     printer.out
@@ -47,6 +50,9 @@ pub fn format_module(module: &Module, text: &str, comments: &[Span]) -> String {
             next: 0,
             line_closed: false,
         }),
+        flat: false,
+        decided: Default::default(),
+        forced: Default::default(),
     };
     printer.module(module);
     printer.out
@@ -110,7 +116,17 @@ struct Printer<'a> {
     indent: usize,
     mode: PrintMode,
     fmt: Option<Fmt<'a>>,
+    /// Measuring how wide an expression is on one line: no line breaks at all.
+    flat: bool,
+    /// Method and operator chains whose line breaks are decided (formatting).
+    decided: std::collections::HashSet<ExprId>,
+    /// The members of those method chains that start a new line, and the operators of
+    /// those operator chains that start one when what follows does not fit.
+    forced: std::collections::HashSet<ExprId>,
 }
+
+/// Formatting breaks lines that would be longer than this.
+const WIDTH: usize = 100;
 
 impl Printer<'_> {
     fn push(&mut self, text: &str) {
@@ -285,6 +301,24 @@ impl Printer<'_> {
         }
     }
 
+    /// Where an item starts in the source, `export` included (the declaration's span
+    /// starts after it).
+    fn item_start(&self, item: &Item) -> u32 {
+        let start = item.start();
+        let (Some(fmt), Item::Decl { export, .. }) = (&self.fmt, item) else {
+            return start;
+        };
+        if *export == Export::None {
+            return start;
+        }
+        let before = fmt.text[..start as usize].trim_end();
+        let before = before.strip_suffix("default").map_or(before, str::trim_end);
+        match before.strip_suffix("export") {
+            Some(rest) => rest.len() as u32,
+            None => start,
+        }
+    }
+
     /// When formatting, a lambda written as `() -> { one simple statement; }` on one line
     /// stays on one line.
     fn one_line_lambda(&self, block: &Block) -> bool {
@@ -308,9 +342,154 @@ impl Printer<'_> {
 
     /// When formatting, whether the source breaks the line between `from` and `to`.
     fn broken(&self, from: u32, to: u32) -> bool {
-        self.fmt
-            .as_ref()
-            .is_some_and(|fmt| from < to && fmt.text[from as usize..to as usize].contains('\n'))
+        !self.flat
+            && self
+                .fmt
+                .as_ref()
+                .is_some_and(|fmt| from < to && fmt.text[from as usize..to as usize].contains('\n'))
+    }
+
+    /// When formatting (and not measuring), whether `width` more columns would pass
+    /// [`WIDTH`] on the current line.
+    fn too_wide(&self, width: usize) -> bool {
+        if self.fmt.is_none() || self.flat {
+            return false;
+        }
+        let line = &self.out[self.out.rfind('\n').map_or(0, |at| at + 1)..];
+        line.chars().count() + width > WIDTH
+    }
+
+    /// How wide `id` is printed on one line (up to its first line break, for a lambda
+    /// with a block).
+    fn flat_width(&self, id: ExprId) -> usize {
+        let Some(fmt) = &self.fmt else { return 0 };
+        let mut scratch = Printer {
+            ast: self.ast,
+            out: String::new(),
+            indent: 0,
+            mode: PrintMode::Source,
+            fmt: Some(Fmt {
+                text: fmt.text,
+                comments: fmt.comments,
+                next: fmt.next,
+                line_closed: false,
+            }),
+            flat: true,
+            decided: Default::default(),
+            forced: Default::default(),
+        };
+        scratch.expr(id, LAMBDA);
+        scratch.out.lines().next().unwrap_or("").chars().count()
+    }
+
+    /// Before printing a method chain (`a.b().c()`) or an operator chain (`a + b + c`)
+    /// that has not been decided, and does not fit on the line: each member of the method
+    /// chain starts a new line (except a first member right after a plain name, as in
+    /// `ctx.project()`), and the operator chain fills lines, breaking before an operator
+    /// when what follows it does not fit.
+    fn decide_breaks(&mut self, id: ExprId) {
+        if self.fmt.is_none() || self.flat || self.decided.contains(&id) {
+            return;
+        }
+        let mut chain = Vec::new();
+        let mut keep_first = false;
+        match &self.ast[id].kind {
+            ExprKind::Member { .. } | ExprKind::Call { .. } | ExprKind::Index { .. } => {
+                let mut current = id;
+                loop {
+                    if current != id && self.ast.parenthesized.contains(&current) {
+                        break;
+                    }
+                    match &self.ast[current].kind {
+                        ExprKind::Call { callee, .. } => {
+                            self.decided.insert(current);
+                            current = *callee;
+                        }
+                        ExprKind::Index { object, .. } => {
+                            self.decided.insert(current);
+                            current = *object;
+                        }
+                        ExprKind::Member { object, .. } => {
+                            self.decided.insert(current);
+                            chain.push(current);
+                            current = *object;
+                        }
+                        ExprKind::Name { .. } | ExprKind::This | ExprKind::Super => {
+                            keep_first = true;
+                            break;
+                        }
+                        _ => break,
+                    }
+                }
+                if chain.len() < 2 {
+                    return;
+                }
+                if keep_first {
+                    chain.pop();
+                }
+            }
+            ExprKind::Binary { op, .. } => {
+                let precedence = op.precedence();
+                let mut current = id;
+                while let ExprKind::Binary { op, lhs, .. } = &self.ast[current].kind {
+                    if op.precedence() != precedence
+                        || (current != id && self.ast.parenthesized.contains(&current))
+                    {
+                        break;
+                    }
+                    self.decided.insert(current);
+                    chain.push(current);
+                    current = *lhs;
+                }
+            }
+            _ => return,
+        }
+        if self.too_wide(self.flat_width(id)) {
+            self.forced.extend(chain);
+        }
+    }
+
+    /// Call arguments: one per line when the source starts them on a new line, or when
+    /// they do not fit on this one.
+    fn args(&mut self, args: &[ExprId], before: u32) {
+        self.push("(");
+        let broken = match args.first() {
+            Some(first) if self.broken(before, self.ast[*first].span.start) => true,
+            // A single operator chain wraps itself, after the parenthesis.
+            Some(&only)
+                if args.len() == 1
+                    && matches!(self.ast[only].kind, ExprKind::Binary { .. })
+                    && !self.ast.parenthesized.contains(&only) =>
+            {
+                false
+            }
+            Some(_) => {
+                let width: usize = args.iter().map(|&arg| self.flat_width(arg)).sum::<usize>()
+                    + 2 * (args.len() - 1)
+                    + 1;
+                self.too_wide(width)
+            }
+            None => false,
+        };
+        if broken {
+            // Indented from the line the call is on, which may be a continuation line.
+            let saved = self.indent;
+            let line = &self.out[self.out.rfind('\n').map_or(0, |at| at + 1)..];
+            self.indent = (line.len() - line.trim_start_matches(' ').len()) / 4 + 1;
+            for (index, arg) in args.iter().enumerate() {
+                self.newline();
+                self.expr(*arg, LAMBDA);
+                if index + 1 < args.len() {
+                    self.push(",");
+                }
+            }
+            self.indent -= 1;
+            self.newline();
+            self.indent = saved;
+        } else {
+            self.expr_list(args);
+        }
+        self.push(")");
     }
 
     /// Whether the source breaks the line before and after the operator `op` that stands
@@ -319,6 +498,9 @@ impl Printer<'_> {
         let Some(fmt) = &self.fmt else {
             return (false, false);
         };
+        if self.flat {
+            return (false, false);
+        }
         let (from, to) = (
             self.ast[lhs].span.end as usize,
             self.ast[rhs].span.start as usize,
@@ -360,7 +542,7 @@ impl Printer<'_> {
                     _ => has_body_item(item) || has_body_item(&module.items[index - 1]),
                 };
                 let first = index == 0 && module.imports.is_empty();
-                self.line(item.start(), blank, first);
+                self.line(self.item_start(item), blank, first);
                 self.item(item);
             }
             self.end_of_file();
@@ -1023,6 +1205,7 @@ impl Printer<'_> {
     }
 
     fn expr_inner(&mut self, id: ExprId) {
+        self.decide_breaks(id);
         match &self.ast[id].kind {
             ExprKind::Literal(literal) => match &self.fmt {
                 // As written: `0xFF` stays `0xFF`, and escapes stay as they were.
@@ -1066,6 +1249,10 @@ impl Printer<'_> {
                 };
                 self.expr(*lhs, left);
                 let (before, after) = self.breaks_around(*lhs, *rhs, op.as_str());
+                let before = before
+                    || (self.forced.contains(&id)
+                        && !after
+                        && self.too_wide(op.as_str().len() + 2 + self.flat_width(*rhs)));
                 if before {
                     self.continuation();
                 } else {
@@ -1118,7 +1305,9 @@ impl Printer<'_> {
                 null_safe,
             } => {
                 self.expr(*object, POSTFIX);
-                if self.broken(self.ast[*object].span.end, name.span.start) {
+                if self.broken(self.ast[*object].span.end, name.span.start)
+                    || self.forced.contains(&id)
+                {
                     self.continuation();
                 }
                 self.push(if *null_safe { "?." } else { "." });
@@ -1127,26 +1316,7 @@ impl Printer<'_> {
             }
             ExprKind::Call { callee, args } => {
                 self.expr(*callee, POSTFIX);
-                self.push("(");
-                match args.first() {
-                    Some(first)
-                        if self.broken(self.ast[*callee].span.end, self.ast[*first].span.start) =>
-                    {
-                        // One argument per line, as the source starts them on the next line.
-                        self.indent += 1;
-                        for (index, arg) in args.iter().enumerate() {
-                            self.newline();
-                            self.expr(*arg, LAMBDA);
-                            if index + 1 < args.len() {
-                                self.push(",");
-                            }
-                        }
-                        self.indent -= 1;
-                        self.newline();
-                    }
-                    _ => self.expr_list(args),
-                }
-                self.push(")");
+                self.args(args, self.ast[*callee].span.end);
             }
             ExprKind::Index { object, index } => {
                 self.expr(*object, POSTFIX);
@@ -1157,9 +1327,7 @@ impl Printer<'_> {
             ExprKind::New { ty, args, body } => {
                 self.push("new ");
                 self.ty(*ty);
-                self.push("(");
-                self.expr_list(args);
-                self.push(")");
+                self.args(args, self.ast[*ty].span.end);
                 if let Some(members) = body {
                     self.newline();
                     self.members(members, self.ast[id].span.end - 1);

@@ -1,0 +1,79 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/hover (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\nstring greet(string)\n```"
+    },
+    "range": {
+      "end": {
+        "character": 17,
+        "line": 4
+      },
+      "start": {
+        "character": 12,
+        "line": 4
+      }
+    }
+  }
+}
+--> textDocument/definition (2)
+<-- {
+  "id": 2,
+  "result": {
+    "range": {
+      "end": {
+        "character": 19,
+        "line": 0
+      },
+      "start": {
+        "character": 14,
+        "line": 0
+      }
+    },
+    "uri": "${ROOT}/deps/greeting/src/main.lynx"
+  }
+}
+--> textDocument/didChange
+--> shutdown (999)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0144",
+        "message": "unknown package `nowhere`: imported here\nhelp: packages are the project's dependencies, which Den resolves; a relative path starts with `./`",
+        "range": {
+          "end": {
+            "character": 33,
+            "line": 1
+          },
+          "start": {
+            "character": 24,
+            "line": 1
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/src/main.lynx"
+  }
+}
+<-- {
+  "id": 999,
+  "result": null
+}

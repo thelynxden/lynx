@@ -3,6 +3,7 @@ package cli
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -51,6 +52,7 @@ func NewRootCommand(version string) *cobra.Command {
 		removeCommand(),
 		updateCommand(),
 		publishCommand(),
+		metadataCommand(),
 	)
 	return root
 }
@@ -186,6 +188,40 @@ func buildCommand(version string) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&release, "release", false, "build with Release optimization, whatever lynx.yaml says")
 	return cmd
+}
+
+func metadataCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "metadata",
+		Short: "Print the project's entry module and packages as JSON, for editors",
+		Long: "Print the project's entry module and the packages it can import, with their " +
+			"directories, as JSON. The Lynx language server reads it to resolve imports. " +
+			"Dependencies are fetched if needed; nothing is built.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			b := &build.Builder{
+				Project:  s.project,
+				Storage:  s.storage,
+				Resolver: s.resolver,
+				Stdout:   cmd.ErrOrStderr(),
+				Stderr:   cmd.ErrOrStderr(),
+			}
+			metadata, err := b.Metadata()
+			if err != nil {
+				return err
+			}
+			data, err := json.MarshalIndent(metadata, "", "  ")
+			if err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), string(data))
+			return err
+		},
+	}
 }
 
 // execute runs a built program, forwarding its standard streams and exit code.

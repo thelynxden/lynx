@@ -66,6 +66,7 @@ Commands:
 | `den remove <name>` | Removes a dependency |
 | `den update [name]` | Moves registry dependencies to their latest versions |
 | `den publish` | Publishes a library to the registry ([Registry.md](Registry.md)) |
+| `den metadata` | Prints the entry module and where each package is, as JSON, for editors; fetches dependencies, builds nothing |
 
 Den finds the project by searching upward from the current directory for `lynx.yaml`. `add`, `remove`, and `update` edit `lynx.yaml` in place, keeping its comments and layout, and put it back when the new dependencies do not resolve. Den exits with `0` on success, `1` for errors (compile errors included), and `2` when `lynxc` fails internally.
 
@@ -117,9 +118,9 @@ Library APIs are designed for predictable costs: no hidden allocations, no hidde
 
 ### 2.4 Developer tools
 
-- **`lynxc fmt [--check] [paths]`** formats files in the house style (braces on their own lines, four-space indentation). It keeps comments, up to one blank line in a row, literals as written, parentheses, and the line breaks written in method chains, long expressions, argument lists, and struct literals. Before it writes a file, it parses the result again: the program and the comments must be the same, or the file is left alone. `lynxc fmt -` formats standard input to standard output.
+- **`lynxc fmt [--check] [paths]`** formats files in the house style (braces on their own lines, four-space indentation, lines of at most 100 columns where they can be broken). It keeps comments, up to one blank line in a row, literals as written, parentheses, and the line breaks written in method chains, long expressions, argument lists, and struct literals. A line that is too long breaks its method chain before each call, its operator chain before an operator when what follows does not fit, or its argument list into one argument per line, in that order from the outside in. CI checks that the repository's own Lynx code is formatted. Before it writes a file, it parses the result again: the program and the comments must be the same, or the file is left alone. `lynxc fmt -` formats standard input to standard output.
 - **`lynxc --explain E0103`** prints the long explanation of an error code, with an example that causes it and a corrected one. Every code has one (`crates/lynx_diagnostics/explanations/`), and the language tests compile the examples.
-- **`lynx-lsp`** is the language server: diagnostics as you type, go to definition, hover types, completion, and formatting. It runs the compiler's front end on the open file's current text, with the modules it imports read from disk. Imports of Den packages are not resolved yet: the server does not read Den's build plan.
+- **`lynx-lsp`** is the language server: diagnostics as you type, go to definition, hover types, completion, and formatting. It runs the compiler's front end on the open file's current text, with the modules it imports read from disk. In a Den project, it learns where the packages are from `den metadata`, and asks again when `lynx.yaml` or `lynx.lock` changes.
 - **The VS Code extension** (`editors/vscode`) has a TextMate grammar for highlighting, the language configuration (comments, brackets, indentation), and starts `lynx-lsp` from the `PATH`, or from the `lynx.server.path` setting.
 
 ## 3. Compilation pipeline

@@ -108,6 +108,11 @@ jobs:
       # In the default shell: on Windows, bash finds Git's `link` before MSVC's linker.
       - name: Build lynxc
         run: cargo build -p lynxc
+      # The repository's own Lynx code stays formatted (T22.2). Error tests are not: their
+      # `//~` annotations name lines.
+      - name: Lynx formatting
+        shell: bash
+        run: target/debug/lynxc fmt --check docs/examples stdlib tests/run tests/examples benches
       - name: Cross-compile
         shell: bash
         run: |

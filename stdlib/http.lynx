@@ -196,7 +196,9 @@ export class HttpServer
             HttpResponse response = new HttpResponse(500, "Internal Server Error");
             try
             {
-                response = handler.apply(new HttpRequest(line[0], line[1], request.headers, request.body(body)));
+                response = handler.apply(
+                    new HttpRequest(line[0], line[1], request.headers, request.body(body))
+                );
             }
             catch (Exception error)
             {

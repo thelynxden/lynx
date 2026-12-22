@@ -1,0 +1,60 @@
+{
+  "files": {
+    "lynx.yaml": "project:\n  name: app\n",
+    "den-metadata.json": "{\n  \"version\": 1,\n  \"entry\": \"${ROOT_PATH}/src/main.lynx\",\n  \"packages\": {\n    \"greeting\": {\n      \"root\": \"${ROOT_PATH}/deps/greeting/src\",\n      \"entry\": \"main.lynx\"\n    }\n  }\n}\n",
+    "deps/greeting/src/main.lynx": "export string greet(string who)\n{\n    return \"Hello, \" + who;\n}\n"
+  },
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/src/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "import { greet } from \"greeting\";\n\nvoid main()\n{\n    println(greet(\"Lynx\"));\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/src/main.lynx"
+        },
+        "position": {
+          "line": 4,
+          "character": 14
+        }
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/src/main.lynx"
+        },
+        "position": {
+          "line": 4,
+          "character": 14
+        }
+      }
+    },
+    {
+      "method": "textDocument/didChange",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/src/main.lynx",
+          "version": 2
+        },
+        "contentChanges": [
+          {
+            "text": "import { greet } from \"greeting\";\nimport { missing } from \"nowhere\";\n\nvoid main()\n{\n    println(greet(\"Lynx\"));\n}\n"
+          }
+        ]
+      }
+    }
+  ]
+}

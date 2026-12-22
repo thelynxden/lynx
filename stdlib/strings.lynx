@@ -188,7 +188,8 @@ export string format(string template, string[] values)
     string[] pieces = split(template, "{}");
     if (pieces.length() - 1 != values.length())
     {
-        throw new FormatException("the template has " + (pieces.length() - 1) + " placeholders, but " + values.length() + " values were given");
+        throw new FormatException("the template has " + (pieces.length() - 1)
+            + " placeholders, but " + values.length() + " values were given");
     }
     StringBuilder builder = new StringBuilder();
     for (integer i = 0; i < pieces.length(); i++)

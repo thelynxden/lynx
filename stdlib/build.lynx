@@ -238,7 +238,13 @@ export class LynxBuildContext
     /// The finished configuration.
     public LynxBuildInformation createInformation()
     {
-        return new LynxBuildInformation(projectSettings, compilerSettings, outputSettings, dependencies, tasks);
+        return new LynxBuildInformation(
+            projectSettings,
+            compilerSettings,
+            outputSettings,
+            dependencies,
+            tasks
+        );
     }
 }
 
@@ -287,22 +293,30 @@ export class LynxBuildInformation
             .put("description", new JsonString(project.description));
         JsonObject compilerJson = new JsonObject()
             .put("target", new JsonString("Native"))
-            .put("optimization", new JsonString(compiler.optimization == Optimization.RELEASE ? "Release" : "Debug"))
+            .put(
+                "optimization",
+                new JsonString(compiler.optimization == Optimization.RELEASE ? "Release" : "Debug")
+            )
             .put("output", new JsonString(compiler.output));
         JsonObject outputJson = new JsonObject()
             .put("entry", new JsonString(output.entry))
-            .put("type", new JsonString(output.type == OutputType.LIBRARY ? "Library" : "Executable"))
+            .put(
+                "type",
+                new JsonString(output.type == OutputType.LIBRARY ? "Library" : "Executable")
+            )
             .put("name", new JsonString(output.name));
         JsonArray dependencyJson = new JsonArray();
         for (Dependency dependency : dependencies)
         {
-            dependencyJson.add(new JsonObject()
-                .put("name", new JsonString(dependency.name))
-                .put("version", new JsonString(dependency.version))
-                .put("path", new JsonString(dependency.path))
-                .put("git", new JsonString(dependency.git))
-                .put("tag", new JsonString(dependency.tag))
-                .put("commit", new JsonString(dependency.commit)));
+            dependencyJson.add(
+                new JsonObject()
+                    .put("name", new JsonString(dependency.name))
+                    .put("version", new JsonString(dependency.version))
+                    .put("path", new JsonString(dependency.path))
+                    .put("git", new JsonString(dependency.git))
+                    .put("tag", new JsonString(dependency.tag))
+                    .put("commit", new JsonString(dependency.commit))
+            );
         }
         JsonArray taskJson = new JsonArray();
         for (TaskHandle handle : tasks)
@@ -312,17 +326,21 @@ export class LynxBuildInformation
             {
                 after.add(new JsonString(name));
             }
-            taskJson.add(new JsonObject()
-                .put("name", new JsonString(handle.name))
-                .put("dependsOn", after));
+            taskJson.add(
+                new JsonObject()
+                    .put("name", new JsonString(handle.name))
+                    .put("dependsOn", after)
+            );
         }
-        return stringify(new JsonObject()
-            .put("version", new JsonNumber(1.0))
-            .put("project", projectJson)
-            .put("compiler", compilerJson)
-            .put("output", outputJson)
-            .put("dependencies", dependencyJson)
-            .put("tasks", taskJson));
+        return stringify(
+            new JsonObject()
+                .put("version", new JsonNumber(1.0))
+                .put("project", projectJson)
+                .put("compiler", compilerJson)
+                .put("output", outputJson)
+                .put("dependencies", dependencyJson)
+                .put("tasks", taskJson)
+        );
     }
 }
 

@@ -15,6 +15,14 @@ exec den run
 stdout 'HELLO, LYNX!'
 cmp lynx.lock ../expected.lock
 
+# Editors learn where each package is from `den metadata`, without a build.
+exec den metadata
+stdout '"entry": ".*main.lynx"'
+stdout '"greeting": \{'
+stdout '"shout": \{'
+stdout '"root": ".*greeting.*src"'
+! stdout 'Compiling'
+
 # Changing a local library rebuilds the application.
 cp ../shout.lynx ../shout/src/main.lynx
 exec den run

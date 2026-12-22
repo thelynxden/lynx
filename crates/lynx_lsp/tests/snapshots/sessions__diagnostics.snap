@@ -73,3 +73,8 @@ expression: recording
   "id": 1,
   "result": null
 }
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

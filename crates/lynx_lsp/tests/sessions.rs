@@ -4,7 +4,8 @@
 //! client sends. The harness starts the server on an in-memory connection, initializes it,
 //! sends the messages, and records every message the server sends back; the recording must
 //! match `tests/snapshots/sessions__<name>.snap` (`cargo insta review` to update it).
-//! `${ROOT}` in a session stands for the project directory's `file:` URI.
+//! `${ROOT}` in a session stands for the project directory's `file:` URI, and `${ROOT_PATH}`
+//! in a file for its path. A project's `den-metadata.json` stands in for `den metadata`.
 
 use std::path::{Path, PathBuf};
 
@@ -22,9 +23,13 @@ fn replay(name: &str, session: &serde_json::Value) -> String {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let root = std::path::absolute(&root).unwrap();
+    let root_path = root.to_string_lossy().replace('\\', "/");
     if let Some(files) = session["files"].as_object() {
         for (file, text) in files {
-            std::fs::write(root.join(file), text.as_str().unwrap()).unwrap();
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let text = text.as_str().unwrap().replace("${ROOT_PATH}", &root_path);
+            std::fs::write(path, text).unwrap();
         }
     }
     let root_uri = lynx_lsp::position::path_to_uri(&root);
@@ -35,7 +40,13 @@ fn replay(name: &str, session: &serde_json::Value) -> String {
     let repo_uri = lynx_lsp::position::path_to_uri(&std::path::absolute(repo).unwrap());
 
     let (client, server) = Connection::memory();
-    let thread = std::thread::spawn(move || lynx_lsp::run(&server).map_err(|e| e.to_string()));
+    let thread = std::thread::spawn(move || {
+        let den: lynx_lsp::PackageSource = Box::new(|dir| {
+            let json = std::fs::read(dir.join("den-metadata.json")).ok()?;
+            lynx_lsp::packages_from_metadata(&json)
+        });
+        lynx_lsp::run_with(&server, den).map_err(|e| e.to_string())
+    });
     let mut recording = String::new();
     let call = |method: &str, id: i32, params: serde_json::Value, recording: &mut String| {
         client
@@ -94,7 +105,8 @@ fn replay(name: &str, session: &serde_json::Value) -> String {
             }
         }
     }
-    call("shutdown", 999, serde_json::Value::Null, &mut String::new());
+    recording.push_str("--> shutdown (999)\n");
+    call("shutdown", 999, serde_json::Value::Null, &mut recording);
     notify("exit", serde_json::Value::Null);
     thread.join().unwrap().unwrap();
     recording

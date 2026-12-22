@@ -142,7 +142,8 @@ async Task<void> main()
     // A repeating timer that cancels itself on its third run.
     integer[] runs = new integer[1];
     Timer?[] self = new Timer?[1];
-    Timer timer = Timer.every(5, () -> {
+    Timer timer = Timer.every(5, () ->
+    {
         runs[0]++;
         if (runs[0] == 3)
         {

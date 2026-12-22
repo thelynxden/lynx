@@ -269,3 +269,8 @@ expression: recording
     "uri": "${REPO}/stdlib/core.lynx"
   }
 }
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

@@ -299,7 +299,8 @@ class Parser
 
     public void skipSpace()
     {
-        while (at < text.length() && (text[at] == ' ' || text[at] == '\t' || text[at] == '\n' || text[at] == '\r'))
+        while (at < text.length()
+            && (text[at] == ' ' || text[at] == '\t' || text[at] == '\n' || text[at] == '\r'))
         {
             at++;
         }

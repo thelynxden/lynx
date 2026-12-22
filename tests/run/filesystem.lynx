@@ -48,7 +48,8 @@ void main()
         print(name + " ");
     }
     println();
-    println(Files.fileName("a/b/report.tar.gz") + " " + Files.extension("a/b/report.tar.gz") + " " + Files.parent("a/b/report.tar.gz") + " [" + Files.extension(".hidden") + "]");
+    println(Files.fileName("a/b/report.tar.gz") + " " + Files.extension("a/b/report.tar.gz") + " "
+        + Files.parent("a/b/report.tar.gz") + " [" + Files.extension(".hidden") + "]");
 
     // Errors become exceptions.
     try
@@ -57,7 +58,8 @@ void main()
     }
     catch (FileNotFoundException e)
     {
-        println("not found: " + e.message.startsWith("cannot read") + " " + e.message.endsWith("missing.txt`: it does not exist"));
+        println("not found: " + e.message.startsWith("cannot read") + " "
+            + e.message.endsWith("missing.txt`: it does not exist"));
     }
     try
     {

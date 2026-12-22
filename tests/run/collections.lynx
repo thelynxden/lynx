@@ -46,7 +46,8 @@ void main()
     println(numbers.size() + " " + numbers.get(19) + " " + numbers.first() + " " + numbers.last());
     numbers.insert(0, -1);
     numbers.removeAt(5);
-    println(numbers.remove(400) + " " + numbers.remove(1000) + " " + numbers.contains(9) + " " + numbers.indexOf(16));
+    println(numbers.remove(400) + " " + numbers.remove(1000) + " " + numbers.contains(9) + " "
+        + numbers.indexOf(16));
     println(numbers.filter(n -> n % 2 == 0).map(n -> "#" + n));
     try
     {
@@ -75,8 +76,10 @@ void main()
     ages.put("Grace", 85);
     ages.put("Alan", 41);
     ages.put("Ada", 37);
-    println(ages + " " + ages.size() + " " + ages.get("Ada") + " " + ages.get("Bob") + " " + ages.getOrDefault("Bob", 0));
-    println(ages.remove("Grace") + " " + ages.remove("Grace") + " " + ages.containsKey("Grace") + " " + ages.keys() + " " + ages.values());
+    println(ages + " " + ages.size() + " " + ages.get("Ada") + " " + ages.get("Bob") + " "
+        + ages.getOrDefault("Bob", 0));
+    println(ages.remove("Grace") + " " + ages.remove("Grace") + " " + ages.containsKey("Grace")
+        + " " + ages.keys() + " " + ages.values());
     ages.put("Grace", 1);
     println(ages);
 
@@ -115,7 +118,8 @@ void main()
     {
         seen.add(w);
     }
-    println(seen + " " + seen.size() + " " + seen.contains("c") + " " + seen.remove("b") + " " + seen);
+    println(seen + " " + seen.size() + " " + seen.contains("c") + " " + seen.remove("b") + " "
+        + seen);
     integer total = 0;
     for (string w : seen)
     {

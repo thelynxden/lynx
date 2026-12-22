@@ -101,17 +101,41 @@ type plan struct {
 	Packages map[string]planPackage `json:"packages,omitempty"`
 }
 
+// planPackages is the build plan's `packages`: where each package's modules are.
+func planPackages(packages []*deps.Package) map[string]planPackage {
+	out := map[string]planPackage{}
+	for _, pkg := range packages {
+		entry := filepath.Join(pkg.Dir, filepath.FromSlash(pkg.Config.Source.Entry))
+		out[pkg.Name] = planPackage{Root: filepath.Dir(entry), Entry: filepath.Base(entry)}
+	}
+	return out
+}
+
+// Metadata is what editors need to check a project's files (`den metadata`): its entry
+// module and the packages it can import, as in the build plan.
+type Metadata struct {
+	Version  int                    `json:"version"`
+	Entry    string                 `json:"entry"`
+	Packages map[string]planPackage `json:"packages"`
+}
+
+// Metadata resolves the dependencies, fetching them if needed, without building anything
+// or running build tasks.
+func (b *Builder) Metadata() (Metadata, error) {
+	packages, err := b.Dependencies()
+	if err != nil {
+		return Metadata{}, err
+	}
+	return Metadata{Version: 1, Entry: b.Project.Entry(), Packages: planPackages(packages)}, nil
+}
+
 // writePlan writes the build plan into the storage's metadata, with absolute paths.
 func (b *Builder) writePlan(packages []*deps.Package, output string) (string, error) {
 	dir, err := b.Storage.Dir("metadata", storage.ProjectKey(b.Project.Dir))
 	if err != nil {
 		return "", err
 	}
-	p := plan{Version: 1, Entry: b.Project.Entry(), Output: output, Mode: b.Mode(), Packages: map[string]planPackage{}}
-	for _, pkg := range packages {
-		entry := filepath.Join(pkg.Dir, filepath.FromSlash(pkg.Config.Source.Entry))
-		p.Packages[pkg.Name] = planPackage{Root: filepath.Dir(entry), Entry: filepath.Base(entry)}
-	}
+	p := plan{Version: 1, Entry: b.Project.Entry(), Output: output, Mode: b.Mode(), Packages: planPackages(packages)}
 	data, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
 		return "", err

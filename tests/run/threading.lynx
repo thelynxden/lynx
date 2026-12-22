@@ -40,7 +40,8 @@ void main()
     List<Thread> threads = new List<Thread>();
     for (integer t = 0; t < 8; t++)
     {
-        threads.add(Thread.start(() -> {
+        threads.add(Thread.start(() ->
+        {
             for (integer i = 0; i < 10000; i++)
             {
                 counter.increment();
@@ -55,13 +56,15 @@ void main()
 
     // A mutex guards a plain field.
     Account account = new Account();
-    Thread first = Thread.start(() -> {
+    Thread first = Thread.start(() ->
+    {
         for (integer i = 0; i < 5000; i++)
         {
             account.deposit(2);
         }
     });
-    Thread second = Thread.start(() -> {
+    Thread second = Thread.start(() ->
+    {
         for (integer i = 0; i < 5000; i++)
         {
             account.deposit(3);
@@ -75,7 +78,8 @@ void main()
     Mutex mutex = new Mutex();
     try
     {
-        mutex.withLock(() -> {
+        mutex.withLock(() ->
+        {
             throw new InvalidStateException("inside the lock");
         });
     }
@@ -87,10 +91,12 @@ void main()
 
     // compareAndSet changes the value only when it is the expected one.
     AtomicLong flag = new AtomicLong(1);
-    println("swap 1 -> 5: " + flag.compareAndSet(1, 5) + ", swap 1 -> 7: " + flag.compareAndSet(1, 7) + ", now " + flag.get());
+    println("swap 1 -> 5: " + flag.compareAndSet(1, 5) + ", swap 1 -> 7: "
+        + flag.compareAndSet(1, 7) + ", now " + flag.get());
 
     // join rethrows what the thread threw.
-    Thread failing = Thread.start(() -> {
+    Thread failing = Thread.start(() ->
+    {
         throw new InvalidStateException("thrown on a thread");
     });
     try

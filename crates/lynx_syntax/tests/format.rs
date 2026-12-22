@@ -128,3 +128,24 @@ fn one_line_declarations_stay_together() {
     let text = "native double sin(double x);\nnative double cos(double x);\n\nvoid main()\n{\n}\n";
     assert_eq!(format_text(text).unwrap(), text);
 }
+
+#[test]
+fn long_lines_are_wrapped() {
+    let text = "void main()\n{\n    string message = \"the first part of a long message\" + \" and the second part of it\" + \" and the third\";\n    configure(\"an argument that is long enough\", \"another argument that is long\", 42, true, false, 7);\n    ctx.project().setName(\"a project with a long name\").setVersion(\"1.0.0\").setDescription(\"described\");\n}\n";
+    let expected = "void main()\n{\n    string message = \"the first part of a long message\" + \" and the second part of it\"\n        + \" and the third\";\n    configure(\n        \"an argument that is long enough\",\n        \"another argument that is long\",\n        42,\n        true,\n        false,\n        7\n    );\n    ctx.project()\n        .setName(\"a project with a long name\")\n        .setVersion(\"1.0.0\")\n        .setDescription(\"described\");\n}\n";
+    let formatted = format_text(text).unwrap();
+    assert_eq!(formatted, expected);
+    assert_eq!(format_text(&formatted).unwrap(), formatted);
+}
+
+#[test]
+fn lines_that_fit_are_not_wrapped() {
+    let text = "void main()\n{\n    configure(\"short\", 42);\n    ctx.project().setName(\"a\").setVersion(\"1\");\n    integer total = a + b + c;\n}\n";
+    assert_eq!(format_text(text).unwrap(), text);
+}
+
+#[test]
+fn a_blank_line_before_an_export_is_kept() {
+    let text = "// A module.\n\nexport integer one()\n{\n    return 1;\n}\n";
+    assert_eq!(format_text(text).unwrap(), text);
+}

@@ -504,7 +504,8 @@ class __Loop
 
     private boolean before(integer a, integer b)
     {
-        return timerDue[a] < timerDue[b] || (timerDue[a] == timerDue[b] && timerOrder[a] < timerOrder[b]);
+        return timerDue[a] < timerDue[b]
+            || (timerDue[a] == timerDue[b] && timerOrder[a] < timerOrder[b]);
     }
 
     private void swap(integer a, integer b)
@@ -608,7 +609,9 @@ export class Task<T>
         {
             if (!__eventLoop().step())
             {
-                throw new InvalidStateException("the task can never finish: nothing is left that could finish it");
+                throw new InvalidStateException(
+                    "the task can never finish: nothing is left that could finish it"
+                );
             }
         }
         return __result();

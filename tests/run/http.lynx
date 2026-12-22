@@ -8,11 +8,17 @@ HttpResponse route(HttpRequest request)
 {
     if (request.path == "/hello")
     {
-        return new HttpResponse(200, "Hello! Connection: " + request.header("Connection")).with("Content-Type", "text/plain");
+        return new HttpResponse(200, "Hello! Connection: " + request.header("Connection")).with(
+            "Content-Type",
+            "text/plain"
+        );
     }
     if (request.path == "/echo" && request.method == "POST")
     {
-        return new HttpResponse(201, "received " + request.body.length() + " bytes: " + request.body);
+        return new HttpResponse(
+            201,
+            "received " + request.body.length() + " bytes: " + request.body
+        );
     }
     if (request.path == "/broken")
     {

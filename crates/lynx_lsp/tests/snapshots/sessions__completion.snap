@@ -586,3 +586,8 @@ expression: recording
     }
   ]
 }
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

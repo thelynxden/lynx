@@ -169,14 +169,71 @@ void main()
     integer[] numbers = [1, 2, 3];
     string? missing = null;
     Object animal = new ConfigException("x", null);
-    try { println(1 / zero); } catch (ArithmeticException e) { println(e); }
-    try { println(big + 1); } catch (OverflowException e) { println(e); }
-    try { println(numbers[3]); } catch (IndexOutOfBoundsException e) { println(e); }
-    try { println(missing!!.length()); } catch (NullException e) { println(e); }
-    try { println((animal as Resource) == null); } catch (CastException e) { println(e); }
-    try { println("abc".substring(2, 1)); } catch (Exception e) { println(e); }
-    try { integer[] none = new integer[-1]; } catch (Exception e) { println(e); }
-    try { println(classify(2)); println(classify(7)); } catch (InvalidStateException e) { println(e); }
+    try
+    {
+        println(1 / zero);
+    }
+    catch (ArithmeticException e)
+    {
+        println(e);
+    }
+    try
+    {
+        println(big + 1);
+    }
+    catch (OverflowException e)
+    {
+        println(e);
+    }
+    try
+    {
+        println(numbers[3]);
+    }
+    catch (IndexOutOfBoundsException e)
+    {
+        println(e);
+    }
+    try
+    {
+        println(missing!!.length());
+    }
+    catch (NullException e)
+    {
+        println(e);
+    }
+    try
+    {
+        println((animal as Resource) == null);
+    }
+    catch (CastException e)
+    {
+        println(e);
+    }
+    try
+    {
+        println("abc".substring(2, 1));
+    }
+    catch (Exception e)
+    {
+        println(e);
+    }
+    try
+    {
+        integer[] none = new integer[-1];
+    }
+    catch (Exception e)
+    {
+        println(e);
+    }
+    try
+    {
+        println(classify(2));
+        println(classify(7));
+    }
+    catch (InvalidStateException e)
+    {
+        println(e);
+    }
 
     // try-with-resources: closed in reverse order, also after an exception.
     try (Resource first = new Resource("a", false); Resource second = new Resource("b", false))

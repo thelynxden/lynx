@@ -20,13 +20,10 @@ pub struct Analysis {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Checks `text`, the open file at `path`, with the modules it imports read from disk.
-pub fn analyze(path: &Path, text: &str) -> Analysis {
-    let loaded = lynx_driver::load_program_from(
-        path,
-        text.as_bytes().to_vec(),
-        &lynx_driver::Packages::default(),
-    );
+/// Checks `text`, the open file at `path`, with the modules it imports read from disk,
+/// and the `packages` its project can import.
+pub fn analyze(path: &Path, text: &str, packages: &lynx_driver::Packages) -> Analysis {
+    let loaded = lynx_driver::load_program_from(path, text.as_bytes().to_vec(), packages);
     let mut diagnostics = loaded.parsed.diagnostics;
     let parsed_cleanly = !diagnostics.iter().any(Diagnostic::is_error);
     diagnostics.extend(loaded.unresolved);

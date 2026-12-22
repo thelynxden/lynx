@@ -2,13 +2,16 @@
 //! completion, and formatting, from the compiler's own front end.
 //!
 //! Each change to an open file checks it again, with the modules it imports read from
-//! disk. Packages that only Den's build plan names are not resolved yet.
+//! disk. In a Den project (a `lynx.yaml` above the file), `den metadata` says where its
+//! packages are; it runs again when `lynx.yaml` or `lynx.lock` changes.
 
 pub mod analysis;
 pub mod position;
 
 use std::collections::HashMap;
 use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use lsp_server::{Connection, ErrorCode, Message, Notification, Request, RequestId, Response};
 use lsp_types::notification::Notification as _;
@@ -40,10 +43,22 @@ pub fn capabilities() -> ServerCapabilities {
     }
 }
 
-/// Serves one client on `connection` until it shuts down.
+/// Finds the packages of the Den project in a directory.
+pub type PackageSource = Box<dyn Fn(&Path) -> Option<lynx_driver::Packages>>;
+
+/// Serves one client on `connection` until it shuts down, with packages from Den.
 pub fn run(connection: &Connection) -> Result<()> {
+    run_with(connection, Box::new(den_packages))
+}
+
+/// Like [`run`], with packages from `packages` (tests use a stand-in for Den).
+pub fn run_with(connection: &Connection, packages: PackageSource) -> Result<()> {
     connection.initialize(serde_json::to_value(capabilities())?)?;
-    let mut server = Server::default();
+    let mut server = Server {
+        documents: HashMap::new(),
+        packages,
+        projects: HashMap::new(),
+    };
     for message in &connection.receiver {
         match message {
             Message::Request(request) => {
@@ -69,10 +84,15 @@ struct Document {
     analysis: Analysis,
 }
 
-#[derive(Default)]
 struct Server {
     documents: HashMap<String, Document>,
+    packages: PackageSource,
+    /// Each Den project's packages, with the modification times of its `lynx.yaml` and
+    /// `lynx.lock` when they were read.
+    projects: HashMap<PathBuf, (Stamp, lynx_driver::Packages)>,
 }
+
+type Stamp = (Option<SystemTime>, Option<SystemTime>);
 
 impl Server {
     fn notification(&mut self, notification: Notification) -> Vec<Notification> {
@@ -113,9 +133,38 @@ impl Server {
 
     fn open(&mut self, uri: &str, text: String) {
         let path = position::uri_to_path(uri).unwrap_or_else(|| "untitled.lynx".into());
-        let analysis = analyze(&path, &text);
+        let packages = self.packages_for(&path);
+        let analysis = analyze(&path, &text, &packages);
         self.documents
             .insert(uri.to_string(), Document { text, analysis });
+    }
+
+    /// The packages of the Den project `file` is in, if any.
+    fn packages_for(&mut self, file: &Path) -> lynx_driver::Packages {
+        let Some(project) = file
+            .ancestors()
+            .skip(1)
+            .find(|dir| dir.join("lynx.yaml").is_file())
+        else {
+            return lynx_driver::Packages::default();
+        };
+        let modified = |name: &str| {
+            std::fs::metadata(project.join(name))
+                .and_then(|m| m.modified())
+                .ok()
+        };
+        let stamp = (modified("lynx.yaml"), modified("lynx.lock"));
+        if let Some((known, packages)) = self.projects.get(project)
+            && *known == stamp
+        {
+            return packages.clone();
+        }
+        let packages = (self.packages)(project).unwrap_or_default();
+        // Reading them may have written lynx.lock.
+        let stamp = (modified("lynx.yaml"), modified("lynx.lock"));
+        self.projects
+            .insert(project.to_path_buf(), (stamp, packages.clone()));
+        packages
     }
 
     fn request(&mut self, request: Request) -> Response {
@@ -281,7 +330,7 @@ fn location(uri: &str, analysis: &Analysis, span: lynx_diagnostics::Span) -> Opt
     } else {
         std::path::PathBuf::from(file.name())
     };
-    let path = std::path::absolute(&path).ok()?;
+    let path = without_dots(&std::path::absolute(&path).ok()?);
     if !path.is_file() {
         return None;
     }
@@ -292,6 +341,60 @@ fn location(uri: &str, analysis: &Analysis, span: lynx_diagnostics::Span) -> Opt
         uri,
         range: position::range(file.text(), span.start, span.end),
     })
+}
+
+/// The packages `den metadata` lists for the project in `dir`: Den from the directory of
+/// this server (where the installers put both), else from the `PATH`.
+fn den_packages(dir: &Path) -> Option<lynx_driver::Packages> {
+    let name = format!("den{}", std::env::consts::EXE_SUFFIX);
+    let den = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join(&name)))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from(&name));
+    let output = std::process::Command::new(&den)
+        .arg("metadata")
+        .arg("--color=never")
+        .current_dir(dir)
+        .stdin(std::process::Stdio::null())
+        .output();
+    match output {
+        Ok(output) if output.status.success() => packages_from_metadata(&output.stdout),
+        Ok(output) => {
+            eprintln!(
+                "lynx-lsp: `den metadata` in {} failed: {}",
+                dir.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+            None
+        }
+        Err(error) => {
+            eprintln!("lynx-lsp: cannot run {}: {error}", den.display());
+            None
+        }
+    }
+}
+
+/// The `packages` of `den metadata`'s output.
+pub fn packages_from_metadata(json: &[u8]) -> Option<lynx_driver::Packages> {
+    let mut value: serde_json::Value = serde_json::from_slice(json).ok()?;
+    serde_json::from_value(value.get_mut("packages")?.take()).ok()
+}
+
+/// `path` without `.` and `..` (which `std::path::absolute` keeps outside Windows), and
+/// without following links, which could move it away from the folder the editor shows.
+fn without_dots(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 fn publish(uri: &str, diagnostics: Vec<Diagnostic>) -> Notification {
@@ -315,4 +418,17 @@ fn to_json<T: serde::Serialize>(value: T) -> std::result::Result<serde_json::Val
 
 fn error(id: RequestId, code: ErrorCode, message: String) -> Response {
     Response::new_err(id, code as i32, message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dots_are_removed_from_paths() {
+        assert_eq!(
+            without_dots(Path::new("/repo/crates/lynx_driver/../../stdlib/./core.lynx")),
+            PathBuf::from("/repo/stdlib/core.lynx")
+        );
+    }
 }
