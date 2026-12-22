@@ -31,19 +31,23 @@ $bin = Join-Path $dir 'bin'
 if ($Winget) {
     $wingetScope = if ($Mode -eq 'AllUsers') { 'machine' } else { 'user' }
     $log = Join-Path ([IO.Path]::GetTempPath()) 'lynx-winget.log'
+    $started = Get-Date
     $install = Start-Process winget -NoNewWindow -PassThru -ArgumentList @(
         'install', '--manifest', $Winget, '--scope', $wingetScope, '--silent', '--disable-interactivity',
         '--accept-package-agreements', '--accept-source-agreements', '--verbose-logs', '--log', $log)
     $null = $install.Handle # keeps the exit code readable after WaitForExit
-    $finished = $install.WaitForExit(600000)
-    if (Test-Path $log) { Select-String -Path $log -Pattern 'Installer args|installer arguments' | ForEach-Object Line }
+    $finished = $install.WaitForExit(300000)
     if (-not $finished) {
-        # A setup that waits for a click never exits: show what winget started.
-        Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $install.Id -or $_.CommandLine -match 'lynx' } |
-            Format-List ProcessId, ParentProcessId, Name, CommandLine | Out-String | Write-Host
-        if (Test-Path $log) { Get-Content $log -Tail 60 | Write-Host }
-        throw 'smoke test failed: winget install did not finish in 10 minutes'
+        # Show where winget is stuck: what started since, its live log, and whether Lynx got installed.
+        Get-CimInstance Win32_Process | Where-Object { $_.CreationDate -ge $started } |
+            Format-Table ProcessId, ParentProcessId, Name, CommandLine -Wrap | Out-String -Width 300 | Write-Host
+        $diag = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir'
+        Get-ChildItem $diag -Filter *.log -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 |
+            ForEach-Object { Write-Host "== $($_.FullName)"; Get-Content $_.FullName -Tail 80 | Write-Host }
+        Write-Host "$bin exists: $(Test-Path $bin); uninstall entry: $(Test-Path $key)"
+        throw 'smoke test failed: winget install did not finish in 5 minutes'
     }
+    if (Test-Path $log) { Select-String -Path $log -Pattern 'Installer args|installer arguments' | ForEach-Object Line }
     Assert-True ($install.ExitCode -eq 0) "winget install exited with $($install.ExitCode)"
 } else {
     $process = Start-Process -FilePath $Setup -ArgumentList '/S', "/$Mode" -Wait -PassThru

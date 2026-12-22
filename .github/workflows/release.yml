@@ -259,7 +259,7 @@ jobs:
           scoop uninstall lynx
           if (Get-Command lynxc -ErrorAction SilentlyContinue) { throw 'lynxc is still there' }
       - name: winget
-        timeout-minutes: 20
+        timeout-minutes: 15
         if: matrix.manager == 'winget'
         shell: pwsh
         run: |
