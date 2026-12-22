@@ -1,0 +1,213 @@
+> class Box<T>
+  "class" storage.type.class.lynx
+  "Box" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  "T" entity.name.type.lynx
+  ">" keyword.operator.comparison.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     private T value;
+  "private" storage.modifier.lynx
+  "T" entity.name.type.lynx
+  "value" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     public Box(T value)
+  "public" storage.modifier.lynx
+  "Box" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "T" entity.name.type.lynx
+  "value" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         this.value = value;
+  "this" variable.language.lynx
+  "." punctuation.accessor.lynx
+  "value" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "value" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     public T get()
+  "public" storage.modifier.lynx
+  "T" entity.name.type.lynx
+  "get" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return value;
+  "return" keyword.control.flow.lynx
+  "value" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> // A generic function with a constraint. Type parameters follow the name.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " A generic function with a constraint. Type parameters follow the name." comment.line.double-slash.lynx
+> T max<T extends Comparable<T>>(T a, T b)
+  "T" entity.name.type.lynx
+  "max" entity.name.function.lynx
+  "<" keyword.operator.comparison.lynx
+  "T" entity.name.type.lynx
+  "extends" storage.modifier.lynx
+  "Comparable" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  "T" entity.name.type.lynx
+  ">>" keyword.operator.bitwise.lynx
+  "(" punctuation.section.parens.lynx
+  "T" entity.name.type.lynx
+  "a" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "T" entity.name.type.lynx
+  "b" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     return a.compareTo(b) >= 0 ? a : b;
+  "return" keyword.control.flow.lynx
+  "a" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "compareTo" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "b" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ">=" keyword.operator.comparison.lynx
+  "0" constant.numeric.decimal.lynx
+  "?" keyword.operator.ternary.lynx
+  "a" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "b" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     Box<integer> number = new Box<integer>(100);
+  "Box" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  "integer" storage.type.primitive.lynx
+  ">" keyword.operator.comparison.lynx
+  "number" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "Box" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  "integer" storage.type.primitive.lynx
+  ">" keyword.operator.comparison.lynx
+  "(" punctuation.section.parens.lynx
+  "100" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     Box<string> text = new Box<>("Hello");   // type argument taken from the target
+  "Box" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  "string" storage.type.primitive.lynx
+  ">" keyword.operator.comparison.lynx
+  "text" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "Box" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  ">" keyword.operator.comparison.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Hello" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " type argument taken from the target" comment.line.double-slash.lynx
+>     var ratio = new Box<double>(0.75);
+  "var" storage.type.lynx
+  "ratio" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "Box" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  "double" storage.type.primitive.lynx
+  ">" keyword.operator.comparison.lynx
+  "(" punctuation.section.parens.lynx
+  "0.75" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     println(number.get());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "number" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "get" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(text.get());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "text" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "get" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(ratio.get());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "ratio" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "get" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     println(max(3, 7));                // T inferred as integer
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "max" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "3" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "7" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " T inferred as integer" comment.line.double-slash.lynx
+>     println(max<string>("a", "b"));    // explicit type argument
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "max" entity.name.function.lynx
+  "<" keyword.operator.comparison.lynx
+  "string" storage.type.primitive.lynx
+  ">" keyword.operator.comparison.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "a" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "b" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " explicit type argument" comment.line.double-slash.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

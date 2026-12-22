@@ -1,0 +1,65 @@
+{
+  "files": {},
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "void main()\n{\n    integer count = \"three\";\n    println(count)\n}\n"
+        }
+      }
+    },
+    {
+      "method": "textDocument/didChange",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "version": 2
+        },
+        "contentChanges": [
+          {
+            "text": "void main()\n{\n    integer count = \"three\";\n    println(count);\n}\n"
+          }
+        ]
+      }
+    },
+    {
+      "method": "textDocument/didChange",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "version": 3
+        },
+        "contentChanges": [
+          {
+            "text": "void main()\n{\n    integer count = 3;\n    println(count);\n}\n"
+          }
+        ]
+      }
+    },
+    {
+      "method": "textDocument/didClose",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 0,
+          "character": 0
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "name": "lynx",
+  "displayName": "Lynx",
+  "description": "Lynx language support: highlighting, and diagnostics, go to definition, hover, completion, and formatting from the lynx-lsp language server",
+  "version": "0.1.0",
+  "publisher": "thelynxden",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thelynxden/lynx"
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:lynx"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "lynx",
+        "aliases": [
+          "Lynx",
+          "lynx"
+        ],
+        "extensions": [
+          ".lynx"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "lynx",
+        "scopeName": "source.lynx",
+        "path": "./syntaxes/lynx.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Lynx",
+      "properties": {
+        "lynx.server.path": {
+          "type": "string",
+          "default": "",
+          "description": "The lynx-lsp executable. Empty: lynx-lsp from the PATH."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --check extension.js && node test/grammar.js",
+    "update-snapshots": "node test/grammar.js --update"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.2.0"
+  }
+}

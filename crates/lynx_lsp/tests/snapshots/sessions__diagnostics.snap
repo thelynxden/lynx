@@ -1,0 +1,75 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/didChange
+--> textDocument/didChange
+--> textDocument/didClose
+--> textDocument/hover (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "message": "expected `;`, found `}`: add `;` here",
+        "range": {
+          "end": {
+            "character": 18,
+            "line": 3
+          },
+          "start": {
+            "character": 18,
+            "line": 3
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0103",
+        "message": "expected `integer`, found `string`: this does not match the variable's type",
+        "range": {
+          "end": {
+            "character": 27,
+            "line": 2
+          },
+          "start": {
+            "character": 20,
+            "line": 2
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": null
+}

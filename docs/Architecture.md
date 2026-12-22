@@ -115,6 +115,13 @@ The modules live in `stdlib/` as Lynx source (StandardLibrary.md). `lynx:core` i
 
 Library APIs are designed for predictable costs: no hidden allocations, no hidden copies of large structs, and no accidental dynamic dispatch in performance-sensitive APIs. Generic APIs over structs use constrained type parameters instead of interface parameters, which would box (Specification §12.2).
 
+### 2.4 Developer tools
+
+- **`lynxc fmt [--check] [paths]`** formats files in the house style (braces on their own lines, four-space indentation). It keeps comments, up to one blank line in a row, literals as written, parentheses, and the line breaks written in method chains, long expressions, argument lists, and struct literals. Before it writes a file, it parses the result again: the program and the comments must be the same, or the file is left alone. `lynxc fmt -` formats standard input to standard output.
+- **`lynxc --explain E0103`** prints the long explanation of an error code, with an example that causes it and a corrected one. Every code has one (`crates/lynx_diagnostics/explanations/`), and the language tests compile the examples.
+- **`lynx-lsp`** is the language server: diagnostics as you type, go to definition, hover types, completion, and formatting. It runs the compiler's front end on the open file's current text, with the modules it imports read from disk. Imports of Den packages are not resolved yet: the server does not read Den's build plan.
+- **The VS Code extension** (`editors/vscode`) has a TextMate grammar for highlighting, the language configuration (comments, brackets, indentation), and starts `lynx-lsp` from the `PATH`, or from the `lynx.server.path` setting.
+
 ## 3. Compilation pipeline
 
 1. **Project discovery:** Den locates the project and reads its configuration.
@@ -410,6 +417,7 @@ lynx-<version>-<target>/
 ├── bin/
 │   ├── lynxc(.exe)
 │   ├── den(.exe)
+│   ├── lynx-lsp(.exe)  # the language server, for editors
 │   └── *.dll           # Windows: the Visual C++ runtime that lynxc needs
 ├── lib/
 │   └── stdlib/         # standard-library sources
@@ -418,7 +426,7 @@ lynx-<version>-<target>/
 └── install.sh          # Linux and macOS archives: installs to a prefix
 ```
 
-`cargo xtask dist` builds and stages this directory for the machine it runs on, checks that every file is there and that `lynxc --version` and `den --version` report the workspace's version, and archives it. The runtime and the garbage collector are embedded in `lynxc` as source and compiled into a per-user cache on first use (§5), so there is no `lib/runtime`.
+`cargo xtask dist` builds and stages this directory for the machine it runs on, checks that every file is there and that `lynxc`, `den`, and `lynx-lsp` report the workspace's version with `--version`, and archives it. The runtime and the garbage collector are embedded in `lynxc` as source and compiled into a per-user cache on first use (§5), so there is no `lib/runtime`.
 
 | Platform | Installer | Built with | Installs to | Puts tools on PATH by |
 |---|---|---|---|---|

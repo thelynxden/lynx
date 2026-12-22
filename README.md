@@ -70,6 +70,8 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 18: LLVM backend (release builds, zero-cost exceptions, debug information, cross-compilation)
 - [x] Phase 19: async/await, event loops, threads, TCP networking, and HTTP
 - [x] Phase 20: programmatic builds with `lynx.build.lynx` and build tasks
+- [x] Phase 21: installers and releases (Windows, macOS, and Linux installers; winget, Homebrew, and Scoop), except code signing
+- [x] Phase 22: developer tools (`lynxc fmt`, `lynxc --explain`, the `lynx-lsp` language server, and a VS Code extension)
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 

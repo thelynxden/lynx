@@ -6,6 +6,7 @@ version="$1"
 echo "lynxc: $(command -v lynxc), den: $(command -v den)"
 test "$(lynxc --version)" = "lynxc $version"
 test "$(den --version)" = "den version $version"
+test "$(lynx-lsp --version)" = "lynx-lsp $version"
 dir="$(mktemp -d)"
 cd "$dir"
 den new hello

@@ -1,0 +1,56 @@
+{
+  "files": {},
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "void main() { // entry\n  integer x=1;\n  if (x>0) { println(x); }\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/formatting",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "options": {
+          "tabSize": 4,
+          "insertSpaces": true
+        }
+      }
+    },
+    {
+      "method": "textDocument/didChange",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "version": 2
+        },
+        "contentChanges": [
+          {
+            "text": "void main() {\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/formatting",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "options": {
+          "tabSize": 4,
+          "insertSpaces": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/formatting (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": [
+    {
+      "newText": "void main()\n{ // entry\n    integer x = 1;\n    if (x > 0)\n    {\n        println(x);\n    }\n}\n",
+      "range": {
+        "end": {
+          "character": 0,
+          "line": 4
+        },
+        "start": {
+          "character": 0,
+          "line": 0
+        }
+      }
+    }
+  ]
+}
+--> textDocument/didChange
+--> textDocument/formatting (2)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "message": "expected `}`, found end of file: expected `}`",
+        "range": {
+          "end": {
+            "character": 0,
+            "line": 1
+          },
+          "start": {
+            "character": 0,
+            "line": 1
+          }
+        },
+        "relatedInformation": [
+          {
+            "location": {
+              "range": {
+                "end": {
+                  "character": 13,
+                  "line": 0
+                },
+                "start": {
+                  "character": 12,
+                  "line": 0
+                }
+              },
+              "uri": "${ROOT}/main.lynx"
+            },
+            "message": "to close this"
+          }
+        ],
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 2,
+  "result": null
+}

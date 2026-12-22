@@ -1,0 +1,202 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Lynx",
+  "scopeName": "source.lynx",
+  "fileTypes": ["lynx"],
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#annotation" },
+        { "include": "#declaration" },
+        { "include": "#strings" },
+        { "include": "#characters" },
+        { "include": "#numbers" },
+        { "include": "#keywords" },
+        { "include": "#types" },
+        { "include": "#calls" },
+        { "include": "#names" },
+        { "include": "#operators" },
+        { "include": "#punctuation" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.empty.lynx",
+          "match": "/\\*\\*/"
+        },
+        {
+          "name": "comment.block.documentation.lynx",
+          "begin": "/\\*\\*",
+          "end": "\\*/",
+          "captures": { "0": { "name": "punctuation.definition.comment.lynx" } }
+        },
+        {
+          "name": "comment.block.lynx",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "captures": { "0": { "name": "punctuation.definition.comment.lynx" } }
+        },
+        {
+          "name": "comment.line.double-slash.lynx",
+          "begin": "//",
+          "end": "$",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.lynx" } }
+        }
+      ]
+    },
+    "annotation": {
+      "name": "meta.annotation.lynx",
+      "match": "(@)([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
+      "captures": {
+        "1": { "name": "punctuation.definition.annotation.lynx" },
+        "2": { "name": "storage.type.annotation.lynx" }
+      }
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "comment": "The name a class, interface, struct, enum, or annotation declares.",
+          "match": "\\b(class|interface|struct|enum|annotation)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.$1.lynx" },
+            "2": { "name": "entity.name.type.lynx" }
+          }
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.lynx",
+      "begin": "\"",
+      "end": "\"|$",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.lynx" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.lynx" } },
+      "patterns": [{ "include": "#escapes" }]
+    },
+    "characters": {
+      "name": "string.quoted.single.lynx",
+      "begin": "'",
+      "end": "'|$",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.lynx" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.lynx" } },
+      "patterns": [{ "include": "#escapes" }]
+    },
+    "escapes": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.lynx",
+          "match": "\\\\(?:[nrt0\\\\\"']|u\\{[0-9A-Fa-f]{1,6}\\})"
+        },
+        {
+          "name": "invalid.illegal.escape.lynx",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.hex.lynx",
+          "match": "\\b0[xX][0-9A-Fa-f_]+(?:uL|u|L)?\\b"
+        },
+        {
+          "name": "constant.numeric.binary.lynx",
+          "match": "\\b0[bB][01_]+(?:uL|u|L)?\\b"
+        },
+        {
+          "name": "constant.numeric.decimal.lynx",
+          "match": "\\b[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9][0-9_]*)?(?:uL|u|L|f)?\\b"
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.flow.lynx",
+          "match": "\\b(if|else|while|do|for|switch|case|break|continue|return|throw|try|catch|finally|await)\\b"
+        },
+        {
+          "name": "keyword.control.import.lynx",
+          "match": "\\b(import|export|from)\\b"
+        },
+        {
+          "name": "constant.language.lynx",
+          "match": "\\b(true|false|null)\\b"
+        },
+        {
+          "name": "variable.language.lynx",
+          "match": "\\b(this|super)\\b"
+        },
+        {
+          "name": "keyword.operator.new.lynx",
+          "match": "\\bnew\\b"
+        },
+        {
+          "name": "keyword.operator.type.lynx",
+          "match": "\\b(is|as)\\b"
+        },
+        {
+          "name": "storage.modifier.lynx",
+          "match": "\\b(public|protected|private|static|final|abstract|native|async|default|extends|implements)\\b"
+        },
+        {
+          "name": "storage.type.lynx",
+          "match": "\\b(class|interface|struct|enum|annotation|var)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.lynx",
+          "match": "\\b(void|boolean|byte|short|integer|long|ubyte|ushort|uinteger|ulong|isize|usize|float|double|character|string)\\b"
+        },
+        {
+          "comment": "Names in capitals are constants; other capitalized names are types.",
+          "name": "variable.other.constant.lynx",
+          "match": "\\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\\b|\\b[A-Z][A-Z0-9]+\\b"
+        },
+        {
+          "name": "entity.name.type.lynx",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "calls": {
+      "match": "\\b([a-z_][A-Za-z0-9_]*)\\s*(?=\\(|<[A-Za-z0-9_<>, ?\\[\\]]*>\\s*\\()",
+      "captures": { "1": { "name": "entity.name.function.lynx" } }
+    },
+    "names": {
+      "name": "variable.other.lynx",
+      "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
+    },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.arrow.lynx", "match": "->" },
+        { "name": "keyword.operator.null-safe.lynx", "match": "\\?\\.|!!|\\?\\?" },
+        { "name": "keyword.operator.assignment.compound.lynx", "match": "(?:<<|>>>|>>|[-+*/%&|^])=" },
+        { "name": "keyword.operator.comparison.lynx", "match": "==|!=|<=|>=" },
+        { "name": "keyword.operator.logical.lynx", "match": "&&|\\|\\||!" },
+        { "name": "keyword.operator.increment.lynx", "match": "\\+\\+|--" },
+        { "name": "keyword.operator.bitwise.lynx", "match": "<<|>>>|>>|[&|^~]" },
+        { "name": "keyword.operator.arithmetic.lynx", "match": "[-+*/%]" },
+        { "name": "keyword.operator.assignment.lynx", "match": "=" },
+        { "name": "keyword.operator.comparison.lynx", "match": "[<>]" },
+        { "name": "keyword.operator.ternary.lynx", "match": "\\?" },
+        { "name": "punctuation.separator.colon.lynx", "match": ":" }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.terminator.lynx", "match": ";" },
+        { "name": "punctuation.separator.comma.lynx", "match": "," },
+        { "name": "punctuation.accessor.lynx", "match": "\\." },
+        { "name": "punctuation.section.braces.lynx", "match": "[{}]" },
+        { "name": "punctuation.section.parens.lynx", "match": "[()]" },
+        { "name": "punctuation.section.brackets.lynx", "match": "[\\[\\]]" }
+      ]
+    }
+  }
+}

@@ -22,7 +22,7 @@ done
 home="$prefix/lib/lynx"
 
 if $uninstall; then
-    for tool in lynxc den; do
+    for tool in lynxc den lynx-lsp; do
         # Only links to this installation.
         if [ -L "$prefix/bin/$tool" ] && [ "$(readlink "$prefix/bin/$tool")" = "$home/bin/$tool" ]; then
             rm -f "$prefix/bin/$tool"
@@ -42,10 +42,10 @@ rm -rf "$home"
 mkdir -p "$home" "$prefix/bin"
 cp -R "$here/bin" "$here/lib" "$here/share" "$home/"
 cp "$here/install.sh" "$home/install.sh"
-for tool in lynxc den; do
+for tool in lynxc den lynx-lsp; do
     ln -sf "$home/bin/$tool" "$prefix/bin/$tool"
 done
-echo "Lynx $("$home/bin/lynxc" --version | cut -d' ' -f2) is installed in $home, with lynxc and den in $prefix/bin"
+echo "Lynx $("$home/bin/lynxc" --version | cut -d' ' -f2) is installed in $home, with lynxc, den, and lynx-lsp in $prefix/bin"
 
 case ":$PATH:" in
 *":$prefix/bin:"*) ;;

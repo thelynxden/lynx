@@ -1,0 +1,200 @@
+{
+  "files": {
+    "util.lynx": "export integer twice(integer x)\n{\n    return x * 2;\n}\n"
+  },
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "import { twice } from \"./util.lynx\";\n\nenum Color\n{\n    RED,\n    GREEN\n}\n\nclass Point\n{\n    public integer x;\n    public integer y;\n\n    public Point(integer x, integer y)\n    {\n        this.x = x;\n        this.y = y;\n    }\n\n    public integer sum()\n    {\n        return x + y;\n    }\n}\n\nvoid main()\n{\n    Point p = new Point(1, 2);\n    integer total = p.sum() + twice(p.x);\n    Color c = Color.GREEN;\n    println(total + c.ordinal());\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 27,
+          "character": 4
+        }
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 14
+        }
+      }
+    },
+    {
+      "id": 3,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 20
+        }
+      }
+    },
+    {
+      "id": 4,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 23
+        }
+      }
+    },
+    {
+      "id": 5,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 32
+        }
+      }
+    },
+    {
+      "id": 6,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 38
+        }
+      }
+    },
+    {
+      "id": 7,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 30,
+          "character": 20
+        }
+      }
+    },
+    {
+      "id": 8,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 27,
+          "character": 4
+        }
+      }
+    },
+    {
+      "id": 9,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 20
+        }
+      }
+    },
+    {
+      "id": 10,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 23
+        }
+      }
+    },
+    {
+      "id": 11,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 32
+        }
+      }
+    },
+    {
+      "id": 12,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 38
+        }
+      }
+    },
+    {
+      "id": 13,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 29,
+          "character": 22
+        }
+      }
+    },
+    {
+      "id": 14,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 30,
+          "character": 9
+        }
+      }
+    }
+  ]
+}

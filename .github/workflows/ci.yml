@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       os: ${{ steps.pick.outputs.os }}
+      linux: ${{ steps.pick.outputs.linux }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -201,3 +202,21 @@ jobs:
         run: go test ./...
         env:
           DEN_REQUIRE_LYNXC: "1"
+
+  vscode:
+    name: VS Code extension
+    runs-on: ${{ needs.runners.outputs.linux }}
+    needs: runners
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - run: npm ci
+      # Snapshot tests of the grammar on docs/examples (T22.1).
+      - run: npm test

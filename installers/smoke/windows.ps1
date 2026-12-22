@@ -63,6 +63,7 @@ $env:Path = Get-NewShellPath
 $lynxc = (Get-Command lynxc).Source
 Assert-True ($lynxc -eq (Join-Path $bin 'lynxc.exe')) "lynxc on Path is $lynxc"
 Assert-True ((& lynxc --version) -eq "lynxc $Version") 'lynxc --version'
+Assert-True ((& lynx-lsp --version) -eq "lynx-lsp $Version") 'lynx-lsp --version'
 Assert-True ((& den --version) -eq "den version $Version") 'den --version'
 $work = Join-Path ([IO.Path]::GetTempPath()) ("lynx-smoke-" + [guid]::NewGuid())
 New-Item -ItemType Directory $work | Out-Null

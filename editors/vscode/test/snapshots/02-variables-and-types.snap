@@ -1,0 +1,195 @@
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     // Explicit, type-first declarations are mutable by default.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Explicit, type-first declarations are mutable by default." comment.line.double-slash.lynx
+>     string username = "Abdullah";
+  "string" storage.type.primitive.lynx
+  "username" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Abdullah" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>     integer age = 18;
+  "integer" storage.type.primitive.lynx
+  "age" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "18" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     double version = 1.0;
+  "double" storage.type.primitive.lynx
+  "version" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "1.0" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     boolean isDeveloper = true;
+  "boolean" storage.type.primitive.lynx
+  "isDeveloper" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "true" constant.language.lynx
+  ";" punctuation.terminator.lynx
+>     character initial = 'A';
+  "character" storage.type.primitive.lynx
+  "initial" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "'" string.quoted.single.lynx punctuation.definition.string.begin.lynx
+  "A" string.quoted.single.lynx
+  "'" string.quoted.single.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     // final prevents reassignment.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " final prevents reassignment." comment.line.double-slash.lynx
+>     final long worldPopulation = 8_100_000_000L;
+  "final" storage.modifier.lynx
+  "long" storage.type.primitive.lynx
+  "worldPopulation" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "8_100_000_000L" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     final ubyte flags = 0b0000_0101;
+  "final" storage.modifier.lynx
+  "ubyte" storage.type.primitive.lynx
+  "flags" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "0b0000_0101" constant.numeric.binary.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     // var infers the type from the initializer.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " var infers the type from the initializer." comment.line.double-slash.lynx
+>     var score = 0;               // integer
+  "var" storage.type.lynx
+  "score" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "0" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " integer" comment.line.double-slash.lynx
+>     final var language = "Lynx"; // string
+  "final" storage.modifier.lynx
+  "var" storage.type.lynx
+  "language" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Lynx" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " string" comment.line.double-slash.lynx
+> 
+>     // Nullable types are marked with ?.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Nullable types are marked with ?." comment.line.double-slash.lynx
+>     string? nickname = null;
+  "string" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "nickname" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "null" constant.language.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     age += 1;
+  "age" variable.other.lynx
+  "+=" keyword.operator.assignment.compound.lynx
+  "1" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     score = score + 10;
+  "score" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "score" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "10" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     println(username);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "username" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(age);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "age" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(version);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "version" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(isDeveloper);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "isDeveloper" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(initial);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "initial" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(worldPopulation);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "worldPopulation" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(flags);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "flags" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(language + " score: " + score);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "language" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  " score: " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "score" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(nickname ?? "(no nickname)");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "nickname" variable.other.lynx
+  "??" keyword.operator.null-safe.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "(no nickname)" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     // Conversions that can lose information use as.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Conversions that can lose information use as." comment.line.double-slash.lynx
+>     integer truncated = 9.99 as integer;
+  "integer" storage.type.primitive.lynx
+  "truncated" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "9.99" constant.numeric.decimal.lynx
+  "as" keyword.operator.type.lynx
+  "integer" storage.type.primitive.lynx
+  ";" punctuation.terminator.lynx
+>     println(truncated);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "truncated" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

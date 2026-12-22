@@ -1,0 +1,257 @@
+> enum Direction
+  "enum" storage.type.enum.lynx
+  "Direction" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     NORTH,
+  "NORTH" variable.other.constant.lynx
+  "," punctuation.separator.comma.lynx
+>     EAST,
+  "EAST" variable.other.constant.lynx
+  "," punctuation.separator.comma.lynx
+>     SOUTH,
+  "SOUTH" variable.other.constant.lynx
+  "," punctuation.separator.comma.lynx
+>     WEST
+  "WEST" variable.other.constant.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> Direction turnRight(Direction direction)
+  "Direction" entity.name.type.lynx
+  "turnRight" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "Direction" entity.name.type.lynx
+  "direction" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     // A switch expression must cover every case.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " A switch expression must cover every case." comment.line.double-slash.lynx
+>     return switch (direction)
+  "return" keyword.control.flow.lynx
+  "switch" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "direction" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         case NORTH -> Direction.EAST;
+  "case" keyword.control.flow.lynx
+  "NORTH" variable.other.constant.lynx
+  "->" keyword.operator.arrow.lynx
+  "Direction" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "EAST" variable.other.constant.lynx
+  ";" punctuation.terminator.lynx
+>         case EAST -> Direction.SOUTH;
+  "case" keyword.control.flow.lynx
+  "EAST" variable.other.constant.lynx
+  "->" keyword.operator.arrow.lynx
+  "Direction" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "SOUTH" variable.other.constant.lynx
+  ";" punctuation.terminator.lynx
+>         case SOUTH -> Direction.WEST;
+  "case" keyword.control.flow.lynx
+  "SOUTH" variable.other.constant.lynx
+  "->" keyword.operator.arrow.lynx
+  "Direction" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "WEST" variable.other.constant.lynx
+  ";" punctuation.terminator.lynx
+>         case WEST -> Direction.NORTH;
+  "case" keyword.control.flow.lynx
+  "WEST" variable.other.constant.lynx
+  "->" keyword.operator.arrow.lynx
+  "Direction" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "NORTH" variable.other.constant.lynx
+  ";" punctuation.terminator.lynx
+>     };
+  "}" punctuation.section.braces.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> string describeStatus(integer code)
+  "string" storage.type.primitive.lynx
+  "describeStatus" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "integer" storage.type.primitive.lynx
+  "code" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     return switch (code)
+  "return" keyword.control.flow.lynx
+  "switch" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "code" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         case 200 -> "OK";
+  "case" keyword.control.flow.lynx
+  "200" constant.numeric.decimal.lynx
+  "->" keyword.operator.arrow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "OK" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>         case 404 -> "Not Found";
+  "case" keyword.control.flow.lynx
+  "404" constant.numeric.decimal.lynx
+  "->" keyword.operator.arrow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Not Found" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>         case 500, 503 -> "Server Error";
+  "case" keyword.control.flow.lynx
+  "500" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "503" constant.numeric.decimal.lynx
+  "->" keyword.operator.arrow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Server Error" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>         default -> "Unknown";
+  "default" storage.modifier.lynx
+  "->" keyword.operator.arrow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Unknown" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>     };
+  "}" punctuation.section.braces.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     Direction heading = Direction.NORTH;
+  "Direction" entity.name.type.lynx
+  "heading" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "Direction" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "NORTH" variable.other.constant.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     for (integer i = 0; i < 4; i++)
+  "for" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "integer" storage.type.primitive.lynx
+  "i" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "0" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+  "i" variable.other.lynx
+  "<" keyword.operator.comparison.lynx
+  "4" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+  "i" variable.other.lynx
+  "++" keyword.operator.increment.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println(heading.name() + " (" + heading.ordinal() + ")");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "heading" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "name" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  " (" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "heading" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "ordinal" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  ")" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>         heading = turnRight(heading);
+  "heading" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "turnRight" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "heading" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     // A switch statement does not need to be exhaustive and never falls through.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " A switch statement does not need to be exhaustive and never falls through." comment.line.double-slash.lynx
+>     switch (heading)
+  "switch" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "heading" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         case NORTH, SOUTH -> println("Vertical");
+  "case" keyword.control.flow.lynx
+  "NORTH" variable.other.constant.lynx
+  "," punctuation.separator.comma.lynx
+  "SOUTH" variable.other.constant.lynx
+  "->" keyword.operator.arrow.lynx
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Vertical" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>         case EAST, WEST ->
+  "case" keyword.control.flow.lynx
+  "EAST" variable.other.constant.lynx
+  "," punctuation.separator.comma.lynx
+  "WEST" variable.other.constant.lynx
+  "->" keyword.operator.arrow.lynx
+>         {
+  "{" punctuation.section.braces.lynx
+>             println("Horizontal");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Horizontal" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>         }
+  "}" punctuation.section.braces.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     println(describeStatus(404));
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "describeStatus" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "404" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

@@ -1,0 +1,168 @@
+> struct Vector3
+  "struct" storage.type.struct.lynx
+  "Vector3" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     double x;
+  "double" storage.type.primitive.lynx
+  "x" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     double y;
+  "double" storage.type.primitive.lynx
+  "y" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     double z = 0.0;   // fields may have defaults
+  "double" storage.type.primitive.lynx
+  "z" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "0.0" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " fields may have defaults" comment.line.double-slash.lynx
+> 
+>     Vector3 plus(Vector3 other)
+  "Vector3" entity.name.type.lynx
+  "plus" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "Vector3" entity.name.type.lynx
+  "other" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return Vector3 { x: x + other.x, y: y + other.y, z: z + other.z };
+  "return" keyword.control.flow.lynx
+  "Vector3" entity.name.type.lynx
+  "{" punctuation.section.braces.lynx
+  "x" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "x" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "other" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "x" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "y" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "y" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "other" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "y" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "z" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "z" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "other" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "z" variable.other.lynx
+  "}" punctuation.section.braces.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     Vector3 position = Vector3
+  "Vector3" entity.name.type.lynx
+  "position" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "Vector3" entity.name.type.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         x: 10.0,
+  "x" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "10.0" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+>         y: 20.0,
+  "y" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "20.0" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+>         z: 30.0
+  "z" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "30.0" constant.numeric.decimal.lynx
+>     };
+  "}" punctuation.section.braces.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     // Structs are values: assignment copies.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Structs are values: assignment copies." comment.line.double-slash.lynx
+>     Vector3 copy = position;
+  "Vector3" entity.name.type.lynx
+  "copy" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "position" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     copy.x = 99.0;
+  "copy" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "x" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "99.0" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     println(position.x);   // 10.0
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "position" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "x" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " 10.0" comment.line.double-slash.lynx
+>     println(copy.x);       // 99.0
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "copy" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "x" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " 99.0" comment.line.double-slash.lynx
+> 
+>     Vector3 flat = Vector3 { x: 1.0, y: 2.0 };   // z uses its default
+  "Vector3" entity.name.type.lynx
+  "flat" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "Vector3" entity.name.type.lynx
+  "{" punctuation.section.braces.lynx
+  "x" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "1.0" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "y" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "2.0" constant.numeric.decimal.lynx
+  "}" punctuation.section.braces.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " z uses its default" comment.line.double-slash.lynx
+>     println(position.plus(flat));                // Vector3 { x: 11.0, y: 22.0, z: 30.0 }
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "position" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "plus" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "flat" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Vector3 { x: 11.0, y: 22.0, z: 30.0 }" comment.line.double-slash.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

@@ -1,0 +1,117 @@
+> // Example module: utils.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Example module: utils.lynx" comment.line.double-slash.lynx
+> 
+> export string formatName(string name)
+  "export" keyword.control.import.lynx
+  "string" storage.type.primitive.lynx
+  "formatName" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     return name.trim().toUpperCase();
+  "return" keyword.control.flow.lynx
+  "name" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "trim" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "." punctuation.accessor.lynx
+  "toUpperCase" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> export class Logger
+  "export" keyword.control.import.lynx
+  "class" storage.type.class.lynx
+  "Logger" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     public void info(string message)
+  "public" storage.modifier.lynx
+  "void" storage.type.primitive.lynx
+  "info" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "message" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println("[INFO] " + message);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "[INFO] " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "message" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> export final string VERSION = "1.0.0";
+  "export" keyword.control.import.lynx
+  "final" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "VERSION" variable.other.constant.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "1.0.0" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> // Not exported: private to this module.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Not exported: private to this module." comment.line.double-slash.lynx
+> string normalize(string text)
+  "string" storage.type.primitive.lynx
+  "normalize" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "text" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     return text.trim();
+  "return" keyword.control.flow.lynx
+  "text" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "trim" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> // Re-export a declaration from another module.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Re-export a declaration from another module." comment.line.double-slash.lynx
+> export { Player } from "./models/player.lynx";
+  "export" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "Player" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "./models/player.lynx" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> // A separate module can import these with:
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " A separate module can import these with:" comment.line.double-slash.lynx
+> //
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+> // import { formatName, Logger, VERSION, Player } from "./utils.lynx";
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " import { formatName, Logger, VERSION, Player } from \"./utils.lynx\";" comment.line.double-slash.lynx
+> 

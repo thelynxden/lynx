@@ -1,0 +1,588 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/completion (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "message": "expected an identifier, found keyword `integer`: expected an identifier",
+        "range": {
+          "end": {
+            "character": 11,
+            "line": 29
+          },
+          "start": {
+            "character": 4,
+            "line": 29
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": [
+    {
+      "detail": "boolean Object.equals(Object?)",
+      "kind": 2,
+      "label": "equals"
+    },
+    {
+      "detail": "integer Object.hashCode()",
+      "kind": 2,
+      "label": "hashCode"
+    },
+    {
+      "detail": "integer Point.sum()",
+      "kind": 2,
+      "label": "sum"
+    },
+    {
+      "detail": "string Object.toString()",
+      "kind": 2,
+      "label": "toString"
+    },
+    {
+      "detail": "integer",
+      "kind": 5,
+      "label": "x"
+    },
+    {
+      "detail": "integer",
+      "kind": 5,
+      "label": "y"
+    }
+  ]
+}
+--> textDocument/didChange
+--> textDocument/completion (2)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "message": "expected `;`, found `}`: add `;` here",
+        "range": {
+          "end": {
+            "character": 11,
+            "line": 28
+          },
+          "start": {
+            "character": 11,
+            "line": 28
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 2,
+  "result": [
+    {
+      "kind": 2,
+      "label": "chars"
+    },
+    {
+      "kind": 2,
+      "label": "compareTo"
+    },
+    {
+      "kind": 2,
+      "label": "contains"
+    },
+    {
+      "kind": 2,
+      "label": "endsWith"
+    },
+    {
+      "kind": 2,
+      "label": "equals"
+    },
+    {
+      "kind": 2,
+      "label": "hashCode"
+    },
+    {
+      "kind": 2,
+      "label": "indexOf"
+    },
+    {
+      "kind": 2,
+      "label": "isEmpty"
+    },
+    {
+      "kind": 2,
+      "label": "length"
+    },
+    {
+      "kind": 2,
+      "label": "startsWith"
+    },
+    {
+      "kind": 2,
+      "label": "substring"
+    },
+    {
+      "kind": 2,
+      "label": "toLowerCase"
+    },
+    {
+      "kind": 2,
+      "label": "toString"
+    },
+    {
+      "kind": 2,
+      "label": "toUpperCase"
+    },
+    {
+      "kind": 2,
+      "label": "trim"
+    }
+  ]
+}
+--> textDocument/didChange
+--> textDocument/completion (3)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "message": "expected an identifier, found `}`: expected an identifier",
+        "range": {
+          "end": {
+            "character": 1,
+            "line": 29
+          },
+          "start": {
+            "character": 0,
+            "line": 29
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 3,
+  "result": [
+    {
+      "detail": "Color",
+      "kind": 20,
+      "label": "GREEN"
+    },
+    {
+      "detail": "Color",
+      "kind": 20,
+      "label": "RED"
+    }
+  ]
+}
+--> textDocument/didChange
+--> textDocument/completion (4)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "message": "expected an expression, found `}`: expected an expression",
+        "range": {
+          "end": {
+            "character": 1,
+            "line": 29
+          },
+          "start": {
+            "character": 0,
+            "line": 29
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 4,
+  "result": [
+    {
+      "kind": 8,
+      "label": "Action"
+    },
+    {
+      "kind": 7,
+      "label": "ArithmeticException"
+    },
+    {
+      "kind": 7,
+      "label": "CastException"
+    },
+    {
+      "kind": 8,
+      "label": "Closeable"
+    },
+    {
+      "kind": 13,
+      "label": "Color"
+    },
+    {
+      "kind": 8,
+      "label": "Comparable"
+    },
+    {
+      "kind": 8,
+      "label": "Consumer"
+    },
+    {
+      "kind": 13,
+      "label": "ElementType"
+    },
+    {
+      "kind": 7,
+      "label": "Exception"
+    },
+    {
+      "kind": 8,
+      "label": "Function"
+    },
+    {
+      "kind": 7,
+      "label": "IndexOutOfBoundsException"
+    },
+    {
+      "kind": 7,
+      "label": "InvalidStateException"
+    },
+    {
+      "kind": 8,
+      "label": "Iterable"
+    },
+    {
+      "kind": 8,
+      "label": "Iterator"
+    },
+    {
+      "kind": 7,
+      "label": "NullException"
+    },
+    {
+      "kind": 7,
+      "label": "Object"
+    },
+    {
+      "kind": 7,
+      "label": "OverflowException"
+    },
+    {
+      "kind": 7,
+      "label": "Point"
+    },
+    {
+      "kind": 8,
+      "label": "Predicate"
+    },
+    {
+      "kind": 13,
+      "label": "RetentionPolicy"
+    },
+    {
+      "kind": 8,
+      "label": "Supplier"
+    },
+    {
+      "kind": 7,
+      "label": "Task"
+    },
+    {
+      "kind": 14,
+      "label": "abstract"
+    },
+    {
+      "kind": 14,
+      "label": "annotation"
+    },
+    {
+      "kind": 14,
+      "label": "as"
+    },
+    {
+      "kind": 14,
+      "label": "async"
+    },
+    {
+      "kind": 14,
+      "label": "await"
+    },
+    {
+      "kind": 14,
+      "label": "boolean"
+    },
+    {
+      "kind": 14,
+      "label": "break"
+    },
+    {
+      "kind": 14,
+      "label": "byte"
+    },
+    {
+      "kind": 14,
+      "label": "case"
+    },
+    {
+      "kind": 14,
+      "label": "catch"
+    },
+    {
+      "kind": 14,
+      "label": "character"
+    },
+    {
+      "kind": 14,
+      "label": "class"
+    },
+    {
+      "kind": 14,
+      "label": "continue"
+    },
+    {
+      "kind": 14,
+      "label": "default"
+    },
+    {
+      "kind": 14,
+      "label": "do"
+    },
+    {
+      "kind": 14,
+      "label": "double"
+    },
+    {
+      "kind": 14,
+      "label": "else"
+    },
+    {
+      "kind": 14,
+      "label": "enum"
+    },
+    {
+      "kind": 14,
+      "label": "export"
+    },
+    {
+      "kind": 14,
+      "label": "extends"
+    },
+    {
+      "kind": 14,
+      "label": "false"
+    },
+    {
+      "kind": 14,
+      "label": "final"
+    },
+    {
+      "kind": 14,
+      "label": "finally"
+    },
+    {
+      "kind": 14,
+      "label": "float"
+    },
+    {
+      "kind": 14,
+      "label": "for"
+    },
+    {
+      "kind": 14,
+      "label": "if"
+    },
+    {
+      "kind": 14,
+      "label": "implements"
+    },
+    {
+      "kind": 14,
+      "label": "import"
+    },
+    {
+      "kind": 14,
+      "label": "integer"
+    },
+    {
+      "kind": 14,
+      "label": "interface"
+    },
+    {
+      "kind": 14,
+      "label": "is"
+    },
+    {
+      "kind": 14,
+      "label": "isize"
+    },
+    {
+      "detail": "integer",
+      "kind": 6,
+      "label": "limit"
+    },
+    {
+      "kind": 14,
+      "label": "long"
+    },
+    {
+      "detail": "void main()",
+      "kind": 3,
+      "label": "main"
+    },
+    {
+      "detail": "string",
+      "kind": 6,
+      "label": "name"
+    },
+    {
+      "kind": 14,
+      "label": "native"
+    },
+    {
+      "kind": 14,
+      "label": "new"
+    },
+    {
+      "kind": 14,
+      "label": "null"
+    },
+    {
+      "detail": "Point",
+      "kind": 6,
+      "label": "p"
+    },
+    {
+      "detail": "void print(T)",
+      "kind": 3,
+      "label": "print"
+    },
+    {
+      "detail": "void println()",
+      "kind": 3,
+      "label": "println"
+    },
+    {
+      "kind": 14,
+      "label": "private"
+    },
+    {
+      "kind": 14,
+      "label": "protected"
+    },
+    {
+      "kind": 14,
+      "label": "public"
+    },
+    {
+      "kind": 14,
+      "label": "return"
+    },
+    {
+      "kind": 14,
+      "label": "short"
+    },
+    {
+      "kind": 14,
+      "label": "static"
+    },
+    {
+      "kind": 14,
+      "label": "string"
+    },
+    {
+      "kind": 14,
+      "label": "struct"
+    },
+    {
+      "kind": 14,
+      "label": "super"
+    },
+    {
+      "kind": 14,
+      "label": "switch"
+    },
+    {
+      "kind": 14,
+      "label": "this"
+    },
+    {
+      "kind": 14,
+      "label": "throw"
+    },
+    {
+      "detail": "integer",
+      "kind": 6,
+      "label": "total"
+    },
+    {
+      "kind": 14,
+      "label": "true"
+    },
+    {
+      "kind": 14,
+      "label": "try"
+    },
+    {
+      "detail": "integer twice(integer)",
+      "kind": 3,
+      "label": "twice"
+    },
+    {
+      "kind": 14,
+      "label": "ubyte"
+    },
+    {
+      "kind": 14,
+      "label": "uinteger"
+    },
+    {
+      "kind": 14,
+      "label": "ulong"
+    },
+    {
+      "kind": 14,
+      "label": "ushort"
+    },
+    {
+      "kind": 14,
+      "label": "usize"
+    },
+    {
+      "kind": 14,
+      "label": "var"
+    },
+    {
+      "kind": 14,
+      "label": "void"
+    },
+    {
+      "kind": 14,
+      "label": "while"
+    }
+  ]
+}

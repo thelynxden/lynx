@@ -1,0 +1,110 @@
+{
+  "files": {},
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "enum Color\n{\n    RED,\n    GREEN\n}\n\nclass Point\n{\n    public integer x;\n    public integer y;\n\n    public integer sum()\n    {\n        return x + y;\n    }\n}\n\ninteger limit = 10;\n\ninteger twice(integer n)\n{\n    return n * 2;\n}\n\nvoid main()\n{\n    Point p = new Point();\n    string name = \"lynx\";\n    p.\n    integer after = 1;\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/completion",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 6
+        }
+      }
+    },
+    {
+      "method": "textDocument/didChange",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "version": 2
+        },
+        "contentChanges": [
+          {
+            "text": "enum Color\n{\n    RED,\n    GREEN\n}\n\nclass Point\n{\n    public integer x;\n    public integer y;\n\n    public integer sum()\n    {\n        return x + y;\n    }\n}\n\ninteger limit = 10;\n\ninteger twice(integer n)\n{\n    return n * 2;\n}\n\nvoid main()\n{\n    Point p = new Point();\n    string name = \"lynx\";\n    name.to\n}\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/completion",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 11
+        }
+      }
+    },
+    {
+      "method": "textDocument/didChange",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "version": 3
+        },
+        "contentChanges": [
+          {
+            "text": "enum Color\n{\n    RED,\n    GREEN\n}\n\nclass Point\n{\n    public integer x;\n    public integer y;\n\n    public integer sum()\n    {\n        return x + y;\n    }\n}\n\ninteger limit = 10;\n\ninteger twice(integer n)\n{\n    return n * 2;\n}\n\nvoid main()\n{\n    Point p = new Point();\n    string name = \"lynx\";\n    Color c = Color.\n}\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "method": "textDocument/completion",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 20
+        }
+      }
+    },
+    {
+      "method": "textDocument/didChange",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "version": 4
+        },
+        "contentChanges": [
+          {
+            "text": "enum Color\n{\n    RED,\n    GREEN\n}\n\nclass Point\n{\n    public integer x;\n    public integer y;\n\n    public integer sum()\n    {\n        return x + y;\n    }\n}\n\ninteger limit = 10;\n\ninteger twice(integer n)\n{\n    return n * 2;\n}\n\nvoid main()\n{\n    Point p = new Point();\n    string name = \"lynx\";\n    integer total = \n}\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "method": "textDocument/completion",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 20
+        }
+      }
+    }
+  ]
+}

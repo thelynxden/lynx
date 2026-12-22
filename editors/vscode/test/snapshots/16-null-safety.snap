@@ -1,0 +1,247 @@
+> class Player
+  "class" storage.type.class.lynx
+  "Player" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     private string name;
+  "private" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     private string? nickname;
+  "private" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "nickname" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     public Player(string name, string? nickname)
+  "public" storage.modifier.lynx
+  "Player" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "string" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "nickname" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         this.name = name;
+  "this" variable.language.lynx
+  "." punctuation.accessor.lynx
+  "name" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "name" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>         this.nickname = nickname;
+  "this" variable.language.lynx
+  "." punctuation.accessor.lynx
+  "nickname" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "nickname" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     public string getName()
+  "public" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "getName" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return name;
+  "return" keyword.control.flow.lynx
+  "name" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     public string? getNickname()
+  "public" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "getNickname" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return nickname;
+  "return" keyword.control.flow.lynx
+  "nickname" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> Player? findPlayer(string name)
+  "Player" entity.name.type.lynx
+  "?" keyword.operator.ternary.lynx
+  "findPlayer" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     return name == "Steve" ? new Player("Steve", null) : null;
+  "return" keyword.control.flow.lynx
+  "name" variable.other.lynx
+  "==" keyword.operator.comparison.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Steve" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "?" keyword.operator.ternary.lynx
+  "new" keyword.operator.new.lynx
+  "Player" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Steve" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "null" constant.language.lynx
+  ")" punctuation.section.parens.lynx
+  ":" punctuation.separator.colon.lynx
+  "null" constant.language.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     Player? player = findPlayer("Steve");
+  "Player" entity.name.type.lynx
+  "?" keyword.operator.ternary.lynx
+  "player" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "findPlayer" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Steve" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     // ?. returns null instead of failing; ?? supplies a fallback.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " ?. returns null instead of failing; ?? supplies a fallback." comment.line.double-slash.lynx
+>     string display = player?.getNickname() ?? player?.getName() ?? "unknown";
+  "string" storage.type.primitive.lynx
+  "display" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "player" variable.other.lynx
+  "?." keyword.operator.null-safe.lynx
+  "getNickname" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "??" keyword.operator.null-safe.lynx
+  "player" variable.other.lynx
+  "?." keyword.operator.null-safe.lynx
+  "getName" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "??" keyword.operator.null-safe.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "unknown" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>     println(display);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "display" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     // After a null check, player is treated as non-null.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " After a null check, player is treated as non-null." comment.line.double-slash.lynx
+>     if (player != null)
+  "if" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "player" variable.other.lynx
+  "!=" keyword.operator.comparison.lynx
+  "null" constant.language.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println(player.getName().toUpperCase());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "player" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "getName" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "." punctuation.accessor.lynx
+  "toUpperCase" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     // is with a binding narrows and names the value.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " is with a binding narrows and names the value." comment.line.double-slash.lynx
+>     string? nickname = player?.getNickname();
+  "string" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "nickname" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "player" variable.other.lynx
+  "?." keyword.operator.null-safe.lynx
+  "getNickname" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     if (nickname is string known)
+  "if" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "nickname" variable.other.lynx
+  "is" keyword.operator.type.lynx
+  "string" storage.type.primitive.lynx
+  "known" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println("Nickname: " + known);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Nickname: " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "known" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     // !! asserts non-null and throws NullException if it is null.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " !! asserts non-null and throws NullException if it is null." comment.line.double-slash.lynx
+>     Player missing = findPlayer("Alex")!!;
+  "Player" entity.name.type.lynx
+  "missing" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "findPlayer" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Alex" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  "!!" keyword.operator.null-safe.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

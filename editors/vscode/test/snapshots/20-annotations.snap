@@ -1,0 +1,291 @@
+> import { Test } from "lynx:testing";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "Test" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:testing" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> // Declaring an annotation uses the annotation keyword (Java uses @interface).
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Declaring an annotation uses the annotation keyword (Java uses @interface)." comment.line.double-slash.lynx
+> @Target([ElementType.FUNCTION, ElementType.METHOD])
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Target" meta.annotation.lynx storage.type.annotation.lynx
+  "(" punctuation.section.parens.lynx
+  "[" punctuation.section.brackets.lynx
+  "ElementType" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "FUNCTION" variable.other.constant.lynx
+  "," punctuation.separator.comma.lynx
+  "ElementType" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "METHOD" variable.other.constant.lynx
+  "]" punctuation.section.brackets.lynx
+  ")" punctuation.section.parens.lynx
+> @Retention(RetentionPolicy.METADATA)
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Retention" meta.annotation.lynx storage.type.annotation.lynx
+  "(" punctuation.section.parens.lynx
+  "RetentionPolicy" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "METADATA" variable.other.constant.lynx
+  ")" punctuation.section.parens.lynx
+> annotation Benchmark
+  "annotation" storage.type.annotation.lynx
+  "Benchmark" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     integer iterations() default 1000;
+  "integer" storage.type.primitive.lynx
+  "iterations" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "default" storage.modifier.lynx
+  "1000" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     string name() default "";
+  "string" storage.type.primitive.lynx
+  "name" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "default" storage.modifier.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> // A single element named value can be set without its name.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " A single element named value can be set without its name." comment.line.double-slash.lynx
+> @Target([ElementType.CLASS])
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Target" meta.annotation.lynx storage.type.annotation.lynx
+  "(" punctuation.section.parens.lynx
+  "[" punctuation.section.brackets.lynx
+  "ElementType" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "CLASS" variable.other.constant.lynx
+  "]" punctuation.section.brackets.lynx
+  ")" punctuation.section.parens.lynx
+> annotation Owner
+  "annotation" storage.type.annotation.lynx
+  "Owner" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     string value();
+  "string" storage.type.primitive.lynx
+  "value" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> @Owner("platform-team")
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Owner" meta.annotation.lynx storage.type.annotation.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "platform-team" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+> class Calculator
+  "class" storage.type.class.lynx
+  "Calculator" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     public integer add(integer a, integer b)
+  "public" storage.modifier.lynx
+  "integer" storage.type.primitive.lynx
+  "add" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "integer" storage.type.primitive.lynx
+  "a" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "integer" storage.type.primitive.lynx
+  "b" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return a + b;
+  "return" keyword.control.flow.lynx
+  "a" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "b" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     @Deprecated(message = "Use add instead", since = "1.1.0")
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Deprecated" meta.annotation.lynx storage.type.annotation.lynx
+  "(" punctuation.section.parens.lynx
+  "message" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Use add instead" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "since" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "1.1.0" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+>     public integer plus(integer a, integer b)
+  "public" storage.modifier.lynx
+  "integer" storage.type.primitive.lynx
+  "plus" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "integer" storage.type.primitive.lynx
+  "a" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "integer" storage.type.primitive.lynx
+  "b" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return add(a, b);
+  "return" keyword.control.flow.lynx
+  "add" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "a" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "b" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     // Override is a built-in annotation declared in lynx:core.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Override is a built-in annotation declared in lynx:core." comment.line.double-slash.lynx
+>     @Override
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Override" meta.annotation.lynx storage.type.annotation.lynx
+>     public string toString()
+  "public" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "toString" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return "Calculator";
+  "return" keyword.control.flow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Calculator" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> @Benchmark(iterations = 50, name = "addition")
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Benchmark" meta.annotation.lynx storage.type.annotation.lynx
+  "(" punctuation.section.parens.lynx
+  "iterations" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "50" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "name" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "addition" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+> void benchmarkAddition()
+  "void" storage.type.primitive.lynx
+  "benchmarkAddition" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     Calculator calculator = new Calculator();
+  "Calculator" entity.name.type.lynx
+  "calculator" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "Calculator" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     calculator.add(1, 2);
+  "calculator" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "add" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "1" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "2" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> // Found and run by den test.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Found and run by den test." comment.line.double-slash.lynx
+> @Test
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Test" meta.annotation.lynx storage.type.annotation.lynx
+> void addsNumbers()
+  "void" storage.type.primitive.lynx
+  "addsNumbers" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     Calculator calculator = new Calculator();
+  "Calculator" entity.name.type.lynx
+  "calculator" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "Calculator" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(calculator.add(2, 3) == 5);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "calculator" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "add" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "2" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "3" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  "==" keyword.operator.comparison.lynx
+  "5" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     println(new Calculator());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "new" keyword.operator.new.lynx
+  "Calculator" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

@@ -198,6 +198,7 @@ lynx/
 │   ├── lynx_codegen_llvm/       # stage 2 backend (Phase 18)
 │   ├── lynx_driver/             # build plans, pipeline orchestration, invoking the C compiler and linker
 │   ├── lynxc/                   # compiler executable
+│   ├── lynx_lsp/                # lynx-lsp, the language server
 │   └── lynx_runtime_build/      # embeds runtime/ for the driver; checks it compiles cleanly
 ├── runtime/
 │   ├── include/lynx.h           # header included by generated C
@@ -209,6 +210,7 @@ lynx/
 │   ├── cmd/den/
 │   └── internal/
 ├── xtask/                       # cargo xtask: dist, test-all, release staging
+├── editors/vscode/              # VS Code extension: grammar, language configuration, client
 ├── installers/
 │   ├── windows/                 # lynx.nsi and build.sh (NSIS)
 │   ├── macos/                   # build.sh (pkgbuild, productbuild), distribution.xml, scripts

@@ -1,0 +1,159 @@
+> // lynx.build.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " lynx.build.lynx" comment.line.double-slash.lynx
+> //
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+> // A project's build file: Den runs it to configure the project, then runs its tasks,
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " A project's build file: Den runs it to configure the project, then runs its tasks," comment.line.double-slash.lynx
+> // each after the tasks it depends on (docs/StandardLibrary.md, lynx:build).
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " each after the tasks it depends on (docs/StandardLibrary.md, lynx:build)." comment.line.double-slash.lynx
+> 
+> LynxBuildInformation build(LynxBuildContext ctx)
+  "LynxBuildInformation" entity.name.type.lynx
+  "build" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "LynxBuildContext" entity.name.type.lynx
+  "ctx" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     ctx.project()
+  "ctx" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "project" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>         .setName("ExampleApplication")
+  "." punctuation.accessor.lynx
+  "setName" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "ExampleApplication" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+>         .setVersion("1.0.0");
+  "." punctuation.accessor.lynx
+  "setVersion" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "1.0.0" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     ctx.compiler()
+  "ctx" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "compiler" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>         .setTarget(CompilerTarget.NATIVE)
+  "." punctuation.accessor.lynx
+  "setTarget" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "CompilerTarget" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "NATIVE" variable.other.constant.lynx
+  ")" punctuation.section.parens.lynx
+>         .setOptimization(Optimization.RELEASE);
+  "." punctuation.accessor.lynx
+  "setOptimization" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "Optimization" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "RELEASE" variable.other.constant.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     // BuildTask is a functional interface: void run(BuildTaskContext task).
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " BuildTask is a functional interface: void run(BuildTaskContext task)." comment.line.double-slash.lynx
+>     ctx.addTask("generate", task ->
+  "ctx" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "addTask" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "generate" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "task" variable.other.lynx
+  "->" keyword.operator.arrow.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println("Running a task implemented with a closure.");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Running a task implemented with a closure." string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     });
+  "}" punctuation.section.braces.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     ctx.addTask("prepare", new BuildTask()
+  "ctx" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "addTask" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "prepare" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "new" keyword.operator.new.lynx
+  "BuildTask" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         @Override
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Override" meta.annotation.lynx storage.type.annotation.lynx
+>         public void run(BuildTaskContext task)
+  "public" storage.modifier.lynx
+  "void" storage.type.primitive.lynx
+  "run" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "BuildTaskContext" entity.name.type.lynx
+  "task" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>         {
+  "{" punctuation.section.braces.lynx
+>             println("Preparing the project...");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Preparing the project..." string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>         }
+  "}" punctuation.section.braces.lynx
+>     }).dependsOn("generate");
+  "}" punctuation.section.braces.lynx
+  ")" punctuation.section.parens.lynx
+  "." punctuation.accessor.lynx
+  "dependsOn" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "generate" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     return ctx.createInformation();
+  "return" keyword.control.flow.lynx
+  "ctx" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "createInformation" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

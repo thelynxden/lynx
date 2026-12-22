@@ -1,0 +1,294 @@
+> abstract class Shape
+  "abstract" storage.modifier.lynx
+  "class" storage.type.class.lynx
+  "Shape" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     public abstract double area();
+  "public" storage.modifier.lynx
+  "abstract" storage.modifier.lynx
+  "double" storage.type.primitive.lynx
+  "area" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     public string describe()
+  "public" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "describe" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return "Shape with area " + area();
+  "return" keyword.control.flow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Shape with area " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "area" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> class Circle extends Shape
+  "class" storage.type.class.lynx
+  "Circle" entity.name.type.lynx
+  "extends" storage.modifier.lynx
+  "Shape" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     private double radius;
+  "private" storage.modifier.lynx
+  "double" storage.type.primitive.lynx
+  "radius" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     public Circle(double radius)
+  "public" storage.modifier.lynx
+  "Circle" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "double" storage.type.primitive.lynx
+  "radius" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         this.radius = radius;
+  "this" variable.language.lynx
+  "." punctuation.accessor.lynx
+  "radius" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "radius" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     public double getRadius()
+  "public" storage.modifier.lynx
+  "double" storage.type.primitive.lynx
+  "getRadius" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return radius;
+  "return" keyword.control.flow.lynx
+  "radius" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     @Override
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Override" meta.annotation.lynx storage.type.annotation.lynx
+>     public double area()
+  "public" storage.modifier.lynx
+  "double" storage.type.primitive.lynx
+  "area" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return 3.14159 * radius * radius;
+  "return" keyword.control.flow.lynx
+  "3.14159" constant.numeric.decimal.lynx
+  "*" keyword.operator.arithmetic.lynx
+  "radius" variable.other.lynx
+  "*" keyword.operator.arithmetic.lynx
+  "radius" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> final class Square extends Shape
+  "final" storage.modifier.lynx
+  "class" storage.type.class.lynx
+  "Square" entity.name.type.lynx
+  "extends" storage.modifier.lynx
+  "Shape" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     private double side;
+  "private" storage.modifier.lynx
+  "double" storage.type.primitive.lynx
+  "side" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     public Square(double side)
+  "public" storage.modifier.lynx
+  "Square" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "double" storage.type.primitive.lynx
+  "side" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         this.side = side;
+  "this" variable.language.lynx
+  "." punctuation.accessor.lynx
+  "side" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "side" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     @Override
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Override" meta.annotation.lynx storage.type.annotation.lynx
+>     public double area()
+  "public" storage.modifier.lynx
+  "double" storage.type.primitive.lynx
+  "area" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return side * side;
+  "return" keyword.control.flow.lynx
+  "side" variable.other.lynx
+  "*" keyword.operator.arithmetic.lynx
+  "side" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     @Override
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Override" meta.annotation.lynx storage.type.annotation.lynx
+>     public string describe()
+  "public" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "describe" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return "Square: " + super.describe();
+  "return" keyword.control.flow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Square: " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "super" variable.language.lynx
+  "." punctuation.accessor.lynx
+  "describe" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     Shape[] shapes = [new Circle(1.0), new Square(2.0)];
+  "Shape" entity.name.type.lynx
+  "[" punctuation.section.brackets.lynx
+  "]" punctuation.section.brackets.lynx
+  "shapes" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "[" punctuation.section.brackets.lynx
+  "new" keyword.operator.new.lynx
+  "Circle" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "1.0" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  "," punctuation.separator.comma.lynx
+  "new" keyword.operator.new.lynx
+  "Square" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "2.0" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  "]" punctuation.section.brackets.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     for (Shape shape : shapes)
+  "for" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "Shape" entity.name.type.lynx
+  "shape" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "shapes" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println(shape.describe());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "shape" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "describe" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>         if (shape is Circle circle)
+  "if" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "shape" variable.other.lynx
+  "is" keyword.operator.type.lynx
+  "Circle" entity.name.type.lynx
+  "circle" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>         {
+  "{" punctuation.section.braces.lynx
+>             println("Radius: " + circle.getRadius());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Radius: " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "circle" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "getRadius" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>         }
+  "}" punctuation.section.braces.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     Circle first = shapes[0] as Circle;   // throws CastException if it is not a Circle
+  "Circle" entity.name.type.lynx
+  "first" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "shapes" variable.other.lynx
+  "[" punctuation.section.brackets.lynx
+  "0" constant.numeric.decimal.lynx
+  "]" punctuation.section.brackets.lynx
+  "as" keyword.operator.type.lynx
+  "Circle" entity.name.type.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " throws CastException if it is not a Circle" comment.line.double-slash.lynx
+>     println(first.area());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "first" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "area" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

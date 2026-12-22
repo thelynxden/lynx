@@ -1,0 +1,271 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/hover (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\nclass Point\n```"
+    },
+    "range": {
+      "end": {
+        "character": 9,
+        "line": 27
+      },
+      "start": {
+        "character": 4,
+        "line": 27
+      }
+    }
+  }
+}
+--> textDocument/hover (2)
+<-- {
+  "id": 2,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\ninteger total\n```"
+    },
+    "range": {
+      "end": {
+        "character": 17,
+        "line": 28
+      },
+      "start": {
+        "character": 12,
+        "line": 28
+      }
+    }
+  }
+}
+--> textDocument/hover (3)
+<-- {
+  "id": 3,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\nPoint p\n```"
+    },
+    "range": {
+      "end": {
+        "character": 21,
+        "line": 28
+      },
+      "start": {
+        "character": 20,
+        "line": 28
+      }
+    }
+  }
+}
+--> textDocument/hover (4)
+<-- {
+  "id": 4,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\ninteger Point.sum()\n```"
+    },
+    "range": {
+      "end": {
+        "character": 25,
+        "line": 28
+      },
+      "start": {
+        "character": 22,
+        "line": 28
+      }
+    }
+  }
+}
+--> textDocument/hover (5)
+<-- {
+  "id": 5,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\ninteger twice(integer)\n```"
+    },
+    "range": {
+      "end": {
+        "character": 35,
+        "line": 28
+      },
+      "start": {
+        "character": 30,
+        "line": 28
+      }
+    }
+  }
+}
+--> textDocument/hover (6)
+<-- {
+  "id": 6,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\ninteger Point.x\n```"
+    },
+    "range": {
+      "end": {
+        "character": 39,
+        "line": 28
+      },
+      "start": {
+        "character": 38,
+        "line": 28
+      }
+    }
+  }
+}
+--> textDocument/hover (7)
+<-- {
+  "id": 7,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\nColor c\n```"
+    },
+    "range": {
+      "end": {
+        "character": 21,
+        "line": 30
+      },
+      "start": {
+        "character": 20,
+        "line": 30
+      }
+    }
+  }
+}
+--> textDocument/definition (8)
+<-- {
+  "id": 8,
+  "result": {
+    "range": {
+      "end": {
+        "character": 11,
+        "line": 8
+      },
+      "start": {
+        "character": 6,
+        "line": 8
+      }
+    },
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+--> textDocument/definition (9)
+<-- {
+  "id": 9,
+  "result": {
+    "range": {
+      "end": {
+        "character": 11,
+        "line": 27
+      },
+      "start": {
+        "character": 10,
+        "line": 27
+      }
+    },
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+--> textDocument/definition (10)
+<-- {
+  "id": 10,
+  "result": {
+    "range": {
+      "end": {
+        "character": 22,
+        "line": 19
+      },
+      "start": {
+        "character": 19,
+        "line": 19
+      }
+    },
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+--> textDocument/definition (11)
+<-- {
+  "id": 11,
+  "result": {
+    "range": {
+      "end": {
+        "character": 20,
+        "line": 0
+      },
+      "start": {
+        "character": 15,
+        "line": 0
+      }
+    },
+    "uri": "${ROOT}/util.lynx"
+  }
+}
+--> textDocument/definition (12)
+<-- {
+  "id": 12,
+  "result": {
+    "range": {
+      "end": {
+        "character": 20,
+        "line": 10
+      },
+      "start": {
+        "character": 19,
+        "line": 10
+      }
+    },
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+--> textDocument/definition (13)
+<-- {
+  "id": 13,
+  "result": {
+    "range": {
+      "end": {
+        "character": 9,
+        "line": 5
+      },
+      "start": {
+        "character": 4,
+        "line": 5
+      }
+    },
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+--> textDocument/definition (14)
+<-- {
+  "id": 14,
+  "result": {
+    "range": {
+      "end": {
+        "character": 19,
+        "line": 72
+      },
+      "start": {
+        "character": 12,
+        "line": 72
+      }
+    },
+    "uri": "${REPO}/stdlib/core.lynx"
+  }
+}

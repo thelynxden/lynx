@@ -191,7 +191,7 @@ jobs:
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           check="sh /w/installers/smoke/check.sh $version"
-          gone='test ! -e /usr/lib/lynx && test ! -e /usr/bin/lynxc && test ! -e /usr/bin/den'
+          gone='test ! -e /usr/lib/lynx && test ! -e /usr/bin/lynxc && test ! -e /usr/bin/den && test ! -e /usr/bin/lynx-lsp'
           in_container() { docker run --rm -v "$PWD:/w" -w /w "${{ matrix.image }}" sh -c "$1"; }
           case "${{ matrix.kind }}" in
           deb)

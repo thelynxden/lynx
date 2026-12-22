@@ -1,0 +1,255 @@
+> import { List, Map } from "lynx:collections";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "List" entity.name.type.lynx
+  "," punctuation.separator.comma.lynx
+  "Map" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:collections" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     // Arrays have a fixed length and are bounds-checked.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Arrays have a fixed length and are bounds-checked." comment.line.double-slash.lynx
+>     integer[] numbers = [5, 3, 8];
+  "integer" storage.type.primitive.lynx
+  "[" punctuation.section.brackets.lynx
+  "]" punctuation.section.brackets.lynx
+  "numbers" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "[" punctuation.section.brackets.lynx
+  "5" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "3" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "8" constant.numeric.decimal.lynx
+  "]" punctuation.section.brackets.lynx
+  ";" punctuation.terminator.lynx
+>     double[] samples = new double[4];      // filled with 0.0
+  "double" storage.type.primitive.lynx
+  "[" punctuation.section.brackets.lynx
+  "]" punctuation.section.brackets.lynx
+  "samples" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "double" storage.type.primitive.lynx
+  "[" punctuation.section.brackets.lynx
+  "4" constant.numeric.decimal.lynx
+  "]" punctuation.section.brackets.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " filled with 0.0" comment.line.double-slash.lynx
+>     string?[] slots = new string?[3];      // filled with null
+  "string" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "[" punctuation.section.brackets.lynx
+  "]" punctuation.section.brackets.lynx
+  "slots" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "string" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "[" punctuation.section.brackets.lynx
+  "3" constant.numeric.decimal.lynx
+  "]" punctuation.section.brackets.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " filled with null" comment.line.double-slash.lynx
+> 
+>     numbers[0] = 10;
+  "numbers" variable.other.lynx
+  "[" punctuation.section.brackets.lynx
+  "0" constant.numeric.decimal.lynx
+  "]" punctuation.section.brackets.lynx
+  "=" keyword.operator.assignment.lynx
+  "10" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     samples[1] = 0.5;
+  "samples" variable.other.lynx
+  "[" punctuation.section.brackets.lynx
+  "1" constant.numeric.decimal.lynx
+  "]" punctuation.section.brackets.lynx
+  "=" keyword.operator.assignment.lynx
+  "0.5" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     slots[2] = "reserved";
+  "slots" variable.other.lynx
+  "[" punctuation.section.brackets.lynx
+  "2" constant.numeric.decimal.lynx
+  "]" punctuation.section.brackets.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "reserved" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     integer total = 0;
+  "integer" storage.type.primitive.lynx
+  "total" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "0" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     for (integer n : numbers)
+  "for" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "integer" storage.type.primitive.lynx
+  "n" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "numbers" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         total += n;
+  "total" variable.other.lynx
+  "+=" keyword.operator.assignment.compound.lynx
+  "n" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+>     println("Total: " + total + " from " + numbers.length() + " numbers");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Total: " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "total" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  " from " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "numbers" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "length" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  " numbers" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     // Growable collections come from lynx:collections.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Growable collections come from lynx:collections." comment.line.double-slash.lynx
+>     List<string> names = new List<>();
+  "List" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  "string" storage.type.primitive.lynx
+  ">" keyword.operator.comparison.lynx
+  "names" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "List" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  ">" keyword.operator.comparison.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     names.add("Ada");
+  "names" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "add" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Ada" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     names.add("Grace");
+  "names" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "add" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Grace" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     Map<string, integer> scores = new Map<>();
+  "Map" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  "string" storage.type.primitive.lynx
+  "," punctuation.separator.comma.lynx
+  "integer" storage.type.primitive.lynx
+  ">" keyword.operator.comparison.lynx
+  "scores" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "Map" entity.name.type.lynx
+  "<" keyword.operator.comparison.lynx
+  ">" keyword.operator.comparison.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     scores.put("Ada", 100);
+  "scores" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "put" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Ada" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "100" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     for (string name : names)
+  "for" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "names" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         integer? score = scores.get(name);   // null when the key is missing
+  "integer" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "score" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "scores" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "get" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "name" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " null when the key is missing" comment.line.double-slash.lynx
+>         println(name + ": " + (score ?? 0));
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "name" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  ": " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "(" punctuation.section.parens.lynx
+  "score" variable.other.lynx
+  "??" keyword.operator.null-safe.lynx
+  "0" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

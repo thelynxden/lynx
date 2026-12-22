@@ -342,10 +342,10 @@ A first installer can be produced as soon as Phase 5 and T17.1 to T17.7 work.
 
 ## Phase 22 — Developer experience
 
-- [ ] **T22.1** VS Code extension with a TextMate grammar for syntax highlighting. *Test:* grammar snapshot tests on the example files.
-- [ ] **T22.2** `lynxc fmt` using the source printer (T2.10). *Test:* formatting is idempotent on every test file.
-- [ ] **T22.3** `lynxc --explain E0001` for every error code. *Test:* every registered code has an explanation.
-- [ ] **T22.4** Language server (`lynx-lsp`, Rust, reusing the front end): diagnostics, go to definition, hover types, completion. *Test:* LSP protocol tests with recorded sessions.
+- [x] **T22.1** VS Code extension with a TextMate grammar for syntax highlighting. *Test:* grammar snapshot tests on the example files. *Done:* `editors/vscode`, with snapshots in `test/snapshots` (`npm test`; a CI job), a test that the grammar names every keyword, and a client that starts `lynx-lsp`.
+- [x] **T22.2** `lynxc fmt` using the source printer (T2.10). *Test:* formatting is idempotent on every test file. *Done:* the printer keeps comments, blank lines, literals, parentheses, and written line breaks; `fmt` checks that the program and comments are unchanged before writing (`lynx_syntax/tests/format.rs` formats every Lynx file in the repository twice).
+- [x] **T22.3** `lynxc --explain E0001` for every error code. *Test:* every registered code has an explanation. *Done:* `crates/lynx_diagnostics/explanations/`; the crate does not build without one per code, and the language tests compile each explanation's examples (`explain::E0103`).
+- [x] **T22.4** Language server (`lynx-lsp`, Rust, reusing the front end): diagnostics, go to definition, hover types, completion. *Test:* LSP protocol tests with recorded sessions. *Done:* `crates/lynx_lsp`, also with formatting; sessions in `tests/sessions/`. Imports of Den packages are not resolved yet. The installers ship `lynx-lsp`.
 
 ## Phase 23 — Performance and a precise garbage collector
 

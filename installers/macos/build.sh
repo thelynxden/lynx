@@ -26,7 +26,7 @@ cp -R "$stage/bin" "$stage/lib" "$stage/share" "$root/"
 cp "$here/uninstall.sh" "$root/uninstall.sh"
 chmod 755 "$root/uninstall.sh" "$root/bin/"*
 if [ -n "${APPLE_APP_IDENTITY:-}" ]; then
-    codesign --force --timestamp --options runtime --sign "$APPLE_APP_IDENTITY" "$root/bin/lynxc" "$root/bin/den"
+    codesign --force --timestamp --options runtime --sign "$APPLE_APP_IDENTITY" "$root/bin/lynxc" "$root/bin/den" "$root/bin/lynx-lsp"
 fi
 
 pkgbuild --root "$work/root" --install-location / --scripts "$here/scripts" \

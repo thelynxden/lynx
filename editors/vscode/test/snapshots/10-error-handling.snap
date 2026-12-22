@@ -1,0 +1,229 @@
+> import * as Files from "lynx:filesystem";
+  "import" keyword.control.import.lynx
+  "*" keyword.operator.arithmetic.lynx
+  "as" keyword.operator.type.lynx
+  "Files" entity.name.type.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:filesystem" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> import { IOException, FileNotFoundException } from "lynx:filesystem";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "IOException" entity.name.type.lynx
+  "," punctuation.separator.comma.lynx
+  "FileNotFoundException" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:filesystem" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> class ConfigException extends Exception
+  "class" storage.type.class.lynx
+  "ConfigException" entity.name.type.lynx
+  "extends" storage.modifier.lynx
+  "Exception" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     public ConfigException(string message, Exception? cause)
+  "public" storage.modifier.lynx
+  "ConfigException" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "message" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "Exception" entity.name.type.lynx
+  "?" keyword.operator.ternary.lynx
+  "cause" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         super(message, cause);
+  "super" variable.language.lynx
+  "(" punctuation.section.parens.lynx
+  "message" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "cause" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> string loadConfig(string path)
+  "string" storage.type.primitive.lynx
+  "loadConfig" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "path" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     try
+  "try" keyword.control.flow.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return Files.read(path);
+  "return" keyword.control.flow.lynx
+  "Files" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "read" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "path" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+>     catch (FileNotFoundException error)
+  "catch" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "FileNotFoundException" entity.name.type.lynx
+  "error" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println("No configuration found, using defaults.");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "No configuration found, using defaults." string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>         return "{}";
+  "return" keyword.control.flow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "{}" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+>     catch (IOException error)
+  "catch" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "IOException" entity.name.type.lynx
+  "error" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         throw new ConfigException("Could not read " + path, error);
+  "throw" keyword.control.flow.lynx
+  "new" keyword.operator.new.lynx
+  "ConfigException" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Could not read " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "path" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "error" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+>     finally
+  "finally" keyword.control.flow.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println("Read attempt finished.");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Read attempt finished." string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     try
+  "try" keyword.control.flow.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println(loadConfig("config.json"));
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "loadConfig" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "config.json" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+>     catch (ConfigException error)
+  "catch" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "ConfigException" entity.name.type.lynx
+  "error" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println("Configuration error: " + error.message);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Configuration error: " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "error" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "message" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     // try-with-resources closes the file even if an exception is thrown.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " try-with-resources closes the file even if an exception is thrown." comment.line.double-slash.lynx
+>     try (Files.File file = Files.open("log.txt"))
+  "try" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "Files" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "File" entity.name.type.lynx
+  "file" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "Files" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "open" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "log.txt" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         file.writeLine("Started.");
+  "file" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "writeLine" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Started." string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

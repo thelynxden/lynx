@@ -1,0 +1,80 @@
+> integer add(integer a, integer b)
+  "integer" storage.type.primitive.lynx
+  "add" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "integer" storage.type.primitive.lynx
+  "a" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "integer" storage.type.primitive.lynx
+  "b" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     return a + b;
+  "return" keyword.control.flow.lynx
+  "a" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "b" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> string greet(string name)
+  "string" storage.type.primitive.lynx
+  "greet" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     return "Hello, " + name;
+  "return" keyword.control.flow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Hello, " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "name" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     integer result = add(10, 20);
+  "integer" storage.type.primitive.lynx
+  "result" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "add" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "10" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "20" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     println(result);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "result" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(greet("Lynx developer"));
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "greet" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Lynx developer" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

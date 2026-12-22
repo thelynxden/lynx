@@ -1,0 +1,224 @@
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     integer health = 35;
+  "integer" storage.type.primitive.lynx
+  "health" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "35" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     if (health <= 0)
+  "if" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "health" variable.other.lynx
+  "<=" keyword.operator.comparison.lynx
+  "0" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println("Defeated");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Defeated" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+>     else if (health < 50)
+  "else" keyword.control.flow.lynx
+  "if" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "health" variable.other.lynx
+  "<" keyword.operator.comparison.lynx
+  "50" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println("Low health");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Low health" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+>     else
+  "else" keyword.control.flow.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println("Healthy");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Healthy" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     string status = health > 0 ? "alive" : "defeated";
+  "string" storage.type.primitive.lynx
+  "status" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "health" variable.other.lynx
+  ">" keyword.operator.comparison.lynx
+  "0" constant.numeric.decimal.lynx
+  "?" keyword.operator.ternary.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "alive" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ":" punctuation.separator.colon.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "defeated" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>     println(status);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "status" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     for (integer i = 1; i <= 10; i++)
+  "for" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "integer" storage.type.primitive.lynx
+  "i" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "1" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+  "i" variable.other.lynx
+  "<=" keyword.operator.comparison.lynx
+  "10" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+  "i" variable.other.lynx
+  "++" keyword.operator.increment.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         if (i % 2 == 0)
+  "if" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "i" variable.other.lynx
+  "%" keyword.operator.arithmetic.lynx
+  "2" constant.numeric.decimal.lynx
+  "==" keyword.operator.comparison.lynx
+  "0" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+>         {
+  "{" punctuation.section.braces.lynx
+>             continue;
+  "continue" keyword.control.flow.lynx
+  ";" punctuation.terminator.lynx
+>         }
+  "}" punctuation.section.braces.lynx
+> 
+>         println(i);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "i" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     integer countdown = 3;
+  "integer" storage.type.primitive.lynx
+  "countdown" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "3" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     while (countdown > 0)
+  "while" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "countdown" variable.other.lynx
+  ">" keyword.operator.comparison.lynx
+  "0" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         println(countdown);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "countdown" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>         countdown--;
+  "countdown" variable.other.lynx
+  "--" keyword.operator.increment.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     string[] names = ["Ada", "Grace", "Linus"];
+  "string" storage.type.primitive.lynx
+  "[" punctuation.section.brackets.lynx
+  "]" punctuation.section.brackets.lynx
+  "names" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "[" punctuation.section.brackets.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Ada" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Grace" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Linus" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "]" punctuation.section.brackets.lynx
+  ";" punctuation.terminator.lynx
+>     for (string name : names)
+  "for" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "names" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         if (name == "Linus")
+  "if" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "name" variable.other.lynx
+  "==" keyword.operator.comparison.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Linus" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+>         {
+  "{" punctuation.section.braces.lynx
+>             break;
+  "break" keyword.control.flow.lynx
+  ";" punctuation.terminator.lynx
+>         }
+  "}" punctuation.section.braces.lynx
+> 
+>         println("Hello, " + name);
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Hello, " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "name" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

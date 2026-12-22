@@ -1,0 +1,15 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: capabilities
+---
+{
+  "textDocumentSync": 1,
+  "hoverProvider": true,
+  "completionProvider": {
+    "triggerCharacters": [
+      "."
+    ]
+  },
+  "definitionProvider": true,
+  "documentFormattingProvider": true
+}

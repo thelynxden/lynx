@@ -1,0 +1,30 @@
+[package]
+name = "lynx_lsp"
+description = "The Lynx language server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "lynx-lsp"
+path = "src/main.rs"
+
+[dependencies]
+lsp-server = "0.10"
+lsp-types = "0.97"
+lynx_diagnostics.workspace = true
+lynx_driver.workspace = true
+lynx_sema.workspace = true
+lynx_syntax.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+lsp-server = "0.10"

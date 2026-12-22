@@ -124,7 +124,8 @@ pub enum ArithmeticOp {
 }
 
 impl BuiltinMethod {
-    const ENUM: [(&'static str, BuiltinMethod); 5] = [
+    /// The methods of every enum value.
+    pub const ENUM: [(&'static str, BuiltinMethod); 5] = [
         ("toString", BuiltinMethod::ToString),
         ("name", BuiltinMethod::Name),
         ("ordinal", BuiltinMethod::Ordinal),
@@ -190,7 +191,7 @@ impl BuiltinMethod {
     ];
 
     /// The methods of a primitive type, by name.
-    fn of(receiver: P) -> &'static [(&'static str, BuiltinMethod)] {
+    pub fn of(receiver: P) -> &'static [(&'static str, BuiltinMethod)] {
         match receiver {
             P::Void => &[],
             P::String => &Self::STRING,

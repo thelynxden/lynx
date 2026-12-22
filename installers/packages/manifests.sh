@@ -66,7 +66,7 @@ class Lynx < Formula
 
   def install
     libexec.install "bin", "lib", "share"
-    bin.install_symlink libexec/"bin/lynxc", libexec/"bin/den"
+    bin.install_symlink libexec/"bin/lynxc", libexec/"bin/den", libexec/"bin/lynx-lsp"
   end
 
   def caveats
@@ -105,7 +105,7 @@ cat >"$out/scoop/lynx.json" <<JSON
             "extract_dir": "$win_arm"
         }
     },
-    "bin": ["bin\\\\lynxc.exe", "bin\\\\den.exe"]
+    "bin": ["bin\\\\lynxc.exe", "bin\\\\den.exe", "bin\\\\lynx-lsp.exe"]
 }
 JSON
 fi

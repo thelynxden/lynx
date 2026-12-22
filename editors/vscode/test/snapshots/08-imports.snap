@@ -1,0 +1,114 @@
+> // Named imports from the standard library
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Named imports from the standard library" comment.line.double-slash.lynx
+> import { Http, HttpResponse } from "lynx:http";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "Http" entity.name.type.lynx
+  "," punctuation.separator.comma.lynx
+  "HttpResponse" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:http" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> // Aliased imports
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Aliased imports" comment.line.double-slash.lynx
+> import { HttpClient as Client } from "lynx:http";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "HttpClient" entity.name.type.lynx
+  "as" keyword.operator.type.lynx
+  "Client" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:http" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> // Namespace imports
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Namespace imports" comment.line.double-slash.lynx
+> import * as Files from "lynx:filesystem";
+  "import" keyword.control.import.lynx
+  "*" keyword.operator.arithmetic.lynx
+  "as" keyword.operator.type.lynx
+  "Files" entity.name.type.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:filesystem" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> // Default imports
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Default imports" comment.line.double-slash.lynx
+> import Database from "./database.lynx";
+  "import" keyword.control.import.lynx
+  "Database" entity.name.type.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "./database.lynx" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> // Relative imports (the .lynx extension is required)
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Relative imports (the .lynx extension is required)" comment.line.double-slash.lynx
+> import { Player } from "./models/player.lynx";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "Player" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "./models/player.lynx" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> // Package imports, resolved by Den from the project's dependencies
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Package imports, resolved by Den from the project's dependencies" comment.line.double-slash.lynx
+> import { Connection } from "sqlite";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "Connection" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "sqlite" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> // Side-effect imports: run the module's initializers only
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Side-effect imports: run the module's initializers only" comment.line.double-slash.lynx
+> import "./initialization.lynx";
+  "import" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "./initialization.lynx" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     println("Imports are resolved by the Lynx module system.");
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Imports are resolved by the Lynx module system." string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

@@ -1,0 +1,144 @@
+> class Player
+  "class" storage.type.class.lynx
+  "Player" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     private string name;
+  "private" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     private integer health;
+  "private" storage.modifier.lynx
+  "integer" storage.type.primitive.lynx
+  "health" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     public Player(string name)
+  "public" storage.modifier.lynx
+  "Player" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         this.name = name;
+  "this" variable.language.lynx
+  "." punctuation.accessor.lynx
+  "name" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "name" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>         this.health = 100;
+  "this" variable.language.lynx
+  "." punctuation.accessor.lynx
+  "health" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "100" constant.numeric.decimal.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     public void damage(integer amount)
+  "public" storage.modifier.lynx
+  "void" storage.type.primitive.lynx
+  "damage" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "integer" storage.type.primitive.lynx
+  "amount" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         health -= amount;
+  "health" variable.other.lynx
+  "-=" keyword.operator.assignment.compound.lynx
+  "amount" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     public integer getHealth()
+  "public" storage.modifier.lynx
+  "integer" storage.type.primitive.lynx
+  "getHealth" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return health;
+  "return" keyword.control.flow.lynx
+  "health" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     public string getName()
+  "public" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "getName" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         return name;
+  "return" keyword.control.flow.lynx
+  "name" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     Player player = new Player("Steve");
+  "Player" entity.name.type.lynx
+  "player" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "Player" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Steve" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     player.damage(20);
+  "player" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "damage" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "20" constant.numeric.decimal.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     println(player.getName());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "player" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "getName" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(player.getHealth());
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "player" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "getHealth" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

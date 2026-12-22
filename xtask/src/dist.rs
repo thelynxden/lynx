@@ -14,7 +14,11 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The files every staged toolchain has, relative to its directory.
 pub fn expected_files(windows: bool) -> Vec<String> {
     let exe = if windows { ".exe" } else { "" };
-    let mut files = vec![format!("bin/lynxc{exe}"), format!("bin/den{exe}")];
+    let mut files = vec![
+        format!("bin/lynxc{exe}"),
+        format!("bin/den{exe}"),
+        format!("bin/lynx-lsp{exe}"),
+    ];
     for module in stdlib_modules() {
         files.push(format!("lib/stdlib/{module}"));
     }
@@ -84,12 +88,22 @@ pub fn dist(args: &[String]) -> Result<(), String> {
     }
 
     run(Command::new("cargo")
-        .args(["build", "--release", "--locked", "-p", "lynxc"])
+        .args([
+            "build",
+            "--release",
+            "--locked",
+            "-p",
+            "lynxc",
+            "-p",
+            "lynx_lsp",
+        ])
         .current_dir(&root))?;
-    copy(
-        &root.join("target/release").join(format!("lynxc{exe}")),
-        &stage.join("bin").join(format!("lynxc{exe}")),
-    )?;
+    for tool in ["lynxc", "lynx-lsp"] {
+        copy(
+            &root.join("target/release").join(format!("{tool}{exe}")),
+            &stage.join("bin").join(format!("{tool}{exe}")),
+        )?;
+    }
     // Den is built without cgo, so it runs on any system of its OS and architecture.
     run(Command::new("go")
         .args([
@@ -124,7 +138,7 @@ pub fn dist(args: &[String]) -> Result<(), String> {
         )?;
     }
 
-    for tool in ["lynxc", "den"] {
+    for tool in ["lynxc", "den", "lynx-lsp"] {
         sign(&stage.join("bin").join(format!("{tool}{exe}")))?;
     }
 
@@ -203,6 +217,7 @@ pub fn check(stage: &Path, windows: bool) -> Result<(), String> {
     for (tool, expected) in [
         ("lynxc", format!("lynxc {VERSION}")),
         ("den", format!("den version {VERSION}")),
+        ("lynx-lsp", format!("lynx-lsp {VERSION}")),
     ] {
         let path = stage.join("bin").join(format!("{tool}{exe}"));
         let output = Command::new(&path)
