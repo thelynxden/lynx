@@ -350,9 +350,14 @@ A first installer can be produced as soon as Phase 5 and T17.1 to T17.7 work.
 
 ## Phase 23 — Performance and a precise garbage collector
 
-- [ ] **T23.1** Benchmark suite in `tests/bench`, with equivalent C, Rust, Go, and Java programs for comparison. *Test:* results tracked per commit in CI.
-- [ ] **T23.2** Optimizations: devirtualization of `final` methods, bounds-check and null-check elimination, escape analysis with stack allocation (Architecture §3). *Test:* IR snapshots and benchmark gains.
-- [ ] **T23.3** Precise, generational garbage collector with LLVM stack maps, replacing Boehm for the LLVM backend (Architecture §6). *Test:* the full suite plus GC stress tests; pause times measured.
+- [x] **T23.1** Benchmark suite in `tests/bench`, with equivalent C, Rust, Go, and Java programs for comparison. *Test:* results tracked per commit in CI.
+  - `cargo xtask bench --compare` builds and times all six benchmarks in every language, checks that their outputs match, and with `--json` writes the results. The Linux CI job uploads them as the artifact `bench-<commit>` and adds the table to the job summary.
+- [x] **T23.2** Optimizations: devirtualization of `final` methods, bounds-check and null-check elimination, escape analysis with stack allocation (Architecture §3). *Test:* IR snapshots and benchmark gains.
+  - `crates/lynx_ir/src/opt.rs`, over the whole program. `tests/run/optimizations.lynx` covers each case, and its IR snapshot shows them. Benchmarks with the LLVM backend: `objects` went from 430 to 65 ms (its shapes live on the stack), and `collections` from 156 to 88 ms.
+- [x] **T23.3** Precise, generational garbage collector with LLVM stack maps, replacing Boehm for the LLVM backend (Architecture §6). *Test:* the full suite plus GC stress tests; pause times measured.
+  - Built with a precise heap and conservatively scanned stacks instead of stack maps, so it does not move objects (`runtime/src/lynx_gc.c`).
+  - Every language test also runs as `@llvm-gc`, collecting every 100 allocations and checking each minor collection against a full trace. `tests/run/gc.lynx` covers the write barrier, arrays, substrings, and four threads allocating at once.
+  - `LYNX_GC_STATS=1` measures pauses. On `binarytrees`, the benchmark went from 591 ms with Boehm to 232 ms, with 85 collections pausing 54 ms in all (longest 12 ms).
 
 ## Phase 24 — Self-hosting
 

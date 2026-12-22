@@ -2,7 +2,9 @@
 //!
 //! Error tests run once. Run and example tests run under every backend, in debug and release
 //! builds, which must all produce the expected output (differential testing, T18.7):
-//! `run::name@interp`, `run::name@c`, and `run::name@llvm`.
+//! `run::name@interp`, `run::name@c`, and `run::name@llvm`. `run::name@llvm-gc` runs the
+//! LLVM build again with its collector collecting every 100 allocations and checking each
+//! minor collection against a full trace (T23.3).
 //!
 //! `explain::E0103` checks the ```lynx examples of an error code's explanation (T22.3).
 
@@ -19,6 +21,8 @@ use lynx_testkit::{
 
 struct Lynxc {
     backend: &'static str,
+    /// LYNX_GC_STRESS and LYNX_GC_VERIFY (runtime/src/lynx_gc.c).
+    gc_stress: bool,
 }
 
 impl Lynxc {
@@ -51,6 +55,11 @@ impl Compiler for Lynxc {
         command.args(["run", "--backend", self.backend]);
         if mode == Mode::Release {
             command.arg("--release");
+        }
+        if self.gc_stress {
+            command
+                .env("LYNX_GC_STRESS", "100")
+                .env("LYNX_GC_VERIFY", "1");
         }
         Self::input(&mut command, source);
         let output = command
@@ -121,17 +130,26 @@ fn main() {
         .into_iter()
         .partition(|case| case.kind == TestKind::Error);
 
-    let mut all = trials(errors, Arc::new(Lynxc { backend: "c" }), "");
-    let backends: &[&'static str] = if cfg!(feature = "llvm") {
-        &["interp", "c", "llvm"]
-    } else {
-        &["interp", "c"]
+    let c = Lynxc {
+        backend: "c",
+        gc_stress: false,
     };
-    for &backend in backends {
+    let mut all = trials(errors, Arc::new(c), "");
+    let variants: &[(&'static str, &'static str, bool)] = if cfg!(feature = "llvm") {
+        &[
+            ("interp", "interp", false),
+            ("c", "c", false),
+            ("llvm", "llvm", false),
+            ("llvm", "llvm-gc", true),
+        ]
+    } else {
+        &[("interp", "interp", false), ("c", "c", false)]
+    };
+    for &(backend, name, gc_stress) in variants {
         all.extend(trials(
             programs.clone(),
-            Arc::new(Lynxc { backend }),
-            backend,
+            Arc::new(Lynxc { backend, gc_stress }),
+            name,
         ));
     }
     all.extend(codes::ALL.iter().map(|&code| {
@@ -177,7 +195,10 @@ fn check_explanation(code: ErrorCode) -> Result<(), String> {
         .join("explain")
         .join(code.code);
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    let compiler = Lynxc { backend: "c" };
+    let compiler = Lynxc {
+        backend: "c",
+        gc_stress: false,
+    };
     for (index, example) in examples.iter().enumerate() {
         let expected = parse_expectations(example)?;
         let shows_code = expected

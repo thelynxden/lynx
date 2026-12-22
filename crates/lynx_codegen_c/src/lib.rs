@@ -217,7 +217,7 @@ fn emit_class_info(out: &mut String, program: &Program) {
         };
         writeln!(
             out,
-            "static const lynx_class lx_class{id}_info = {{{{{}, {}}}, {parent}, lx_vtable{id}, {itables}, {}, sizeof(lx_class{id})}};\n",
+            "static const lynx_class lx_class{id}_info = {{{{{}, {}}}, {parent}, lx_vtable{id}, {itables}, {}, sizeof(lx_class{id}), NULL}};\n",
             c_string(&class.name),
             class.name.len(),
             tables.len()

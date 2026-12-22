@@ -135,7 +135,11 @@ Library APIs are designed for predictable costs: no hidden allocations, no hidde
 6. **Source discovery:** The compiler receives source roots, entry point, target, and options.
 7. **Front end:** Lexing, parsing, name resolution, type checking, and null checking.
 8. **Lowering:** The checked AST becomes Lynx IR. Generics are instantiated; closures, `async` functions, and exceptions are lowered.
-9. **Optimization:** Lynx-specific optimizations run on the IR (devirtualization of `final` methods, bounds-check and null-check elimination, escape analysis).
+9. **Optimization:** Lynx-specific optimizations run on the whole program's IR (`crates/lynx_ir/src/opt.rs`), and `--dump-ir` shows what they proved:
+   - **Devirtualization:** a virtual or interface call that only one method can answer, given every class in the program, becomes a direct call. This covers `final` methods and methods no subclass overrides.
+   - **Null checks:** `!!` and `== null` on a local that only ever holds a new object or `this` are removed.
+   - **Bounds checks:** `a[i]` right after the loop condition `i < a.length()`, with `i` counting up from 0 by 1, is marked `unchecked`, and the LLVM backend emits no check for it.
+   - **Escape analysis:** a new object that is never stored, returned, thrown, or passed where it may be kept (an interprocedural summary of each function's parameters), and that no variable still holds when a loop goes around, is marked `new stack`. The LLVM backend places it in the function's frame, with zeroed room in front for the collector's header.
 10. **Code generation:** The backend turns IR into object files (§4).
 11. **Linking:** Application objects, standard-library objects, the runtime, and dependencies are linked.
 12. **Output:** Den reports the resulting executable or library.
@@ -236,7 +240,7 @@ Allocation, write barriers, and stack walking are emitted directly by the compil
 | Standard library | Strings, collections, filesystem, networking, HTTP, JSON, higher-level concurrency |
 | External packages | Reusable functionality outside the standard library |
 
-The runtime is a small C library (later possibly Lynx) linked into every program, together with the Boehm garbage collector (`runtime/bdwgc`). Both are embedded in `lynxc` as source. The first build with a given C compiler compiles them (a few seconds) into a per-user cache: `LYNX_CACHE_DIR` if set, otherwise `%LOCALAPPDATA%\lynx`, `~/Library/Caches/lynx`, or `$XDG_CACHE_HOME/lynx` (`~/.cache/lynx`). Later builds only link the cached objects. Compiling with the program's own compiler avoids mixing C runtimes and object formats, for example MSVC libraries with MinGW GCC. The cache key covers the runtime's sources and the compiler, so a new `lynxc` or compiler gets a fresh build. Installers could ship prebuilt objects for the default compiler in the same layout; they do not yet. Its startup sequence:
+The runtime is a small C library (later possibly Lynx) linked into every program, together with its garbage collector (§6): its own (`runtime/src/lynx_gc.c`) in LLVM builds, the Boehm collector (`runtime/bdwgc`) in C backend builds. Both are embedded in `lynxc` as source. The first build with a given C compiler compiles them (a few seconds) into a per-user cache: `LYNX_CACHE_DIR` if set, otherwise `%LOCALAPPDATA%\lynx`, `~/Library/Caches/lynx`, or `$XDG_CACHE_HOME/lynx` (`~/.cache/lynx`). Later builds only link the cached objects. Compiling with the program's own compiler avoids mixing C runtimes and object formats, for example MSVC libraries with MinGW GCC. The cache key covers the runtime's sources and the compiler, so a new `lynxc` or compiler gets a fresh build. Installers could ship prebuilt objects for the default compiler in the same layout; they do not yet. Its startup sequence:
 
 1. Initialize the garbage collector and the executor.
 2. Run module initializers in dependency order (Specification §19.6).
@@ -245,19 +249,29 @@ The runtime is a small C library (later possibly Lynx) linked into every program
 
 ## 6. Memory management
 
-The language requires a tracing garbage collector (Specification §9). The implementation is staged:
+The language requires a tracing garbage collector (Specification §9). Each backend has its own:
 
-| Stage | Collector | Compiler support needed |
+| Backend | Collector | Compiler support needed |
 |---|---|---|
-| 1 | Boehm–Demers–Weiser conservative collector (`libgc`) | None: allocations call `GC_malloc`, and the collector scans stacks and heap conservatively. |
-| 2 | Precise, generational, moving collector owned by the Lynx runtime | Stack maps from the backend (LLVM statepoints), object layout metadata, and write barriers. |
+| C | Boehm–Demers–Weiser conservative collector (`runtime/bdwgc`) | None: allocations call `GC_malloc`, and the collector scans stacks and heap conservatively. |
+| LLVM | The runtime's own: precise heap, generational, non-moving (`runtime/src/lynx_gc.c`) | Pointer layouts for classes and arrays, write barriers, and the program's globals as roots. |
 
-Stage 1 gets a working language quickly. Stage 2 is needed for short pauses and good throughput on allocation-heavy programs; since the language never exposes object addresses, the switch does not change Lynx semantics.
+The LLVM backend's collector (T23.3):
+
+- **Heap:** small objects live in 64 KiB blocks of equal cells, one size class per block, up to 32 KiB; larger ones get a region each. Every object has an 8-byte header in front of it. A page map finds the block of any address, so a pointer into an object, such as a substring into its text, keeps the object alive. Nothing moves.
+- **Precise heap:** the backend emits, for each class and each array type, the offsets of the pointers in it (`lynx_layout`): object and array references, and strings' text. The runtime's own allocations are scanned conservatively.
+- **Generations:** marks are sticky. An object that survives a collection stays marked and is old. A minor collection marks from the roots, the remembered set, and the old runtime objects, then frees the unmarked cells of the blocks that handed out cells since the last collection. A full collection clears every mark first. One starts when the live bytes pass twice what the last one left (at least 32 MiB). A minor one starts after 8 MiB of allocation, or a quarter of the live bytes.
+- **Write barrier:** before a pointer is stored into an object's field or an array element, compiled code reads a byte of the object's header. If the object is old and not yet remembered, it calls `lynx_gc_remember` first. Objects on the stack have a zeroed header, so they are never remembered. The runtime itself stores pointers only into memory it has just allocated, or into its own conservative objects, which every minor collection scans.
+- **Roots:** each thread's stack and registers, and its runtime state, scanned conservatively; the program's globals, registered at startup; the runtime's list of starting threads.
+- **Stopping threads:** the collecting thread holds the heap lock and stops the others wherever they are. Windows uses `SuspendThread` and `GetThreadContext`; macOS and Linux use a signal whose handler waits. Compiled code needs no safepoint polls. Each thread allocates from blocks only it uses, without a lock, and those blocks are not swept while it does, so a thread stopped halfway through an allocation is safe. While threads are stopped, the collector takes memory only from the operating system, since a stopped thread may hold `malloc`'s lock.
+- **Checks:** `LYNX_GC_STRESS=N` collects every N allocations. `LYNX_GC_VERIFY=1` repeats each minor collection's marking as a full trace and stops the program if it finds a live object left unmarked, a pointer stored without the barrier. `LYNX_GC_STATS=1` prints the number of collections, the pause times, and the heap size at exit. The language tests run every program a fourth time, as `@llvm-gc`, with `LYNX_GC_STRESS=100` and `LYNX_GC_VERIFY=1`.
+
+Stacks are scanned conservatively instead of through LLVM stack maps, so the collector cannot move objects. Stack maps would allow compaction later; the language never exposes object addresses, so that would not change Lynx semantics.
 
 Independent of the collector:
 
 - Structs, primitives, and enums never allocate unless boxed to an interface type.
-- Escape analysis lets the compiler place non-escaping objects on the stack.
+- Escape analysis places objects that never escape on the stack (LLVM builds, §3).
 - `Closeable` with try-with-resources gives deterministic cleanup of non-memory resources.
 
 ## 7. Storage model

@@ -11,7 +11,7 @@ This document lists what Lynx is written in, the tools each part needs, and how 
 |---|---|---|
 | `lynxc`, the compiler | Rust | Enums and exhaustive `match` model syntax trees and IR directly. Fast native binary. `inkwell` gives a direct path to LLVM. |
 | Runtime (startup, GC glue, exceptions) | C | Linked into every Lynx program, so it must compile with every platform's C compiler and match the C backend's output. |
-| Garbage collector, stage 1 | C (Boehm GC, vendored) | Proven conservative collector that works on all three platforms. |
+| Garbage collectors | C: the runtime's own (`runtime/src/lynx_gc.c`) for LLVM builds, Boehm GC (vendored) for C backend builds | The runtime's own is precise and generational, using the layouts and write barriers the LLVM backend emits (Architecture §6). Boehm is a proven conservative collector that needs nothing from generated C. |
 | Standard library | Lynx | The language's own libraries, built on a few runtime functions. |
 | Den, the package manager | Go | Mostly networking, archives, hashing, and running processes, which Go's standard library covers. One static binary per platform, easy cross-compilation, fast builds. |
 | Release tooling (`xtask`) | Rust | Builds everything and stages the release directory; one command on every OS. |
@@ -184,7 +184,7 @@ Den reads `lynx.yaml`, so the compiler needs no YAML library.
 
 | Library | Used for |
 |---|---|
-| Boehm GC (`bdwgc`) | Garbage collection, stage 1. A git submodule at `runtime/bdwgc`, pinned to a release tag, so every platform uses the same version. `lynx_runtime_build` embeds its sources in `lynxc`, and the driver builds it from the single-file `extra/gc.c` with the program's own C compiler (no CMake needed), once per compiler, with `NO_MSGBOX_ON_ERROR` (fatal errors go to stderr), `NO_EXECUTE_PERMISSION` (macOS on Apple silicon refuses executable heap pages), and `GC_THREADS` (lynx:threading); see Architecture §5. With threads the collector needs atomic operations: Clang and GCC builds use their builtins (`GC_BUILTIN_ATOMIC`), and MSVC builds use `runtime/msvc/atomic_ops.h`, a small header on `_Interlocked` intrinsics, instead of the libatomic_ops library. |
+| Boehm GC (`bdwgc`) | Garbage collection in C backend builds. A git submodule at `runtime/bdwgc`, pinned to a release tag, so every platform uses the same version. `lynx_runtime_build` embeds its sources in `lynxc`, and the driver builds it from the single-file `extra/gc.c` with the program's own C compiler (no CMake needed), once per compiler, with `NO_MSGBOX_ON_ERROR` (fatal errors go to stderr), `NO_EXECUTE_PERMISSION` (macOS on Apple silicon refuses executable heap pages), and `GC_THREADS` (lynx:threading); see Architecture §5. With threads the collector needs atomic operations: Clang and GCC builds use their builtins (`GC_BUILTIN_ATOMIC`), and MSVC builds use `runtime/msvc/atomic_ops.h`, a small header on `_Interlocked` intrinsics, instead of the libatomic_ops library. |
 
 ## 5. Repository layout
 

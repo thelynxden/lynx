@@ -1,0 +1,153 @@
+// T23.3: the collector of LLVM builds (runtime/src/lynx_gc.c). Each check fails if the
+// collector frees something still in use; `@llvm-gc` runs it collecting every 100
+// allocations, checking each minor collection against a full trace.
+import { List } from "lynx:collections";
+import { Thread } from "lynx:threading";
+
+struct Tag
+{
+    integer id;
+    string name;
+}
+
+class Node
+{
+    public Node? left;
+    public Node? right;
+    public integer value;
+    public Tag tag;
+    public string? note;
+
+    public Node(integer value)
+    {
+        this.value = value;
+        this.tag = Tag { id: value, name: "n" + value };
+    }
+}
+
+Node? kept = null;
+
+Node tree(integer depth)
+{
+    Node node = new Node(depth);
+    if (depth > 0)
+    {
+        node.left = tree(depth - 1);
+        node.right = tree(depth - 1);
+    }
+    return node;
+}
+
+integer count(Node? node)
+{
+    if (node == null)
+    {
+        return 0;
+    }
+    return 1 + count(node.left) + count(node.right);
+}
+
+string garbage(integer n)
+{
+    string text = "";
+    for (integer i = 0; i < n; i++)
+    {
+        text = text + i;
+    }
+    return text;
+}
+
+void main()
+{
+    // Old objects given new ones: the write barrier keeps them.
+    List<Node> old = new List<Node>();
+    for (integer i = 0; i < 200; i++)
+    {
+        old.add(new Node(i));
+    }
+    garbage(3000);
+    for (integer round = 0; round < 20; round++)
+    {
+        for (integer i = 0; i < 200; i++)
+        {
+            Node node = old.get(i);
+            node.left = new Node(round * 1000 + i);
+            node.note = "round " + round;
+            node.tag = Tag { id: round, name: "tag " + round + "/" + i };
+        }
+        garbage(200);
+    }
+    long sum = 0;
+    integer notes = 0;
+    for (Node node : old)
+    {
+        sum += node.left!!.value + node.tag.name.length();
+        if (node.note == "round 19")
+        {
+            notes++;
+        }
+    }
+    println("barrier: " + sum + " " + notes);
+
+    // A global and array elements set after the containers got old.
+    Node?[] slots = new Node?[64];
+    for (integer i = 0; i < 64; i++)
+    {
+        slots[i] = new Node(i);
+    }
+    garbage(2000);
+    for (integer i = 0; i < 64; i++)
+    {
+        slots[i] = new Node(i * 2);
+        kept = new Node(i);
+        garbage(20);
+    }
+    integer total = 0;
+    for (Node? node : slots)
+    {
+        total += node!!.value;
+    }
+    println("arrays: " + total + " " + kept!!.tag.name);
+
+    // Large and medium arrays, and text kept alive only by a substring of it.
+    long[] big = new long[100000];
+    string[] words = new string[1000];
+    for (integer i = 0; i < 1000; i++)
+    {
+        string line = "word-" + i + "-" + garbage(5);
+        words[i] = line.substring(0, 5 + line.substring(5, line.length()).indexOf("-"));
+    }
+    garbage(3000);
+    big[99999] = 7;
+    println("large: " + big[99999] + " " + words[999] + " " + words[0]);
+
+    // Trees built on several threads at once, while the main thread allocates too.
+    List<Thread> threads = new List<Thread>();
+    List<Node> roots = new List<Node>();
+    for (integer t = 0; t < 4; t++)
+    {
+        roots.add(new Node(0));
+    }
+    for (integer t = 0; t < 4; t++)
+    {
+        Node root = roots.get(t);
+        threads.add(Thread.start(() ->
+        {
+            for (integer i = 0; i < 20; i++)
+            {
+                root.left = tree(8);
+            }
+        }));
+    }
+    garbage(3000);
+    for (Thread thread : threads)
+    {
+        thread.join();
+    }
+    integer nodes = 0;
+    for (Node root : roots)
+    {
+        nodes += count(root);
+    }
+    println("threads: " + nodes);
+}

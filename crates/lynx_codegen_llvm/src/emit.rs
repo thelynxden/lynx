@@ -31,6 +31,9 @@ const RUNTIME: &[(&str, C, &[C])] = &[
     ("lynx_new", C::Ptr, &[C::Ptr]),
     ("lynx_init_object", C::Void, &[C::Ptr, C::Ptr]),
     ("lynx_new_array", C::Ptr, &[C::I32, C::I64]),
+    ("lynx_new_array_of", C::Ptr, &[C::I32, C::I64, C::Ptr]),
+    ("lynx_gc_remember", C::Void, &[C::Ptr]),
+    ("lynx_gc_add_roots", C::Void, &[C::Ptr, C::I64]),
     ("lynx_args", C::Ptr, &[C::I32, C::Ptr]),
     ("lynx_object_to_string", C::Str, &[C::Ptr]),
     ("lynx_identity_hash", C::I32, &[C::Ptr]),
@@ -95,6 +98,9 @@ const NOTHROW: &[&str] = &[
 const ARRAY_HEADER: u64 = 16;
 /// Bytes of an object's header (`sizeof(lynx_object)`).
 const OBJECT_HEADER: u64 = 16;
+/// Where the write barrier finds an object's `barrier` byte: in the collector's header,
+/// just before the object (runtime/src/lynx_gc.c, `gc_header`).
+const BARRIER_OFFSET: i64 = -6;
 
 pub fn emit(program: &Program, target: &Target, sources: Option<&Sources>) -> Result<String> {
     let mut g = Gen {
@@ -194,6 +200,53 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// The byte offsets of the pointers in a value of `ty` placed at `base`, for the
+    /// collector (runtime/src/lynx_gc.c): object and array references, and strings' text.
+    fn pointers(&self, ty: Type, base: u64, out: &mut Vec<u64>) {
+        match ty {
+            Type::Object | Type::Array(_) | Type::Str => out.push(base),
+            Type::Struct(id) => {
+                let mut offset: u64 = 0;
+                for field in &self.p.structs[id.0 as usize].fields {
+                    let (size, align) = self.layout(field.ty);
+                    offset = offset.next_multiple_of(align);
+                    self.pointers(field.ty, base + offset, out);
+                    offset += size;
+                }
+            }
+            Type::Option(id) => {
+                let value = self.p.option_value(id);
+                let (_, align) = self.layout(value);
+                self.pointers(value, base + 1u64.next_multiple_of(align), out);
+            }
+            _ => {}
+        }
+    }
+
+    fn has_pointers(&self, ty: Type) -> bool {
+        let mut out = Vec::new();
+        self.pointers(ty, 0, &mut out);
+        !out.is_empty()
+    }
+
+    /// A `%lynx.layout` constant named `name`: `size` bytes, pointers at `offsets`.
+    fn layout_constant(out: &mut String, name: &str, size: u64, offsets: &[u64]) {
+        let list: Vec<String> = offsets.iter().map(|o| format!("i32 {o}")).collect();
+        writeln!(
+            out,
+            "{name}.offsets = private unnamed_addr constant [{} x i32] [{}]",
+            offsets.len(),
+            list.join(", ")
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "{name} = private unnamed_addr constant %lynx.layout {{ i32 {size}, i32 {}, ptr {name}.offsets }}",
+            offsets.len()
+        )
+        .unwrap();
+    }
+
     /// The default value of a type, as an LLVM constant (without its type).
     fn default(&self, ty: Type) -> String {
         match ty {
@@ -290,7 +343,8 @@ impl<'a> Gen<'a> {
         let mut out = String::new();
         out.push_str("%lynx.str = type { ptr, i64 }\n");
         out.push_str("%lynx.object = type { ptr, i32 }\n");
-        out.push_str("%lynx.class = type { %lynx.str, ptr, ptr, ptr, i32, i64 }\n");
+        out.push_str("%lynx.class = type { %lynx.str, ptr, ptr, ptr, i32, i64, ptr }\n");
+        out.push_str("%lynx.layout = type { i32, i32, ptr }\n");
         out.push_str("%lynx.itable = type { i32, ptr }\n");
         for (id, def) in self.p.structs.iter().enumerate() {
             let fields: Vec<String> = def.fields.iter().map(|f| self.ty(f.ty)).collect();
@@ -316,6 +370,15 @@ impl<'a> Gen<'a> {
             .unwrap();
         }
         out.push_str("@lynx.empty = private unnamed_addr constant [1 x i8] zeroinitializer\n");
+        // Where arrays' elements hold pointers (lynx_new_array_of).
+        for (id, &element) in self.p.arrays.iter().enumerate() {
+            let mut offsets = Vec::new();
+            self.pointers(element, 0, &mut offsets);
+            if !offsets.is_empty() {
+                let (size, _) = self.layout(element);
+                Self::layout_constant(&mut out, &format!("@lay.a{id}"), size, &offsets);
+            }
+        }
         for global in &self.p.globals {
             let init = match &global.init {
                 Some(value) => {
@@ -430,13 +493,28 @@ impl<'a> Gen<'a> {
             let mut parts = vec![(OBJECT_HEADER, 8)];
             parts.extend(class.fields.iter().map(|f| self.layout(f.ty)));
             let (size, _) = compound(&parts);
+            // The fields that hold pointers, for the collector.
+            let mut offsets = Vec::new();
+            let mut offset = OBJECT_HEADER;
+            for field in &class.fields {
+                let (field_size, align) = self.layout(field.ty);
+                offset = offset.next_multiple_of(align);
+                self.pointers(field.ty, offset, &mut offsets);
+                offset += field_size;
+            }
+            let layout = if offsets.is_empty() {
+                "null".to_string()
+            } else {
+                Self::layout_constant(&mut out, &format!("@lay.c{id}"), size, &offsets);
+                format!("@lay.c{id}")
+            };
             let name = self.string(class.name.as_bytes());
             let parent = class
                 .parent
                 .map_or_else(|| "null".to_string(), |p| format!("@class{}", p.0));
             writeln!(
                 out,
-                "@class{id} = internal constant %lynx.class {{ %lynx.str {{ ptr {name}, i64 {} }}, ptr {parent}, ptr @vt{id}, ptr {itables}, i32 {}, i64 {size} }}",
+                "@class{id} = internal constant %lynx.class {{ %lynx.str {{ ptr {name}, i64 {} }}, ptr {parent}, ptr @vt{id}, ptr {itables}, i32 {}, i64 {size}, ptr {layout} }}",
                 class.name.len(),
                 tables.len()
             )
@@ -494,6 +572,17 @@ impl<'a> Gen<'a> {
         let mut fg = FnGen::synthetic(self);
         let program = fg.g.p;
         let handler = program.uncaught.map(|_| "top".to_string());
+        // The globals that hold pointers are roots for the collector.
+        fg.unwind = None;
+        for global in &program.globals {
+            if fg.g.has_pointers(global.ty) {
+                let (size, _) = fg.g.layout(global.ty);
+                fg.runtime_call(
+                    "lynx_gc_add_roots",
+                    &[(C::Ptr, quote(&global.symbol)), (C::I64, size.to_string())],
+                )?;
+            }
+        }
         let args = match &program.entry {
             Some(entry) if entry.takes_args => {
                 fg.unwind = None;
@@ -1051,6 +1140,32 @@ impl<'g, 'a> FnGen<'g, 'a> {
         Ok(())
     }
 
+    /// The collector's write barrier, before a pointer is stored into `object`: an old
+    /// object that is not remembered yet (its header's byte `BARRIER_OFFSET` is set) goes
+    /// into the remembered set first. Objects on the stack have a zeroed header room.
+    fn barrier(&mut self, object: &str) -> Result<()> {
+        let (byte, flag, old) = (self.tmp(), self.tmp(), self.tmp());
+        self.line(&format!(
+            "{byte} = getelementptr i8, ptr {object}, i64 {BARRIER_OFFSET}"
+        ));
+        self.line(&format!("{flag} = load i8, ptr {byte}"));
+        self.line(&format!("{old} = icmp ne i8 {flag}, 0"));
+        self.intrinsic("llvm.expect.i1", "declare i1 @llvm.expect.i1(i1, i1)");
+        let expected = self.tmp();
+        self.line(&format!(
+            "{expected} = call i1 @llvm.expect.i1(i1 {old}, i1 false)"
+        ));
+        let (remember, stored) = (self.label(), self.label());
+        self.line(&format!(
+            "br i1 {expected}, label %{remember}, label %{stored}"
+        ));
+        self.start(&remember);
+        self.runtime_call("lynx_gc_remember", &[(C::Ptr, object.to_string())])?;
+        self.line(&format!("br label %{stored}"));
+        self.start(&stored);
+        Ok(())
+    }
+
     fn int_cast(&mut self, value: &str, from: Type, to: Type) -> String {
         let (wf, wt) = (width(from), width(to));
         let (tf, tt) = (self.g.ty(from), self.g.ty(to));
@@ -1469,6 +1584,9 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 src,
             } => {
                 let o = self.get(*object);
+                if self.g.has_pointers(self.ty(*src)) {
+                    self.barrier(&o)?;
+                }
                 let fty = self.g.ty(self.ty(*src));
                 let v = self.get(*src);
                 let p = self.tmp();
@@ -1609,10 +1727,18 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 let Type::Array(id) = self.ty(*dst) else {
                     unreachable!("validated: array")
                 };
-                let (size, _) = self.g.layout(self.g.p.element(id));
+                let element = self.g.p.element(id);
+                let (size, _) = self.g.layout(element);
+                let layout = if self.g.has_pointers(element) {
+                    format!("@lay.a{}", id.0)
+                } else {
+                    "null".to_string()
+                };
                 let n = self.get(*len);
-                let r = self
-                    .runtime_call("lynx_new_array", &[(C::I32, n), (C::I64, size.to_string())])?;
+                let r = self.runtime_call(
+                    "lynx_new_array_of",
+                    &[(C::I32, n), (C::I64, size.to_string()), (C::Ptr, layout)],
+                )?;
                 self.set(*dst, &r.expect("an array"));
             }
             Inst::ArrayGet { dst, array, index } => {
@@ -1625,6 +1751,10 @@ impl<'g, 'a> FnGen<'g, 'a> {
             Inst::ArraySet { array, index, src } => {
                 let ety = self.g.ty(self.ty(*src));
                 let p = self.element(*array, *index)?;
+                if self.g.has_pointers(self.ty(*src)) {
+                    let a = self.get(*array);
+                    self.barrier(&a)?;
+                }
                 let v = self.get(*src);
                 self.line(&format!("store {ety} {v}, ptr {p}"));
             }

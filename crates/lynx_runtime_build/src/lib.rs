@@ -8,6 +8,9 @@ pub const LYNX_H: &str = include_str!("../../../runtime/include/lynx.h");
 /// `runtime/src/lynx_runtime.c`.
 pub const RUNTIME_C: &str = include_str!("../../../runtime/src/lynx_runtime.c");
 
+/// `runtime/src/lynx_gc.c`: the collector of LLVM builds, which the runtime includes.
+pub const GC_C: &str = include_str!("../../../runtime/src/lynx_gc.c");
+
 /// `runtime/msvc/atomic_ops.h`: the atomic operations the collector needs with threads,
 /// for MSVC, which has no `__atomic` builtins.
 pub const MSVC_ATOMIC_OPS_H: &str = include_str!("../../../runtime/msvc/atomic_ops.h");

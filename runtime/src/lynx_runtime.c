@@ -5,13 +5,18 @@
  * Its observable behaviour must match the IR interpreter (crates/lynx_ir/src/interp.rs):
  * the run tests execute every program through both and compare the output.
  *
- * Memory comes from the Boehm-Demers-Weiser garbage collector (runtime/bdwgc), which finds
- * pointers conservatively in the stack, registers, globals, and heap objects.
+ * Memory comes from a garbage collector: in LLVM builds (LYNX_GC), the runtime's own,
+ * precise and generational (lynx_gc.c); in C backend builds, the Boehm-Demers-Weiser
+ * collector (runtime/bdwgc), which finds pointers conservatively everywhere.
  */
 /* POSIX functions (files and directories), which -std=c11 hides otherwise. On Windows,
  * the standard C functions without the CRT's `_s` variants' deprecation warnings. */
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L
+#if defined(LYNX_GC) && defined(__linux__)
+/* MAP_ANONYMOUS, for the collector's memory. */
+#define _DEFAULT_SOURCE
+#endif
 #if defined(__APPLE__)
 /* POSIX alone hides macOS's own socket options, such as SO_NOSIGPIPE. */
 #define _DARWIN_C_SOURCE
@@ -26,12 +31,14 @@
 
 #include "lynx.h"
 
+#if !defined(LYNX_GC)
 /* Threads (lynx:threading) register with the collector themselves. */
 #ifndef GC_THREADS
 #define GC_THREADS
 #endif
 #define GC_NO_THREAD_REDIRECTS
 #include "gc.h"
+#endif
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -79,7 +86,7 @@
 
 /* Each thread's own state (Specification 21.3).
  * Exceptions, stack traces, the status of platform calls, and the event loop belong to a
- * thread. The state is uncollectable memory, which the collector scans for the objects it
+ * thread. The state is memory outside the heap that the collector scans for the objects it
  * refers to, and is freed when the thread ends. */
 
 #define LYNX_TRACE_MAX 4096
@@ -100,17 +107,30 @@ typedef struct lynx_thread_state {
     const char *trace[LYNX_TRACE_MAX];
 } lynx_thread_state;
 
+LYNX_NORETURN static void lynx_fatal(const char *message);
+
+#if defined(LYNX_GC)
+#include "lynx_gc.c"
+#endif
+
 static LYNX_THREAD_LOCAL lynx_thread_state *lynx_state = NULL;
 
 static lynx_thread_state *lynx_this_thread(void) {
     lynx_thread_state *state = lynx_state;
     if (state == NULL) {
+#if defined(LYNX_GC)
+        state = (lynx_thread_state *)calloc(1, sizeof(lynx_thread_state));
+#else
         state = (lynx_thread_state *)GC_MALLOC_UNCOLLECTABLE(sizeof(lynx_thread_state));
+#endif
         if (state == NULL) {
             fputs("Fatal error: out of memory\n", stderr);
             exit(1);
         }
         state->status_text.data = "";
+#if defined(LYNX_GC)
+        gc_thread_state(state, sizeof(lynx_thread_state));
+#endif
         lynx_state = state;
     }
     return state;
@@ -161,6 +181,16 @@ void lynx_unreachable(void) { lynx_fatal("Internal error: reached unreachable co
 
 void lynx_null_exception(void) { lynx_raise_text(LYNX_NULL, "the value is null"); }
 
+#if defined(LYNX_GC)
+static char *lynx_alloc(size_t size) { return (char *)gc_alloc(size, GC_ATOMIC, NULL); }
+
+void *lynx_alloc_object(size_t size) { return gc_alloc(size, GC_CONSERVATIVE, NULL); }
+
+int64_t lynx_heap_size(void) { return (int64_t)gc_heap; }
+
+/* Memory without pointers (mutexes, atomic cells). */
+static void *lynx_alloc_atomic(size_t size) { return gc_alloc(size, GC_ATOMIC, NULL); }
+#else
 /* Memory for string bytes: the collector does not scan it for pointers. */
 static char *lynx_alloc(size_t size) {
     char *memory = (char *)GC_MALLOC_ATOMIC(size == 0 ? 1 : size);
@@ -180,6 +210,21 @@ void *lynx_alloc_object(size_t size) {
 
 int64_t lynx_heap_size(void) { return (int64_t)GC_get_heap_size(); }
 
+static void *lynx_alloc_atomic(size_t size) {
+    void *memory = GC_MALLOC_ATOMIC(size);
+    if (memory == NULL) lynx_fatal("Fatal error: out of memory");
+    return memory;
+}
+
+void lynx_gc_remember(void *object) { (void)object; }
+
+/* Boehm scans the executable's data itself. */
+void lynx_gc_add_roots(void *start, int64_t size) {
+    (void)start;
+    (void)size;
+}
+#endif
+
 LYNX_NORETURN static void lynx_out_of_memory(void) { lynx_fatal("Fatal error: out of memory"); }
 
 static int32_t lynx_next_hash = 1;
@@ -197,7 +242,11 @@ void lynx_init_object(void *memory, const lynx_class *klass) {
 }
 
 void *lynx_new(const lynx_class *klass) {
+#if defined(LYNX_GC)
+    lynx_object *object = (lynx_object *)gc_alloc(klass->size, GC_OBJECT, klass);
+#else
     lynx_object *object = (lynx_object *)lynx_alloc_object(klass->size);
+#endif
     object->klass = klass;
     /* Numbers are handed out atomically: objects are made on every thread. */
 #if defined(_WIN32)
@@ -630,6 +679,21 @@ lynx_array *lynx_new_array(int32_t length, size_t element_size) {
     lynx_array *array =
         (lynx_array *)lynx_alloc_object(sizeof(lynx_array) + (size_t)length * element_size);
     array->length = length;
+    return array;
+}
+
+lynx_array *lynx_new_array_of(int32_t length, size_t element_size, const lynx_layout *layout) {
+    if (length < 0) return lynx_new_array(length, element_size);
+    size_t size = sizeof(lynx_array) + (size_t)length * element_size;
+#if defined(LYNX_GC)
+    lynx_array *array = (lynx_array *)(layout == NULL ? gc_alloc(size, GC_ATOMIC, NULL)
+                                                      : gc_alloc(size, GC_ARRAY, layout));
+#else
+    lynx_array *array = (lynx_array *)(layout == NULL ? lynx_alloc_atomic(size)
+                                                      : lynx_alloc_object(size));
+#endif
+    array->length = length;
+    array->layout = layout;
     return array;
 }
 
@@ -1457,9 +1521,13 @@ typedef struct lynx_thread_handle {
 static lynx_thread_handle *lynx_running = NULL;
 
 static void lynx_thread_body(lynx_thread_handle *handle) {
+#if defined(LYNX_GC)
+    gc_register_thread(&handle);
+#else
     struct GC_stack_base base;
     GC_get_stack_base(&base);
     GC_register_my_thread(&base);
+#endif
     lynx_run_thread(handle->thread);
     LYNX_LOCK();
     for (lynx_thread_handle **link = &lynx_running; *link != NULL; link = &(*link)->next) {
@@ -1471,8 +1539,14 @@ static void lynx_thread_body(lynx_thread_handle *handle) {
     LYNX_UNLOCK();
     lynx_thread_state *state = lynx_state;
     lynx_state = NULL;
+#if defined(LYNX_GC)
+    gc_thread_state(NULL, 0);
+    free(state);
+    gc_unregister_thread();
+#else
     if (state != NULL) GC_FREE(state);
     GC_unregister_my_thread();
+#endif
 }
 
 #if defined(_WIN32)
@@ -1488,8 +1562,7 @@ static void *lynx_thread_entry(void *handle) {
 #endif
 
 void *lynx_thread_start(void *thread) {
-    lynx_thread_handle *handle = (lynx_thread_handle *)GC_MALLOC(sizeof(lynx_thread_handle));
-    if (handle == NULL) lynx_out_of_memory();
+    lynx_thread_handle *handle = (lynx_thread_handle *)lynx_alloc_object(sizeof(lynx_thread_handle));
     handle->thread = thread;
     LYNX_LOCK();
     handle->next = lynx_running;
@@ -1528,11 +1601,11 @@ void lynx_thread_join(void *handle_object) {
 /* Mutexes are not reentrant: a thread that locks one it holds waits forever. */
 void *lynx_mutex_new(void) {
 #if defined(_WIN32)
-    SRWLOCK *mutex = (SRWLOCK *)GC_MALLOC_ATOMIC(sizeof(SRWLOCK));
+    SRWLOCK *mutex = (SRWLOCK *)lynx_alloc_atomic(sizeof(SRWLOCK));
     if (mutex == NULL) lynx_out_of_memory();
     InitializeSRWLock(mutex);
 #else
-    pthread_mutex_t *mutex = (pthread_mutex_t *)GC_MALLOC_ATOMIC(sizeof(pthread_mutex_t));
+    pthread_mutex_t *mutex = (pthread_mutex_t *)lynx_alloc_atomic(sizeof(pthread_mutex_t));
     if (mutex == NULL) lynx_out_of_memory();
     pthread_mutex_init(mutex, NULL);
 #endif
@@ -1566,8 +1639,7 @@ bool lynx_mutex_try_lock(void *mutex) {
 /* An atomic cell: one 64-bit integer, read and changed with sequentially consistent
  * operations. */
 void *lynx_atomic_new(int64_t value) {
-    int64_t *cell = (int64_t *)GC_MALLOC_ATOMIC(sizeof(int64_t));
-    if (cell == NULL) lynx_out_of_memory();
+    int64_t *cell = (int64_t *)lynx_alloc_atomic(sizeof(int64_t));
     *cell = value;
     return cell;
 }
@@ -2229,11 +2301,16 @@ int64_t lynx_net_poll(int64_t timeout) {
 #endif
 
 int main(int argc, char **argv) {
+#if defined(LYNX_GC)
+    gc_init(&argc);
+    lynx_gc_add_roots(&lynx_running, sizeof lynx_running);
+#else
     /* Substrings point into the middle of their text, which must keep it alive. */
     GC_set_all_interior_pointers(1);
     GC_INIT();
     /* Threads that lynx:threading starts register themselves. */
     GC_allow_register_threads();
+#endif
 #if defined(_WIN32)
     /* Same bytes on every platform: no "\n" to "\r\n" translation, UTF-8 console output. */
     _setmode(_fileno(stdout), _O_BINARY);

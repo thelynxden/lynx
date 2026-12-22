@@ -31,8 +31,9 @@ fn main() {
         build.flag("-std=c11");
     }
     build.compile("lynx_runtime");
-    // The same with the LLVM backend's zero-cost exceptions (T18.4).
+    // The same with the LLVM backend's zero-cost exceptions (T18.4) and collector (T23.3).
     build.define("LYNX_UNWIND", None);
+    build.define("LYNX_GC", None);
     build.compile("lynx_runtime_unwind");
 
     // The collector is built from `extra/gc.c`, which includes the other sources.
@@ -51,6 +52,7 @@ fn main() {
     for text in [
         std::fs::read(runtime.join("include/lynx.h")).unwrap(),
         std::fs::read(runtime.join("src/lynx_runtime.c")).unwrap(),
+        std::fs::read(runtime.join("src/lynx_gc.c")).unwrap(),
         std::fs::read(runtime.join("msvc/atomic_ops.h")).unwrap(),
     ] {
         hash.write(&text);

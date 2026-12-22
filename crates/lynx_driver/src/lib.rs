@@ -824,6 +824,7 @@ pub fn write_runtime_sources(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir.join("include"))?;
     std::fs::write(dir.join("include/lynx.h"), lynx_runtime_build::LYNX_H)?;
     std::fs::write(dir.join("lynx_runtime.c"), lynx_runtime_build::RUNTIME_C)?;
+    std::fs::write(dir.join("lynx_gc.c"), lynx_runtime_build::GC_C)?;
     std::fs::create_dir_all(dir.join("msvc"))?;
     std::fs::write(
         dir.join("msvc/atomic_ops.h"),
@@ -895,17 +896,18 @@ pub fn runtime_objects(compiler: &CCompiler) -> Result<Vec<PathBuf>, BuildError>
     runtime_objects_for(compiler, false)
 }
 
-/// The runtime for the C backend (`unwind == false`: `setjmp` exceptions) or the LLVM
-/// backend (`unwind == true`: zero-cost exceptions, built with `LYNX_UNWIND`).
+/// The runtime for the C backend (`unwind == false`: `setjmp` exceptions and the Boehm
+/// collector) or the LLVM backend (`unwind == true`: zero-cost exceptions and the runtime's
+/// own collector, built with `LYNX_UNWIND` and `LYNX_GC`).
 pub fn runtime_objects_for(compiler: &CCompiler, unwind: bool) -> Result<Vec<PathBuf>, BuildError> {
     let extension = match compiler.flavor {
         Flavor::Gnu => "o",
         Flavor::Msvc => "obj",
     };
-    let names = [
-        format!("lynx_runtime.{extension}"),
-        format!("gc.{extension}"),
-    ];
+    let mut names = vec![format!("lynx_runtime.{extension}")];
+    if !unwind {
+        names.push(format!("gc.{extension}"));
+    }
     let key = fnv(&[
         lynx_runtime_build::RUNTIME_HASH.as_bytes(),
         compiler.program.to_string_lossy().as_bytes(),
@@ -940,10 +942,10 @@ pub fn runtime_objects_for(compiler: &CCompiler, unwind: bool) -> Result<Vec<Pat
         let out = staging.join("out");
         write_runtime_sources(&sources)?;
         std::fs::create_dir_all(&out)?;
-        let units = [
-            ("lynx_runtime.c", true, &names[0]),
-            ("bdwgc/extra/gc.c", false, &names[1]),
-        ];
+        let mut units = vec![("lynx_runtime.c", true, &names[0])];
+        if !unwind {
+            units.push(("bdwgc/extra/gc.c", false, &names[1]));
+        }
         for (source, is_runtime, object) in units {
             let mut command = compiler.command();
             command.current_dir(&sources);
@@ -959,7 +961,7 @@ pub fn runtime_objects_for(compiler: &CCompiler, unwind: bool) -> Result<Vec<Pat
                     }
                     if unwind {
                         // Exceptions unwind through the runtime's frames.
-                        command.args(["-DLYNX_UNWIND", "-funwind-tables"]);
+                        command.args(["-DLYNX_UNWIND", "-DLYNX_GC", "-funwind-tables"]);
                     }
                     command.args(GC_DEFINES.map(|d| format!("-D{d}")));
                     // The collector's atomic operations from the compiler's builtins.
@@ -973,7 +975,7 @@ pub fn runtime_objects_for(compiler: &CCompiler, unwind: bool) -> Result<Vec<Pat
                     }
                     command.args(["/nologo", "/c", "/O2", "/w"]);
                     if unwind {
-                        command.arg("/DLYNX_UNWIND");
+                        command.args(["/DLYNX_UNWIND", "/DLYNX_GC"]);
                     }
                     command.args(GC_DEFINES.map(|d| format!("/D{d}")));
                     // MSVC has no `__atomic` builtins: the collector's atomic operations

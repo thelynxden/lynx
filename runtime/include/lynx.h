@@ -50,6 +50,14 @@ typedef struct lynx_itable {
     const lynx_fn *methods;
 } lynx_itable;
 
+/* Where the pointers are in a value, for the collector of LLVM builds: `count` byte
+ * offsets into it, and its `size` (an array element's). Strings count by their text. */
+typedef struct lynx_layout {
+    int32_t size;
+    int32_t count;
+    const int32_t *offsets;
+} lynx_layout;
+
 /* Runtime type information, one per class. */
 typedef struct lynx_class {
     lynx_str name;
@@ -59,6 +67,9 @@ typedef struct lynx_class {
     const lynx_itable *itables;
     int32_t itable_count;
     size_t size;
+    /* The fields that hold pointers, from the object's start; NULL when none do (and in C
+     * backend builds, whose collector finds pointers by itself). */
+    const lynx_layout *layout;
 } lynx_class;
 
 typedef struct lynx_object {
@@ -85,14 +96,22 @@ bool lynx_is_interface(void *object, int32_t interface);
 
 typedef struct lynx_array {
     int32_t length;
-    /* Keeps the elements 16-byte aligned, like any allocation. */
-    int32_t padding[3];
+    int32_t padding;
+    /* The elements' pointers (lynx_new_array_of); NULL for an array the runtime made. */
+    const lynx_layout *layout;
 } lynx_array;
 
 #define LYNX_ARRAY_DATA(array) ((void *)((lynx_array *)(array) + 1))
 
-/* A new array of zeroed elements. */
+/* A new array of zeroed elements, which the collector scans conservatively. */
 lynx_array *lynx_new_array(int32_t length, size_t element_size);
+/* The same, with the elements' pointers given: NULL when they hold none. */
+lynx_array *lynx_new_array_of(int32_t length, size_t element_size, const lynx_layout *layout);
+/* The write barrier's slow path (LLVM builds): `object` is old and about to have a pointer
+ * stored into it. */
+void lynx_gc_remember(void *object);
+/* Memory outside the heap that holds pointers into it: the program's globals. */
+void lynx_gc_add_roots(void *start, int64_t size);
 LYNX_NORETURN void lynx_index_out_of_bounds(int32_t index, int32_t length);
 /* The command-line arguments after the program name, as a `string[]`. */
 lynx_array *lynx_args(int argc, char **argv);
