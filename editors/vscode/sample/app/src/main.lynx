@@ -1,0 +1,12 @@
+// A Den project for trying the extension: debugging builds the project's program, and
+// go to definition follows imports into other modules.
+import { greet } from "./greeting.lynx";
+
+void main()
+{
+    string[] names = ["Lynx", "Den"];
+    for (string name : names)
+    {
+        println(greet(name));
+    }
+}

@@ -2,3 +2,5 @@ test/**
 node_modules/vscode-oniguruma/**
 node_modules/vscode-textmate/**
 .gitignore
+sample/**
+.vscode-test/**

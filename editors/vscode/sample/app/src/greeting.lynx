@@ -1,0 +1,5 @@
+export string greet(string who)
+{
+    string message = "Hello, " + who + "!";
+    return message;
+}

@@ -1142,7 +1142,22 @@ fn build_llvm(
                 "cannot link for {target}; its C libraries may not be installed (on Windows, the MSVC build tools for the target's architecture)\n{output}"
             )))
         }
-        (result, _) => result.map(|()| output),
+        (result, _) => {
+            result?;
+            // On macOS the debug information stays in the object files, which the
+            // executable only points to, and the object file is about to be deleted:
+            // dsymutil gathers it into `<output>.dSYM`, where debuggers look.
+            let apple = match &options.target {
+                Some(target) => target.contains("apple"),
+                None => cfg!(target_os = "macos"),
+            };
+            if debug && apple {
+                let mut dsymutil = Command::new("dsymutil");
+                dsymutil.arg(&output);
+                run(dsymutil)?;
+            }
+            Ok(output)
+        }
     }
 }
 

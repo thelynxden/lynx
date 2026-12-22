@@ -1,0 +1,27 @@
+// A single-file program for trying the extension (editors/vscode/README.md):
+// - hover over a name to see its type, or Ctrl+click it to go to its declaration;
+// - type `point.` inside main to see completions, or break a line to see an error;
+// - set a breakpoint in `sum` and press F5, or use the Run and Debug buttons above.
+
+struct Point
+{
+    integer x;
+    integer y;
+}
+
+integer sum(integer[] numbers)
+{
+    integer total = 0;
+    for (integer number : numbers)
+    {
+        total += number;
+    }
+    return total;
+}
+
+void main()
+{
+    Point point = Point { x: 3, y: 4 };
+    integer[] numbers = [point.x, point.y, 5];
+    println("sum: " + sum(numbers));
+}

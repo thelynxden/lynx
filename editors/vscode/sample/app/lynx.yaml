@@ -1,0 +1,13 @@
+Project:
+  Name: app
+  Version: 0.1.0
+
+Compiler:
+  Optimization: Debug
+  Output: build/
+
+Source:
+  Entry: src/main.lynx
+
+Output:
+  Type: Executable

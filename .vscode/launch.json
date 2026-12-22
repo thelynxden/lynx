@@ -1,0 +1,72 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Lynx Extension",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/editors/vscode",
+        "${workspaceFolder}/editors/vscode/sample"
+      ],
+      "preLaunchTask": "lynx: prepare extension",
+      "windows": {
+        "env": { "PATH": "${workspaceFolder}\\target\\debug;${env:PATH}" }
+      },
+      "osx": {
+        "env": { "PATH": "${workspaceFolder}/target/debug:${env:PATH}" }
+      },
+      "linux": {
+        "env": { "PATH": "${workspaceFolder}/target/debug:${env:PATH}" }
+      }
+    },
+    {
+      "name": "Extension Integration Tests",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "${workspaceFolder}/editors/vscode/sample",
+        "--disable-extensions",
+        "--extensionDevelopmentPath=${workspaceFolder}/editors/vscode",
+        "--extensionTestsPath=${workspaceFolder}/editors/vscode/test/integration/index.js"
+      ],
+      "preLaunchTask": "lynx: prepare extension",
+      "windows": {
+        "env": { "PATH": "${workspaceFolder}\\target\\debug;${env:PATH}" }
+      },
+      "osx": {
+        "env": { "PATH": "${workspaceFolder}/target/debug:${env:PATH}" }
+      },
+      "linux": {
+        "env": { "PATH": "${workspaceFolder}/target/debug:${env:PATH}" }
+      }
+    },
+    {
+      "name": "Test Lynx Extension",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/editors/vscode",
+      "runtimeArgs": ["--test", "test/debug.test.js"],
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Test Lynx Grammar",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/editors/vscode",
+      "program": "${workspaceFolder}/editors/vscode/test/grammar.js",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "Attach to lynx-lsp",
+      "type": "lldb",
+      "request": "attach",
+      "program": "${workspaceFolder}/target/debug/lynx-lsp",
+      "windows": {
+        "program": "${workspaceFolder}/target/debug/lynx-lsp.exe"
+      }
+    }
+  ]
+}

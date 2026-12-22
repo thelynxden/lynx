@@ -197,13 +197,15 @@
   },
   "scripts": {
     "test": "node --check extension.js && node --test test/debug.test.js && node test/grammar.js",
-    "update-snapshots": "node test/grammar.js --update"
+    "update-snapshots": "node test/grammar.js --update",
+    "test:integration": "node test/integration/run.js"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
     "vscode-oniguruma": "^2.0.1",
-    "vscode-textmate": "^9.2.0"
+    "vscode-textmate": "^9.2.0",
+    "@vscode/test-electron": "^2.4.1"
   }
 }

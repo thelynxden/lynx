@@ -1,6 +1,6 @@
 //! T18.6 and the VS Code debug runner: a native debugger stops at a breakpoint on a Lynx
 //! source line of a debug build from the LLVM backend, and shows its variables. Uses
-//! `lldb`, else `gdb`; skipped where neither is installed.
+//! `lldb`, else `gdb` (not on Windows); skipped where neither is installed.
 
 #![cfg(feature = "llvm")]
 
@@ -29,7 +29,13 @@ fn installed(tool: &str) -> bool {
 
 #[test]
 fn a_debugger_stops_on_a_lynx_line_and_shows_its_variables() {
-    let debugger = ["lldb", "gdb"].into_iter().find(|tool| installed(tool));
+    // gdb on Windows (MinGW's) cannot read the CodeView debug information of MSVC builds.
+    let candidates: &[&str] = if cfg!(windows) {
+        &["lldb"]
+    } else {
+        &["lldb", "gdb"]
+    };
+    let debugger = candidates.iter().copied().find(|tool| installed(tool));
     let Some(debugger) = debugger else {
         eprintln!("skipped: neither lldb nor gdb is installed");
         return;

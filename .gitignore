@@ -10,8 +10,11 @@
 *.snap.new
 *.pending-snap
 
-# Editors and OS
-.vscode/
+# Editors and OS: the repository's shared VS Code launch configurations and tasks stay
+/.vscode/*
+!/.vscode/launch.json
+!/.vscode/tasks.json
+!/.vscode/extensions.json
 .idea/
 .DS_Store
 Thumbs.db

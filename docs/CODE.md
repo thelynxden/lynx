@@ -148,6 +148,10 @@ inkwell = { version = "0.11", default-features = false, features = ["llvm23-1", 
 - Use the same LLVM version on every platform and in CI (T18.1).
 - The build takes an hour or more and several GB of disk.
 
+### 3.6 The VS Code extension
+
+`editors/vscode` needs Node.js 22 (`npm install` there). Opened in VS Code, the repository's `.vscode/launch.json` runs the extension in an Extension Development Host on a sample folder, with `lynxc`, `lynx-lsp`, and `den` freshly built into `target/debug` first on its `PATH`, and runs its tests; [editors/vscode/README.md](../editors/vscode/README.md) ("Developing the extension") explains each configuration.
+
 ## 4. Libraries
 
 ### 4.1 Rust (compiler, runtime build, xtask)
@@ -210,7 +214,7 @@ lynx/
 │   ├── cmd/den/
 │   └── internal/
 ├── xtask/                       # cargo xtask: dist, test-all, release staging
-├── editors/vscode/              # VS Code extension: grammar, language configuration, client
+├── editors/vscode/              # VS Code extension: grammar, language server client, run and debug
 ├── installers/
 │   ├── windows/                 # lynx.nsi and build.sh (NSIS)
 │   ├── macos/                   # build.sh (pkgbuild, productbuild), distribution.xml, scripts

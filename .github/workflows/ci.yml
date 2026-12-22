@@ -112,7 +112,7 @@ jobs:
       # `//~` annotations name lines.
       - name: Lynx formatting
         shell: bash
-        run: target/debug/lynxc fmt --check docs/examples stdlib tests/run tests/examples benches
+        run: target/debug/lynxc fmt --check docs/examples stdlib tests/run tests/examples benches editors/vscode/sample
       - name: Cross-compile
         shell: bash
         run: |
@@ -210,18 +210,37 @@ jobs:
 
   vscode:
     name: VS Code extension
-    runs-on: ${{ needs.runners.outputs.linux }}
-    needs: runners
+    # GitHub's image: it has Xvfb, the display the integration tests' VS Code needs.
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: editors/vscode
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true # runtime/bdwgc, which lynxc embeds
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: editors/vscode/package-lock.json
       - run: npm ci
-      # Snapshot tests of the grammar on docs/examples (T22.1).
+      # The debug runner's unit tests, and snapshot tests of the grammar on docs/examples
+      # (T22.1).
       - run: npm test
+      - name: Install Rust toolchain from rust-toolchain.toml
+        working-directory: .
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: vscode
+          cache-bin: "false"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The language server and the compiler the extension uses; no LLVM needed here.
+      - name: Build lynxc and lynx-lsp
+        working-directory: .
+        run: cargo build -p lynxc --no-default-features && cargo build -p lynx_lsp
+      # The extension in a real VS Code: diagnostics, hover, definition, completion, and
+      # formatting from lynx-lsp, on editors/vscode/sample.
+      - name: Integration tests
+        run: xvfb-run -a npm run test:integration

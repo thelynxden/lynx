@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "lynx",
+      "request": "launch",
+      "name": "Debug the open Lynx file",
+      "program": "${file}"
+    },
+    {
+      "type": "lynx",
+      "request": "launch",
+      "name": "Debug the app project",
+      "program": "${workspaceFolder}/app/src/main.lynx"
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "lynx: build lynxc and lynx-lsp",
+      "detail": "Debug builds in target/debug, which the extension development host finds first on its PATH",
+      "type": "process",
+      "command": "cargo",
+      "args": ["build", "-p", "lynxc", "-p", "lynx_lsp"],
+      "problemMatcher": []
+    },
+    {
+      "label": "lynx: build den",
+      "detail": "Den in target/debug, next to lynx-lsp, which runs `den metadata`",
+      "type": "process",
+      "command": "go",
+      "args": ["build", "-o", "../target/debug/den", "./cmd/den"],
+      "windows": {
+        "args": ["build", "-o", "../target/debug/den.exe", "./cmd/den"]
+      },
+      "options": { "cwd": "${workspaceFolder}/den" },
+      "problemMatcher": []
+    },
+    {
+      "label": "lynx: install extension dependencies",
+      "type": "shell",
+      "command": "npm install --no-audit --no-fund",
+      "options": { "cwd": "${workspaceFolder}/editors/vscode" },
+      "problemMatcher": []
+    },
+    {
+      "label": "lynx: prepare extension",
+      "detail": "Everything the Run Lynx Extension launch configuration needs",
+      "dependsOn": [
+        "lynx: build lynxc and lynx-lsp",
+        "lynx: build den",
+        "lynx: install extension dependencies"
+      ],
+      "dependsOrder": "parallel",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "lynx: test extension",
+      "detail": "Unit tests of the debug runner and snapshot tests of the grammar (the Extension Integration Tests launch configuration runs the rest)",
+      "type": "shell",
+      "command": "npm test",
+      "options": { "cwd": "${workspaceFolder}/editors/vscode" },
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": []
+    }
+  ]
+}
