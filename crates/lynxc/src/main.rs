@@ -230,6 +230,13 @@ enum Command {
         /// The `.lynx` file to read
         file: PathBuf,
     },
+    /// Print a file's tokens, syntax tree, and syntax errors in the canonical form that the
+    /// front end written in Lynx prints too (T24.1)
+    #[command(hide = true)]
+    DumpSyntax {
+        /// The `.lynx` file to read
+        file: PathBuf,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -408,6 +415,19 @@ fn run(command: Command) -> ExitCode {
             run_program(&entry, &packages, mode, backend, message_format, &args)
         }
         Command::Lex { file } => lex(&file),
+        Command::DumpSyntax { file } => match std::fs::read(&file) {
+            Ok(bytes) => {
+                print!(
+                    "{}",
+                    lynx_syntax::dump_syntax(&String::from_utf8_lossy(&bytes))
+                );
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("error: cannot read {}: {error}", file.display());
+                ExitCode::from(1)
+            }
+        },
         Command::Fmt { paths, check } => fmt(paths, check),
         Command::Doc {
             stdlib: true,

@@ -1,0 +1,784 @@
+// Turns source text into tokens (Specification §3, Grammar §2).
+//
+// The lexer never stops at an error: it reports a diagnostic, produces a best-effort token,
+// and carries on, so one run reports every lexical problem in a file. It works on the
+// text's characters and reports positions as UTF-8 byte offsets, like the Rust lexer.
+
+import { List } from "lynx:collections";
+import { StringBuilder } from "lynx:strings";
+import { Diagnostic, FloatSuffix, IntSuffix, Keyword, Span, Token, TokenKind, keywordFor, spanOf } from "./token.lynx";
+
+/**
+ * The result of lexing one file.
+ */
+export class Lexed
+{
+    /** Every token, ending with exactly one {@link TokenKind.EOF}. */
+    public List<Token> tokens;
+    /** Spans of documentation comments, in source order, for attaching to declarations. */
+    public List<Span> docComments;
+    public List<Diagnostic> diagnostics;
+
+    /**
+     * Creates the result.
+     *
+     * @param tokens the tokens
+     * @param docComments the documentation comments
+     * @param diagnostics the problems found
+     */
+    public Lexed(List<Token> tokens, List<Span> docComments, List<Diagnostic> diagnostics)
+    {
+        this.tokens = tokens;
+        this.docComments = docComments;
+        this.diagnostics = diagnostics;
+    }
+}
+
+/**
+ * Lexes one file.
+ *
+ * @param text the file's text
+ * @return its tokens, documentation comments, and lexical errors
+ */
+export Lexed lex(string text)
+{
+    return new Lexer(text).run();
+}
+
+/**
+ * Returns how many bytes a character takes in UTF-8.
+ *
+ * @param c the character
+ * @return 1 to 4
+ */
+integer utf8Length(character c)
+{
+    integer code = c as integer;
+    if (code < 0x80)
+    {
+        return 1;
+    }
+    if (code < 0x800)
+    {
+        return 2;
+    }
+    return code < 0x10000 ? 3 : 4;
+}
+
+boolean isAsciiDigit(character c)
+{
+    return c >= '0' && c <= '9';
+}
+
+boolean isAsciiLetter(character c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+boolean isAsciiHexDigit(character c)
+{
+    return isAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+boolean isIdentifierPart(character c)
+{
+    return isAsciiLetter(c) || isAsciiDigit(c) || c == '_';
+}
+
+/**
+ * Returns the value of a hexadecimal digit.
+ *
+ * @param c a decimal digit or a letter from `a` to `f`, in either case
+ * @return its value, 0 to 15
+ */
+integer digitValue(character c)
+{
+    if (isAsciiDigit(c))
+    {
+        return (c as integer) - ('0' as integer);
+    }
+    if (c >= 'a' && c <= 'f')
+    {
+        return (c as integer) - ('a' as integer) + 10;
+    }
+    return (c as integer) - ('A' as integer) + 10;
+}
+
+/**
+ * Writes a number in lowercase hexadecimal, without leading zeros.
+ *
+ * @param value the number, 0 or more
+ * @return its digits
+ */
+export string hex(integer value)
+{
+    string digits = "0123456789abcdef";
+    if (value == 0)
+    {
+        return "0";
+    }
+    string out = "";
+    integer rest = value;
+    while (rest > 0)
+    {
+        integer digit = rest % 16;
+        out = digits.substring(digit, digit + 1) + out;
+        rest = rest / 16;
+    }
+    return out;
+}
+
+/**
+ * A character as Rust's `char::escape_debug` writes it, for messages about escapes: quotes,
+ * backslashes, and ASCII control characters are escaped. (Rust also escapes Unicode
+ * characters that are not printable, which this writes as they are.)
+ *
+ * @param c the character
+ * @return its text
+ */
+string escapeDebug(character c)
+{
+    integer code = c as integer;
+    if (c == '\0')
+    {
+        return "\\0";
+    }
+    if (c == '\t')
+    {
+        return "\\t";
+    }
+    if (c == '\\' || c == '\'' || c == '"')
+    {
+        return "\\" + c;
+    }
+    if (code < 0x20 || code == 0x7F)
+    {
+        return "\\u{" + hex(code) + "}";
+    }
+    return c.toString();
+}
+
+/**
+ * The state of lexing one file. Positions are indexes into the text's characters;
+ * `offsets` turns them into byte offsets.
+ */
+class Lexer
+{
+    private string text;
+    private character[] chars;
+    /** The byte offset of each character, and the text's length in bytes at the end. */
+    private integer[] offsets;
+    private integer count;
+    private integer pos = 0;
+    private List<Token> tokens = new List<>();
+    private List<Span> docComments = new List<>();
+    private List<Diagnostic> diagnostics = new List<>();
+    /**
+     * Index of the diagnostic for the previous unknown character, or -1, so that a run of
+     * unknown characters produces one diagnostic instead of one per character.
+     */
+    private integer lastUnknown = -1;
+
+    public Lexer(string text)
+    {
+        this.text = text;
+        chars = text.chars();
+        count = chars.length();
+        offsets = new integer[count + 1];
+        integer offset = 0;
+        for (integer i = 0; i < count; i++)
+        {
+            offsets[i] = offset;
+            offset += utf8Length(chars[i]);
+        }
+        offsets[count] = offset;
+        // A byte order mark is not part of the text.
+        if (count > 0 && chars[0] == '\u{FEFF}')
+        {
+            pos = 1;
+        }
+    }
+
+    public Lexed run()
+    {
+        while (true)
+        {
+            skipTrivia();
+            integer start = pos;
+            if (pos >= count)
+            {
+                push(TokenKind.EOF, start);
+                break;
+            }
+            character c = chars[pos];
+            if (isAsciiLetter(c) || c == '_')
+            {
+                ident(start);
+            }
+            else if (isAsciiDigit(c))
+            {
+                number(start);
+            }
+            else if (c == '"')
+            {
+                stringLiteral(start);
+            }
+            else if (c == '\'')
+            {
+                characterLiteral(start);
+            }
+            else if (!punctuation(start))
+            {
+                pos++;
+                unknown(start);
+                continue;
+            }
+            lastUnknown = -1;
+        }
+        return new Lexed(tokens, docComments, diagnostics);
+    }
+
+    /** The character `n` places ahead, or `'\0'` past the end. */
+    private character peekAt(integer n)
+    {
+        return pos + n < count ? chars[pos + n] : '\0';
+    }
+
+    /** Whether the current character is a line break, or the text has ended. */
+    private boolean atLineEnd()
+    {
+        return pos >= count || chars[pos] == '\n' || chars[pos] == '\r';
+    }
+
+    private boolean eat(character expected)
+    {
+        if (pos < count && chars[pos] == expected)
+        {
+            pos++;
+            return true;
+        }
+        return false;
+    }
+
+    /** The source between two character positions. */
+    private string slice(integer start, integer end)
+    {
+        return text.substring(offsets[start], offsets[end]);
+    }
+
+    private Span spanFrom(integer start)
+    {
+        return spanOf(offsets[start], offsets[pos]);
+    }
+
+    private Token push(TokenKind kind, integer start)
+    {
+        Token token = new Token(kind, spanFrom(start));
+        tokens.add(token);
+        return token;
+    }
+
+    private void error(string code, string message, Span span)
+    {
+        diagnostics.add(new Diagnostic(code, message, span));
+    }
+
+    private void skipTrivia()
+    {
+        while (pos < count)
+        {
+            character c = chars[pos];
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u{0C}')
+            {
+                pos++;
+            }
+            else if (c == '/' && peekAt(1) == '/')
+            {
+                while (pos < count && chars[pos] != '\n')
+                {
+                    pos++;
+                }
+            }
+            else if (c == '/' && peekAt(1) == '*')
+            {
+                blockComment();
+            }
+            else
+            {
+                return;
+            }
+        }
+    }
+
+    private void blockComment()
+    {
+        integer start = pos;
+        pos += 2;
+        // `/**/` is an empty ordinary comment, not a documentation comment.
+        boolean isDoc = peekAt(0) == '*' && peekAt(1) != '/';
+        for (integer i = pos; i + 1 < count; i++)
+        {
+            if (chars[i] == '*' && chars[i + 1] == '/')
+            {
+                pos = i + 2;
+                if (isDoc)
+                {
+                    docComments.add(spanFrom(start));
+                }
+                return;
+            }
+        }
+        pos = count;
+        integer at = offsets[start];
+        error("E0009", "unterminated block comment", spanOf(at, at + 2));
+    }
+
+    private void unknown(integer start)
+    {
+        if (lastUnknown >= 0)
+        {
+            Diagnostic previous = diagnostics.get(lastUnknown);
+            if (previous.span.end == offsets[start])
+            {
+                previous.span = spanOf(previous.span.start, offsets[pos]);
+                previous.message = "unknown characters";
+                return;
+            }
+        }
+        lastUnknown = diagnostics.size();
+        error("E0002", "unknown character", spanFrom(start));
+    }
+
+    private void ident(integer start)
+    {
+        while (pos < count && isIdentifierPart(chars[pos]))
+        {
+            pos++;
+        }
+        Keyword? keyword = keywordFor(slice(start, pos));
+        if (keyword == null)
+        {
+            push(TokenKind.IDENT, start);
+        }
+        else
+        {
+            push(TokenKind.KEYWORD, start).keyword = keyword;
+        }
+    }
+
+    private void eatDigits(boolean hexadecimal)
+    {
+        while (pos < count)
+        {
+            character c = chars[pos];
+            boolean digit = hexadecimal ? isAsciiHexDigit(c) : isAsciiDigit(c);
+            if (!digit && c != '_')
+            {
+                return;
+            }
+            pos++;
+        }
+    }
+
+    private void number(integer start)
+    {
+        integer radix = 10;
+        if (chars[pos] == '0' && (peekAt(1) == 'x' || peekAt(1) == 'X'))
+        {
+            radix = 16;
+        }
+        else if (chars[pos] == '0' && (peekAt(1) == 'b' || peekAt(1) == 'B'))
+        {
+            radix = 2;
+        }
+        if (radix != 10)
+        {
+            pos += 2;
+        }
+
+        integer digitsStart = pos;
+        eatDigits(radix == 16);
+        string digits = slice(digitsStart, pos);
+
+        boolean isFloat = false;
+        if (radix == 10)
+        {
+            // `1.5` is a float; `1.toString()` is an integer followed by `.`.
+            if (peekAt(0) == '.' && isAsciiDigit(peekAt(1)))
+            {
+                pos++;
+                integer fractionStart = pos;
+                eatDigits(false);
+                checkDigitGroup(slice(fractionStart, pos), fractionStart);
+                isFloat = true;
+            }
+            if (atExponent())
+            {
+                pos++;
+                if (peekAt(0) == '+' || peekAt(0) == '-')
+                {
+                    pos++;
+                }
+                integer exponentStart = pos;
+                eatDigits(false);
+                checkDigitGroup(slice(exponentStart, pos), exponentStart);
+                isFloat = true;
+            }
+        }
+
+        integer suffixStart = pos;
+        while (pos < count && isIdentifierPart(chars[pos]))
+        {
+            pos++;
+        }
+        string suffix = slice(suffixStart, pos);
+
+        if (digits.isEmpty())
+        {
+            string base = radix == 16 ? "hexadecimal" : "binary";
+            error("E0004", base + " literal has no digits", spanFrom(start));
+            // Whatever followed the prefix (`0xGG`) is covered by this error; no suffix error.
+            push(TokenKind.INT, start);
+            return;
+        }
+        checkDigitGroup(digits, digitsStart);
+
+        if (isFloat)
+        {
+            FloatSuffix floatSuffix = FloatSuffix.NONE;
+            if (suffix == "f")
+            {
+                floatSuffix = FloatSuffix.FLOAT;
+            }
+            else if (suffix != "")
+            {
+                invalidSuffix(suffix, suffixStart, "`f`");
+            }
+            push(TokenKind.FLOAT, start).floatSuffix = floatSuffix;
+            return;
+        }
+
+        IntSuffix intSuffix = IntSuffix.NONE;
+        if (suffix == "L")
+        {
+            intSuffix = IntSuffix.LONG;
+        }
+        else if (suffix == "u")
+        {
+            intSuffix = IntSuffix.UNSIGNED;
+        }
+        else if (suffix == "uL")
+        {
+            intSuffix = IntSuffix.UNSIGNED_LONG;
+        }
+        else if (suffix == "f" && radix == 10)
+        {
+            error("E0004", "invalid suffix `f` on an integer literal", spanFrom(suffixStart));
+        }
+        else if (suffix != "")
+        {
+            invalidSuffix(suffix, suffixStart, "`L`, `u`, or `uL`");
+        }
+
+        ulong value = integerValue(digits, radix, start, digitsStart);
+        Token token = push(TokenKind.INT, start);
+        token.intValue = value;
+        token.intSuffix = intSuffix;
+    }
+
+    private boolean atExponent()
+    {
+        if (peekAt(0) != 'e' && peekAt(0) != 'E')
+        {
+            return false;
+        }
+        character next = peekAt(1);
+        if (next == '+' || next == '-')
+        {
+            return isAsciiDigit(peekAt(2));
+        }
+        return isAsciiDigit(next);
+    }
+
+    /** Digits may contain `_` separators, but not at the start or end of a group. */
+    private void checkDigitGroup(string digits, integer start)
+    {
+        integer at = offsets[start];
+        Span span = spanOf(at, at + digits.length());
+        if (digits.startsWith("_"))
+        {
+            error("E0004", "number cannot start with `_`", span);
+        }
+        else if (digits.endsWith("_"))
+        {
+            error("E0004", "number cannot end with `_`", span);
+        }
+    }
+
+    private ulong integerValue(string digits, integer radix, integer start, integer digitsStart)
+    {
+        character[] all = digits.chars();
+        boolean empty = true;
+        for (character c : all)
+        {
+            if (c != '_')
+            {
+                empty = false;
+            }
+        }
+        if (empty)
+        {
+            return 0uL;
+        }
+        if (radix == 2)
+        {
+            for (integer i = 0; i < all.length(); i++)
+            {
+                character c = all[i];
+                if (c != '0' && c != '1' && c != '_')
+                {
+                    integer position = offsets[digitsStart] + i;
+                    error(
+                        "E0004",
+                        "invalid digit `" + c + "` in a binary literal",
+                        spanOf(position, position + 1)
+                    );
+                    return 0uL;
+                }
+            }
+        }
+        ulong max = 18446744073709551615uL;
+        ulong base = radix as ulong;
+        ulong value = 0uL;
+        for (character c : all)
+        {
+            if (c == '_')
+            {
+                continue;
+            }
+            ulong digit = digitValue(c) as ulong;
+            if (value > (max - digit) / base)
+            {
+                error("E0003", "integer literal is too large", spanFrom(start));
+                return 0uL;
+            }
+            value = value * base + digit;
+        }
+        return value;
+    }
+
+    private void invalidSuffix(string suffix, integer start, string valid)
+    {
+        integer at = offsets[start];
+        error(
+            "E0004",
+            "invalid suffix `" + suffix + "` on a number literal",
+            spanOf(at, at + suffix.length())
+        );
+    }
+
+    private void stringLiteral(integer start)
+    {
+        pos++; // opening quote
+        StringBuilder value = new StringBuilder();
+        // The characters since the last escape, copied as one piece.
+        integer piece = pos;
+        while (true)
+        {
+            if (atLineEnd())
+            {
+                value.append(slice(piece, pos));
+                error("E0005", "unterminated string literal", spanFrom(start));
+                break;
+            }
+            character c = chars[pos];
+            if (c == '"')
+            {
+                value.append(slice(piece, pos));
+                pos++;
+                break;
+            }
+            if (c == '\\')
+            {
+                value.append(slice(piece, pos));
+                integer escaped = escape();
+                if (escaped >= 0)
+                {
+                    value.append(escaped as character);
+                }
+                piece = pos;
+                continue;
+            }
+            pos++;
+        }
+        push(TokenKind.STR, start).stringValue = value.toString();
+    }
+
+    private void characterLiteral(integer start)
+    {
+        pos++; // opening quote
+        integer first = 0;
+        integer length = 0;
+        boolean terminated = false;
+        while (!atLineEnd())
+        {
+            character c = chars[pos];
+            if (c == '\'')
+            {
+                pos++;
+                terminated = true;
+                break;
+            }
+            integer value = c as integer;
+            if (c == '\\')
+            {
+                value = escape();
+                if (value < 0)
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                pos++;
+            }
+            if (length == 0)
+            {
+                first = value;
+            }
+            length++;
+        }
+
+        Span span = spanFrom(start);
+        if (!terminated)
+        {
+            error("E0006", "unterminated character literal", span);
+        }
+        else if (length == 0)
+        {
+            error("E0008", "empty character literal", span);
+        }
+        else if (length > 1)
+        {
+            error("E0008", "character literal contains more than one character", span);
+        }
+        push(TokenKind.CHAR, start).charValue = first;
+    }
+
+    /**
+     * Reads an escape sequence starting at `\`.
+     *
+     * @return the escaped character's scalar value, or -1 after reporting an error
+     */
+    private integer escape()
+    {
+        integer start = pos;
+        pos++; // backslash
+        // End of line or file: the enclosing literal reports it as unterminated.
+        if (atLineEnd())
+        {
+            return -1;
+        }
+        character c = chars[pos];
+        pos++;
+        if (c == 'u')
+        {
+            return unicodeEscape(start);
+        }
+        integer value = switch (c)
+        {
+            case 'n' -> 10;
+            case 'r' -> 13;
+            case 't' -> 9;
+            case '0' -> 0;
+            case '\\', '\'', '"' -> c as integer;
+            default -> -1;
+        };
+        if (value < 0)
+        {
+            error("E0007", "unknown escape sequence `\\" + escapeDebug(c) + "`", spanFrom(start));
+        }
+        return value;
+    }
+
+    /** `\u{XXXX}` with 1 to 6 hex digits naming a Unicode scalar value. */
+    private integer unicodeEscape(integer start)
+    {
+        if (eat('{'))
+        {
+            integer digitsStart = pos;
+            while (pos < count && isAsciiHexDigit(chars[pos]))
+            {
+                pos++;
+            }
+            integer digits = pos - digitsStart;
+            if (eat('}') && digits >= 1 && digits <= 6)
+            {
+                integer value = 0;
+                for (integer i = digitsStart; i < digitsStart + digits; i++)
+                {
+                    value = value * 16 + digitValue(chars[i]);
+                }
+                // Surrogates and values above 10FFFF are not scalar values.
+                if (value <= 0x10FFFF && (value < 0xD800 || value > 0xDFFF))
+                {
+                    return value;
+                }
+            }
+        }
+        error("E0007", "invalid Unicode escape", spanFrom(start));
+        return -1;
+    }
+
+    private boolean punctuation(integer start)
+    {
+        character c = chars[pos];
+        pos++;
+        TokenKind kind = switch (c)
+        {
+            case '(' -> TokenKind.L_PAREN;
+            case ')' -> TokenKind.R_PAREN;
+            case '{' -> TokenKind.L_BRACE;
+            case '}' -> TokenKind.R_BRACE;
+            case '[' -> TokenKind.L_BRACKET;
+            case ']' -> TokenKind.R_BRACKET;
+            case ';' -> TokenKind.SEMI;
+            case ',' -> TokenKind.COMMA;
+            case '.' -> TokenKind.DOT;
+            case ':' -> TokenKind.COLON;
+            case '@' -> TokenKind.AT;
+            case '~' -> TokenKind.TILDE;
+            case '>' -> TokenKind.GT;
+            case '+', '-', '*', '/', '%', '=', '!', '<', '&', '|', '^', '?' -> operator(c);
+            // Not punctuation: EOF stands for "none" here.
+            default -> TokenKind.EOF;
+        };
+        if (kind == TokenKind.EOF)
+        {
+            pos--;
+            return false;
+        }
+        push(kind, start);
+        return true;
+    }
+
+    /** Longest match for operators that can be followed by more operator characters. */
+    private TokenKind operator(character first)
+    {
+        return switch (first)
+        {
+            case '+' -> eat('+') ? TokenKind.PLUS_PLUS : eat('=') ? TokenKind.PLUS_EQ : TokenKind.PLUS;
+            case '-' -> eat('-') ? TokenKind.MINUS_MINUS : eat('=') ? TokenKind.MINUS_EQ : eat('>') ? TokenKind.ARROW : TokenKind.MINUS;
+            case '*' -> eat('=') ? TokenKind.STAR_EQ : TokenKind.STAR;
+            case '/' -> eat('=') ? TokenKind.SLASH_EQ : TokenKind.SLASH;
+            case '%' -> eat('=') ? TokenKind.PERCENT_EQ : TokenKind.PERCENT;
+            case '=' -> eat('=') ? TokenKind.EQ_EQ : TokenKind.EQ;
+            case '!' -> eat('=') ? TokenKind.BANG_EQ : eat('!') ? TokenKind.BANG_BANG : TokenKind.BANG;
+            case '<' -> eat('<') ? (eat('=') ? TokenKind.SHL_EQ : TokenKind.SHL) : eat('=') ? TokenKind.LT_EQ : TokenKind.LT;
+            case '&' -> eat('&') ? TokenKind.AMP_AMP : eat('=') ? TokenKind.AMP_EQ : TokenKind.AMP;
+            case '|' -> eat('|') ? TokenKind.PIPE_PIPE : eat('=') ? TokenKind.PIPE_EQ : TokenKind.PIPE;
+            case '^' -> eat('=') ? TokenKind.CARET_EQ : TokenKind.CARET;
+            default -> eat('.') ? TokenKind.QUESTION_DOT : eat('?') ? (eat('=') ? TokenKind.QUESTION_QUESTION_EQ : TokenKind.QUESTION_QUESTION) : TokenKind.QUESTION;
+        };
+    }
+}

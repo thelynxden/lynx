@@ -1,0 +1,1291 @@
+// The syntax tree (Grammar §3). Every node has a span. Each kind of expression,
+// statement, type, declaration, and pattern is a class extending the abstract class of its
+// category.
+
+import { List } from "lynx:collections";
+import { FloatSuffix, IntSuffix, Span } from "./token.lynx";
+
+/**
+ * A name as written, with where it is. A name the parser expected but did not find is
+ * empty, with an empty span where it should have been.
+ */
+export class Ident
+{
+    public string name;
+    public Span span;
+
+    public Ident(string name, Span span)
+    {
+        this.name = name;
+        this.span = span;
+    }
+}
+
+/**
+ * `a.b.c`, used for types reached through namespace imports and for annotations.
+ */
+export class QualifiedName
+{
+    public List<Ident> parts;
+    public Span span;
+
+    public QualifiedName(List<Ident> parts, Span span)
+    {
+        this.parts = parts;
+        this.span = span;
+    }
+}
+
+/**
+ * A string literal where the grammar needs one, such as a module specifier.
+ */
+export class StringLit
+{
+    public string value;
+    public Span span;
+
+    public StringLit(string value, Span span)
+    {
+        this.value = value;
+        this.span = span;
+    }
+}
+
+/**
+ * The parsed form of one file.
+ */
+export class Module
+{
+    public List<Import> imports;
+    public List<Item> items;
+
+    public Module(List<Import> imports, List<Item> items)
+    {
+        this.imports = imports;
+        this.items = items;
+    }
+}
+
+/**
+ * The forms of an import (Specification §19.2).
+ */
+export enum ImportKind
+{
+    /** `import "./setup.lynx";` */
+    SIDE_EFFECT,
+    /** `import Database from "./database.lynx";` */
+    DEFAULT,
+    /** `import { A, B as C } from "...";` */
+    NAMED,
+    /** `import * as Files from "lynx:filesystem";` */
+    NAMESPACE
+}
+
+export class Import
+{
+    public ImportKind kind;
+    /** The local name of a default or namespace import. */
+    public Ident? name;
+    /** The names of a named import. */
+    public List<ImportSpec> specs;
+    public StringLit source;
+    public Span span;
+
+    public Import(ImportKind kind, Ident? name, List<ImportSpec> specs, StringLit source, Span span)
+    {
+        this.kind = kind;
+        this.name = name;
+        this.specs = specs;
+        this.source = source;
+        this.span = span;
+    }
+}
+
+/**
+ * `B as C` in an import or re-export.
+ */
+export class ImportSpec
+{
+    public Ident name;
+    public Ident? alias;
+    public Span span;
+
+    public ImportSpec(Ident name, Ident? alias, Span span)
+    {
+        this.name = name;
+        this.alias = alias;
+        this.span = span;
+    }
+}
+
+/**
+ * Whether and how a top-level declaration is exported.
+ */
+export enum Export
+{
+    NONE,
+    NAMED,
+    DEFAULT
+}
+
+/**
+ * A top-level item of a module.
+ */
+export abstract class Item
+{
+}
+
+/**
+ * A declaration at the top level, possibly exported.
+ */
+export class DeclItem extends Item
+{
+    public Export exportKind;
+    public Decl decl;
+
+    public DeclItem(Export exportKind, Decl decl)
+    {
+        this.exportKind = exportKind;
+        this.decl = decl;
+    }
+}
+
+/**
+ * `export { A, B as C } from "...";`
+ */
+export class ReExport extends Item
+{
+    public List<ImportSpec> specs;
+    public StringLit source;
+    public Span span;
+
+    public ReExport(List<ImportSpec> specs, StringLit source, Span span)
+    {
+        this.specs = specs;
+        this.source = source;
+        this.span = span;
+    }
+}
+
+/**
+ * The modifier keywords of a declaration.
+ */
+export enum Modifier
+{
+    PUBLIC,
+    PROTECTED,
+    PRIVATE,
+    STATIC,
+    FINAL,
+    ABSTRACT,
+    DEFAULT,
+    ASYNC,
+    NATIVE
+}
+
+/**
+ * A modifier as written.
+ */
+export class ModifierUse
+{
+    public Modifier modifier;
+    public Span span;
+
+    public ModifierUse(Modifier modifier, Span span)
+    {
+        this.modifier = modifier;
+        this.span = span;
+    }
+}
+
+/**
+ * What comes before a declaration: its documentation comment, annotations, and modifiers.
+ */
+export class Modifiers
+{
+    /** The documentation comment directly before the declaration. */
+    public Span? doc;
+    public List<Annotation> annotations;
+    public List<ModifierUse> list = new List<>();
+
+    public Modifiers(Span? doc, List<Annotation> annotations)
+    {
+        this.doc = doc;
+        this.annotations = annotations;
+    }
+}
+
+/**
+ * `name = value` in an annotation's arguments.
+ */
+export class AnnotationArg
+{
+    public Ident name;
+    public Expr value;
+
+    public AnnotationArg(Ident name, Expr value)
+    {
+        this.name = name;
+        this.value = value;
+    }
+}
+
+/**
+ * A use of an annotation. Without parentheses, or with empty ones, it gives no elements;
+ * `@Owner("team")` sets the element `value`; `@Deprecated(message = "...")` names them.
+ */
+export class Annotation
+{
+    public QualifiedName name;
+    /** The single value, as in `@Owner("team")`. */
+    public Expr? value = null;
+    /** The named elements, as in `@Deprecated(message = "...", since = "1.0")`. */
+    public List<AnnotationArg>? named = null;
+    public Span span;
+
+    public Annotation(QualifiedName name, Span span)
+    {
+        this.name = name;
+        this.span = span;
+    }
+}
+
+export class TypeParam
+{
+    public Ident name;
+    public List<TypeNode> bounds;
+    public Span span;
+
+    public TypeParam(Ident name, List<TypeNode> bounds, Span span)
+    {
+        this.name = name;
+        this.bounds = bounds;
+        this.span = span;
+    }
+}
+
+export class Param
+{
+    public List<Annotation> annotations;
+    public boolean isFinal;
+    public TypeNode type;
+    public Ident name;
+    public Span span;
+
+    public Param(List<Annotation> annotations, boolean isFinal, TypeNode type, Ident name, Span span)
+    {
+        this.annotations = annotations;
+        this.isFinal = isFinal;
+        this.type = type;
+        this.name = name;
+        this.span = span;
+    }
+}
+
+/**
+ * A declaration: of a module, of a class body, or of a local variable.
+ */
+export abstract class Decl
+{
+    public Modifiers modifiers;
+    public Ident name;
+    public Span span;
+
+    public Decl(Modifiers modifiers, Ident name, Span span)
+    {
+        this.modifiers = modifiers;
+        this.name = name;
+        this.span = span;
+    }
+}
+
+/**
+ * A function or a method.
+ */
+export class FunctionDecl extends Decl
+{
+    public TypeNode returnType;
+    public List<TypeParam> typeParams;
+    public List<Param> params;
+    /** Null for abstract, interface, and `native` methods ending in `;`. */
+    public Block? body;
+
+    public FunctionDecl(Modifiers modifiers, TypeNode returnType, Ident name, List<TypeParam> typeParams, List<Param> params, Block? body, Span span)
+    {
+        super(modifiers, name, span);
+        this.returnType = returnType;
+        this.typeParams = typeParams;
+        this.params = params;
+        this.body = body;
+    }
+}
+
+export class ConstructorDecl extends Decl
+{
+    public List<Param> params;
+    public Block body;
+
+    public ConstructorDecl(Modifiers modifiers, Ident name, List<Param> params, Block body, Span span)
+    {
+        super(modifiers, name, span);
+        this.params = params;
+        this.body = body;
+    }
+}
+
+export enum TypeDeclKind
+{
+    CLASS,
+    INTERFACE,
+    STRUCT
+}
+
+/**
+ * A class, interface, or struct. Interfaces list their parents in `extends`; classes have
+ * at most one entry there.
+ */
+export class TypeDecl extends Decl
+{
+    public TypeDeclKind kind;
+    public List<TypeParam> typeParams;
+    public List<TypeNode> extendsTypes;
+    public List<TypeNode> implementsTypes;
+    /** Fields ({@link VarDecl}), methods ({@link FunctionDecl}), and constructors. */
+    public List<Decl> members;
+
+    public TypeDecl(TypeDeclKind kind, Modifiers modifiers, Ident name, List<TypeParam> typeParams, List<TypeNode> extendsTypes, List<TypeNode> implementsTypes, List<Decl> members, Span span)
+    {
+        super(modifiers, name, span);
+        this.kind = kind;
+        this.typeParams = typeParams;
+        this.extendsTypes = extendsTypes;
+        this.implementsTypes = implementsTypes;
+        this.members = members;
+    }
+}
+
+/**
+ * An enum constant, with the documentation comment before it.
+ */
+export class EnumConstant
+{
+    public Ident name;
+    public Span? doc;
+
+    public EnumConstant(Ident name, Span? doc)
+    {
+        this.name = name;
+        this.doc = doc;
+    }
+}
+
+export class EnumDecl extends Decl
+{
+    public List<EnumConstant> constants;
+
+    public EnumDecl(Modifiers modifiers, Ident name, List<EnumConstant> constants, Span span)
+    {
+        super(modifiers, name, span);
+        this.constants = constants;
+    }
+}
+
+export class AnnotationElement
+{
+    public TypeNode type;
+    public Ident name;
+    public Expr? defaultValue;
+    public Span span;
+
+    public AnnotationElement(TypeNode type, Ident name, Expr? defaultValue, Span span)
+    {
+        this.type = type;
+        this.name = name;
+        this.defaultValue = defaultValue;
+        this.span = span;
+    }
+}
+
+export class AnnotationDecl extends Decl
+{
+    public List<AnnotationElement> elements;
+
+    public AnnotationDecl(Modifiers modifiers, Ident name, List<AnnotationElement> elements, Span span)
+    {
+        super(modifiers, name, span);
+        this.elements = elements;
+    }
+}
+
+/**
+ * A top-level variable, a field, or a local variable.
+ */
+export class VarDecl extends Decl
+{
+    /** Null for `var`. */
+    public TypeNode? type;
+    public Expr? init;
+
+    public VarDecl(Modifiers modifiers, TypeNode? type, Ident name, Expr? init, Span span)
+    {
+        super(modifiers, name, span);
+        this.type = type;
+        this.init = init;
+    }
+}
+
+export class Block
+{
+    public List<Stmt> stmts;
+    public Span span;
+
+    public Block(List<Stmt> stmts, Span span)
+    {
+        this.stmts = stmts;
+        this.span = span;
+    }
+}
+
+/**
+ * A statement.
+ */
+export abstract class Stmt
+{
+    public Span span = Span { start: 0, end: 0 };
+}
+
+export class BlockStmt extends Stmt
+{
+    public Block block;
+
+    public BlockStmt(Block block)
+    {
+        this.block = block;
+    }
+}
+
+export class VarStmt extends Stmt
+{
+    public VarDecl decl;
+
+    public VarStmt(VarDecl decl)
+    {
+        this.decl = decl;
+    }
+}
+
+export class IfStmt extends Stmt
+{
+    public Expr cond;
+    public Stmt then;
+    public Stmt? otherwise;
+
+    public IfStmt(Expr cond, Stmt then, Stmt? otherwise)
+    {
+        this.cond = cond;
+        this.then = then;
+        this.otherwise = otherwise;
+    }
+}
+
+export class WhileStmt extends Stmt
+{
+    public Expr cond;
+    public Stmt body;
+
+    public WhileStmt(Expr cond, Stmt body)
+    {
+        this.cond = cond;
+        this.body = body;
+    }
+}
+
+export class DoWhileStmt extends Stmt
+{
+    public Stmt body;
+    public Expr cond;
+
+    public DoWhileStmt(Stmt body, Expr cond)
+    {
+        this.body = body;
+        this.cond = cond;
+    }
+}
+
+/**
+ * `for (init; cond; update) body`. The initializer is a variable, expressions, or nothing
+ * (both null).
+ */
+export class ForStmt extends Stmt
+{
+    public VarDecl? initVar;
+    public List<Expr>? initExprs;
+    public Expr? cond;
+    public List<Expr> update;
+    public Stmt body;
+
+    public ForStmt(VarDecl? initVar, List<Expr>? initExprs, Expr? cond, List<Expr> update, Stmt body)
+    {
+        this.initVar = initVar;
+        this.initExprs = initExprs;
+        this.cond = cond;
+        this.update = update;
+        this.body = body;
+    }
+}
+
+export class ForEachStmt extends Stmt
+{
+    public boolean isFinal;
+    /** Null for `var`. */
+    public TypeNode? type;
+    public Ident name;
+    public Expr iterable;
+    public Stmt body;
+
+    public ForEachStmt(boolean isFinal, TypeNode? type, Ident name, Expr iterable, Stmt body)
+    {
+        this.isFinal = isFinal;
+        this.type = type;
+        this.name = name;
+        this.iterable = iterable;
+        this.body = body;
+    }
+}
+
+export class SwitchStmt extends Stmt
+{
+    public Switch switchBody;
+
+    public SwitchStmt(Switch switchBody)
+    {
+        this.switchBody = switchBody;
+    }
+}
+
+export class Catch
+{
+    public List<TypeNode> types;
+    public Ident name;
+    public Block body;
+    public Span span;
+
+    public Catch(List<TypeNode> types, Ident name, Block body, Span span)
+    {
+        this.types = types;
+        this.name = name;
+        this.body = body;
+        this.span = span;
+    }
+}
+
+export class TryStmt extends Stmt
+{
+    public List<VarDecl> resources;
+    public Block body;
+    public List<Catch> catches;
+    public Block? finallyBlock;
+
+    public TryStmt(List<VarDecl> resources, Block body, List<Catch> catches, Block? finallyBlock)
+    {
+        this.resources = resources;
+        this.body = body;
+        this.catches = catches;
+        this.finallyBlock = finallyBlock;
+    }
+}
+
+export class ReturnStmt extends Stmt
+{
+    public Expr? value;
+
+    public ReturnStmt(Expr? value)
+    {
+        this.value = value;
+    }
+}
+
+export class ThrowStmt extends Stmt
+{
+    public Expr value;
+
+    public ThrowStmt(Expr value)
+    {
+        this.value = value;
+    }
+}
+
+export class BreakStmt extends Stmt
+{
+}
+
+export class ContinueStmt extends Stmt
+{
+}
+
+export class ExprStmt extends Stmt
+{
+    public Expr expr;
+
+    public ExprStmt(Expr expr)
+    {
+        this.expr = expr;
+    }
+}
+
+export class EmptyStmt extends Stmt
+{
+}
+
+/**
+ * A statement that failed to parse; its errors are already reported.
+ */
+export class ErrorStmt extends Stmt
+{
+}
+
+/**
+ * `switch (scrutinee) { arms }`, as a statement or an expression.
+ */
+export class Switch
+{
+    public Expr scrutinee;
+    public List<SwitchArm> arms;
+
+    public Switch(Expr scrutinee, List<SwitchArm> arms)
+    {
+        this.scrutinee = scrutinee;
+        this.arms = arms;
+    }
+}
+
+/**
+ * What an arm of a switch does: give an expression's value, run a block, or throw.
+ */
+export enum ArmBodyKind
+{
+    EXPR,
+    BLOCK,
+    THROW
+}
+
+export class SwitchArm
+{
+    /** Empty for `default`. */
+    public List<Pattern> patterns;
+    public ArmBodyKind bodyKind;
+    /** The expression of an `EXPR` or `THROW` arm. */
+    public Expr? expr;
+    /** The block of a `BLOCK` arm. */
+    public Block? block;
+    public Span span;
+
+    public SwitchArm(List<Pattern> patterns, ArmBodyKind bodyKind, Expr? expr, Block? block, Span span)
+    {
+        this.patterns = patterns;
+        this.bodyKind = bodyKind;
+        this.expr = expr;
+        this.block = block;
+        this.span = span;
+    }
+}
+
+/**
+ * A pattern of a switch arm.
+ */
+export abstract class Pattern
+{
+}
+
+/**
+ * A literal, including `null` and negative numbers.
+ */
+export class LiteralPattern extends Pattern
+{
+    public Expr value;
+
+    public LiteralPattern(Expr value)
+    {
+        this.value = value;
+    }
+}
+
+/**
+ * An enum constant, written without the enum name.
+ */
+export class NamePattern extends Pattern
+{
+    public Ident name;
+
+    public NamePattern(Ident name)
+    {
+        this.name = name;
+    }
+}
+
+/**
+ * `Circle c`
+ */
+export class TypePattern extends Pattern
+{
+    public TypeNode type;
+    public Ident binding;
+
+    public TypePattern(TypeNode type, Ident binding)
+    {
+        this.type = type;
+        this.binding = binding;
+    }
+}
+
+/**
+ * An expression.
+ */
+export abstract class Expr
+{
+    public Span span = Span { start: 0, end: 0 };
+    /** Written in parentheses, which the formatter keeps. */
+    public boolean parenthesized = false;
+}
+
+export enum LiteralKind
+{
+    INT,
+    FLOAT,
+    CHAR,
+    STRING,
+    BOOL,
+    NULL
+}
+
+/**
+ * A literal. The fields used depend on its kind.
+ */
+export class LiteralExpr extends Expr
+{
+    public LiteralKind kind;
+    public ulong intValue = 0uL;
+    public IntSuffix intSuffix = IntSuffix.NONE;
+    /** A float's digits as written, without `_` separators or the suffix; a string's value. */
+    public string text = "";
+    public FloatSuffix floatSuffix = FloatSuffix.NONE;
+    /** A character's scalar value. */
+    public integer charValue = 0;
+    public boolean boolValue = false;
+
+    public LiteralExpr(LiteralKind kind)
+    {
+        this.kind = kind;
+    }
+}
+
+/**
+ * A name, with type arguments only in a generic call such as `max<integer>(a, b)`.
+ */
+export class NameExpr extends Expr
+{
+    public Ident name;
+    public List<TypeNode> typeArgs;
+
+    public NameExpr(Ident name, List<TypeNode> typeArgs)
+    {
+        this.name = name;
+        this.typeArgs = typeArgs;
+    }
+}
+
+export class ThisExpr extends Expr
+{
+}
+
+export class SuperExpr extends Expr
+{
+}
+
+export enum UnaryOp
+{
+    NEG,
+    PLUS,
+    NOT,
+    BIT_NOT,
+    PRE_INCREMENT,
+    PRE_DECREMENT,
+    AWAIT
+}
+
+export string unaryOpText(UnaryOp op)
+{
+    return switch (op)
+    {
+        case NEG -> "-";
+        case PLUS -> "+";
+        case NOT -> "!";
+        case BIT_NOT -> "~";
+        case PRE_INCREMENT -> "++";
+        case PRE_DECREMENT -> "--";
+        case AWAIT -> "await";
+    };
+}
+
+export class UnaryExpr extends Expr
+{
+    public UnaryOp op;
+    public Expr operand;
+
+    public UnaryExpr(UnaryOp op, Expr operand)
+    {
+        this.op = op;
+        this.operand = operand;
+    }
+}
+
+export enum PostfixOp
+{
+    INCREMENT,
+    DECREMENT,
+    /** `!!` */
+    NON_NULL
+}
+
+export string postfixOpText(PostfixOp op)
+{
+    return switch (op)
+    {
+        case INCREMENT -> "++";
+        case DECREMENT -> "--";
+        case NON_NULL -> "!!";
+    };
+}
+
+export class PostfixExpr extends Expr
+{
+    public PostfixOp op;
+    public Expr operand;
+
+    public PostfixExpr(PostfixOp op, Expr operand)
+    {
+        this.op = op;
+        this.operand = operand;
+    }
+}
+
+export enum BinaryOp
+{
+    COALESCE,
+    OR,
+    AND,
+    BIT_OR,
+    BIT_XOR,
+    BIT_AND,
+    EQ,
+    NOT_EQ,
+    LT,
+    LT_EQ,
+    GT,
+    GT_EQ,
+    SHL,
+    SHR,
+    ADD,
+    SUB,
+    MUL,
+    DIV,
+    REM
+}
+
+export string binaryOpText(BinaryOp op)
+{
+    return switch (op)
+    {
+        case COALESCE -> "??";
+        case OR -> "||";
+        case AND -> "&&";
+        case BIT_OR -> "|";
+        case BIT_XOR -> "^";
+        case BIT_AND -> "&";
+        case EQ -> "==";
+        case NOT_EQ -> "!=";
+        case LT -> "<";
+        case LT_EQ -> "<=";
+        case GT -> ">";
+        case GT_EQ -> ">=";
+        case SHL -> "<<";
+        case SHR -> ">>";
+        case ADD -> "+";
+        case SUB -> "-";
+        case MUL -> "*";
+        case DIV -> "/";
+        case REM -> "%";
+    };
+}
+
+/**
+ * Binding strength, following Specification §8.1 (higher binds tighter). `is` shares the
+ * level of the comparison operators.
+ *
+ * @param op the operator
+ * @return its level, 1 to 11
+ */
+export integer precedence(BinaryOp op)
+{
+    return switch (op)
+    {
+        case COALESCE -> 1;
+        case OR -> 2;
+        case AND -> 3;
+        case BIT_OR -> 4;
+        case BIT_XOR -> 5;
+        case BIT_AND -> 6;
+        case EQ, NOT_EQ -> 7;
+        case LT, LT_EQ, GT, GT_EQ -> 8;
+        case SHL, SHR -> 9;
+        case ADD, SUB -> 10;
+        case MUL, DIV, REM -> 11;
+    };
+}
+
+/** Precedence of `is` (same as comparisons). */
+export final integer IS_PRECEDENCE = 8;
+
+export class BinaryExpr extends Expr
+{
+    public BinaryOp op;
+    public Expr lhs;
+    public Expr rhs;
+
+    public BinaryExpr(BinaryOp op, Expr lhs, Expr rhs)
+    {
+        this.op = op;
+        this.lhs = lhs;
+        this.rhs = rhs;
+    }
+}
+
+export enum AssignOp
+{
+    ASSIGN,
+    ADD,
+    SUB,
+    MUL,
+    DIV,
+    REM,
+    BIT_AND,
+    BIT_OR,
+    BIT_XOR,
+    SHL,
+    SHR,
+    COALESCE
+}
+
+export string assignOpText(AssignOp op)
+{
+    return switch (op)
+    {
+        case ASSIGN -> "=";
+        case ADD -> "+=";
+        case SUB -> "-=";
+        case MUL -> "*=";
+        case DIV -> "/=";
+        case REM -> "%=";
+        case BIT_AND -> "&=";
+        case BIT_OR -> "|=";
+        case BIT_XOR -> "^=";
+        case SHL -> "<<=";
+        case SHR -> ">>=";
+        case COALESCE -> "??=";
+    };
+}
+
+export class AssignExpr extends Expr
+{
+    public AssignOp op;
+    public Expr target;
+    public Expr value;
+
+    public AssignExpr(AssignOp op, Expr target, Expr value)
+    {
+        this.op = op;
+        this.target = target;
+        this.value = value;
+    }
+}
+
+export class ConditionalExpr extends Expr
+{
+    public Expr cond;
+    public Expr then;
+    public Expr otherwise;
+
+    public ConditionalExpr(Expr cond, Expr then, Expr otherwise)
+    {
+        this.cond = cond;
+        this.then = then;
+        this.otherwise = otherwise;
+    }
+}
+
+export class IsExpr extends Expr
+{
+    public Expr expr;
+    public TypeNode type;
+    public Ident? binding;
+
+    public IsExpr(Expr expr, TypeNode type, Ident? binding)
+    {
+        this.expr = expr;
+        this.type = type;
+        this.binding = binding;
+    }
+}
+
+export class AsExpr extends Expr
+{
+    public Expr expr;
+    public TypeNode type;
+
+    public AsExpr(Expr expr, TypeNode type)
+    {
+        this.expr = expr;
+        this.type = type;
+    }
+}
+
+export class MemberExpr extends Expr
+{
+    public Expr object;
+    public Ident name;
+    public List<TypeNode> typeArgs;
+    /** `?.` instead of `.` */
+    public boolean nullSafe;
+
+    public MemberExpr(Expr object, Ident name, List<TypeNode> typeArgs, boolean nullSafe)
+    {
+        this.object = object;
+        this.name = name;
+        this.typeArgs = typeArgs;
+        this.nullSafe = nullSafe;
+    }
+}
+
+export class CallExpr extends Expr
+{
+    public Expr callee;
+    public List<Expr> args;
+
+    public CallExpr(Expr callee, List<Expr> args)
+    {
+        this.callee = callee;
+        this.args = args;
+    }
+}
+
+export class IndexExpr extends Expr
+{
+    public Expr object;
+    public Expr index;
+
+    public IndexExpr(Expr object, Expr index)
+    {
+        this.object = object;
+        this.index = index;
+    }
+}
+
+/**
+ * `new T(args)`, optionally with an anonymous class body.
+ */
+export class NewExpr extends Expr
+{
+    public TypeNode type;
+    public List<Expr> args;
+    public List<Decl>? body;
+
+    public NewExpr(TypeNode type, List<Expr> args, List<Decl>? body)
+    {
+        this.type = type;
+        this.args = args;
+        this.body = body;
+    }
+}
+
+/**
+ * `new T[len]` with `extraDims` trailing `[]`.
+ */
+export class NewArrayExpr extends Expr
+{
+    public TypeNode element;
+    public Expr length;
+    public integer extraDims;
+
+    public NewArrayExpr(TypeNode element, Expr length, integer extraDims)
+    {
+        this.element = element;
+        this.length = length;
+        this.extraDims = extraDims;
+    }
+}
+
+export class ArrayExpr extends Expr
+{
+    public List<Expr> elements;
+
+    public ArrayExpr(List<Expr> elements)
+    {
+        this.elements = elements;
+    }
+}
+
+/**
+ * `field: value` in a struct literal.
+ */
+export class FieldInit
+{
+    public Ident name;
+    public Expr value;
+
+    public FieldInit(Ident name, Expr value)
+    {
+        this.name = name;
+        this.value = value;
+    }
+}
+
+export class StructExpr extends Expr
+{
+    public QualifiedName name;
+    public List<TypeNode> typeArgs;
+    public List<FieldInit> fields;
+
+    public StructExpr(QualifiedName name, List<TypeNode> typeArgs, List<FieldInit> fields)
+    {
+        this.name = name;
+        this.typeArgs = typeArgs;
+        this.fields = fields;
+    }
+}
+
+export class SwitchExpr extends Expr
+{
+    public Switch switchBody;
+
+    public SwitchExpr(Switch switchBody)
+    {
+        this.switchBody = switchBody;
+    }
+}
+
+export class LambdaParam
+{
+    /** Null when the type is inferred from the target. */
+    public TypeNode? type;
+    public Ident name;
+    public Span span;
+
+    public LambdaParam(TypeNode? type, Ident name, Span span)
+    {
+        this.type = type;
+        this.name = name;
+        this.span = span;
+    }
+}
+
+/**
+ * A lambda, whose body is an expression or a block.
+ */
+export class LambdaExpr extends Expr
+{
+    public List<LambdaParam> params;
+    public Expr? bodyExpr;
+    public Block? bodyBlock;
+
+    public LambdaExpr(List<LambdaParam> params, Expr? bodyExpr, Block? bodyBlock)
+    {
+        this.params = params;
+        this.bodyExpr = bodyExpr;
+        this.bodyBlock = bodyBlock;
+    }
+}
+
+/**
+ * An expression that failed to parse; its errors are already reported.
+ */
+export class ErrorExpr extends Expr
+{
+}
+
+/**
+ * A type as written.
+ */
+export abstract class TypeNode
+{
+    public Span span = Span { start: 0, end: 0 };
+}
+
+/**
+ * The built-in types, each written as its name in lowercase.
+ */
+export enum PrimitiveKind
+{
+    VOID,
+    BOOLEAN,
+    BYTE,
+    SHORT,
+    INTEGER,
+    LONG,
+    UBYTE,
+    USHORT,
+    UINTEGER,
+    ULONG,
+    ISIZE,
+    USIZE,
+    FLOAT,
+    DOUBLE,
+    CHARACTER,
+    STRING
+}
+
+export class PrimitiveType extends TypeNode
+{
+    public PrimitiveKind kind;
+
+    public PrimitiveType(PrimitiveKind kind)
+    {
+        this.kind = kind;
+    }
+}
+
+export class NamedType extends TypeNode
+{
+    public QualifiedName name;
+    /** Null without `<...>`; empty for the diamond `<>` in `new Box<>(...)`. */
+    public List<TypeNode>? args;
+
+    public NamedType(QualifiedName name, List<TypeNode>? args)
+    {
+        this.name = name;
+        this.args = args;
+    }
+}
+
+export class NullableType extends TypeNode
+{
+    public TypeNode inner;
+
+    public NullableType(TypeNode inner)
+    {
+        this.inner = inner;
+    }
+}
+
+export class ArrayType extends TypeNode
+{
+    public TypeNode element;
+
+    public ArrayType(TypeNode element)
+    {
+        this.element = element;
+    }
+}
+
+export class ErrorType extends TypeNode
+{
+}

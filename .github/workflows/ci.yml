@@ -112,7 +112,7 @@ jobs:
       # `//~` annotations name lines.
       - name: Lynx formatting
         shell: bash
-        run: target/debug/lynxc fmt --check docs/examples stdlib tests/run tests/examples tests/bench editors/vscode/sample
+        run: target/debug/lynxc fmt --check docs/examples stdlib tests/run tests/examples tests/bench editors/vscode/sample compiler/src
       - name: Cross-compile
         shell: bash
         run: |

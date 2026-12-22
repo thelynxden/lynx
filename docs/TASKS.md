@@ -361,7 +361,8 @@ A first installer can be produced as soon as Phase 5 and T17.1 to T17.7 work.
 
 ## Phase 24 — Self-hosting
 
-- [ ] **T24.1** Port the lexer and parser to Lynx and check them against the Rust versions on every test file. *Test:* differential tests between the two implementations.
+- [x] **T24.1** Port the lexer and parser to Lynx and check them against the Rust versions on every test file. *Test:* differential tests between the two implementations.
+  - `compiler/src/` (token, lexer, ast, parser, dump, main). `lynxc dump-syntax` (`crates/lynx_syntax/src/dump.rs`) prints a file's tokens, syntax tree with byte spans, and syntax errors in a canonical form. The Lynx front end prints the same form, and `crates/lynxc/tests/selfhost.rs` requires the two to match for every Lynx file in the repository.
 - [ ] **T24.2** Port the rest of the compiler to Lynx. *Test:* the full suite passes with the Lynx-written compiler.
 - [ ] **T24.3** Bootstrap chain in CI: the Rust compiler builds compiler stage 1 from Lynx source, stage 1 builds stage 2, and stages 1 and 2 produce identical output. *Test:* CI bootstrap job.
 

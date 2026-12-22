@@ -1,0 +1,28 @@
+// The Lynx front end, written in Lynx (T24.1).
+//
+// `main dump-syntax <file>` prints the file's tokens, syntax tree, and syntax errors in the
+// form that `lynxc dump-syntax` prints, so the two front ends can be compared.
+
+import * as Files from "lynx:filesystem";
+import { dumpSyntax } from "./dump.lynx";
+
+integer main(string[] args)
+{
+    if (args.length() != 2 || args[0] != "dump-syntax")
+    {
+        __printError("usage: main dump-syntax <file>");
+        return 2;
+    }
+    string text;
+    try
+    {
+        text = Files.read(args[1]);
+    }
+    catch (Exception error)
+    {
+        __printError("error: cannot read " + args[1] + ": " + error.message);
+        return 1;
+    }
+    print(dumpSyntax(text));
+    return 0;
+}

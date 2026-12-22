@@ -39,7 +39,7 @@ fn format_text(text: &str) -> Result<String, FormatError> {
 fn formatting_is_safe_and_idempotent_on_every_file() {
     let root = repo_root();
     let mut files = Vec::new();
-    for dir in ["tests", "docs", "stdlib", "crates", "editors"] {
+    for dir in ["tests", "docs", "stdlib", "crates", "editors", "compiler"] {
         lynx_files(&root.join(dir), &mut files);
     }
     assert!(files.len() > 100, "found only {} files", files.len());

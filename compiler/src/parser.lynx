@@ -1,0 +1,2423 @@
+// Recursive-descent parser (Grammar §3) with the disambiguation rules of Grammar §4.
+//
+// Error handling: the first error inside a statement, member, or top-level item is
+// reported; later errors in the same construct are suppressed (they are usually
+// consequences of the first), and the parser skips ahead to the end of the construct.
+// Every loop makes progress, so the parser always terminates.
+
+import { List } from "lynx:collections";
+import { Lexed, lex } from "./lexer.lynx";
+import { Diagnostic, Keyword, Span, Token, TokenKind, keywordText, spanOf } from "./token.lynx";
+import { Annotation, AnnotationArg, AnnotationDecl, AnnotationElement, ArmBodyKind, ArrayExpr, ArrayType, AsExpr, AssignExpr, AssignOp, BinaryExpr, BinaryOp, Block, BlockStmt, BreakStmt, CallExpr, Catch, ConditionalExpr, ConstructorDecl, ContinueStmt, Decl, DeclItem, DoWhileStmt, EmptyStmt, EnumConstant, EnumDecl, ErrorExpr, ErrorStmt, ErrorType, Export, Expr, ExprStmt, FieldInit, ForEachStmt, ForStmt, FunctionDecl, IS_PRECEDENCE, Ident, IfStmt, Import, ImportKind, ImportSpec, IndexExpr, IsExpr, Item, LambdaExpr, LambdaParam, LiteralExpr, LiteralKind, LiteralPattern, MemberExpr, Modifier, ModifierUse, Modifiers, Module, NameExpr, NamePattern, NamedType, NewArrayExpr, NewExpr, NullableType, Param, Pattern, PostfixExpr, PostfixOp, PrimitiveKind, PrimitiveType, QualifiedName, ReExport, ReturnStmt, Stmt, StringLit, StructExpr, SuperExpr, Switch, SwitchArm, SwitchExpr, SwitchStmt, ThisExpr, ThrowStmt, TryStmt, TypeDecl, TypeDeclKind, TypeNode, TypeParam, TypePattern, UnaryExpr, UnaryOp, VarDecl, VarStmt, WhileStmt, precedence } from "./ast.lynx";
+
+/**
+ * Deepest nesting of expressions, statements, and types. Real code stays far below this;
+ * the limit keeps adversarial input from overflowing the stack.
+ */
+export final integer MAX_NESTING = 100;
+
+/**
+ * The result of parsing one file.
+ */
+export class Parsed
+{
+    /** The lexer's tokens, ending with the end-of-file token. */
+    public List<Token> tokens;
+    public Module module;
+    /** Lexer and parser diagnostics, in source order. */
+    public List<Diagnostic> diagnostics;
+
+    public Parsed(List<Token> tokens, Module module, List<Diagnostic> diagnostics)
+    {
+        this.tokens = tokens;
+        this.module = module;
+        this.diagnostics = diagnostics;
+    }
+}
+
+/**
+ * Lexes and parses one file.
+ *
+ * @param text the file's text
+ * @return its tokens, syntax tree, and syntax errors
+ */
+export Parsed parse(string text)
+{
+    Lexed lexed = lex(text);
+    Parser parser = new Parser(text, lexed);
+    Module module = parser.module();
+    List<Diagnostic> diagnostics = new List<>();
+    diagnostics.addAll(lexed.diagnostics);
+    diagnostics.addAll(parser.diagnostics);
+    sortBySpan(diagnostics);
+    return new Parsed(lexed.tokens, module, diagnostics);
+}
+
+/**
+ * Sorts diagnostics by where their spans start, keeping the order of those that start at
+ * the same place.
+ *
+ * @param diagnostics the diagnostics, sorted in place
+ */
+void sortBySpan(List<Diagnostic> diagnostics)
+{
+    for (integer i = 1; i < diagnostics.size(); i++)
+    {
+        Diagnostic moving = diagnostics.get(i);
+        integer j = i;
+        while (j > 0 && diagnostics.get(j - 1).span.start > moving.span.start)
+        {
+            diagnostics.set(j, diagnostics.get(j - 1));
+            j--;
+        }
+        diagnostics.set(j, moving);
+    }
+}
+
+/**
+ * The primitive type a token names.
+ *
+ * @param token the token
+ * @return the type, or null when the token is not a primitive type's keyword
+ */
+PrimitiveKind? primitive(Token token)
+{
+    if (token.kind != TokenKind.KEYWORD)
+    {
+        return null;
+    }
+    return switch (token.keyword!!)
+    {
+        case VOID -> PrimitiveKind.VOID;
+        case BOOLEAN -> PrimitiveKind.BOOLEAN;
+        case BYTE -> PrimitiveKind.BYTE;
+        case SHORT -> PrimitiveKind.SHORT;
+        case INTEGER -> PrimitiveKind.INTEGER;
+        case LONG -> PrimitiveKind.LONG;
+        case UBYTE -> PrimitiveKind.UBYTE;
+        case USHORT -> PrimitiveKind.USHORT;
+        case UINTEGER -> PrimitiveKind.UINTEGER;
+        case ULONG -> PrimitiveKind.ULONG;
+        case ISIZE -> PrimitiveKind.ISIZE;
+        case USIZE -> PrimitiveKind.USIZE;
+        case FLOAT -> PrimitiveKind.FLOAT;
+        case DOUBLE -> PrimitiveKind.DOUBLE;
+        case CHARACTER -> PrimitiveKind.CHARACTER;
+        case STRING -> PrimitiveKind.STRING;
+        default -> null;
+    };
+}
+
+/**
+ * The modifier a token is.
+ *
+ * @param token the token
+ * @return the modifier, or null when the token is not a modifier keyword
+ */
+Modifier? modifier(Token token)
+{
+    if (token.kind != TokenKind.KEYWORD)
+    {
+        return null;
+    }
+    return switch (token.keyword!!)
+    {
+        case PUBLIC -> Modifier.PUBLIC;
+        case PROTECTED -> Modifier.PROTECTED;
+        case PRIVATE -> Modifier.PRIVATE;
+        case STATIC -> Modifier.STATIC;
+        case FINAL -> Modifier.FINAL;
+        case ABSTRACT -> Modifier.ABSTRACT;
+        case DEFAULT -> Modifier.DEFAULT;
+        case ASYNC -> Modifier.ASYNC;
+        case NATIVE -> Modifier.NATIVE;
+        default -> null;
+    };
+}
+
+/**
+ * Removes the `f` suffix and the `_` separators of a floating-point literal.
+ *
+ * @param raw the literal as written
+ * @return its digits
+ */
+string floatDigits(string raw)
+{
+    character[] chars = raw.chars();
+    integer end = chars.length();
+    while (end > 0 && chars[end - 1] == 'f')
+    {
+        end--;
+    }
+    string digits = "";
+    integer piece = 0;
+    for (integer i = 0; i < end; i++)
+    {
+        if (chars[i] == '_')
+        {
+            digits = digits + raw.substring(piece, i);
+            piece = i + 1;
+        }
+    }
+    return digits + raw.substring(piece, end);
+}
+
+Expr spanned(Expr expr, Span span)
+{
+    expr.span = span;
+    return expr;
+}
+
+Stmt spannedStmt(Stmt stmt, Span span)
+{
+    stmt.span = span;
+    return stmt;
+}
+
+TypeNode spannedType(TypeNode type, Span span)
+{
+    type.span = span;
+    return type;
+}
+
+/**
+ * Saved parser state for speculative parsing (Grammar §4).
+ */
+class Checkpoint
+{
+    public integer pos;
+    public integer diagnostics;
+    public boolean recovering;
+
+    public Checkpoint(integer pos, integer diagnostics, boolean recovering)
+    {
+        this.pos = pos;
+        this.diagnostics = diagnostics;
+        this.recovering = recovering;
+    }
+}
+
+/**
+ * One `if` of an `else if` chain, before the chain is linked.
+ */
+class IfBranch
+{
+    public integer start;
+    public Expr cond;
+    public Stmt then;
+
+    public IfBranch(integer start, Expr cond, Stmt then)
+    {
+        this.start = start;
+        this.cond = cond;
+        this.then = then;
+    }
+}
+
+class Parser
+{
+    private string text;
+    private List<Token> tokens;
+    private List<Span> docComments;
+    private integer pos = 0;
+    public List<Diagnostic> diagnostics = new List<>();
+    /** Set after an error; suppresses follow-on errors until the next statement or item. */
+    private boolean recovering = false;
+    private integer depth = 0;
+    /** Token position at which a missing `;` was reported and treated as present, or -1. */
+    private integer insertedSemi = -1;
+    /** Whether the doc comment and annotations before an `export` wait for its declaration. */
+    private boolean hasLeading = false;
+    private Span? leadingDoc = null;
+    private List<Annotation> leadingAnnotations = new List<>();
+
+    public Parser(string text, Lexed lexed)
+    {
+        this.text = text;
+        tokens = lexed.tokens;
+        docComments = lexed.docComments;
+    }
+
+    private Token current()
+    {
+        return tokens.get(pos);
+    }
+
+    private TokenKind peek()
+    {
+        return tokens.get(pos).kind;
+    }
+
+    private TokenKind peekAt(integer offset)
+    {
+        integer index = pos + offset;
+        if (index > tokens.size() - 1)
+        {
+            index = tokens.size() - 1;
+        }
+        return tokens.get(index).kind;
+    }
+
+    private boolean at(TokenKind kind)
+    {
+        return peek() == kind;
+    }
+
+    private boolean atKeyword(Keyword keyword)
+    {
+        return current().isKeyword(keyword);
+    }
+
+    private Token bump()
+    {
+        Token token = tokens.get(pos);
+        if (token.kind != TokenKind.EOF)
+        {
+            pos++;
+        }
+        return token;
+    }
+
+    private boolean eat(TokenKind kind)
+    {
+        if (at(kind))
+        {
+            bump();
+            return true;
+        }
+        return false;
+    }
+
+    private boolean eatKeyword(Keyword keyword)
+    {
+        if (atKeyword(keyword))
+        {
+            bump();
+            return true;
+        }
+        return false;
+    }
+
+    private string textOf(Span span)
+    {
+        return text.substring(span.start, span.end);
+    }
+
+    private integer tokenStart()
+    {
+        return current().span.start;
+    }
+
+    private integer prevEnd()
+    {
+        return pos == 0 ? 0 : tokens.get(pos - 1).span.end;
+    }
+
+    /** Span from `start` to the end of the last consumed token. */
+    private Span spanFrom(integer start)
+    {
+        integer end = prevEnd();
+        return spanOf(start, end > start ? end : start);
+    }
+
+    /** True when `n` tokens starting at the current one are adjacent (no space between). */
+    private boolean joined(integer n)
+    {
+        integer last = tokens.size() - 1;
+        for (integer i = 0; i + 1 < n; i++)
+        {
+            integer a = pos + i < last ? pos + i : last;
+            integer b = pos + i + 1 < last ? pos + i + 1 : last;
+            if (!tokens.get(a).isJoinedTo(tokens.get(b)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Checkpoint checkpoint()
+    {
+        return new Checkpoint(pos, diagnostics.size(), recovering);
+    }
+
+    private void rewind(Checkpoint checkpoint)
+    {
+        pos = checkpoint.pos;
+        while (diagnostics.size() > checkpoint.diagnostics)
+        {
+            diagnostics.removeAt(diagnostics.size() - 1);
+        }
+        recovering = checkpoint.recovering;
+    }
+
+    /**
+     * Starts a speculative parse, which {@link Parser.endLookahead} undoes.
+     *
+     * @return the state to go back to
+     */
+    private Checkpoint beginLookahead()
+    {
+        Checkpoint checkpoint = checkpoint();
+        recovering = false;
+        return checkpoint;
+    }
+
+    /**
+     * Ends a speculative parse and goes back to where it started.
+     *
+     * @param checkpoint the state {@link Parser.beginLookahead} saved
+     * @param ok whether the attempt reached what it looked for
+     * @return whether it did, without reporting errors
+     */
+    private boolean endLookahead(Checkpoint checkpoint, boolean ok)
+    {
+        boolean clean = ok && diagnostics.size() == checkpoint.diagnostics;
+        rewind(checkpoint);
+        return clean;
+    }
+
+    private string describe(Token token)
+    {
+        return switch (token.kind)
+        {
+            case IDENT -> "identifier `" + textOf(token.span) + "`";
+            case KEYWORD -> "keyword `" + keywordText(token.keyword!!) + "`";
+            case INT, FLOAT -> "number `" + textOf(token.span) + "`";
+            case CHAR -> "a character literal";
+            case STR -> "a string literal";
+            case EOF -> "end of file";
+            default -> "`" + textOf(token.span) + "`";
+        };
+    }
+
+    private void report(Diagnostic diagnostic)
+    {
+        if (!recovering)
+        {
+            diagnostics.add(diagnostic);
+        }
+        recovering = true;
+    }
+
+    private void errorAt(Span span, string code, string message)
+    {
+        report(new Diagnostic(code, message, span));
+    }
+
+    /** "expected X, found Y" at the current token. */
+    private void expected(string what)
+    {
+        Token token = current();
+        errorAt(token.span, "E0010", "expected " + what + ", found " + describe(token));
+    }
+
+    private boolean expect(TokenKind kind, string what)
+    {
+        if (eat(kind))
+        {
+            return true;
+        }
+        expected(what);
+        return false;
+    }
+
+    private boolean expectKeyword(Keyword keyword)
+    {
+        if (eatKeyword(keyword))
+        {
+            return true;
+        }
+        expected("`" + keywordText(keyword) + "`");
+        return false;
+    }
+
+    /**
+     * `;` ending a statement or declaration. A missing `;` before a token on a later line is
+     * reported without abandoning the statement, so the next line still parses.
+     */
+    private void expectSemi()
+    {
+        if (eat(TokenKind.SEMI))
+        {
+            return;
+        }
+        boolean nextLine = text.substring(prevEnd(), tokenStart()).contains("\n");
+        boolean wasRecovering = recovering;
+        expected("`;`");
+        if (nextLine && !wasRecovering && pos > 0)
+        {
+            integer end = prevEnd();
+            if (!diagnostics.isEmpty())
+            {
+                diagnostics.last().span = spanOf(end, end);
+            }
+            recovering = false;
+            insertedSemi = pos;
+        }
+    }
+
+    /**
+     * Checks the nesting limit before going one level deeper, and reports going past it.
+     *
+     * @return whether the limit is reached, so the caller must not go deeper
+     */
+    private boolean tooDeep()
+    {
+        if (depth >= MAX_NESTING)
+        {
+            errorAt(current().span, "E0013", "code is nested too deeply");
+            return true;
+        }
+        return false;
+    }
+
+    private Expr errorExpr()
+    {
+        return spanned(new ErrorExpr(), current().span);
+    }
+
+    /**
+     * Skips to the end of the current statement: past a `;`, or up to a `}` that closes the
+     * enclosing block. Nested braces are skipped whole.
+     */
+    private void syncStatement()
+    {
+        integer braces = 0;
+        while (true)
+        {
+            TokenKind kind = peek();
+            if (kind == TokenKind.EOF)
+            {
+                break;
+            }
+            if (kind == TokenKind.SEMI && braces == 0)
+            {
+                bump();
+                break;
+            }
+            if (kind == TokenKind.R_BRACE && braces == 0)
+            {
+                break;
+            }
+            if (kind == TokenKind.L_BRACE)
+            {
+                braces++;
+            }
+            else if (kind == TokenKind.R_BRACE)
+            {
+                braces--;
+            }
+            bump();
+        }
+        recovering = false;
+    }
+
+    private boolean atDeclarationStart()
+    {
+        if (at(TokenKind.AT))
+        {
+            return true;
+        }
+        Token token = current();
+        if (token.kind != TokenKind.KEYWORD)
+        {
+            return false;
+        }
+        return switch (token.keyword!!)
+        {
+            case IMPORT, EXPORT, CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, PUBLIC, PROTECTED, PRIVATE, STATIC, ABSTRACT, NATIVE, ASYNC -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Skips to the next declaration: past a `;` or a `{...}` body, or up to a keyword that
+     * starts a declaration, or a `}` that closes the enclosing body.
+     */
+    private void syncDeclaration()
+    {
+        integer braces = 0;
+        while (true)
+        {
+            TokenKind kind = peek();
+            if (kind == TokenKind.EOF)
+            {
+                break;
+            }
+            if (kind == TokenKind.SEMI && braces == 0)
+            {
+                bump();
+                break;
+            }
+            if (kind == TokenKind.R_BRACE && braces == 0)
+            {
+                break;
+            }
+            if (kind == TokenKind.L_BRACE)
+            {
+                braces++;
+            }
+            else if (kind == TokenKind.R_BRACE)
+            {
+                braces--;
+                if (braces == 0)
+                {
+                    bump();
+                    break;
+                }
+            }
+            else if (braces == 0 && atDeclarationStart())
+            {
+                break;
+            }
+            bump();
+        }
+        recovering = false;
+    }
+
+    /**
+     * After parsing a construct that reported errors: unless it ended cleanly with `;` or
+     * `}`, skip the rest of it.
+     *
+     * @param errorsBefore the number of diagnostics before the construct
+     * @param declaration whether to skip to the next declaration rather than statement
+     */
+    private void finishConstruct(integer errorsBefore, boolean declaration)
+    {
+        boolean hadErrors = diagnostics.size() > errorsBefore || recovering;
+        boolean endedCleanly = insertedSemi == pos;
+        if (pos > 0)
+        {
+            TokenKind last = tokens.get(pos - 1).kind;
+            endedCleanly = endedCleanly || last == TokenKind.SEMI || last == TokenKind.R_BRACE;
+        }
+        if (hadErrors && !endedCleanly)
+        {
+            if (declaration)
+            {
+                syncDeclaration();
+            }
+            else
+            {
+                syncStatement();
+            }
+        }
+        recovering = false;
+    }
+
+    private Ident ident()
+    {
+        Token token = current();
+        if (token.kind == TokenKind.IDENT)
+        {
+            bump();
+            return new Ident(textOf(token.span), token.span);
+        }
+        expected("an identifier");
+        return new Ident("", spanOf(token.span.start, token.span.start));
+    }
+
+    private boolean atContextual(string word)
+    {
+        return at(TokenKind.IDENT) && textOf(current().span) == word;
+    }
+
+    private QualifiedName qualifiedName()
+    {
+        integer start = tokenStart();
+        List<Ident> parts = new List<>();
+        parts.add(ident());
+        while (at(TokenKind.DOT) && peekAt(1) == TokenKind.IDENT)
+        {
+            bump();
+            parts.add(ident());
+        }
+        return new QualifiedName(parts, spanFrom(start));
+    }
+
+    private StringLit stringLiteral()
+    {
+        Token token = current();
+        if (token.kind == TokenKind.STR)
+        {
+            bump();
+            return new StringLit(token.stringValue, token.span);
+        }
+        expected("a string literal");
+        return new StringLit("", token.span);
+    }
+
+    public Module module()
+    {
+        List<Import> imports = new List<>();
+        List<Item> items = new List<>();
+        while (!at(TokenKind.EOF))
+        {
+            integer before = pos;
+            integer errorsBefore = diagnostics.size();
+            recovering = false;
+            if (atKeyword(Keyword.IMPORT))
+            {
+                Import imported = importDeclaration();
+                if (!items.isEmpty())
+                {
+                    diagnostics.add(
+                        new Diagnostic(
+                            "E0015",
+                            "imports must come before declarations",
+                            imported.span
+                        )
+                    );
+                }
+                imports.add(imported);
+            }
+            else
+            {
+                Item? item = this.item();
+                if (item != null)
+                {
+                    items.add(item);
+                }
+            }
+            finishConstruct(errorsBefore, true);
+            if (pos == before)
+            {
+                bump();
+            }
+        }
+        return new Module(imports, items);
+    }
+
+    private Import importDeclaration()
+    {
+        integer start = tokenStart();
+        bump(); // import
+        ImportKind kind = ImportKind.SIDE_EFFECT;
+        Ident? name = null;
+        List<ImportSpec> specs = new List<>();
+        TokenKind next = peek();
+        if (next == TokenKind.STR)
+        {
+            kind = ImportKind.SIDE_EFFECT;
+        }
+        else if (next == TokenKind.IDENT)
+        {
+            name = ident();
+            expectFrom();
+            kind = ImportKind.DEFAULT;
+        }
+        else if (next == TokenKind.L_BRACE)
+        {
+            specs = importSpecs();
+            expectFrom();
+            kind = ImportKind.NAMED;
+        }
+        else if (next == TokenKind.STAR)
+        {
+            bump();
+            expectKeyword(Keyword.AS);
+            name = ident();
+            expectFrom();
+            kind = ImportKind.NAMESPACE;
+        }
+        else
+        {
+            expected("`{`, `*`, a name, or a string after `import`");
+        }
+        StringLit source = stringLiteral();
+        expectSemi();
+        return new Import(kind, name, specs, source, spanFrom(start));
+    }
+
+    private void expectFrom()
+    {
+        if (atContextual("from"))
+        {
+            bump();
+        }
+        else
+        {
+            expected("`from`");
+        }
+    }
+
+    /** `{ A, B as C }` */
+    private List<ImportSpec> importSpecs()
+    {
+        bump(); // {
+        List<ImportSpec> specs = new List<>();
+        while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
+        {
+            integer start = tokenStart();
+            Ident name = ident();
+            Ident? alias = null;
+            if (eatKeyword(Keyword.AS))
+            {
+                alias = ident();
+            }
+            specs.add(new ImportSpec(name, alias, spanFrom(start)));
+            if (!eat(TokenKind.COMMA))
+            {
+                break;
+            }
+        }
+        expect(TokenKind.R_BRACE, "`}`");
+        return specs;
+    }
+
+    private Item? item()
+    {
+        // Annotations come first, even before `export` (Specification §22.2).
+        if (at(TokenKind.AT))
+        {
+            Span? doc = docComment();
+            List<Annotation> annotations = new List<>();
+            while (at(TokenKind.AT))
+            {
+                annotations.add(annotationUse());
+            }
+            setLeading(doc, annotations);
+        }
+        // `/** ... */ export class ...`: the comment is before `export`, not the declaration.
+        if (!hasLeading && atKeyword(Keyword.EXPORT))
+        {
+            Span? doc = docComment();
+            if (doc != null)
+            {
+                setLeading(doc, new List<Annotation>());
+            }
+        }
+        if (!atKeyword(Keyword.EXPORT))
+        {
+            Decl? decl = declaration();
+            if (decl == null)
+            {
+                return null;
+            }
+            return new DeclItem(Export.NONE, decl);
+        }
+        integer start = tokenStart();
+        bump(); // export
+        if (at(TokenKind.L_BRACE))
+        {
+            List<ImportSpec> specs = importSpecs();
+            expectFrom();
+            StringLit source = stringLiteral();
+            expectSemi();
+            return new ReExport(specs, source, spanFrom(start));
+        }
+        Export exportKind = eatKeyword(Keyword.DEFAULT) ? Export.DEFAULT : Export.NAMED;
+        Decl? decl = declaration();
+        if (decl == null)
+        {
+            return null;
+        }
+        return new DeclItem(exportKind, decl);
+    }
+
+    private void setLeading(Span? doc, List<Annotation> annotations)
+    {
+        hasLeading = true;
+        leadingDoc = doc;
+        leadingAnnotations = annotations;
+    }
+
+    private Decl? declaration()
+    {
+        integer start = tokenStart();
+        Modifiers modifiers = this.modifiers();
+        if (atKeyword(Keyword.CLASS))
+        {
+            return typeDecl(TypeDeclKind.CLASS, modifiers, start);
+        }
+        if (atKeyword(Keyword.INTERFACE))
+        {
+            return typeDecl(TypeDeclKind.INTERFACE, modifiers, start);
+        }
+        if (atKeyword(Keyword.STRUCT))
+        {
+            return typeDecl(TypeDeclKind.STRUCT, modifiers, start);
+        }
+        if (atKeyword(Keyword.ENUM))
+        {
+            return enumDecl(modifiers, start);
+        }
+        if (atKeyword(Keyword.ANNOTATION))
+        {
+            return annotationDecl(modifiers, start);
+        }
+        if (atTypeStart())
+        {
+            TypeNode type = ty(true);
+            Ident name = ident();
+            if (at(TokenKind.L_PAREN) || at(TokenKind.LT))
+            {
+                return function(modifiers, type, name, start);
+            }
+            return varRest(modifiers, type, name, start);
+        }
+        expected("a declaration");
+        return null;
+    }
+
+    private boolean atTypeStart()
+    {
+        return at(TokenKind.IDENT) || primitive(current()) != null;
+    }
+
+    private Modifiers modifiers()
+    {
+        Modifiers modifiers;
+        if (hasLeading)
+        {
+            hasLeading = false;
+            Span? doc = leadingDoc;
+            if (doc == null)
+            {
+                doc = docComment();
+            }
+            modifiers = new Modifiers(doc, leadingAnnotations);
+        }
+        else
+        {
+            modifiers = new Modifiers(docComment(), new List<Annotation>());
+        }
+        while (true)
+        {
+            if (at(TokenKind.AT))
+            {
+                modifiers.annotations.add(annotationUse());
+                continue;
+            }
+            Modifier? found = modifier(current());
+            if (found == null)
+            {
+                break;
+            }
+            Span span = bump().span;
+            for (ModifierUse earlier : modifiers.list)
+            {
+                if (earlier.modifier == found)
+                {
+                    diagnostics.add(
+                        new Diagnostic(
+                            "E0011",
+                            "duplicate modifier `" + found!!.name().toLowerCase() + "`",
+                            span
+                        )
+                    );
+                    break;
+                }
+            }
+            modifiers.list.add(new ModifierUse(found!!, span));
+        }
+        return modifiers;
+    }
+
+    /** The documentation comment directly before the current token, if any. */
+    private Span? docComment()
+    {
+        integer start = tokenStart();
+        integer previousEnd = prevEnd();
+        for (integer i = docComments.size() - 1; i >= 0; i--)
+        {
+            Span doc = docComments.get(i);
+            if (doc.end <= start && doc.start >= previousEnd)
+            {
+                return doc;
+            }
+        }
+        return null;
+    }
+
+    private Annotation annotationUse()
+    {
+        integer start = tokenStart();
+        bump(); // @
+        QualifiedName name = qualifiedName();
+        Expr? value = null;
+        List<AnnotationArg>? named = null;
+        if (at(TokenKind.L_PAREN))
+        {
+            bump();
+            if (at(TokenKind.R_PAREN))
+            {
+                // `@Name()` is the same as `@Name`.
+            }
+            else if (at(TokenKind.IDENT) && peekAt(1) == TokenKind.EQ)
+            {
+                // Grammar §4.6: `name =` starts a named element.
+                List<AnnotationArg> pairs = new List<>();
+                while (true)
+                {
+                    Ident element = ident();
+                    expect(TokenKind.EQ, "`=`");
+                    pairs.add(new AnnotationArg(element, expr()));
+                    if (!eat(TokenKind.COMMA))
+                    {
+                        break;
+                    }
+                }
+                named = pairs;
+            }
+            else
+            {
+                value = expr();
+            }
+            expect(TokenKind.R_PAREN, "`)`");
+        }
+        Annotation use = new Annotation(name, spanFrom(start));
+        use.value = value;
+        use.named = named;
+        return use;
+    }
+
+    private List<TypeParam> typeParams()
+    {
+        List<TypeParam> params = new List<>();
+        if (!at(TokenKind.LT))
+        {
+            return params;
+        }
+        bump();
+        while (true)
+        {
+            integer start = tokenStart();
+            Ident name = ident();
+            List<TypeNode> bounds = new List<>();
+            if (eatKeyword(Keyword.EXTENDS))
+            {
+                bounds.add(ty(true));
+                while (eat(TokenKind.AMP))
+                {
+                    bounds.add(ty(true));
+                }
+            }
+            params.add(new TypeParam(name, bounds, spanFrom(start)));
+            if (!eat(TokenKind.COMMA))
+            {
+                break;
+            }
+        }
+        expect(TokenKind.GT, "`>`");
+        return params;
+    }
+
+    private List<Param> params()
+    {
+        List<Param> params = new List<>();
+        if (!expect(TokenKind.L_PAREN, "`(`"))
+        {
+            return params;
+        }
+        while (!at(TokenKind.R_PAREN) && !at(TokenKind.EOF))
+        {
+            integer start = tokenStart();
+            List<Annotation> annotations = new List<>();
+            while (at(TokenKind.AT))
+            {
+                annotations.add(annotationUse());
+            }
+            boolean isFinal = eatKeyword(Keyword.FINAL);
+            TypeNode type = ty(true);
+            Ident name = ident();
+            params.add(new Param(annotations, isFinal, type, name, spanFrom(start)));
+            if (!eat(TokenKind.COMMA))
+            {
+                break;
+            }
+        }
+        expect(TokenKind.R_PAREN, "`)`");
+        return params;
+    }
+
+    private FunctionDecl function(Modifiers modifiers, TypeNode returnType, Ident name, integer start)
+    {
+        List<TypeParam> typeParams = this.typeParams();
+        List<Param> params = this.params();
+        Block? body = null;
+        if (at(TokenKind.L_BRACE))
+        {
+            body = block();
+        }
+        else
+        {
+            expectSemi();
+        }
+        return new FunctionDecl(
+            modifiers,
+            returnType,
+            name,
+            typeParams,
+            params,
+            body,
+            spanFrom(start)
+        );
+    }
+
+    /** The part of a variable declaration after its name. */
+    private VarDecl varRest(Modifiers modifiers, TypeNode? type, Ident name, integer start)
+    {
+        Expr? init = null;
+        if (eat(TokenKind.EQ))
+        {
+            init = expr();
+        }
+        expectSemi();
+        return new VarDecl(modifiers, type, name, init, spanFrom(start));
+    }
+
+    private TypeDecl typeDecl(TypeDeclKind kind, Modifiers modifiers, integer start)
+    {
+        bump(); // class / interface / struct
+        Ident name = ident();
+        List<TypeParam> typeParams = this.typeParams();
+        List<TypeNode> extendsTypes = new List<>();
+        List<TypeNode> implementsTypes = new List<>();
+        if (kind != TypeDeclKind.STRUCT && eatKeyword(Keyword.EXTENDS))
+        {
+            extendsTypes.add(ty(true));
+            // Interfaces may extend several interfaces; classes are checked later.
+            while (eat(TokenKind.COMMA))
+            {
+                extendsTypes.add(ty(true));
+            }
+        }
+        if (kind != TypeDeclKind.INTERFACE && eatKeyword(Keyword.IMPLEMENTS))
+        {
+            implementsTypes.add(ty(true));
+            while (eat(TokenKind.COMMA))
+            {
+                implementsTypes.add(ty(true));
+            }
+        }
+        List<Decl> members = classBody(name.name);
+        return new TypeDecl(
+            kind,
+            modifiers,
+            name,
+            typeParams,
+            extendsTypes,
+            implementsTypes,
+            members,
+            spanFrom(start)
+        );
+    }
+
+    /**
+     * `{ members }`.
+     *
+     * @param className the class's name, or null for an anonymous class
+     * @return the members
+     */
+    private List<Decl> classBody(string? className)
+    {
+        List<Decl> members = new List<>();
+        if (!expect(TokenKind.L_BRACE, "`{`"))
+        {
+            return members;
+        }
+        while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
+        {
+            integer before = pos;
+            integer errorsBefore = diagnostics.size();
+            recovering = false;
+            Decl? member = this.member(className);
+            if (member != null)
+            {
+                members.add(member);
+            }
+            finishConstruct(errorsBefore, true);
+            if (pos == before)
+            {
+                bump();
+            }
+        }
+        expect(TokenKind.R_BRACE, "`}`");
+        return members;
+    }
+
+    private Decl? member(string? className)
+    {
+        integer start = tokenStart();
+        Modifiers modifiers = this.modifiers();
+        if (atKeyword(Keyword.CLASS) || atKeyword(Keyword.INTERFACE) || atKeyword(Keyword.STRUCT)
+            || atKeyword(Keyword.ENUM) || atKeyword(Keyword.ANNOTATION))
+        {
+            // Parse the whole nested declaration so recovery resumes after it.
+            Span keyword = current().span;
+            Decl nested;
+            if (atKeyword(Keyword.CLASS))
+            {
+                nested = typeDecl(TypeDeclKind.CLASS, modifiers, start);
+            }
+            else if (atKeyword(Keyword.INTERFACE))
+            {
+                nested = typeDecl(TypeDeclKind.INTERFACE, modifiers, start);
+            }
+            else if (atKeyword(Keyword.STRUCT))
+            {
+                nested = typeDecl(TypeDeclKind.STRUCT, modifiers, start);
+            }
+            else if (atKeyword(Keyword.ENUM))
+            {
+                nested = enumDecl(modifiers, start);
+            }
+            else
+            {
+                nested = annotationDecl(modifiers, start);
+            }
+            diagnostics.add(
+                new Diagnostic(
+                    "E0014",
+                    "nested type declarations are not supported yet",
+                    keyword.to(nested.name.span)
+                )
+            );
+            return null;
+        }
+        if (at(TokenKind.IDENT) && peekAt(1) == TokenKind.L_PAREN)
+        {
+            return constructor(modifiers, className, start);
+        }
+        if (atTypeStart())
+        {
+            TypeNode type = ty(true);
+            Ident name = ident();
+            if (at(TokenKind.L_PAREN) || at(TokenKind.LT))
+            {
+                return function(modifiers, type, name, start);
+            }
+            return varRest(modifiers, type, name, start);
+        }
+        expected("a field, method, or constructor");
+        return null;
+    }
+
+    private ConstructorDecl constructor(Modifiers modifiers, string? className, integer start)
+    {
+        Ident name = ident();
+        if (className == null)
+        {
+            errorAt(name.span, "E0010", "anonymous classes cannot declare constructors");
+        }
+        else if (className != name.name)
+        {
+            errorAt(
+                name.span,
+                "E0010",
+                "constructor `" + name.name
+                    + "` does not match the class name `" + className + "`"
+            );
+        }
+        List<Param> params = this.params();
+        Block body = block();
+        return new ConstructorDecl(modifiers, name, params, body, spanFrom(start));
+    }
+
+    private EnumDecl enumDecl(Modifiers modifiers, integer start)
+    {
+        bump(); // enum
+        Ident name = ident();
+        List<EnumConstant> constants = new List<>();
+        if (expect(TokenKind.L_BRACE, "`{`"))
+        {
+            while (at(TokenKind.IDENT))
+            {
+                Span? doc = docComment();
+                constants.add(new EnumConstant(ident(), doc));
+                if (!eat(TokenKind.COMMA))
+                {
+                    break;
+                }
+            }
+            expect(TokenKind.R_BRACE, "`}`");
+        }
+        return new EnumDecl(modifiers, name, constants, spanFrom(start));
+    }
+
+    private AnnotationDecl annotationDecl(Modifiers modifiers, integer start)
+    {
+        bump(); // annotation
+        Ident name = ident();
+        List<AnnotationElement> elements = new List<>();
+        if (expect(TokenKind.L_BRACE, "`{`"))
+        {
+            while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
+            {
+                integer before = pos;
+                integer errorsBefore = diagnostics.size();
+                recovering = false;
+                integer elementStart = tokenStart();
+                TypeNode type = ty(true);
+                Ident element = ident();
+                expect(TokenKind.L_PAREN, "`(`");
+                expect(TokenKind.R_PAREN, "`)` (annotation elements take no parameters)");
+                Expr? defaultValue = null;
+                if (eatKeyword(Keyword.DEFAULT))
+                {
+                    defaultValue = expr();
+                }
+                if (at(TokenKind.L_BRACE))
+                {
+                    // Parse the body so the error is reported once, then drop it.
+                    Block body = block();
+                    errorAt(body.span, "E0010", "annotation elements have no bodies");
+                }
+                else
+                {
+                    expectSemi();
+                }
+                elements.add(
+                    new AnnotationElement(type, element, defaultValue, spanFrom(elementStart))
+                );
+                finishConstruct(errorsBefore, true);
+                if (pos == before)
+                {
+                    bump();
+                }
+            }
+            expect(TokenKind.R_BRACE, "`}`");
+        }
+        return new AnnotationDecl(modifiers, name, elements, spanFrom(start));
+    }
+
+    /**
+     * A type.
+     *
+     * @param nullable whether a trailing `?` makes the type nullable. Off after `is` and
+     *     `as`, so that `x is Foo ? a : b` stays a conditional expression (Grammar §4.5).
+     * @return the type
+     */
+    private TypeNode ty(boolean nullable)
+    {
+        if (tooDeep())
+        {
+            return spannedType(new ErrorType(), current().span);
+        }
+        depth++;
+        TypeNode type = typeInner(nullable);
+        depth--;
+        return type;
+    }
+
+    private TypeNode typeInner(boolean nullable)
+    {
+        integer start = tokenStart();
+        TypeNode type;
+        PrimitiveKind? kind = primitive(current());
+        if (kind != null)
+        {
+            Span span = bump().span;
+            type = spannedType(new PrimitiveType(kind!!), span);
+        }
+        else if (at(TokenKind.IDENT))
+        {
+            QualifiedName name = qualifiedName();
+            List<TypeNode>? args = null;
+            if (at(TokenKind.LT))
+            {
+                args = typeArgs(false);
+            }
+            type = spannedType(new NamedType(name, args), spanFrom(start));
+        }
+        else
+        {
+            expected("a type");
+            return spannedType(new ErrorType(), current().span);
+        }
+        if (nullable && eat(TokenKind.QUESTION))
+        {
+            type = spannedType(new NullableType(type), spanFrom(start));
+        }
+        while (at(TokenKind.L_BRACKET) && peekAt(1) == TokenKind.R_BRACKET)
+        {
+            bump();
+            bump();
+            type = spannedType(new ArrayType(type), spanFrom(start));
+            if (nullable && eat(TokenKind.QUESTION))
+            {
+                type = spannedType(new NullableType(type), spanFrom(start));
+            }
+        }
+        return type;
+    }
+
+    /**
+     * `<A, B>`.
+     *
+     * @param diamond whether `<>` is allowed (only in `new`)
+     * @return the type arguments
+     */
+    private List<TypeNode> typeArgs(boolean diamond)
+    {
+        Span open = bump().span; // <
+        List<TypeNode> args = new List<>();
+        if (at(TokenKind.GT))
+        {
+            if (!diamond)
+            {
+                errorAt(open.to(current().span), "E0010", "empty type argument list");
+            }
+            bump();
+            return args;
+        }
+        while (true)
+        {
+            args.add(ty(true));
+            if (!eat(TokenKind.COMMA))
+            {
+                break;
+            }
+        }
+        // Each `>` is its own token, so `List<List<integer>>` closes both lists (Grammar §2).
+        expect(TokenKind.GT, "`>`");
+        return args;
+    }
+
+    private Block block()
+    {
+        integer start = tokenStart();
+        List<Stmt> stmts = new List<>();
+        if (!expect(TokenKind.L_BRACE, "`{`"))
+        {
+            return new Block(stmts, spanFrom(start));
+        }
+        while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
+        {
+            integer before = pos;
+            stmts.add(statement());
+            if (pos == before)
+            {
+                bump();
+            }
+        }
+        expect(TokenKind.R_BRACE, "`}`");
+        return new Block(stmts, spanFrom(start));
+    }
+
+    private Stmt statement()
+    {
+        recovering = false;
+        integer errorsBefore = diagnostics.size();
+        Stmt stmt;
+        if (tooDeep())
+        {
+            stmt = spannedStmt(new ErrorStmt(), current().span);
+        }
+        else
+        {
+            depth++;
+            stmt = statementInner();
+            depth--;
+        }
+        finishConstruct(errorsBefore, false);
+        return stmt;
+    }
+
+    private Stmt statementInner()
+    {
+        integer start = tokenStart();
+        Stmt stmt;
+        if (at(TokenKind.L_BRACE))
+        {
+            stmt = new BlockStmt(block());
+        }
+        else if (at(TokenKind.SEMI))
+        {
+            bump();
+            stmt = new EmptyStmt();
+        }
+        else if (atKeyword(Keyword.IF))
+        {
+            stmt = ifStatement();
+        }
+        else if (atKeyword(Keyword.WHILE))
+        {
+            bump();
+            Expr cond = parenExpr();
+            stmt = new WhileStmt(cond, statement());
+        }
+        else if (atKeyword(Keyword.DO))
+        {
+            bump();
+            Stmt body = statement();
+            expectKeyword(Keyword.WHILE);
+            Expr cond = parenExpr();
+            expectSemi();
+            stmt = new DoWhileStmt(body, cond);
+        }
+        else if (atKeyword(Keyword.FOR))
+        {
+            stmt = forStatement();
+        }
+        else if (atKeyword(Keyword.SWITCH))
+        {
+            stmt = new SwitchStmt(switchBody());
+        }
+        else if (atKeyword(Keyword.TRY))
+        {
+            stmt = tryStatement(start);
+        }
+        else if (atKeyword(Keyword.RETURN))
+        {
+            bump();
+            Expr? value = null;
+            if (!at(TokenKind.SEMI) && !at(TokenKind.R_BRACE))
+            {
+                value = expr();
+            }
+            expectSemi();
+            stmt = new ReturnStmt(value);
+        }
+        else if (atKeyword(Keyword.THROW))
+        {
+            bump();
+            Expr value = expr();
+            expectSemi();
+            stmt = new ThrowStmt(value);
+        }
+        else if (atKeyword(Keyword.BREAK))
+        {
+            bump();
+            expectSemi();
+            stmt = new BreakStmt();
+        }
+        else if (atKeyword(Keyword.CONTINUE))
+        {
+            bump();
+            expectSemi();
+            stmt = new ContinueStmt();
+        }
+        else if (atLocalDeclaration())
+        {
+            stmt = new VarStmt(localVar(true));
+        }
+        else
+        {
+            Expr value = expr();
+            expectSemi();
+            stmt = new ExprStmt(value);
+        }
+        return spannedStmt(stmt, spanFrom(start));
+    }
+
+    private Expr parenExpr()
+    {
+        expect(TokenKind.L_PAREN, "`(`");
+        Expr inner = expr();
+        expect(TokenKind.R_PAREN, "`)`");
+        return inner;
+    }
+
+    /**
+     * `if ... else if ... else ...`. The chain is collected in a loop and linked from the
+     * end, so a long `else if` chain does not deepen the parser's recursion.
+     */
+    private Stmt ifStatement()
+    {
+        List<IfBranch> branches = new List<>();
+        Stmt? otherwise = null;
+        while (true)
+        {
+            integer start = tokenStart();
+            bump(); // if
+            Expr cond = parenExpr();
+            Stmt then = statement();
+            branches.add(new IfBranch(start, cond, then));
+            if (!eatKeyword(Keyword.ELSE))
+            {
+                break;
+            }
+            if (!atKeyword(Keyword.IF))
+            {
+                otherwise = statement();
+                break;
+            }
+        }
+        while (branches.size() > 1)
+        {
+            IfBranch branch = branches.removeAt(branches.size() - 1);
+            otherwise = spannedStmt(
+                new IfStmt(branch.cond, branch.then, otherwise),
+                spanFrom(branch.start)
+            );
+        }
+        IfBranch first = branches.get(0);
+        return new IfStmt(first.cond, first.then, otherwise);
+    }
+
+    /**
+     * Grammar §4.1: a declaration starts with `final`, an annotation, `var`, a primitive
+     * type, or a type followed by an identifier.
+     */
+    private boolean atLocalDeclaration()
+    {
+        if (atKeyword(Keyword.FINAL) || atKeyword(Keyword.VAR) || at(TokenKind.AT))
+        {
+            return true;
+        }
+        if (primitive(current()) != null)
+        {
+            return true;
+        }
+        if (!at(TokenKind.IDENT))
+        {
+            return false;
+        }
+        Checkpoint checkpoint = beginLookahead();
+        ty(true);
+        return endLookahead(checkpoint, at(TokenKind.IDENT));
+    }
+
+    /** `[annotations] [final] (Type | var) name [= init]`, with `;` when `withSemi`. */
+    private VarDecl localVar(boolean withSemi)
+    {
+        integer start = tokenStart();
+        Modifiers modifiers = this.modifiers();
+        TypeNode? type = null;
+        if (!eatKeyword(Keyword.VAR))
+        {
+            type = ty(true);
+        }
+        Ident name = ident();
+        if (at(TokenKind.L_PAREN))
+        {
+            errorAt(current().span, "E0014", "local functions are not supported yet");
+        }
+        Expr? init = null;
+        if (eat(TokenKind.EQ))
+        {
+            init = expr();
+        }
+        if (withSemi)
+        {
+            expectSemi();
+        }
+        return new VarDecl(modifiers, type, name, init, spanFrom(start));
+    }
+
+    private Stmt forStatement()
+    {
+        bump(); // for
+        if (!expect(TokenKind.L_PAREN, "`(`"))
+        {
+            return new ErrorStmt();
+        }
+        Checkpoint checkpoint = beginLookahead();
+        eatKeyword(Keyword.FINAL);
+        if (!eatKeyword(Keyword.VAR))
+        {
+            ty(true);
+        }
+        boolean isForEach = endLookahead(
+            checkpoint,
+            at(TokenKind.IDENT) && peekAt(1) == TokenKind.COLON
+        );
+        if (isForEach)
+        {
+            boolean isFinal = eatKeyword(Keyword.FINAL);
+            TypeNode? type = null;
+            if (!eatKeyword(Keyword.VAR))
+            {
+                type = ty(true);
+            }
+            Ident name = ident();
+            expect(TokenKind.COLON, "`:`");
+            Expr iterable = expr();
+            expect(TokenKind.R_PAREN, "`)`");
+            Stmt body = statement();
+            return new ForEachStmt(isFinal, type, name, iterable, body);
+        }
+
+        VarDecl? initVar = null;
+        List<Expr>? initExprs = null;
+        if (at(TokenKind.SEMI))
+        {
+            // No initializer.
+        }
+        else if (atLocalDeclaration())
+        {
+            initVar = localVar(false);
+        }
+        else
+        {
+            initExprs = exprList(TokenKind.SEMI);
+        }
+        expect(TokenKind.SEMI, "`;`");
+        Expr? cond = null;
+        if (!at(TokenKind.SEMI))
+        {
+            cond = expr();
+        }
+        expect(TokenKind.SEMI, "`;`");
+        List<Expr> update = new List<>();
+        if (!at(TokenKind.R_PAREN))
+        {
+            update = exprList(TokenKind.R_PAREN);
+        }
+        expect(TokenKind.R_PAREN, "`)`");
+        Stmt body = statement();
+        return new ForStmt(initVar, initExprs, cond, update, body);
+    }
+
+    private List<Expr> exprList(TokenKind end)
+    {
+        List<Expr> exprs = new List<>();
+        exprs.add(expr());
+        while (!at(end) && eat(TokenKind.COMMA))
+        {
+            exprs.add(expr());
+        }
+        return exprs;
+    }
+
+    private Stmt tryStatement(integer start)
+    {
+        Span trySpan = bump().span;
+        List<VarDecl> resources = new List<>();
+        if (at(TokenKind.L_PAREN))
+        {
+            bump();
+            while (!at(TokenKind.R_PAREN) && !at(TokenKind.EOF))
+            {
+                resources.add(localVar(false));
+                if (!eat(TokenKind.SEMI))
+                {
+                    break;
+                }
+            }
+            expect(TokenKind.R_PAREN, "`)`");
+        }
+        Block body = block();
+        List<Catch> catches = new List<>();
+        while (atKeyword(Keyword.CATCH))
+        {
+            integer catchStart = tokenStart();
+            bump();
+            expect(TokenKind.L_PAREN, "`(`");
+            List<TypeNode> types = new List<>();
+            types.add(ty(true));
+            while (eat(TokenKind.PIPE))
+            {
+                types.add(ty(true));
+            }
+            Ident name = ident();
+            expect(TokenKind.R_PAREN, "`)`");
+            Block catchBody = block();
+            catches.add(new Catch(types, name, catchBody, spanFrom(catchStart)));
+        }
+        Block? finallyBlock = null;
+        if (eatKeyword(Keyword.FINALLY))
+        {
+            finallyBlock = block();
+        }
+        if (resources.isEmpty() && catches.isEmpty() && finallyBlock == null)
+        {
+            diagnostics.add(new Diagnostic("E0012", "`try` without `catch` or `finally`", trySpan));
+        }
+        return new TryStmt(resources, body, catches, finallyBlock);
+    }
+
+    /** `switch (scrutinee) { arms }`, as a statement or an expression. */
+    private Switch switchBody()
+    {
+        bump(); // switch
+        Expr scrutinee = parenExpr();
+        List<SwitchArm> arms = new List<>();
+        if (expect(TokenKind.L_BRACE, "`{`"))
+        {
+            while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
+            {
+                integer before = pos;
+                arms.add(switchArm());
+                if (pos == before)
+                {
+                    bump();
+                }
+            }
+            expect(TokenKind.R_BRACE, "`}`");
+        }
+        return new Switch(scrutinee, arms);
+    }
+
+    private SwitchArm switchArm()
+    {
+        integer start = tokenStart();
+        List<Pattern> patterns = new List<>();
+        if (eatKeyword(Keyword.DEFAULT))
+        {
+            // A default arm has no patterns.
+        }
+        else if (expectKeyword(Keyword.CASE))
+        {
+            while (true)
+            {
+                patterns.add(pattern());
+                if (!eat(TokenKind.COMMA))
+                {
+                    break;
+                }
+            }
+        }
+        expect(TokenKind.ARROW, "`->`");
+        ArmBodyKind kind;
+        Expr? value = null;
+        Block? block = null;
+        if (at(TokenKind.L_BRACE))
+        {
+            kind = ArmBodyKind.BLOCK;
+            block = this.block();
+        }
+        else if (eatKeyword(Keyword.THROW))
+        {
+            kind = ArmBodyKind.THROW;
+            value = expr();
+            expectSemi();
+        }
+        else
+        {
+            kind = ArmBodyKind.EXPR;
+            value = expr();
+            expectSemi();
+        }
+        return new SwitchArm(patterns, kind, value, block, spanFrom(start));
+    }
+
+    private Pattern pattern()
+    {
+        TokenKind kind = peek();
+        if (kind == TokenKind.INT || kind == TokenKind.FLOAT || kind == TokenKind.CHAR
+            || kind == TokenKind.STR || atKeyword(Keyword.TRUE) || atKeyword(Keyword.FALSE)
+            || atKeyword(Keyword.NULL))
+        {
+            return new LiteralPattern(primary());
+        }
+        if (kind == TokenKind.MINUS && (peekAt(1) == TokenKind.INT || peekAt(1) == TokenKind.FLOAT))
+        {
+            integer start = tokenStart();
+            bump();
+            Expr operand = primary();
+            return new LiteralPattern(spanned(new UnaryExpr(UnaryOp.NEG, operand), spanFrom(start)));
+        }
+        if (kind == TokenKind.IDENT
+            && (peekAt(1) == TokenKind.COMMA || peekAt(1) == TokenKind.ARROW))
+        {
+            return new NamePattern(ident());
+        }
+        TypeNode type = ty(true);
+        return new TypePattern(type, ident());
+    }
+
+    private Expr expr()
+    {
+        if (tooDeep())
+        {
+            return errorExpr();
+        }
+        depth++;
+        Expr result = atLambda() ? lambda() : assignment();
+        depth--;
+        return result;
+    }
+
+    /** Grammar §4.2: `x ->`, or a parenthesized list followed by `->`. */
+    private boolean atLambda()
+    {
+        if (at(TokenKind.IDENT))
+        {
+            return peekAt(1) == TokenKind.ARROW;
+        }
+        if (!at(TokenKind.L_PAREN))
+        {
+            return false;
+        }
+        integer parens = 0;
+        integer index = pos;
+        while (true)
+        {
+            TokenKind kind = tokens.get(index).kind;
+            if (kind == TokenKind.L_PAREN)
+            {
+                parens++;
+            }
+            else if (kind == TokenKind.R_PAREN)
+            {
+                parens--;
+                if (parens == 0)
+                {
+                    return index + 1 < tokens.size()
+                        && tokens.get(index + 1).kind == TokenKind.ARROW;
+                }
+            }
+            else if (kind == TokenKind.EOF || kind == TokenKind.L_BRACE || kind == TokenKind.SEMI)
+            {
+                return false;
+            }
+            index++;
+        }
+    }
+
+    private Expr lambda()
+    {
+        integer start = tokenStart();
+        List<LambdaParam> params = new List<>();
+        if (at(TokenKind.IDENT))
+        {
+            Ident name = ident();
+            params.add(new LambdaParam(null, name, name.span));
+        }
+        else
+        {
+            bump(); // (
+            while (!at(TokenKind.R_PAREN) && !at(TokenKind.EOF))
+            {
+                integer paramStart = tokenStart();
+                TypeNode? type = null;
+                boolean inferred = at(TokenKind.IDENT)
+                    && (peekAt(1) == TokenKind.COMMA || peekAt(1) == TokenKind.R_PAREN);
+                if (!inferred)
+                {
+                    type = ty(true);
+                }
+                Ident name = ident();
+                params.add(new LambdaParam(type, name, spanFrom(paramStart)));
+                if (!eat(TokenKind.COMMA))
+                {
+                    break;
+                }
+            }
+            expect(TokenKind.R_PAREN, "`)`");
+        }
+        expect(TokenKind.ARROW, "`->`");
+        Expr? bodyExpr = null;
+        Block? bodyBlock = null;
+        if (at(TokenKind.L_BRACE))
+        {
+            bodyBlock = block();
+        }
+        else
+        {
+            bodyExpr = expr();
+        }
+        return spanned(new LambdaExpr(params, bodyExpr, bodyBlock), spanFrom(start));
+    }
+
+    private Expr assignment()
+    {
+        integer start = tokenStart();
+        Expr target = conditional();
+        AssignOp? op = assignOp();
+        if (op == null)
+        {
+            return target;
+        }
+        // `>>=` is three tokens, `>`, `>`, and `=`.
+        integer count = op == AssignOp.SHR ? 3 : 1;
+        for (integer i = 0; i < count; i++)
+        {
+            bump();
+        }
+        Expr value = expr();
+        return spanned(new AssignExpr(op!!, target, value), spanFrom(start));
+    }
+
+    private AssignOp? assignOp()
+    {
+        return switch (peek())
+        {
+            case EQ -> AssignOp.ASSIGN;
+            case PLUS_EQ -> AssignOp.ADD;
+            case MINUS_EQ -> AssignOp.SUB;
+            case STAR_EQ -> AssignOp.MUL;
+            case SLASH_EQ -> AssignOp.DIV;
+            case PERCENT_EQ -> AssignOp.REM;
+            case AMP_EQ -> AssignOp.BIT_AND;
+            case PIPE_EQ -> AssignOp.BIT_OR;
+            case CARET_EQ -> AssignOp.BIT_XOR;
+            case SHL_EQ -> AssignOp.SHL;
+            case QUESTION_QUESTION_EQ -> AssignOp.COALESCE;
+            case GT -> peekAt(1) == TokenKind.GT && peekAt(2) == TokenKind.EQ && joined(3) ? AssignOp.SHR : null;
+            default -> null;
+        };
+    }
+
+    private Expr conditional()
+    {
+        integer start = tokenStart();
+        Expr cond = binary(1);
+        if (!eat(TokenKind.QUESTION))
+        {
+            return cond;
+        }
+        Expr then = expr();
+        expect(TokenKind.COLON, "`:`");
+        Expr otherwise;
+        if (tooDeep())
+        {
+            otherwise = errorExpr();
+        }
+        else
+        {
+            depth++;
+            otherwise = conditional();
+            depth--;
+        }
+        return spanned(new ConditionalExpr(cond, then, otherwise), spanFrom(start));
+    }
+
+    /** Precedence climbing over the binary operators and `is`. */
+    private Expr binary(integer minPrecedence)
+    {
+        integer start = tokenStart();
+        Expr lhs = cast();
+        while (true)
+        {
+            if (atKeyword(Keyword.IS) && IS_PRECEDENCE >= minPrecedence)
+            {
+                bump();
+                TypeNode type = ty(false);
+                Ident? binding = null;
+                if (at(TokenKind.IDENT))
+                {
+                    binding = ident();
+                }
+                lhs = spanned(new IsExpr(lhs, type, binding), spanFrom(start));
+                continue;
+            }
+            BinaryOp? found = binaryOp();
+            if (found == null)
+            {
+                break;
+            }
+            BinaryOp op = found!!;
+            integer level = precedence(op);
+            if (level < minPrecedence)
+            {
+                break;
+            }
+            // `>>` and `>=` are two tokens each.
+            integer count = op == BinaryOp.SHR || op == BinaryOp.GT_EQ ? 2 : 1;
+            for (integer i = 0; i < count; i++)
+            {
+                bump();
+            }
+            // `??` is right-associative.
+            integer nextMin = op == BinaryOp.COALESCE ? level : level + 1;
+            Expr rhs;
+            if (tooDeep())
+            {
+                rhs = errorExpr();
+            }
+            else
+            {
+                depth++;
+                rhs = binary(nextMin);
+                depth--;
+            }
+            lhs = spanned(new BinaryExpr(op, lhs, rhs), spanFrom(start));
+        }
+        return lhs;
+    }
+
+    private BinaryOp? binaryOp()
+    {
+        TokenKind kind = peek();
+        if (kind == TokenKind.GT)
+        {
+            // `>` tokens are joined here: `>>`, `>=`; `>>=` is an assignment (Grammar §2).
+            if (peekAt(1) == TokenKind.GT && joined(2))
+            {
+                return peekAt(2) == TokenKind.EQ && joined(3) ? null : BinaryOp.SHR;
+            }
+            return peekAt(1) == TokenKind.EQ && joined(2) ? BinaryOp.GT_EQ : BinaryOp.GT;
+        }
+        return switch (kind)
+        {
+            case QUESTION_QUESTION -> BinaryOp.COALESCE;
+            case PIPE_PIPE -> BinaryOp.OR;
+            case AMP_AMP -> BinaryOp.AND;
+            case PIPE -> BinaryOp.BIT_OR;
+            case CARET -> BinaryOp.BIT_XOR;
+            case AMP -> BinaryOp.BIT_AND;
+            case EQ_EQ -> BinaryOp.EQ;
+            case BANG_EQ -> BinaryOp.NOT_EQ;
+            case LT -> BinaryOp.LT;
+            case LT_EQ -> BinaryOp.LT_EQ;
+            case SHL -> BinaryOp.SHL;
+            case PLUS -> BinaryOp.ADD;
+            case MINUS -> BinaryOp.SUB;
+            case STAR -> BinaryOp.MUL;
+            case SLASH -> BinaryOp.DIV;
+            case PERCENT -> BinaryOp.REM;
+            default -> null;
+        };
+    }
+
+    private Expr cast()
+    {
+        integer start = tokenStart();
+        Expr result = unary();
+        while (eatKeyword(Keyword.AS))
+        {
+            TypeNode type = ty(false);
+            result = spanned(new AsExpr(result, type), spanFrom(start));
+        }
+        return result;
+    }
+
+    private Expr unary()
+    {
+        integer start = tokenStart();
+        UnaryOp op;
+        switch (peek())
+        {
+            case MINUS -> op = UnaryOp.NEG;
+            case PLUS -> op = UnaryOp.PLUS;
+            case BANG -> op = UnaryOp.NOT;
+            case TILDE -> op = UnaryOp.BIT_NOT;
+            case PLUS_PLUS -> op = UnaryOp.PRE_INCREMENT;
+            case MINUS_MINUS -> op = UnaryOp.PRE_DECREMENT;
+            case BANG_BANG ->
+            {
+                // In prefix position `!!` is two `!` (the lexer cannot tell).
+                bump();
+                Expr operand = unaryOperand();
+                Expr inner = spanned(
+                    new UnaryExpr(UnaryOp.NOT, operand),
+                    spanOf(start + 1, prevEnd())
+                );
+                return spanned(new UnaryExpr(UnaryOp.NOT, inner), spanFrom(start));
+            }
+            default ->
+            {
+                if (!atKeyword(Keyword.AWAIT))
+                {
+                    Expr primary = primary();
+                    return postfix(primary, start);
+                }
+                op = UnaryOp.AWAIT;
+            }
+        }
+        bump();
+        Expr operand = unaryOperand();
+        return spanned(new UnaryExpr(op, operand), spanFrom(start));
+    }
+
+    private Expr unaryOperand()
+    {
+        if (tooDeep())
+        {
+            return errorExpr();
+        }
+        depth++;
+        Expr operand = unary();
+        depth--;
+        return operand;
+    }
+
+    private Expr postfix(Expr operand, integer start)
+    {
+        Expr result = operand;
+        while (true)
+        {
+            TokenKind kind = peek();
+            Expr next;
+            if (kind == TokenKind.DOT || kind == TokenKind.QUESTION_DOT)
+            {
+                boolean nullSafe = bump().kind == TokenKind.QUESTION_DOT;
+                Ident name = ident();
+                List<TypeNode> typeArgs = genericCallArgs();
+                next = new MemberExpr(result, name, typeArgs, nullSafe);
+            }
+            else if (kind == TokenKind.L_PAREN)
+            {
+                next = new CallExpr(result, args());
+            }
+            else if (kind == TokenKind.L_BRACKET)
+            {
+                bump();
+                Expr index = expr();
+                expect(TokenKind.R_BRACKET, "`]`");
+                next = new IndexExpr(result, index);
+            }
+            else if (kind == TokenKind.BANG_BANG || kind == TokenKind.PLUS_PLUS
+                || kind == TokenKind.MINUS_MINUS)
+            {
+                PostfixOp op = switch (bump().kind)
+                {
+                    case BANG_BANG -> PostfixOp.NON_NULL;
+                    case PLUS_PLUS -> PostfixOp.INCREMENT;
+                    default -> PostfixOp.DECREMENT;
+                };
+                next = new PostfixExpr(op, result);
+            }
+            else
+            {
+                return result;
+            }
+            result = spanned(next, spanFrom(start));
+        }
+    }
+
+    /**
+     * Grammar §4.3: `<...>` after a name is a type argument list only when it parses as one
+     * and is followed by `(`. Otherwise it is a comparison.
+     */
+    private List<TypeNode> genericCallArgs()
+    {
+        if (!at(TokenKind.LT))
+        {
+            return new List<>();
+        }
+        Checkpoint checkpoint = beginLookahead();
+        typeArgs(false);
+        if (endLookahead(checkpoint, at(TokenKind.L_PAREN)))
+        {
+            return typeArgs(false);
+        }
+        return new List<>();
+    }
+
+    private List<Expr> args()
+    {
+        bump(); // (
+        List<Expr> args = new List<>();
+        while (!at(TokenKind.R_PAREN) && !at(TokenKind.EOF))
+        {
+            args.add(expr());
+            if (!eat(TokenKind.COMMA))
+            {
+                break;
+            }
+        }
+        expect(TokenKind.R_PAREN, "`)`");
+        return args;
+    }
+
+    /**
+     * The literal the current token is.
+     *
+     * @return the literal, or null when the token is not one
+     */
+    private LiteralExpr? literal()
+    {
+        Token token = current();
+        LiteralExpr literal;
+        switch (token.kind)
+        {
+            case INT ->
+            {
+                literal = new LiteralExpr(LiteralKind.INT);
+                literal.intValue = token.intValue;
+                literal.intSuffix = token.intSuffix;
+            }
+            case FLOAT ->
+            {
+                literal = new LiteralExpr(LiteralKind.FLOAT);
+                literal.text = floatDigits(textOf(token.span));
+                literal.floatSuffix = token.floatSuffix;
+            }
+            case CHAR ->
+            {
+                literal = new LiteralExpr(LiteralKind.CHAR);
+                literal.charValue = token.charValue;
+            }
+            case STR ->
+            {
+                literal = new LiteralExpr(LiteralKind.STRING);
+                literal.text = token.stringValue;
+            }
+            default ->
+            {
+                if (token.isKeyword(Keyword.TRUE) || token.isKeyword(Keyword.FALSE))
+                {
+                    literal = new LiteralExpr(LiteralKind.BOOL);
+                    literal.boolValue = token.isKeyword(Keyword.TRUE);
+                }
+                else if (token.isKeyword(Keyword.NULL))
+                {
+                    literal = new LiteralExpr(LiteralKind.NULL);
+                }
+                else
+                {
+                    return null;
+                }
+            }
+        }
+        literal.span = token.span;
+        return literal;
+    }
+
+    private Expr primary()
+    {
+        integer start = tokenStart();
+        Token token = current();
+        LiteralExpr? literal = this.literal();
+        if (literal != null)
+        {
+            bump();
+            return literal!!;
+        }
+
+        Expr result;
+        if (token.kind == TokenKind.IDENT)
+        {
+            if (atStructLiteral())
+            {
+                result = structLiteral();
+            }
+            else
+            {
+                Ident name = ident();
+                result = new NameExpr(name, genericCallArgs());
+            }
+        }
+        else if (token.isKeyword(Keyword.THIS))
+        {
+            bump();
+            result = new ThisExpr();
+        }
+        else if (token.isKeyword(Keyword.SUPER))
+        {
+            bump();
+            result = new SuperExpr();
+        }
+        else if (token.kind == TokenKind.L_PAREN)
+        {
+            // Parentheses only group; the formatter keeps the ones written.
+            bump();
+            Expr inner = expr();
+            expect(TokenKind.R_PAREN, "`)`");
+            inner.parenthesized = true;
+            return inner;
+        }
+        else if (token.isKeyword(Keyword.NEW))
+        {
+            result = newExpr();
+        }
+        else if (token.kind == TokenKind.L_BRACKET)
+        {
+            bump();
+            List<Expr> elements = new List<>();
+            while (!at(TokenKind.R_BRACKET) && !at(TokenKind.EOF))
+            {
+                elements.add(expr());
+                if (!eat(TokenKind.COMMA))
+                {
+                    break;
+                }
+            }
+            expect(TokenKind.R_BRACKET, "`]`");
+            result = new ArrayExpr(elements);
+        }
+        else if (token.isKeyword(Keyword.SWITCH))
+        {
+            result = new SwitchExpr(switchBody());
+        }
+        else
+        {
+            expected("an expression");
+            return spanned(new ErrorExpr(), token.span);
+        }
+        return spanned(result, spanFrom(start));
+    }
+
+    /** Grammar §4.4: a (qualified) name, optional type arguments, then `{`. */
+    private boolean atStructLiteral()
+    {
+        Checkpoint checkpoint = beginLookahead();
+        qualifiedName();
+        if (at(TokenKind.LT))
+        {
+            typeArgs(false);
+        }
+        return endLookahead(checkpoint, at(TokenKind.L_BRACE));
+    }
+
+    private Expr structLiteral()
+    {
+        QualifiedName name = qualifiedName();
+        List<TypeNode> typeArgs = new List<>();
+        if (at(TokenKind.LT))
+        {
+            typeArgs = this.typeArgs(false);
+        }
+        bump(); // {
+        List<FieldInit> fields = new List<>();
+        while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
+        {
+            Ident field = ident();
+            expect(TokenKind.COLON, "`:`");
+            fields.add(new FieldInit(field, expr()));
+            if (!eat(TokenKind.COMMA))
+            {
+                break;
+            }
+        }
+        expect(TokenKind.R_BRACE, "`}`");
+        return new StructExpr(name, typeArgs, fields);
+    }
+
+    private Expr newExpr()
+    {
+        bump(); // new
+        integer start = tokenStart();
+        TypeNode base;
+        PrimitiveKind? kind = primitive(current());
+        if (kind != null)
+        {
+            Span span = bump().span;
+            base = spannedType(new PrimitiveType(kind!!), span);
+        }
+        else
+        {
+            QualifiedName name = qualifiedName();
+            List<TypeNode>? args = null;
+            if (at(TokenKind.LT))
+            {
+                args = typeArgs(true);
+            }
+            base = spannedType(new NamedType(name, args), spanFrom(start));
+        }
+
+        // `new Player?[3]`: an array of nullable elements.
+        TypeNode element = base;
+        if (at(TokenKind.QUESTION) && peekAt(1) == TokenKind.L_BRACKET)
+        {
+            bump();
+            element = spannedType(new NullableType(base), spanFrom(start));
+        }
+        if (at(TokenKind.L_BRACKET))
+        {
+            bump();
+            Expr length = expr();
+            expect(TokenKind.R_BRACKET, "`]`");
+            integer extraDims = 0;
+            while (at(TokenKind.L_BRACKET) && peekAt(1) == TokenKind.R_BRACKET)
+            {
+                bump();
+                bump();
+                extraDims++;
+            }
+            return new NewArrayExpr(element, length, extraDims);
+        }
+
+        List<Expr> args = new List<>();
+        if (at(TokenKind.L_PAREN))
+        {
+            args = this.args();
+        }
+        else
+        {
+            expected("`(` or `[` after the type in `new`");
+        }
+        List<Decl>? body = null;
+        if (at(TokenKind.L_BRACE))
+        {
+            body = classBody(null);
+        }
+        return new NewExpr(base, args, body);
+    }
+}

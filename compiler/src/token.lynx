@@ -1,0 +1,324 @@
+// Tokens produced by the lexer (Specification §3, Grammar §2), and the spans and
+// diagnostics that the lexer and the parser share.
+
+import { Map } from "lynx:collections";
+
+/**
+ * A range of a source file, in UTF-8 byte offsets: from `start` up to, not including, `end`.
+ */
+export struct Span
+{
+    integer start;
+    integer end;
+
+    /**
+     * Returns the smallest span covering this span and another.
+     *
+     * @param other the other span
+     * @return the span from the earlier start to the later end
+     */
+    Span to(Span other)
+    {
+        integer from = start < other.start ? start : other.start;
+        integer until = end > other.end ? end : other.end;
+        return Span { start: from, end: until };
+    }
+}
+
+/**
+ * Makes a span.
+ *
+ * @param start the first byte
+ * @param end the byte after the last one
+ * @return the span
+ */
+export Span spanOf(integer start, integer end)
+{
+    return Span { start: start, end: end };
+}
+
+/**
+ * How serious a diagnostic is.
+ */
+export enum Severity
+{
+    ERROR,
+    WARNING,
+    NOTE
+}
+
+/**
+ * A problem found in a file: a message about the source at its primary span.
+ *
+ * Only the parts that the syntax dump shows are kept; the labels' texts, notes, and help
+ * of the Rust front end are not.
+ */
+export class Diagnostic
+{
+    public Severity severity = Severity.ERROR;
+    /** The code, such as `E0010`. */
+    public string code;
+    public string message;
+    /** Where the problem is: the span of the diagnostic's primary label. */
+    public Span span;
+
+    /**
+     * Creates an error.
+     *
+     * @param code the code, such as `E0010`
+     * @param message what is wrong
+     * @param span where it is
+     */
+    public Diagnostic(string code, string message, Span span)
+    {
+        this.code = code;
+        this.message = message;
+        this.span = span;
+    }
+}
+
+/**
+ * The kinds of token. The syntax dump names them like the Rust front end's `TokenKind`
+ * variants: each word capitalized, without underscores (`L_PAREN` is `LParen`).
+ */
+export enum TokenKind
+{
+    IDENT,
+    KEYWORD,
+    INT,
+    FLOAT,
+    CHAR,
+    STR,
+    L_PAREN,
+    R_PAREN,
+    L_BRACE,
+    R_BRACE,
+    L_BRACKET,
+    R_BRACKET,
+    SEMI,
+    COMMA,
+    DOT,
+    COLON,
+    QUESTION,
+    AT,
+    TILDE,
+    PLUS,
+    MINUS,
+    STAR,
+    SLASH,
+    PERCENT,
+    PLUS_PLUS,
+    MINUS_MINUS,
+    PLUS_EQ,
+    MINUS_EQ,
+    STAR_EQ,
+    SLASH_EQ,
+    PERCENT_EQ,
+    EQ,
+    EQ_EQ,
+    BANG,
+    BANG_EQ,
+    /** `!!`, the non-null assertion. In prefix position the parser reads it as two `!`. */
+    BANG_BANG,
+    LT,
+    LT_EQ,
+    SHL,
+    SHL_EQ,
+    /**
+     * Always a single `>`. The parser joins adjacent `>` and `=` tokens into `>>`, `>=`,
+     * and `>>=` in expression position, so `List<List<integer>>` closes two lists.
+     */
+    GT,
+    AMP,
+    AMP_AMP,
+    AMP_EQ,
+    PIPE,
+    PIPE_PIPE,
+    PIPE_EQ,
+    CARET,
+    CARET_EQ,
+    ARROW,
+    QUESTION_DOT,
+    QUESTION_QUESTION,
+    QUESTION_QUESTION_EQ,
+    EOF
+}
+
+/**
+ * Reserved words (Specification §3.4). Each is written as its name in lowercase. `from` is
+ * contextual and lexes as an identifier.
+ */
+export enum Keyword
+{
+    ABSTRACT,
+    ANNOTATION,
+    AS,
+    ASYNC,
+    AWAIT,
+    BOOLEAN,
+    BREAK,
+    BYTE,
+    CASE,
+    CATCH,
+    CHARACTER,
+    CLASS,
+    CONTINUE,
+    DEFAULT,
+    DO,
+    DOUBLE,
+    ELSE,
+    ENUM,
+    EXPORT,
+    EXTENDS,
+    FALSE,
+    FINAL,
+    FINALLY,
+    FLOAT,
+    FOR,
+    IF,
+    IMPLEMENTS,
+    IMPORT,
+    INTEGER,
+    INTERFACE,
+    IS,
+    ISIZE,
+    LONG,
+    NATIVE,
+    NEW,
+    NULL,
+    PRIVATE,
+    PROTECTED,
+    PUBLIC,
+    RETURN,
+    SHORT,
+    STATIC,
+    STRING,
+    STRUCT,
+    SUPER,
+    SWITCH,
+    THIS,
+    THROW,
+    TRUE,
+    TRY,
+    UBYTE,
+    UINTEGER,
+    ULONG,
+    USHORT,
+    USIZE,
+    VAR,
+    VOID,
+    WHILE
+}
+
+/**
+ * Returns how a keyword is written.
+ *
+ * @param keyword the keyword
+ * @return its text, such as `class`
+ */
+export string keywordText(Keyword keyword)
+{
+    return keyword.name().toLowerCase();
+}
+
+Map<string, Keyword> keywordsByText = keywordMap();
+
+Map<string, Keyword> keywordMap()
+{
+    Map<string, Keyword> map = new Map<>();
+    for (Keyword keyword : Keyword.values())
+    {
+        map.put(keywordText(keyword), keyword);
+    }
+    return map;
+}
+
+/**
+ * Looks up the keyword an identifier spells.
+ *
+ * @param text the identifier
+ * @return the keyword, or null when `text` is not reserved
+ */
+export Keyword? keywordFor(string text)
+{
+    return keywordsByText.get(text);
+}
+
+/**
+ * Suffix of an integer literal (Specification §3.5).
+ */
+export enum IntSuffix
+{
+    NONE,
+    /** `L`: `long` */
+    LONG,
+    /** `u`: `uinteger` */
+    UNSIGNED,
+    /** `uL`: `ulong` */
+    UNSIGNED_LONG
+}
+
+/**
+ * Suffix of a floating-point literal.
+ */
+export enum FloatSuffix
+{
+    /** No suffix: `double` */
+    NONE,
+    /** `f`: `float` */
+    FLOAT
+}
+
+/**
+ * One token. The fields after `span` hold the value of a keyword or a literal and are
+ * meaningful only for tokens of that kind.
+ */
+export class Token
+{
+    public TokenKind kind;
+    public Span span;
+    public Keyword? keyword = null;
+    /** The exact value of an integer literal; range checks happen later. */
+    public ulong intValue = 0uL;
+    public IntSuffix intSuffix = IntSuffix.NONE;
+    public FloatSuffix floatSuffix = FloatSuffix.NONE;
+    /** The Unicode scalar value of a character literal. */
+    public integer charValue = 0;
+    /** The decoded value of a string literal. */
+    public string stringValue = "";
+
+    /**
+     * Creates a token.
+     *
+     * @param kind its kind
+     * @param span where it is
+     */
+    public Token(TokenKind kind, Span span)
+    {
+        this.kind = kind;
+        this.span = span;
+    }
+
+    /**
+     * Returns whether this token is a given keyword.
+     *
+     * @param keyword the keyword
+     * @return whether this token is `keyword`
+     */
+    public boolean isKeyword(Keyword keyword)
+    {
+        return kind == TokenKind.KEYWORD && this.keyword == keyword;
+    }
+
+    /**
+     * Returns whether the next token starts exactly where this one ends, with no space or
+     * comment between.
+     *
+     * @param next the following token
+     * @return whether the two are adjacent
+     */
+    public boolean isJoinedTo(Token next)
+    {
+        return span.end == next.span.start;
+    }
+}

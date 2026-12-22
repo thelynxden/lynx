@@ -1,0 +1,1083 @@
+// A canonical text form of one file's tokens, syntax tree, and syntax diagnostics. The
+// Rust front end prints the same form (`lynxc dump-syntax`, crates/lynx_syntax/src/dump.rs),
+// and the self-hosting test compares the two on every Lynx file of the repository.
+//
+// Spans are byte offsets, `start-end`. Every node is one line, `kind span details`, with
+// its parts on the lines below it, indented by two spaces and labeled where a node has
+// several. Strings escape `\`, `"`, and control characters only.
+
+import { List } from "lynx:collections";
+import { StringBuilder } from "lynx:strings";
+import { hex } from "./lexer.lynx";
+import { Parsed, parse } from "./parser.lynx";
+import { Diagnostic, FloatSuffix, IntSuffix, Span, Token, keywordText } from "./token.lynx";
+import { Annotation, AnnotationArg, AnnotationDecl, AnnotationElement, ArrayExpr, ArrayType, AsExpr, AssignExpr, BinaryExpr, Block, BlockStmt, BreakStmt, CallExpr, Catch, ConditionalExpr, ConstructorDecl, ContinueStmt, Decl, DeclItem, DoWhileStmt, EmptyStmt, EnumConstant, EnumDecl, Expr, ExprStmt, FieldInit, ForEachStmt, ForStmt, FunctionDecl, Ident, IfStmt, Import, ImportSpec, IndexExpr, IsExpr, Item, LambdaExpr, LambdaParam, LiteralExpr, LiteralPattern, MemberExpr, ModifierUse, Modifiers, NameExpr, NamePattern, NamedType, NewArrayExpr, NewExpr, NullableType, Param, Pattern, PostfixExpr, PrimitiveType, QualifiedName, ReExport, ReturnStmt, Stmt, StructExpr, SuperExpr, Switch, SwitchArm, SwitchExpr, SwitchStmt, ThisExpr, ThrowStmt, TryStmt, TypeDecl, TypeNode, TypeParam, TypePattern, UnaryExpr, VarDecl, VarStmt, WhileStmt, assignOpText, binaryOpText, postfixOpText, unaryOpText } from "./ast.lynx";
+
+/**
+ * The dump of a file's text.
+ *
+ * @param text the file's text
+ * @return its tokens, imports, items, and diagnostics, one per line
+ */
+export string dumpSyntax(string text)
+{
+    Parsed parsed = parse(text);
+    Dumper d = new Dumper();
+    d.raw("tokens");
+    for (Token token : parsed.tokens)
+    {
+        d.raw(spanText(token.span) + " " + tokenText(token));
+    }
+    d.raw("imports");
+    for (Import imported : parsed.module.imports)
+    {
+        d.importDecl(imported);
+    }
+    d.raw("items");
+    for (Item item : parsed.module.items)
+    {
+        d.item(item);
+    }
+    d.raw("diagnostics");
+    for (Diagnostic diagnostic : parsed.diagnostics)
+    {
+        string severity = diagnostic.severity.name().toLowerCase();
+        d.raw(severity + " " + diagnostic.code + " " + spanText(diagnostic.span) + " "
+            + quote(diagnostic.message));
+    }
+    return d.text();
+}
+
+string spanText(Span span)
+{
+    return span.start + "-" + span.end;
+}
+
+/**
+ * `"text"`, with `\`, `"`, newlines, tabs, and other control characters escaped.
+ *
+ * @param text the text
+ * @return the quoted text
+ */
+export string quote(string text)
+{
+    StringBuilder out = new StringBuilder();
+    out.append("\"");
+    character[] chars = text.chars();
+    // Byte offsets into `text`, to copy runs of plain characters in one piece.
+    integer offset = 0;
+    integer piece = 0;
+    for (character c : chars)
+    {
+        integer code = c as integer;
+        string? escaped = null;
+        if (c == '\\')
+        {
+            escaped = "\\\\";
+        }
+        else if (c == '"')
+        {
+            escaped = "\\\"";
+        }
+        else if (c == '\n')
+        {
+            escaped = "\\n";
+        }
+        else if (c == '\r')
+        {
+            escaped = "\\r";
+        }
+        else if (c == '\t')
+        {
+            escaped = "\\t";
+        }
+        else if (code < 0x20 || code == 0x7F)
+        {
+            escaped = "\\u{" + hex(code) + "}";
+        }
+        integer next = offset + (code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4);
+        if (escaped != null)
+        {
+            out.append(text.substring(piece, offset));
+            out.append(escaped);
+            piece = next;
+        }
+        offset = next;
+    }
+    out.append(text.substring(piece, offset));
+    out.append("\"");
+    return out.toString();
+}
+
+/**
+ * Turns an enum constant's name into the Rust variant's: `QUESTION_DOT` is `QuestionDot`.
+ *
+ * @param name the constant's name, in UPPER_SNAKE_CASE
+ * @return the name in PascalCase
+ */
+string pascalCase(string name)
+{
+    StringBuilder out = new StringBuilder();
+    boolean wordStart = true;
+    for (character c : name.chars())
+    {
+        if (c == '_')
+        {
+            wordStart = true;
+        }
+        else if (wordStart)
+        {
+            out.append(c);
+            wordStart = false;
+        }
+        else
+        {
+            out.append(c.toString().toLowerCase());
+        }
+    }
+    return out.toString();
+}
+
+string intSuffixText(IntSuffix suffix)
+{
+    return switch (suffix)
+    {
+        case NONE -> "none";
+        case LONG -> "long";
+        case UNSIGNED -> "unsigned";
+        case UNSIGNED_LONG -> "unsigned-long";
+    };
+}
+
+string floatSuffixText(FloatSuffix suffix)
+{
+    return switch (suffix)
+    {
+        case NONE -> "none";
+        case FLOAT -> "float";
+    };
+}
+
+string tokenText(Token token)
+{
+    return switch (token.kind)
+    {
+        case IDENT -> "ident";
+        case KEYWORD -> "keyword " + keywordText(token.keyword!!);
+        case INT -> "int " + token.intValue + " " + intSuffixText(token.intSuffix);
+        case FLOAT -> "float " + floatSuffixText(token.floatSuffix);
+        case CHAR -> "char " + token.charValue;
+        case STR -> "string " + quote(token.stringValue);
+        // Punctuation by its name: `LParen`, `QuestionQuestionEq`, `Eof`.
+        default -> pascalCase(token.kind.name());
+    };
+}
+
+string identText(Ident ident)
+{
+    return ident.name + "@" + spanText(ident.span);
+}
+
+string qualifiedText(QualifiedName name)
+{
+    StringBuilder parts = new StringBuilder();
+    for (integer i = 0; i < name.parts.size(); i++)
+    {
+        if (i > 0)
+        {
+            parts.append(".");
+        }
+        parts.append(identText(name.parts.get(i)));
+    }
+    return spanText(name.span) + " " + parts.toString();
+}
+
+/**
+ * Writes the dump, one line at a time, indented by the depth of the node it describes.
+ */
+class Dumper
+{
+    private StringBuilder out = new StringBuilder();
+    private integer depth = 0;
+    /** `indents[n]` is the indentation of depth `n`. */
+    private List<string> indents = new List<>();
+
+    public Dumper()
+    {
+        indents.add("");
+    }
+
+    public string text()
+    {
+        return out.toString();
+    }
+
+    /** A line without indentation. */
+    public void raw(string text)
+    {
+        out.append(text);
+        out.append("\n");
+    }
+
+    /** One line at the current depth. */
+    private void line(string text)
+    {
+        while (indents.size() <= depth)
+        {
+            indents.add(indents.last() + "  ");
+        }
+        out.append(indents.get(depth));
+        out.append(text);
+        out.append("\n");
+    }
+
+    /** The label of a group of parts, which the caller writes one level deeper. */
+    private void group(string label)
+    {
+        line(label + ":");
+        depth++;
+    }
+
+    private void end()
+    {
+        depth--;
+    }
+
+    private void importSpec(ImportSpec spec)
+    {
+        Ident? alias = spec.alias;
+        string aliasText = alias == null ? "-" : identText(alias!!);
+        line("spec " + spanText(spec.span) + " " + identText(spec.name) + " as " + aliasText);
+    }
+
+    public void importDecl(Import imported)
+    {
+        string source = quote(imported.source.value) + "@" + spanText(imported.source.span);
+        string at = spanText(imported.span);
+        switch (imported.kind)
+        {
+            case SIDE_EFFECT -> line("import " + at + " side-effect " + source);
+            case DEFAULT -> line("import " + at + " default " + identText(imported.name!!) + " "
+                + source);
+            case NAMESPACE -> line("import " + at + " namespace " + identText(imported.name!!) + " "
+                + source);
+            case NAMED ->
+            {
+                line("import " + at + " named " + source);
+                depth++;
+                for (ImportSpec spec : imported.specs)
+                {
+                    importSpec(spec);
+                }
+                depth--;
+            }
+        }
+    }
+
+    public void item(Item item)
+    {
+        switch (item)
+        {
+            case DeclItem d ->
+            {
+                line("item export " + d.exportKind.name().toLowerCase());
+                depth++;
+                decl(d.decl);
+                depth--;
+            }
+            case ReExport r ->
+            {
+                line("re-export " + spanText(r.span) + " " + quote(r.source.value) + "@"
+                    + spanText(r.source.span));
+                depth++;
+                for (ImportSpec spec : r.specs)
+                {
+                    importSpec(spec);
+                }
+                depth--;
+            }
+        }
+    }
+
+    private void modifiers(Modifiers modifiers)
+    {
+        Span? doc = modifiers.doc;
+        string docText = doc == null ? "-" : spanText(doc!!);
+        StringBuilder list = new StringBuilder();
+        for (integer i = 0; i < modifiers.list.size(); i++)
+        {
+            ModifierUse use = modifiers.list.get(i);
+            if (i > 0)
+            {
+                list.append(" ");
+            }
+            list.append(use.modifier.name().toLowerCase() + "@" + spanText(use.span));
+        }
+        line("modifiers doc " + docText + " [" + list.toString() + "]");
+        depth++;
+        for (Annotation use : modifiers.annotations)
+        {
+            annotationUse(use);
+        }
+        depth--;
+    }
+
+    private void annotationUse(Annotation use)
+    {
+        line("annotation " + spanText(use.span) + " " + qualifiedText(use.name));
+        depth++;
+        Expr? value = use.value;
+        List<AnnotationArg>? named = use.named;
+        if (value != null)
+        {
+            group("value");
+            expr(value!!);
+            end();
+        }
+        else if (named != null)
+        {
+            for (AnnotationArg arg : named!!)
+            {
+                group("named " + identText(arg.name));
+                expr(arg.value);
+                end();
+            }
+        }
+        else
+        {
+            line("args none");
+        }
+        depth--;
+    }
+
+    private void typeParams(List<TypeParam> params)
+    {
+        for (TypeParam param : params)
+        {
+            line("type-param " + spanText(param.span) + " " + identText(param.name));
+            depth++;
+            for (TypeNode bound : param.bounds)
+            {
+                ty(bound);
+            }
+            depth--;
+        }
+    }
+
+    private void params(List<Param> params)
+    {
+        for (Param param : params)
+        {
+            line("param " + spanText(param.span) + " " + identText(param.name) + " final "
+                + param.isFinal);
+            depth++;
+            for (Annotation use : param.annotations)
+            {
+                annotationUse(use);
+            }
+            ty(param.type);
+            depth--;
+        }
+    }
+
+    private void function(FunctionDecl f)
+    {
+        line("function " + spanText(f.span) + " " + identText(f.name));
+        depth++;
+        modifiers(f.modifiers);
+        group("returns");
+        ty(f.returnType);
+        end();
+        group("type-params");
+        typeParams(f.typeParams);
+        end();
+        group("params");
+        params(f.params);
+        end();
+        Block? body = f.body;
+        if (body != null)
+        {
+            group("body");
+            block(body!!);
+            end();
+        }
+        else
+        {
+            line("body none");
+        }
+        depth--;
+    }
+
+    private void members(List<Decl> members)
+    {
+        for (Decl member : members)
+        {
+            switch (member)
+            {
+                case VarDecl field ->
+                {
+                    line("field");
+                    depth++;
+                    variable(field);
+                    depth--;
+                }
+                case FunctionDecl method -> function(method);
+                case ConstructorDecl c ->
+                {
+                    line("constructor " + spanText(c.span) + " " + identText(c.name));
+                    depth++;
+                    modifiers(c.modifiers);
+                    group("params");
+                    params(c.params);
+                    end();
+                    group("body");
+                    block(c.body);
+                    end();
+                    depth--;
+                }
+                default ->
+                {
+                }
+            }
+        }
+    }
+
+    private void typeDecl(TypeDecl t)
+    {
+        line(t.kind.name().toLowerCase() + " " + spanText(t.span) + " " + identText(t.name));
+        depth++;
+        modifiers(t.modifiers);
+        group("type-params");
+        typeParams(t.typeParams);
+        end();
+        group("extends");
+        for (TypeNode type : t.extendsTypes)
+        {
+            ty(type);
+        }
+        end();
+        group("implements");
+        for (TypeNode type : t.implementsTypes)
+        {
+            ty(type);
+        }
+        end();
+        group("members");
+        members(t.members);
+        end();
+        depth--;
+    }
+
+    private void decl(Decl decl)
+    {
+        switch (decl)
+        {
+            case FunctionDecl f -> function(f);
+            case TypeDecl t -> typeDecl(t);
+            case EnumDecl e ->
+            {
+                line("enum " + spanText(e.span) + " " + identText(e.name));
+                depth++;
+                modifiers(e.modifiers);
+                for (EnumConstant constant : e.constants)
+                {
+                    Span? doc = constant.doc;
+                    string docText = doc == null ? "-" : spanText(doc!!);
+                    line("constant " + identText(constant.name) + " doc " + docText);
+                }
+                depth--;
+            }
+            case AnnotationDecl a ->
+            {
+                line("annotation-decl " + spanText(a.span) + " " + identText(a.name));
+                depth++;
+                modifiers(a.modifiers);
+                for (AnnotationElement element : a.elements)
+                {
+                    line("element " + spanText(element.span) + " " + identText(element.name));
+                    depth++;
+                    ty(element.type);
+                    Expr? defaultValue = element.defaultValue;
+                    if (defaultValue != null)
+                    {
+                        group("default");
+                        expr(defaultValue!!);
+                        end();
+                    }
+                    depth--;
+                }
+                depth--;
+            }
+            case VarDecl v ->
+            {
+                line("variable");
+                depth++;
+                variable(v);
+                depth--;
+            }
+            default ->
+            {
+            }
+        }
+    }
+
+    private void variable(VarDecl v)
+    {
+        line("var " + spanText(v.span) + " " + identText(v.name));
+        depth++;
+        modifiers(v.modifiers);
+        TypeNode? type = v.type;
+        if (type != null)
+        {
+            group("type");
+            ty(type!!);
+            end();
+        }
+        else
+        {
+            line("type none");
+        }
+        Expr? init = v.init;
+        if (init != null)
+        {
+            group("init");
+            expr(init!!);
+            end();
+        }
+        else
+        {
+            line("init none");
+        }
+        depth--;
+    }
+
+    private void block(Block block)
+    {
+        line("block " + spanText(block.span));
+        depth++;
+        for (Stmt stmt : block.stmts)
+        {
+            this.stmt(stmt);
+        }
+        depth--;
+    }
+
+    private void exprs(string label, List<Expr> exprs)
+    {
+        group(label);
+        for (Expr e : exprs)
+        {
+            expr(e);
+        }
+        end();
+    }
+
+    private void stmt(Stmt stmt)
+    {
+        string at = spanText(stmt.span);
+        switch (stmt)
+        {
+            case BlockStmt s ->
+            {
+                line("stmt-block " + at);
+                depth++;
+                block(s.block);
+                depth--;
+            }
+            case VarStmt s ->
+            {
+                line("stmt-var " + at);
+                depth++;
+                variable(s.decl);
+                depth--;
+            }
+            case IfStmt s ->
+            {
+                line("if " + at);
+                depth++;
+                group("cond");
+                expr(s.cond);
+                end();
+                group("then");
+                this.stmt(s.then);
+                end();
+                Stmt? otherwise = s.otherwise;
+                if (otherwise != null)
+                {
+                    group("else");
+                    this.stmt(otherwise!!);
+                    end();
+                }
+                depth--;
+            }
+            case WhileStmt s ->
+            {
+                line("while " + at);
+                depth++;
+                group("cond");
+                expr(s.cond);
+                end();
+                group("body");
+                this.stmt(s.body);
+                end();
+                depth--;
+            }
+            case DoWhileStmt s ->
+            {
+                line("do-while " + at);
+                depth++;
+                group("body");
+                this.stmt(s.body);
+                end();
+                group("cond");
+                expr(s.cond);
+                end();
+                depth--;
+            }
+            case ForStmt s -> forStmt(s, at);
+            case ForEachStmt s ->
+            {
+                line("for-each " + at + " " + identText(s.name) + " final " + s.isFinal);
+                depth++;
+                TypeNode? type = s.type;
+                if (type != null)
+                {
+                    group("type");
+                    ty(type!!);
+                    end();
+                }
+                else
+                {
+                    line("type none");
+                }
+                group("iterable");
+                expr(s.iterable);
+                end();
+                group("body");
+                this.stmt(s.body);
+                end();
+                depth--;
+            }
+            case SwitchStmt s ->
+            {
+                line("stmt-switch " + at);
+                depth++;
+                switchBody(s.switchBody);
+                depth--;
+            }
+            case TryStmt s -> tryStmt(s, at);
+            case ReturnStmt s ->
+            {
+                line("return " + at);
+                Expr? value = s.value;
+                if (value != null)
+                {
+                    depth++;
+                    expr(value!!);
+                    depth--;
+                }
+            }
+            case ThrowStmt s ->
+            {
+                line("throw " + at);
+                depth++;
+                expr(s.value);
+                depth--;
+            }
+            case BreakStmt s -> line("break " + at);
+            case ContinueStmt s -> line("continue " + at);
+            case ExprStmt s ->
+            {
+                line("stmt-expr " + at);
+                depth++;
+                expr(s.expr);
+                depth--;
+            }
+            case EmptyStmt s -> line("empty " + at);
+            default -> line("stmt-error " + at);
+        }
+    }
+
+    private void forStmt(ForStmt s, string at)
+    {
+        line("for " + at);
+        depth++;
+        VarDecl? initVar = s.initVar;
+        List<Expr>? initExprs = s.initExprs;
+        if (initVar != null)
+        {
+            group("init var");
+            variable(initVar!!);
+            end();
+        }
+        else if (initExprs != null)
+        {
+            exprs("init exprs", initExprs!!);
+        }
+        else
+        {
+            line("init none");
+        }
+        Expr? cond = s.cond;
+        if (cond != null)
+        {
+            group("cond");
+            expr(cond!!);
+            end();
+        }
+        else
+        {
+            line("cond none");
+        }
+        exprs("update", s.update);
+        group("body");
+        this.stmt(s.body);
+        end();
+        depth--;
+    }
+
+    private void tryStmt(TryStmt s, string at)
+    {
+        line("try " + at);
+        depth++;
+        group("resources");
+        for (VarDecl resource : s.resources)
+        {
+            variable(resource);
+        }
+        end();
+        group("body");
+        block(s.body);
+        end();
+        for (Catch c : s.catches)
+        {
+            line("catch " + spanText(c.span) + " " + identText(c.name));
+            depth++;
+            for (TypeNode type : c.types)
+            {
+                ty(type);
+            }
+            block(c.body);
+            depth--;
+        }
+        Block? finallyBlock = s.finallyBlock;
+        if (finallyBlock != null)
+        {
+            group("finally");
+            block(finallyBlock!!);
+            end();
+        }
+        depth--;
+    }
+
+    private void switchBody(Switch s)
+    {
+        group("scrutinee");
+        expr(s.scrutinee);
+        end();
+        for (SwitchArm arm : s.arms)
+        {
+            line("arm " + spanText(arm.span));
+            depth++;
+            for (Pattern pattern : arm.patterns)
+            {
+                switch (pattern)
+                {
+                    case LiteralPattern p ->
+                    {
+                        group("pattern literal");
+                        expr(p.value);
+                        end();
+                    }
+                    case NamePattern p -> line("pattern name " + identText(p.name));
+                    case TypePattern p ->
+                    {
+                        group("pattern type " + identText(p.binding));
+                        ty(p.type);
+                        end();
+                    }
+                    default ->
+                    {
+                    }
+                }
+            }
+            switch (arm.bodyKind)
+            {
+                case EXPR ->
+                {
+                    group("body expr");
+                    expr(arm.expr!!);
+                    end();
+                }
+                case BLOCK ->
+                {
+                    group("body block");
+                    block(arm.block!!);
+                    end();
+                }
+                case THROW ->
+                {
+                    group("body throw");
+                    expr(arm.expr!!);
+                    end();
+                }
+            }
+            depth--;
+        }
+    }
+
+    private void typeArgs(List<TypeNode> args)
+    {
+        if (!args.isEmpty())
+        {
+            group("type-args");
+            for (TypeNode type : args)
+            {
+                ty(type);
+            }
+            end();
+        }
+    }
+
+    private string literalText(LiteralExpr literal)
+    {
+        return switch (literal.kind)
+        {
+            case INT -> "int " + literal.intValue + " " + intSuffixText(literal.intSuffix);
+            case FLOAT -> "float " + quote(literal.text) + " "
+                + floatSuffixText(literal.floatSuffix);
+            case CHAR -> "char " + literal.charValue;
+            case STRING -> "string " + quote(literal.text);
+            case BOOL -> "bool " + literal.boolValue;
+            case NULL -> "null";
+        };
+    }
+
+    private void expr(Expr expr)
+    {
+        string at = spanText(expr.span);
+        if (expr.parenthesized)
+        {
+            at = at + " parenthesized";
+        }
+        switch (expr)
+        {
+            case LiteralExpr e -> line("literal " + at + " " + literalText(e));
+            case NameExpr e ->
+            {
+                line("name " + at + " " + identText(e.name));
+                depth++;
+                typeArgs(e.typeArgs);
+                depth--;
+            }
+            case ThisExpr e -> line("this " + at);
+            case SuperExpr e -> line("super " + at);
+            case UnaryExpr e ->
+            {
+                line("unary " + at + " " + unaryOpText(e.op));
+                depth++;
+                this.expr(e.operand);
+                depth--;
+            }
+            case PostfixExpr e ->
+            {
+                line("postfix " + at + " " + postfixOpText(e.op));
+                depth++;
+                this.expr(e.operand);
+                depth--;
+            }
+            case BinaryExpr e ->
+            {
+                line("binary " + at + " " + binaryOpText(e.op));
+                depth++;
+                this.expr(e.lhs);
+                this.expr(e.rhs);
+                depth--;
+            }
+            case AssignExpr e ->
+            {
+                line("assign " + at + " " + assignOpText(e.op));
+                depth++;
+                this.expr(e.target);
+                this.expr(e.value);
+                depth--;
+            }
+            case ConditionalExpr e ->
+            {
+                line("conditional " + at);
+                depth++;
+                this.expr(e.cond);
+                this.expr(e.then);
+                this.expr(e.otherwise);
+                depth--;
+            }
+            case IsExpr e ->
+            {
+                Ident? binding = e.binding;
+                string bindingText = binding == null ? "-" : identText(binding!!);
+                line("is " + at + " " + bindingText);
+                depth++;
+                this.expr(e.expr);
+                ty(e.type);
+                depth--;
+            }
+            case AsExpr e ->
+            {
+                line("as " + at);
+                depth++;
+                this.expr(e.expr);
+                ty(e.type);
+                depth--;
+            }
+            case MemberExpr e ->
+            {
+                line("member " + at + " " + identText(e.name) + " null-safe " + e.nullSafe);
+                depth++;
+                this.expr(e.object);
+                typeArgs(e.typeArgs);
+                depth--;
+            }
+            case CallExpr e ->
+            {
+                line("call " + at);
+                depth++;
+                this.expr(e.callee);
+                exprs("args", e.args);
+                depth--;
+            }
+            case IndexExpr e ->
+            {
+                line("index " + at);
+                depth++;
+                this.expr(e.object);
+                this.expr(e.index);
+                depth--;
+            }
+            case NewExpr e ->
+            {
+                line("new " + at);
+                depth++;
+                ty(e.type);
+                exprs("args", e.args);
+                List<Decl>? body = e.body;
+                if (body != null)
+                {
+                    group("body");
+                    members(body!!);
+                    end();
+                }
+                depth--;
+            }
+            case NewArrayExpr e ->
+            {
+                line("new-array " + at + " extra-dims " + e.extraDims);
+                depth++;
+                ty(e.element);
+                this.expr(e.length);
+                depth--;
+            }
+            case ArrayExpr e ->
+            {
+                line("array " + at);
+                depth++;
+                for (Expr element : e.elements)
+                {
+                    this.expr(element);
+                }
+                depth--;
+            }
+            case StructExpr e ->
+            {
+                line("struct-literal " + at + " " + qualifiedText(e.name));
+                depth++;
+                typeArgs(e.typeArgs);
+                for (FieldInit field : e.fields)
+                {
+                    group("field " + identText(field.name));
+                    this.expr(field.value);
+                    end();
+                }
+                depth--;
+            }
+            case SwitchExpr e ->
+            {
+                line("switch " + at);
+                depth++;
+                switchBody(e.switchBody);
+                depth--;
+            }
+            case LambdaExpr e -> lambda(e, at);
+            default -> line("expr-error " + at);
+        }
+    }
+
+    private void lambda(LambdaExpr e, string at)
+    {
+        line("lambda " + at);
+        depth++;
+        for (LambdaParam param : e.params)
+        {
+            line("lambda-param " + spanText(param.span) + " " + identText(param.name));
+            TypeNode? type = param.type;
+            if (type != null)
+            {
+                depth++;
+                ty(type!!);
+                depth--;
+            }
+        }
+        Expr? bodyExpr = e.bodyExpr;
+        if (bodyExpr != null)
+        {
+            group("body expr");
+            expr(bodyExpr!!);
+            end();
+        }
+        else
+        {
+            group("body block");
+            block(e.bodyBlock!!);
+            end();
+        }
+        depth--;
+    }
+
+    private void ty(TypeNode type)
+    {
+        string at = spanText(type.span);
+        switch (type)
+        {
+            case PrimitiveType t -> line("type " + at + " " + t.kind.name().toLowerCase());
+            case NamedType t ->
+            {
+                List<TypeNode>? args = t.args;
+                string shape = args == null ? "plain" : "generic";
+                line("type-named " + at + " " + shape + " " + qualifiedText(t.name));
+                if (args != null)
+                {
+                    depth++;
+                    for (TypeNode arg : args!!)
+                    {
+                        ty(arg);
+                    }
+                    depth--;
+                }
+            }
+            case NullableType t ->
+            {
+                line("type-nullable " + at);
+                depth++;
+                ty(t.inner);
+                depth--;
+            }
+            case ArrayType t ->
+            {
+                line("type-array " + at);
+                depth++;
+                ty(t.element);
+                depth--;
+            }
+            default -> line("type-error " + at);
+        }
+    }
+}

@@ -7,6 +7,7 @@
 
 pub mod ast;
 pub mod doc;
+mod dump;
 mod format;
 mod lexer;
 mod parser;
@@ -17,6 +18,7 @@ use std::fmt::Write as _;
 
 use lynx_diagnostics::{Diagnostic, FileId, SourceMap, Span, codes};
 
+pub use dump::{dump_syntax, quote};
 pub use format::{FormatError, format};
 pub use lexer::{Lexed, lex};
 pub use parser::{MAX_NESTING, Parsed, ProgramBuilder, parse, parse_with};

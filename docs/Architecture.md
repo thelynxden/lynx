@@ -173,6 +173,8 @@ Native output
 
 ### 3.1 Modules in the compiler
 
+The compiler is being ported to Lynx (Phase 24). `compiler/src/` holds the Lynx version: so far the lexer and parser, which must produce the same tokens, syntax tree, and syntax errors as the Rust ones (`lynxc dump-syntax`) on every Lynx file in the repository.
+
 `lynxc` reads the entry file, then every module it imports, directly or not, and parses them all into one syntax tree with a list of the files. The type checker declares every module's types, functions, and variables in one program-wide numbering, but resolves names per module: each module has its own top-level names, exports, and import bindings, and sees `lynx:core`'s exports as the prelude. Lowering and the backends see one program. C symbols of modules other than the entry carry the module's number (`lxm2_helper__`), so private declarations with the same name do not collide.
 
 Programs are compiled whole, from source, every time (docs/TASKS.md T14.7): with no separate compilation there is nothing to keep in sync, and generics are instantiated across modules for free. A 50-module program compiles in well under a second. Per-package metadata (exported declarations and their types, plus the generic code other packages instantiate) becomes necessary when either holds:
