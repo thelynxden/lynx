@@ -133,7 +133,7 @@ setx LLVM_SYS_231_PREFIX C:\llvm-23
 
 `lynxc` builds with the LLVM backend by default (the `llvm` feature). Without an LLVM installation, build it with the C backend only: `cargo build -p lynxc --no-default-features`.
 
-**Official packages do not work for this on Windows:** the `clang+llvm-…-windows-msvc` archive has `llvm-config` and static libraries, but they use the static C runtime (`/MT`, Rust uses `/MD`), and `llvm-config --system-libs` names zlib, zstd, and libxml2 libraries the archive does not contain. CI therefore builds LLVM from source on Windows and Linux with `.github/scripts/install-llvm.sh` (the settings above, plus `-DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF`) and caches the result; macOS uses Homebrew's `llvm`.
+**Official packages do not work for this on Windows:** the `clang+llvm-…-windows-msvc` archive has `llvm-config` and static libraries, but they use the static C runtime (`/MT`, Rust uses `/MD`), and `llvm-config --system-libs` names zlib, zstd, and libxml2 libraries the archive does not contain. CI therefore builds LLVM from source on Windows and Linux with `.github/scripts/install-llvm.sh` (the settings above, plus `-DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF`) and caches the result. To skip that hour, `.github/workflows/llvm.yml` (run by hand) builds it once for every release platform, macOS included, and uploads it to the `llvm-23.1.7` prerelease; `install-llvm.sh` downloads it from there and builds LLVM itself only when the download is missing. Run that workflow again after changing the LLVM version or its build options.
 
 The workspace's `Cargo.toml`:
 

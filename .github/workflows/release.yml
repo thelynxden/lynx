@@ -98,7 +98,6 @@ jobs:
       matrix:
         include:
           - { runs-on: "${{ needs.runners.outputs.macos }}", target: aarch64-apple-darwin, llvm-cache: macos-15 }
-          # Homebrew has no LLVM bottle for Intel Macs: LLVM is built from source once.
           - { runs-on: macos-15-intel, target: x86_64-apple-darwin, llvm-cache: macos-15-intel }
     uses: ./.github/workflows/release-build.yml
     secrets: inherit

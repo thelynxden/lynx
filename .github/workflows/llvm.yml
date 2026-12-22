@@ -1,0 +1,99 @@
+# Builds LLVM once for each platform Lynx releases for and uploads it to the
+# llvm-<version> prerelease. .github/scripts/install-llvm.sh downloads it from there
+# instead of spending an hour building LLVM. Run it by hand after changing the LLVM version
+# or its build options in install-llvm.sh.
+name: LLVM
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runners:
+    name: Pick runners
+    runs-on: ubuntu-latest
+    outputs:
+      linux: ${{ steps.pick.outputs.linux }}
+      macos: ${{ steps.pick.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - id: pick
+        run: bash .github/scripts/pick-runners.sh
+
+  build:
+    name: Build (${{ matrix.runs-on }})
+    needs: runners
+    runs-on: ${{ matrix.runs-on }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runs-on: windows-latest, msvc: x64 }
+          - { runs-on: windows-11-arm, msvc: arm64 }
+          # In Ubuntu 22.04, like the release, so the libraries need only glibc 2.35.
+          - { runs-on: "${{ needs.runners.outputs.linux }}", container: "ubuntu:22.04" }
+          - { runs-on: ubuntu-22.04-arm }
+          - { runs-on: "${{ needs.runners.outputs.macos }}" }
+          - { runs-on: macos-15-intel }
+    defaults:
+      run:
+        shell: bash
+    env:
+      LLVM_FROM_SOURCE: "1"
+      # The oldest macOS that Rust's aarch64-apple-darwin target supports.
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - name: Install build tools in the container
+        if: matrix.container != ''
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            ca-certificates curl git xz-utils build-essential python3
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: ${{ matrix.msvc }}
+      - name: Build LLVM
+        id: llvm
+        run: bash .github/scripts/install-llvm.sh
+      - name: Pack
+        run: tar -C ~/.lynx-llvm -cf - "${{ steps.llvm.outputs.version }}" | xz -T0 -6 > "${{ steps.llvm.outputs.asset }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.llvm.outputs.asset }}
+          path: ${{ steps.llvm.outputs.asset }}
+          compression-level: 0
+
+  upload:
+    name: Upload
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: llvm
+          merge-multiple: true
+      - name: Upload to the llvm-<version> prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l llvm
+          version="$(ls llvm | sed -n 's/^llvm-\([0-9.]*\)-.*/\1/p' | head -1)"
+          tag="llvm-$version"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "LLVM $version for building Lynx" \
+              --notes "LLVM $version built by .github/workflows/llvm.yml (X86 and AArch64 targets, no compression libraries), for .github/scripts/install-llvm.sh. Not a Lynx release."
+          fi
+          gh release upload "$tag" llvm/*.tar.xz --clobber

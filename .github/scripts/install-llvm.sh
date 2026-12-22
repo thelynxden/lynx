@@ -2,10 +2,13 @@
 # Installs LLVM with llvm-config for the LLVM backend (docs/CODE.md §3.5, TASKS T18.1) and
 # writes LLVM_SYS_231_PREFIX to $GITHUB_ENV.
 #
-# macOS uses Homebrew. Windows and Linux build LLVM from source once, as CODE.md describes:
-# only the X86 and AArch64 targets, and no zlib, zstd, or libxml2, so linking lynxc needs
-# no libraries beyond the system's (the official packages name compression libraries they
-# do not ship). LLVM_DIR (default ~/.lynx-llvm) keeps the result; CI caches it.
+# LLVM is built from source as CODE.md describes: only the X86 and AArch64 targets, and no
+# zlib, zstd, or libxml2, so linking lynxc needs no libraries beyond the system's (the
+# official packages name compression libraries they do not ship). .github/workflows/llvm.yml
+# builds it once per platform and uploads it to the llvm-<version> prerelease; this script
+# downloads that build, and builds LLVM itself only when there is none (or when
+# LLVM_FROM_SOURCE=1, as llvm.yml sets). Without a download, macOS uses Homebrew's bottle
+# where there is one. LLVM_DIR (default ~/.lynx-llvm) keeps the result; CI caches it.
 set -euo pipefail
 version=23.1.7
 dir="${LLVM_DIR:-$HOME/.lynx-llvm}/$version"
@@ -41,6 +44,42 @@ build_tools() {
     fi
     cmake --version | head -1
     ninja --version
+}
+
+# The name of this system's prebuilt LLVM, as llvm.yml uploads it.
+asset_name() {
+    local os arch
+    case "$(uname -s)" in
+    Darwin) os=macos ;;
+    MINGW* | MSYS* | CYGWIN*) os=windows ;;
+    *) os=linux ;;
+    esac
+    arch="$(uname -m)"
+    # On Windows, the compiler's target: Git Bash itself may be x64 on an ARM64 machine.
+    [ "$os" = windows ] && arch="${VSCMD_ARG_TGT_ARCH:-x64}"
+    case "$arch" in
+    x86_64 | amd64 | x64) arch=x86_64 ;;
+    aarch64 | arm64) arch=aarch64 ;;
+    esac
+    echo "llvm-$version-$os-$arch.tar.xz"
+}
+asset="$(asset_name)"
+
+# Unpacks the prebuilt LLVM into $dir; fails when there is none.
+download_prebuilt() {
+    [ "${LLVM_FROM_SOURCE:-0}" != 1 ] || return 1
+    local parent="${LLVM_DIR:-$HOME/.lynx-llvm}"
+    local url="${LLVM_PREBUILT_URL:-https://github.com/thelynxden/lynx/releases/download/llvm-$version}/$asset"
+    mkdir -p "$parent"
+    echo "Downloading $url"
+    if ! curl -fsSL --retry 3 -o "$parent/$asset" "$url"; then
+        echo "No prebuilt LLVM there"
+        rm -f "$parent/$asset"
+        return 1
+    fi
+    rm -rf "$dir"
+    xz -d -c "$parent/$asset" | tar -x -C "$parent"
+    rm -f "$parent/$asset"
 }
 
 build_from_source() {
@@ -98,9 +137,10 @@ Darwin)
     prefix=""
     case "$(version_of "$dir")" in
     23.1.*) prefix="$dir" ;;
+    *) download_prebuilt && prefix="$dir" ;;
     esac
     for formula in llvm@23 llvm; do
-        [ -z "$prefix" ] || break
+        [ -z "$prefix" ] && [ "${LLVM_FROM_SOURCE:-0}" != 1 ] || break
         if ! brew list "$formula" >/dev/null 2>&1; then
             bottled "$formula" || { echo "Homebrew $formula: no bottle here"; continue; }
             brew install "$formula" || true
@@ -112,7 +152,7 @@ Darwin)
         23.1.*) prefix="$candidate" ;;
         esac
     done
-    if [ -z "$prefix" ] && brew update >/dev/null 2>&1 && bottled llvm; then
+    if [ -z "$prefix" ] && [ "${LLVM_FROM_SOURCE:-0}" != 1 ] && brew update >/dev/null 2>&1 && bottled llvm; then
         brew upgrade llvm || true
         case "$(version_of "$(brew --prefix llvm 2>/dev/null)")" in
         23.1.*) prefix="$(brew --prefix llvm)" ;;
@@ -126,11 +166,11 @@ Darwin)
     ;;
 MINGW* | MSYS* | CYGWIN*)
     windows=1
-    [ -x "$dir/bin/llvm-config.exe" ] || build_from_source
+    [ -x "$dir/bin/llvm-config.exe" ] || download_prebuilt || build_from_source
     prefix="$(cygpath -w "$dir")"
     ;;
 *)
-    [ -x "$dir/bin/llvm-config" ] || build_from_source
+    [ -x "$dir/bin/llvm-config" ] || download_prebuilt || build_from_source
     prefix="$dir"
     ;;
 esac
@@ -142,6 +182,8 @@ case "$found" in
 esac
 echo "LLVM $found in $prefix; system libraries: $("$prefix/bin/llvm-config" --system-libs)"
 echo "LLVM_SYS_231_PREFIX=$prefix" >> "$GITHUB_ENV"
+echo "asset=$asset" >> "${GITHUB_OUTPUT:-/dev/null}"
+echo "version=$version" >> "${GITHUB_OUTPUT:-/dev/null}"
 # Whether the LLVM directory (which CI caches) holds this LLVM.
 if [ "$prefix" = "$dir" ] || [ "$prefix" = "$(cygpath -w "$dir" 2>/dev/null)" ]; then
     echo "cache=true" >> "${GITHUB_OUTPUT:-/dev/null}"

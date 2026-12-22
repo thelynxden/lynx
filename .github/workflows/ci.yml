@@ -66,8 +66,8 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
           rustup show active-toolchain || rustup toolchain install
-      # LLVM for the LLVM backend (T18.1), built from source on Windows and Linux (and on
-      # macOS when Homebrew cannot provide it) the first time, then cached; Namespace runners
+      # LLVM for the LLVM backend (T18.1): downloaded from the llvm-<version> prerelease
+      # (llvm.yml), or built from source when that is missing, then cached; Namespace runners
       # use the same cache. It is saved right after the build, so a later failing step does
       # not lose it.
       - uses: actions/cache/restore@v4
