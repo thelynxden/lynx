@@ -256,7 +256,7 @@ jobs:
         run: |
           iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
           $env:Path = "$HOME\scoop\shims;$env:Path"
-          scoop install ./manifests/scoop/lynx.json
+          scoop install "$PWD/manifests/scoop/lynx.json"
           if ($LASTEXITCODE -ne 0) { throw 'scoop install failed' }
           bash installers/smoke/check.sh ${{ steps.manifests.outputs.version }}
           if ($LASTEXITCODE -ne 0) { throw 'the smoke test failed' }

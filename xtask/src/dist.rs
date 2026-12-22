@@ -95,6 +95,8 @@ pub fn dist(args: &[String]) -> Result<(), String> {
         .args([
             "build",
             "-trimpath",
+            // The release container's checkout belongs to another user, so git refuses it.
+            "-buildvcs=false",
             "-ldflags",
             &format!("-s -w -X main.version={VERSION}"),
             "-o",

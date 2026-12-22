@@ -161,7 +161,7 @@ PublisherUrl: https://github.com/thelynxden
 PackageName: Lynx
 PackageUrl: https://github.com/thelynxden/lynx
 License: MIT OR Apache-2.0
-ShortDescription: $description
+ShortDescription: "$description"
 Tags:
   - compiler
   - programming-language
