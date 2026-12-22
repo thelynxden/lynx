@@ -3,24 +3,43 @@
 import { List, Map } from "lynx:collections";
 import { StringBuilder, parseDouble, fromChars } from "lynx:strings";
 
-// Text that is not valid JSON, or a value JSON cannot represent.
+/** Text that is not valid JSON, or a value JSON cannot represent. */
 export class JsonException extends Exception
 {
+    /**
+     * Creates the exception.
+     *
+     * @param message what is wrong, and where
+     */
     public JsonException(string message)
     {
         super(message);
     }
 }
 
-// A JSON value: null, a boolean, a number, a string, an array, or an object.
+/**
+ * A JSON value: null, a boolean, a number, a string, an array, or an object.
+ *
+ * Get one from {@link parse}, or build one from the subclasses. Write it as JSON text with
+ * {@link stringify} or {@link JsonValue.toString}.
+ */
 export abstract class JsonValue
 {
+    /**
+     * Tells whether this is the JSON `null`.
+     *
+     * @return true for a {@link JsonNull}
+     */
     public boolean isNull()
     {
         return false;
     }
 
-    // This value as JSON text, without spaces.
+    /**
+     * Returns this value as JSON text, without spaces.
+     *
+     * @return the JSON text
+     */
     @Override
     public string toString()
     {
@@ -29,21 +48,38 @@ export abstract class JsonValue
         return out.toString();
     }
 
+    /**
+     * Appends this value to a builder as JSON text, without spaces.
+     *
+     * @param out where the text goes
+     */
     public abstract void write(StringBuilder out);
 }
 
+/** The JSON `null`. */
 export class JsonNull extends JsonValue
 {
+    /** Creates the JSON `null`. */
     public JsonNull()
     {
     }
 
+    /**
+     * Tells whether this is the JSON `null`, which it always is.
+     *
+     * @return true
+     */
     @Override
     public boolean isNull()
     {
         return true;
     }
 
+    /**
+     * Appends `null` to a builder.
+     *
+     * @param out where the text goes
+     */
     @Override
     public void write(StringBuilder out)
     {
@@ -51,15 +87,27 @@ export class JsonNull extends JsonValue
     }
 }
 
+/** A JSON `true` or `false`. */
 export class JsonBoolean extends JsonValue
 {
+    /** The boolean. */
     public final boolean value;
 
+    /**
+     * Creates a JSON boolean.
+     *
+     * @param value the boolean
+     */
     public JsonBoolean(boolean value)
     {
         this.value = value;
     }
 
+    /**
+     * Appends `true` or `false` to a builder.
+     *
+     * @param out where the text goes
+     */
     @Override
     public void write(StringBuilder out)
     {
@@ -67,10 +115,18 @@ export class JsonBoolean extends JsonValue
     }
 }
 
+/** A JSON number, held as a `double`. */
 export class JsonNumber extends JsonValue
 {
+    /** The number; never NaN or infinite. */
     public final double value;
 
+    /**
+     * Creates a JSON number.
+     *
+     * @param value the number
+     * @throws JsonException when `value` is NaN or infinite, which JSON cannot represent
+     */
     public JsonNumber(double value)
     {
         if (value != value || value * 0.0 != 0.0)
@@ -80,6 +136,13 @@ export class JsonNumber extends JsonValue
         this.value = value;
     }
 
+    /**
+     * Appends the number to a builder.
+     *
+     * A whole number between -10^15 and 10^15 is written without `.0`, such as `3`.
+     *
+     * @param out where the text goes
+     */
     @Override
     public void write(StringBuilder out)
     {
@@ -95,15 +158,30 @@ export class JsonNumber extends JsonValue
     }
 }
 
+/** A JSON string. */
 export class JsonString extends JsonValue
 {
+    /** The text, without quotes or escapes. */
     public final string value;
 
+    /**
+     * Creates a JSON string.
+     *
+     * @param value the text
+     */
     public JsonString(string value)
     {
         this.value = value;
     }
 
+    /**
+     * Appends the string to a builder, quoted.
+     *
+     * Quotes, backslashes, and control characters are escaped; other characters are
+     * written as they are.
+     *
+     * @param out where the text goes
+     */
     @Override
     public void write(StringBuilder out)
     {
@@ -111,36 +189,67 @@ export class JsonString extends JsonValue
     }
 }
 
+/** A JSON array: values in order. A `for` loop goes through its items. */
 export class JsonArray extends JsonValue implements Iterable<JsonValue>
 {
     private List<JsonValue> items = new List<JsonValue>();
 
+    /** Creates an empty array. */
     public JsonArray()
     {
     }
 
+    /**
+     * Adds an item at the end.
+     *
+     * @param item the value to add
+     * @return this array, so calls can be chained
+     */
     public JsonArray add(JsonValue item)
     {
         items.add(item);
         return this;
     }
 
+    /**
+     * Returns the item at an index.
+     *
+     * @param index the position, from 0
+     * @return the item
+     * @throws IndexOutOfBoundsException when `index` is negative or not below
+     * {@link JsonArray.size}
+     */
     public JsonValue get(integer index)
     {
         return items.get(index);
     }
 
+    /**
+     * Returns the number of items.
+     *
+     * @return how many items the array has
+     */
     public integer size()
     {
         return items.size();
     }
 
+    /**
+     * Returns an iterator over the items, in order.
+     *
+     * @return the iterator
+     */
     @Override
     public Iterator<JsonValue> iterator()
     {
         return items.iterator();
     }
 
+    /**
+     * Appends the array to a builder, with its items separated by commas.
+     *
+     * @param out where the text goes
+     */
     @Override
     public void write(StringBuilder out)
     {
@@ -157,42 +266,86 @@ export class JsonArray extends JsonValue implements Iterable<JsonValue>
     }
 }
 
-// Members keep the order they were added in; a repeated name replaces the earlier value.
+/**
+ * A JSON object: named members.
+ *
+ * Members keep the order they were added in.
+ *
+ * @example
+ * JsonObject point = new JsonObject()
+ *     .put("x", new JsonNumber(1.0))
+ *     .put("y", new JsonNumber(2.5));
+ * println(stringify(point)); // {"x":1,"y":2.5}
+ */
 export class JsonObject extends JsonValue
 {
     private Map<string, JsonValue> members = new Map<string, JsonValue>();
 
+    /** Creates an empty object. */
     public JsonObject()
     {
     }
 
+    /**
+     * Sets a member. A name that is already there gets the new value and keeps its place.
+     *
+     * @param name the member's name
+     * @param value the member's value
+     * @return this object, so calls can be chained
+     */
     public JsonObject put(string name, JsonValue value)
     {
         members.put(name, value);
         return this;
     }
 
-    // The member called `name`, or null.
+    /**
+     * Returns the value of a member.
+     *
+     * @param name the member's name
+     * @return the value, or null when there is no member called `name`
+     */
     public JsonValue? get(string name)
     {
         return members.get(name);
     }
 
+    /**
+     * Tells whether the object has a member.
+     *
+     * @param name the member's name
+     * @return true when there is a member called `name`
+     */
     public boolean has(string name)
     {
         return members.containsKey(name);
     }
 
+    /**
+     * Returns the members' names.
+     *
+     * @return a new list of the names, in the order they were added
+     */
     public List<string> names()
     {
         return members.keys();
     }
 
+    /**
+     * Returns the number of members.
+     *
+     * @return how many members the object has
+     */
     public integer size()
     {
         return members.size();
     }
 
+    /**
+     * Appends the object to a builder, with its members in the order they were added.
+     *
+     * @param out where the text goes
+     */
     @Override
     public void write(StringBuilder out)
     {
@@ -257,7 +410,21 @@ character hexDigit(integer value)
     return value < 10 ? ('0' as integer + value) as character : ('a' as integer + value - 10) as character;
 }
 
-// JSON text as a value. Throws `JsonException` for anything else, with the position.
+/**
+ * Parses JSON text (RFC 8259) into a value.
+ *
+ * Spaces, tabs, and line breaks may stand around the value; any other text after it is
+ * an error.
+ *
+ * @param text the JSON text
+ * @return the value
+ * @throws JsonException when `text` is not valid JSON, when arrays and objects are nested
+ * more than 500 deep, or when a number is too large for a `double`; the message gives
+ * the position, counted in characters from 1
+ * @example
+ * JsonObject config = parse("{\"name\": \"lynx\", \"tags\": [1, 2]}") as JsonObject;
+ * println(config.has("tags")); // true
+ */
 export JsonValue parse(string text)
 {
     Parser parser = new Parser(text.chars());
@@ -271,7 +438,12 @@ export JsonValue parse(string text)
     return value;
 }
 
-// A value as JSON text, without spaces.
+/**
+ * Writes a value as JSON text, without spaces.
+ *
+ * @param value the value
+ * @return the JSON text, the same as `value.toString()`
+ */
 export string stringify(JsonValue value)
 {
     return value.toString();
@@ -327,7 +499,12 @@ class Parser
         }
     }
 
-    // A value, nested `depth` arrays and objects deep.
+    /**
+     * Reads a value.
+     *
+     * @param depth how many arrays and objects the value is nested in
+     * @return the value
+     */
     public JsonValue value(integer depth)
     {
         if (depth > 500)
@@ -556,7 +733,11 @@ class Parser
         return value;
     }
 
-    // -?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?
+    /**
+     * Reads a number: `-?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?`.
+     *
+     * @return the number
+     */
     private JsonNumber number()
     {
         integer start = at;

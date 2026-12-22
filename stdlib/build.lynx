@@ -7,42 +7,76 @@
 import { JsonObject, JsonArray, JsonString, JsonNumber, stringify } from "lynx:json";
 import { List } from "lynx:collections";
 
+/** The platform a project is compiled for: `Compiler.Target` in lynx.yaml. */
 export enum CompilerTarget
 {
+    /** Native code, the only target so far. */
     NATIVE
 }
 
+/** How a project is compiled: `Compiler.Optimization` in lynx.yaml. */
 export enum Optimization
 {
+    /** A debug build, which checks integer overflow. The default. */
     DEBUG,
+    /** An optimized build, in which integer overflow wraps. */
     RELEASE
 }
 
+/** What a project builds: `Output.Type` in lynx.yaml. */
 export enum OutputType
 {
+    /** A program with `main`. The default. */
     EXECUTABLE,
+    /** A package that other projects use. */
     LIBRARY
 }
 
-/// `Project` in lynx.yaml: the name, version, and description.
+/**
+ * The project's name, version, and description: `Project` in lynx.yaml.
+ *
+ * Get it with {@link LynxBuildContext.project}. The setters return the settings, so calls
+ * can be chained.
+ */
 export class ProjectSettings
 {
+    /** The project's name. Every project needs one. */
     public string name = "";
+    /** The project's semantic version, without `v`. Every project needs one. */
     public string version = "";
+    /** Free text that describes the project; empty by default. */
     public string description = "";
 
+    /**
+     * Sets the project's name.
+     *
+     * @param name the name
+     * @return these settings
+     */
     public ProjectSettings setName(string name)
     {
         this.name = name;
         return this;
     }
 
+    /**
+     * Sets the project's version.
+     *
+     * @param version a semantic version without `v`, such as {@code "1.0.0"}
+     * @return these settings
+     */
     public ProjectSettings setVersion(string version)
     {
         this.version = version;
         return this;
     }
 
+    /**
+     * Sets the project's description.
+     *
+     * @param description free text
+     * @return these settings
+     */
     public ProjectSettings setDescription(string description)
     {
         this.description = description;
@@ -50,26 +84,51 @@ export class ProjectSettings
     }
 }
 
-/// `Compiler` in lynx.yaml.
+/**
+ * How the project is compiled: `Compiler` in lynx.yaml.
+ *
+ * Get it with {@link LynxBuildContext.compiler}. The setters return the settings, so calls
+ * can be chained.
+ */
 export class CompilerSettings
 {
+    /** The platform to compile for; {@link CompilerTarget.NATIVE} by default. */
     public CompilerTarget target = CompilerTarget.NATIVE;
+    /** The kind of build; {@link Optimization.DEBUG} by default. */
     public Optimization optimization = Optimization.DEBUG;
-    /// The directory of the built program, relative to the project.
+    /** The directory of the built program, relative to the project; `build/` by default. */
     public string output = "build/";
 
+    /**
+     * Sets the platform to compile for.
+     *
+     * @param target the platform
+     * @return these settings
+     */
     public CompilerSettings setTarget(CompilerTarget target)
     {
         this.target = target;
         return this;
     }
 
+    /**
+     * Sets the kind of build.
+     *
+     * @param optimization {@link Optimization.DEBUG} or {@link Optimization.RELEASE}
+     * @return these settings
+     */
     public CompilerSettings setOptimization(Optimization optimization)
     {
         this.optimization = optimization;
         return this;
     }
 
+    /**
+     * Sets the directory of the built program.
+     *
+     * @param directory the directory, relative to the project
+     * @return these settings
+     */
     public CompilerSettings setOutput(string directory)
     {
         output = directory;
@@ -77,27 +136,51 @@ export class CompilerSettings
     }
 }
 
-/// `Source` and `Output` in lynx.yaml.
+/**
+ * What the project builds and from which module: `Source` and `Output` in lynx.yaml.
+ *
+ * Get it with {@link LynxBuildContext.output}. The setters return the settings, so calls
+ * can be chained.
+ */
 export class OutputSettings
 {
-    /// The module with `main`, or the library's module.
+    /** The module with `main`, or the library's module; `src/main.lynx` by default. */
     public string entry = "src/main.lynx";
+    /** What the project builds; {@link OutputType.EXECUTABLE} by default. */
     public OutputType type = OutputType.EXECUTABLE;
-    /// The executable's name; the project's name when empty.
+    /** The executable's name; the project's name when empty. */
     public string name = "";
 
+    /**
+     * Sets the module the build starts from.
+     *
+     * @param entry the module with `main`, or the library's module, relative to the project
+     * @return these settings
+     */
     public OutputSettings setEntry(string entry)
     {
         this.entry = entry;
         return this;
     }
 
+    /**
+     * Sets what the project builds.
+     *
+     * @param type an executable or a library
+     * @return these settings
+     */
     public OutputSettings setType(OutputType type)
     {
         this.type = type;
         return this;
     }
 
+    /**
+     * Sets the executable's name.
+     *
+     * @param name the name; empty for the project's name
+     * @return these settings
+     */
     public OutputSettings setName(string name)
     {
         this.name = name;
@@ -105,65 +188,125 @@ export class OutputSettings
     }
 }
 
-/// A dependency (`Dependencies` in lynx.yaml): from the registry, a directory, or git.
+/**
+ * A package the project depends on: an entry of `Dependencies` in lynx.yaml.
+ *
+ * It comes from the registry, a directory, or a git repository. The fields of the other
+ * sources stay empty. Create one with {@link LynxBuildContext.addDependency},
+ * {@link LynxBuildContext.addPathDependency}, or {@link LynxBuildContext.addGitDependency}.
+ */
 export class Dependency
 {
+    /** The package's name. */
     public string name;
+    /** The lowest registry version to accept; empty when it is not from the registry. */
     public string version = "";
+    /** The package's directory, relative to the project; empty when it is not a directory. */
     public string path = "";
+    /** The URL of the package's git repository; empty when it is not from git. */
     public string git = "";
+    /** The git tag to use; empty when it is not from git or uses {@link Dependency.commit}. */
     public string tag = "";
+    /** The git commit to use, in place of a {@link Dependency.tag}; empty otherwise. */
     public string commit = "";
 
+    /**
+     * Creates a dependency on a package, with no source yet.
+     *
+     * @param name the package's name
+     */
     public Dependency(string name)
     {
         this.name = name;
     }
 }
 
-/// What a task sees while it runs.
+/** What a task sees while it runs: its own name and the project's. */
 export class BuildTaskContext
 {
     private string task;
     private string project;
 
+    /**
+     * Creates the context of a task.
+     *
+     * @param task the task's name
+     * @param project the project's name
+     */
     public BuildTaskContext(string task, string project)
     {
         this.task = task;
         this.project = project;
     }
 
+    /**
+     * Returns the name of the running task.
+     *
+     * @return the name it was registered with
+     */
     public string getName()
     {
         return task;
     }
 
+    /**
+     * Returns the project's name.
+     *
+     * @return the name from {@link ProjectSettings.name}
+     */
     public string getProjectName()
     {
         return project;
     }
 }
 
-/// A build task: a lambda or an anonymous class.
+/**
+ * A build task, which Den runs before it compiles the project.
+ *
+ * It has one method, so a task can be a lambda or an anonymous class. Register it with
+ * {@link LynxBuildContext.addTask}.
+ */
 export interface BuildTask
 {
+    /**
+     * Runs the task. If it throws, the task fails and the build stops.
+     *
+     * @param task the task's name and the project's
+     */
     void run(BuildTaskContext task);
 }
 
-/// A registered task, for declaring what must run before it.
+/** A registered task, for declaring which tasks must run before it. */
 export class TaskHandle
 {
+    /** The task's name. */
     public string name;
+    /** The code the task runs. */
     public BuildTask task;
+    /** The names of the tasks that must run before this one. */
     public List<string> dependencies = new List<string>();
 
+    /**
+     * Creates a handle for a task with no dependencies.
+     *
+     * @param name the task's name
+     * @param task the code it runs
+     */
     public TaskHandle(string name, BuildTask task)
     {
         this.name = name;
         this.task = task;
     }
 
-    /// Runs after the task named `name`.
+    /**
+     * Makes this task run after another one.
+     *
+     * Den reports an error before any task runs when `name` is not registered or the
+     * dependencies form a cycle.
+     *
+     * @param name the name of the task to run first
+     * @return this handle, so calls can be chained
+     */
     public TaskHandle dependsOn(string name)
     {
         dependencies.add(name);
@@ -171,7 +314,28 @@ export class TaskHandle
     }
 }
 
-/// The build being configured.
+/**
+ * The build being configured, which a build file's `build` function receives.
+ *
+ * Its settings start with the defaults of lynx.yaml.
+ *
+ * @example
+ * LynxBuildInformation build(LynxBuildContext ctx)
+ * {
+ *     ctx.project()
+ *         .setName("MyApplication")
+ *         .setVersion("1.0.0");
+ *     ctx.addTask("generate", task ->
+ *     {
+ *         println("Generating sources...");
+ *     });
+ *     ctx.addTask("prepare", task ->
+ *     {
+ *         println("Preparing the project...");
+ *     }).dependsOn("generate");
+ *     return ctx.createInformation();
+ * }
+ */
 export class LynxBuildContext
 {
     private ProjectSettings projectSettings = new ProjectSettings();
@@ -180,26 +344,48 @@ export class LynxBuildContext
     private List<Dependency> dependencies = new List<Dependency>();
     private List<TaskHandle> tasks = new List<TaskHandle>();
 
+    /** Creates a build with the default settings, no dependencies, and no tasks. */
     public LynxBuildContext()
     {
     }
 
+    /**
+     * Returns the project's name, version, and description, to change them.
+     *
+     * @return the project settings
+     */
     public ProjectSettings project()
     {
         return projectSettings;
     }
 
+    /**
+     * Returns how the project is compiled, to change it.
+     *
+     * @return the compiler settings
+     */
     public CompilerSettings compiler()
     {
         return compilerSettings;
     }
 
+    /**
+     * Returns what the project builds and from which module, to change it.
+     *
+     * @return the output settings
+     */
     public OutputSettings output()
     {
         return outputSettings;
     }
 
-    /// A registry dependency on at least `version`.
+    /**
+     * Adds a dependency on a package from the registry.
+     *
+     * @param name the package's name
+     * @param version the lowest version to accept
+     * @return the new dependency
+     */
     public Dependency addDependency(string name, string version)
     {
         Dependency dependency = new Dependency(name);
@@ -208,7 +394,13 @@ export class LynxBuildContext
         return dependency;
     }
 
-    /// A dependency on a directory, relative to the project.
+    /**
+     * Adds a dependency on a package in a directory.
+     *
+     * @param name the package's name
+     * @param path the package's directory, relative to the project
+     * @return the new dependency
+     */
     public Dependency addPathDependency(string name, string path)
     {
         Dependency dependency = new Dependency(name);
@@ -217,7 +409,14 @@ export class LynxBuildContext
         return dependency;
     }
 
-    /// A dependency on a git repository at a tag.
+    /**
+     * Adds a dependency on a package in a git repository, at a tag.
+     *
+     * @param name the package's name
+     * @param url the repository's URL
+     * @param tag the tag to use
+     * @return the new dependency
+     */
     public Dependency addGitDependency(string name, string url, string tag)
     {
         Dependency dependency = new Dependency(name);
@@ -227,7 +426,16 @@ export class LynxBuildContext
         return dependency;
     }
 
-    /// Registers a task; Den runs every task, each after the ones it depends on.
+    /**
+     * Registers a task.
+     *
+     * Den runs every task before it compiles the project, each after the tasks it
+     * {@link TaskHandle.dependsOn}, and in the order they were added otherwise.
+     *
+     * @param name the task's name, unique in the build
+     * @param task the code to run, often a lambda
+     * @return a handle for declaring which tasks run first
+     */
     public TaskHandle addTask(string name, BuildTask task)
     {
         TaskHandle handle = new TaskHandle(name, task);
@@ -235,7 +443,11 @@ export class LynxBuildContext
         return handle;
     }
 
-    /// The finished configuration.
+    /**
+     * Returns the configuration, for the `build` function to return.
+     *
+     * @return the settings, dependencies, and tasks added so far
+     */
     public LynxBuildInformation createInformation()
     {
         return new LynxBuildInformation(
@@ -248,7 +460,7 @@ export class LynxBuildContext
     }
 }
 
-/// The configuration a build file returns, which Den reads.
+/** The configuration a build file returns, which Den reads. */
 export class LynxBuildInformation
 {
     private ProjectSettings project;
@@ -257,6 +469,16 @@ export class LynxBuildInformation
     private List<Dependency> dependencies;
     private List<TaskHandle> tasks;
 
+    /**
+     * Creates the configuration from its parts. Build files use
+     * {@link LynxBuildContext.createInformation} instead.
+     *
+     * @param project the project settings
+     * @param compiler the compiler settings
+     * @param output the output settings
+     * @param dependencies the dependencies
+     * @param tasks the registered tasks
+     */
     public LynxBuildInformation(ProjectSettings project, CompilerSettings compiler, OutputSettings output, List<Dependency> dependencies, List<TaskHandle> tasks)
     {
         this.project = project;
@@ -266,12 +488,22 @@ export class LynxBuildInformation
         this.tasks = tasks;
     }
 
+    /**
+     * Returns the project's name.
+     *
+     * @return the name from the project settings
+     */
     public string projectName()
     {
         return project.name;
     }
 
-    /// The task named `name`, or null.
+    /**
+     * Finds a task by its name.
+     *
+     * @param name the task's name
+     * @return the first task registered with that name, or null when there is none
+     */
     public TaskHandle? task(string name)
     {
         for (TaskHandle handle : tasks)
@@ -284,7 +516,11 @@ export class LynxBuildInformation
         return null;
     }
 
-    /// The information as JSON (version 1), which Den reads.
+    /**
+     * Returns the configuration as JSON (version 1), the form Den reads.
+     *
+     * @return one line of JSON with the project, compiler, output, dependencies, and tasks
+     */
     public string toJson()
     {
         JsonObject projectJson = new JsonObject()
@@ -344,9 +580,9 @@ export class LynxBuildInformation
     }
 }
 
-/// The build program's `main` (lynxc build --build-script): with no arguments it prints the
-/// information as JSON; with `run <task>` it runs that task alone, and exits with 1 if it
-/// throws. Den decides the order.
+// The build program's `main` (lynxc build --build-script): with no arguments it prints the
+// information as JSON; with `run <task>` it runs that task alone, and exits with 1 if it
+// throws. Den decides the order.
 export integer __runBuild(string[] args, Function<LynxBuildContext, LynxBuildInformation> build)
 {
     LynxBuildInformation information = build.apply(new LynxBuildContext());
