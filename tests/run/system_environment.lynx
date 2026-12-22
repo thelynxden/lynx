@@ -1,0 +1,10 @@
+// `environment` of lynx:system reads environment variables, with null for one not set.
+
+import { environment } from "lynx:system";
+
+void main()
+{
+    println(environment("LYNX_TEST_VARIABLE_THAT_IS_NEVER_SET") == null);
+    string? path = environment("PATH");
+    println(path != null && !path.isEmpty());
+}

@@ -21,7 +21,7 @@ import { Annotation, AnnotationArg, AnnotationDecl, AnnotationElement, ArrayExpr
  */
 export string dumpSyntax(string text)
 {
-    Parsed parsed = parse(text);
+    Parsed parsed = parse(0, text);
     Dumper d = new Dumper();
     d.raw("tokens");
     for (Token token : parsed.tokens)
@@ -42,7 +42,7 @@ export string dumpSyntax(string text)
     for (Diagnostic diagnostic : parsed.diagnostics)
     {
         string severity = diagnostic.severity.name().toLowerCase();
-        d.raw(severity + " " + diagnostic.code + " " + spanText(diagnostic.span) + " "
+        d.raw(severity + " " + diagnostic.code + " " + spanText(diagnostic.primarySpan()!!) + " "
             + quote(diagnostic.message));
     }
     return d.text();

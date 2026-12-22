@@ -237,6 +237,13 @@ enum Command {
         /// The `.lynx` file to read
         file: PathBuf,
     },
+    /// Print a program's diagnostics and the type of every expression of its entry file in
+    /// the canonical form that the checker written in Lynx prints too (T24.2)
+    #[command(hide = true)]
+    DumpCheck {
+        /// The entry `.lynx` file
+        file: PathBuf,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -415,6 +422,7 @@ fn run(command: Command) -> ExitCode {
             run_program(&entry, &packages, mode, backend, message_format, &args)
         }
         Command::Lex { file } => lex(&file),
+        Command::DumpCheck { file } => dump_check(&file),
         Command::DumpSyntax { file } => match std::fs::read(&file) {
             Ok(bytes) => {
                 print!(
@@ -1058,6 +1066,84 @@ fn check(path: &Path, packages: &Packages, format: MessageFormat, dump_types: bo
     diagnostics.extend(checked.diagnostics);
     report(&diagnostics, &sources, format);
     exit_code(&diagnostics)
+}
+
+/// `lynxc dump-check`: like `check`, with every diagnostic on canonical lines
+/// (`severity code file:start-end "message"`, then its labels, notes, and help, indented),
+/// then `types`, then `--dump-types`. Files are named relative to the entry's directory.
+fn dump_check(path: &Path) -> ExitCode {
+    let lynx_driver::Loaded {
+        sources,
+        parsed,
+        unresolved,
+    } = match lynx_driver::load_program(path, &Packages::default()) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            error!("cannot read {}: {error}", path.display());
+            return ExitCode::from(1);
+        }
+    };
+    let base = path
+        .parent()
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default();
+    let name = |span: lynx_diagnostics::Span| {
+        let name = sources.file(span.file).name().replace('\\', "/");
+        let short = name
+            .strip_prefix(&format!("{base}/"))
+            .map(str::to_string)
+            .unwrap_or(name);
+        format!("{short}:{}-{}", span.start, span.end)
+    };
+    let mut diagnostics = parsed.diagnostics;
+    diagnostics.extend(unresolved);
+    let checked = (!diagnostics
+        .iter()
+        .any(lynx_diagnostics::Diagnostic::is_error))
+    .then(|| lynx_sema::check_module(&parsed.module, lynx_sema::Options { require_main: true }));
+    if let Some(checked) = &checked {
+        diagnostics.extend(checked.diagnostics.iter().cloned());
+    }
+    let quote = lynx_syntax::quote;
+    for d in &diagnostics {
+        let severity = match d.severity {
+            lynx_diagnostics::Severity::Error => "error",
+            lynx_diagnostics::Severity::Warning => "warning",
+            lynx_diagnostics::Severity::Note => "note",
+        };
+        let at = d.primary_span().map_or("-".to_string(), name);
+        println!(
+            "{severity} {} {at} {}",
+            d.code.map_or("-", |c| c.code),
+            quote(&d.message)
+        );
+        for label in &d.labels {
+            let kind = if label.primary {
+                "primary"
+            } else {
+                "secondary"
+            };
+            println!(
+                "  label {kind} {} {}",
+                name(label.span),
+                quote(&label.message)
+            );
+        }
+        for note in &d.notes {
+            println!("  note {}", quote(note));
+        }
+        for help in &d.help {
+            println!("  help {}", quote(help));
+        }
+    }
+    println!("types");
+    if let Some(checked) = &checked {
+        print!(
+            "{}",
+            lynx_sema::dump_types(&parsed.module, checked, &sources)
+        );
+    }
+    ExitCode::SUCCESS
 }
 
 /// The `@Test` functions and methods of a program (docs/TASKS.md T15.6), one JSON object

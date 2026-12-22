@@ -108,6 +108,7 @@ The standard library is written in Lynx, on top of a small set of compiler intri
 | `lynx:json` | JSON parsing and serialization |
 | `lynx:threading` | Threads and synchronization |
 | `lynx:async` | Executor control and `Task` combinators |
+| `lynx:system` | The environment the program runs in: environment variables |
 | `lynx:testing` | `@Test` and assertions, used by `den test` |
 
 The modules live in `stdlib/` as Lynx source (StandardLibrary.md). `lynx:core` is built into `lynxc`; the others are found in `lib/stdlib` of the toolchain (Specification §19.2). Two things are open only to these modules:

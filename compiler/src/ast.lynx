@@ -451,7 +451,7 @@ export class Block
  */
 export abstract class Stmt
 {
-    public Span span = Span { start: 0, end: 0 };
+    public Span span = Span { file: 0, start: 0, end: 0 };
 }
 
 export class BlockStmt extends Stmt
@@ -743,7 +743,7 @@ export class TypePattern extends Pattern
  */
 export abstract class Expr
 {
-    public Span span = Span { start: 0, end: 0 };
+    public Span span = Span { file: 0, start: 0, end: 0 };
     /** Written in parentheses, which the formatter keeps. */
     public boolean parenthesized = false;
 }
@@ -1217,7 +1217,7 @@ export class ErrorExpr extends Expr
  */
 export abstract class TypeNode
 {
-    public Span span = Span { start: 0, end: 0 };
+    public Span span = Span { file: 0, start: 0, end: 0 };
 }
 
 /**

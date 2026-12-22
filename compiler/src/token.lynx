@@ -1,18 +1,20 @@
 // Tokens produced by the lexer (Specification §3, Grammar §2), and the spans and
 // diagnostics that the lexer and the parser share.
 
-import { Map } from "lynx:collections";
+import { List, Map } from "lynx:collections";
 
 /**
  * A range of a source file, in UTF-8 byte offsets: from `start` up to, not including, `end`.
+ * `file` numbers the file in its {@link SourceMap}.
  */
 export struct Span
 {
+    integer file;
     integer start;
     integer end;
 
     /**
-     * Returns the smallest span covering this span and another.
+     * Returns the smallest span covering this span and another in the same file.
      *
      * @param other the other span
      * @return the span from the earlier start to the later end
@@ -21,20 +23,21 @@ export struct Span
     {
         integer from = start < other.start ? start : other.start;
         integer until = end > other.end ? end : other.end;
-        return Span { start: from, end: until };
+        return Span { file: file, start: from, end: until };
     }
 }
 
 /**
  * Makes a span.
  *
+ * @param file the file's number
  * @param start the first byte
  * @param end the byte after the last one
  * @return the span
  */
-export Span spanOf(integer start, integer end)
+export Span spanOf(integer file, integer start, integer end)
 {
-    return Span { start: start, end: end };
+    return Span { file: file, start: start, end: end };
 }
 
 /**
@@ -48,33 +51,160 @@ export enum Severity
 }
 
 /**
- * A problem found in a file: a message about the source at its primary span.
- *
- * Only the parts that the syntax dump shows are kept; the labels' texts, notes, and help
- * of the Rust front end are not.
+ * A span of source with a message, marking where a diagnostic is (the primary label) or
+ * related places (secondary labels).
+ */
+export class Label
+{
+    public Span span;
+    public string message;
+    public boolean primary;
+
+    public Label(Span span, string message, boolean primary)
+    {
+        this.span = span;
+        this.message = message;
+        this.primary = primary;
+    }
+}
+
+/**
+ * A problem found in a program: a message with an optional code, labels on the source,
+ * notes, and help.
  */
 export class Diagnostic
 {
-    public Severity severity = Severity.ERROR;
-    /** The code, such as `E0010`. */
+    public Severity severity;
+    /** The code, such as `E0010`, or empty for none. */
     public string code;
     public string message;
-    /** Where the problem is: the span of the diagnostic's primary label. */
-    public Span span;
+    public List<Label> labels = new List<Label>();
+    public List<string> notes = new List<string>();
+    public List<string> help = new List<string>();
 
     /**
-     * Creates an error.
+     * Creates a diagnostic without labels.
      *
+     * @param severity how serious it is
      * @param code the code, such as `E0010`
      * @param message what is wrong
-     * @param span where it is
      */
-    public Diagnostic(string code, string message, Span span)
+    public Diagnostic(Severity severity, string code, string message)
     {
+        this.severity = severity;
         this.code = code;
         this.message = message;
-        this.span = span;
     }
+
+    /**
+     * Adds the primary label.
+     *
+     * @param span where the problem is
+     * @param message what to say there
+     * @return this diagnostic
+     */
+    public Diagnostic primary(Span span, string message)
+    {
+        labels.add(new Label(span, message, true));
+        return this;
+    }
+
+    /**
+     * Adds a secondary label.
+     *
+     * @param span a related place
+     * @param message what to say there
+     * @return this diagnostic
+     */
+    public Diagnostic secondary(Span span, string message)
+    {
+        labels.add(new Label(span, message, false));
+        return this;
+    }
+
+    /**
+     * Adds a note.
+     *
+     * @param text the note
+     * @return this diagnostic
+     */
+    public Diagnostic withNote(string text)
+    {
+        notes.add(text);
+        return this;
+    }
+
+    /**
+     * Adds help.
+     *
+     * @param text the help
+     * @return this diagnostic
+     */
+    public Diagnostic withHelp(string text)
+    {
+        help.add(text);
+        return this;
+    }
+
+    /**
+     * Returns where the diagnostic is: the span of the first primary label, or of the first
+     * label if none is primary.
+     *
+     * @return the span, or null without labels
+     */
+    public Span? primarySpan()
+    {
+        for (Label label : labels)
+        {
+            if (label.primary)
+            {
+                return label.span;
+            }
+        }
+        if (labels.isEmpty())
+        {
+            return null;
+        }
+        return labels.get(0).span;
+    }
+
+    /**
+     * Returns whether this is an error, not a warning or a note.
+     *
+     * @return whether the severity is {@link Severity.ERROR}
+     */
+    public boolean isError()
+    {
+        return severity == Severity.ERROR;
+    }
+}
+
+/**
+ * Makes an error with a primary label.
+ *
+ * @param code the code, such as `E0010`
+ * @param message what is wrong
+ * @param span where it is
+ * @param label what to say there
+ * @return the diagnostic
+ */
+export Diagnostic errorAt(string code, string message, Span span, string label)
+{
+    return new Diagnostic(Severity.ERROR, code, message).primary(span, label);
+}
+
+/**
+ * Makes a warning with a primary label.
+ *
+ * @param code the code
+ * @param message what may be wrong
+ * @param span where it is
+ * @param label what to say there
+ * @return the diagnostic
+ */
+export Diagnostic warningAt(string code, string message, Span span, string label)
+{
+    return new Diagnostic(Severity.WARNING, code, message).primary(span, label);
 }
 
 /**

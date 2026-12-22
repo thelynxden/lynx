@@ -1,0 +1,337 @@
+// Loading a program: the entry file and every module it imports, directly or not
+// (Specification §19.2), as `lynxc check` loads them. Packages from Den build plans are not
+// supported yet: a package specifier is reported as an unknown package.
+
+import { List, Map } from "lynx:collections";
+import * as Files from "lynx:filesystem";
+import { StringBuilder } from "lynx:strings";
+import { ProgramBuilder, Program, Unit } from "./program.lynx";
+import { SourceMap } from "./source.lynx";
+import { Diagnostic, errorAt } from "./token.lynx";
+import { Item, ReExport, StringLit } from "./ast.lynx";
+
+/**
+ * A loaded program: its files, its syntax trees, and the imports that name no module.
+ */
+export class Loaded
+{
+    public SourceMap sources;
+    public Program program;
+    /** Lexer and parser diagnostics, sorted. */
+    public List<Diagnostic> diagnostics;
+    /** Imports that name no module. The rest of the program can still be checked. */
+    public List<Diagnostic> unresolved;
+
+    public Loaded(SourceMap sources, Program program, List<Diagnostic> diagnostics, List<Diagnostic> unresolved)
+    {
+        this.sources = sources;
+        this.program = program;
+        this.diagnostics = diagnostics;
+        this.unresolved = unresolved;
+    }
+}
+
+/**
+ * Returns whether a character separates the parts of a path.
+ *
+ * @param c the character
+ * @return whether it is `/` or `\`
+ */
+boolean isSeparator(string c)
+{
+    return c == "/" || c == "\\";
+}
+
+/**
+ * Returns the directory of a path, as Rust's `Path::parent` does: without the last part,
+ * and without `.` parts left at the end. The parent of a bare file name is empty.
+ *
+ * @param path the path
+ * @return its directory
+ */
+export string parentOf(string path)
+{
+    integer last = -1;
+    integer offset = 0;
+    for (character c : path.chars())
+    {
+        if (c == '/' || c == '\\')
+        {
+            last = offset;
+        }
+        offset += c.toString().length();
+    }
+    if (last < 0)
+    {
+        return "";
+    }
+    string parent = path.substring(0, last);
+    while (parent.length() >= 2 && parent.endsWith(".")
+        && isSeparator(parent.substring(parent.length() - 2, parent.length() - 1)))
+    {
+        parent = parent.substring(0, parent.length() - 2);
+    }
+    return parent;
+}
+
+/**
+ * Joins a relative path to a directory.
+ *
+ * @param base the directory, possibly empty
+ * @param path the relative path
+ * @return the joined path
+ */
+string joinPath(string base, string path)
+{
+    if (base.isEmpty())
+    {
+        return path;
+    }
+    return base + "/" + path;
+}
+
+/**
+ * A path in one form, so that a module is read once however it is named: `\` as `/`,
+ * without `.` parts, with `..` parts applied where they can be, and in lowercase (Windows file
+ * names ignore case).
+ *
+ * @param path the path
+ * @return the normalized path
+ */
+string normalized(string path)
+{
+    List<string> parts = new List<string>();
+    StringBuilder part = new StringBuilder();
+    string text = path + "/";
+    boolean absolute = text.startsWith("/") || text.startsWith("\\");
+    for (character c : text.chars())
+    {
+        if (c == '/' || c == '\\')
+        {
+            string name = part.toString();
+            part.clear();
+            if (name == "" || name == ".")
+            {
+                continue;
+            }
+            if (name == ".." && !parts.isEmpty() && parts.last() != "..")
+            {
+                parts.removeAt(parts.size() - 1);
+                continue;
+            }
+            parts.add(name);
+        }
+        else
+        {
+            part.append(c);
+        }
+    }
+    string joined = absolute ? "/" : "";
+    for (integer i = 0; i < parts.size(); i++)
+    {
+        joined = joined + (i > 0 ? "/" : "") + parts.get(i).toLowerCase();
+    }
+    return joined;
+}
+
+/**
+ * What a module specifier names: `lynx:core` (`core`), a file, or nothing (`problem`).
+ */
+class Target
+{
+    public boolean core = false;
+    public string path = "";
+    public Diagnostic? problem = null;
+
+    public Target()
+    {
+    }
+}
+
+/** An unresolved import (E0144). */
+Diagnostic unresolved(StringLit specifier, string message, string? help)
+{
+    Diagnostic diagnostic = errorAt("E0144", message, specifier.span, "imported here");
+    if (help != null)
+    {
+        diagnostic.withHelp(help);
+    }
+    return diagnostic;
+}
+
+/**
+ * Resolves a module specifier (Specification §19.2).
+ *
+ * @param specifier the specifier's string
+ * @param from the path of the importing file
+ * @param stdlib the directory of the `lynx:` modules
+ * @return what it names
+ */
+Target resolve(StringLit specifier, string from, string stdlib)
+{
+    string text = specifier.value;
+    Target target = new Target();
+    if (text.startsWith("lynx:"))
+    {
+        string name = text.substring(5, text.length());
+        if (name == "core")
+        {
+            target.core = true;
+            return target;
+        }
+        string path = joinPath(stdlib, name + ".lynx");
+        if (name.isEmpty() || name.contains("..") || !Files.isFile(path))
+        {
+            target.problem = unresolved(
+                specifier,
+                "there is no standard library module `" + text + "`",
+                null
+            );
+            return target;
+        }
+        target.path = path;
+        return target;
+    }
+    boolean absolute = text.startsWith("/") || text.startsWith("\\")
+        || (text.length() > 1 && text.substring(1, 2) == ":");
+    if (absolute)
+    {
+        target.problem = unresolved(
+            specifier,
+            "`" + text + "` is an absolute path",
+            "import files with paths relative to this one, such as `./models/player.lynx`"
+        );
+        return target;
+    }
+    if (text.startsWith("./") || text.startsWith("../"))
+    {
+        if (!text.endsWith(".lynx"))
+        {
+            target.problem = unresolved(
+                specifier,
+                "`" + text + "` has no `.lynx` extension",
+                "write `" + text + ".lynx`"
+            );
+            return target;
+        }
+        string path = joinPath(parentOf(from), text);
+        if (!Files.isFile(path))
+        {
+            target.problem = unresolved(specifier, "cannot find module `" + text + "`", null);
+            return target;
+        }
+        target.path = path;
+        return target;
+    }
+    if (text.isEmpty())
+    {
+        target.problem = unresolved(specifier, "an empty module specifier", null);
+        return target;
+    }
+    integer slash = text.indexOf("/");
+    string name = slash < 0 ? text : text.substring(0, slash);
+    target.problem = unresolved(
+        specifier,
+        "unknown package `" + name + "`",
+        "packages are the project's dependencies, which Den resolves; a relative path starts with `./`"
+    );
+    return target;
+}
+
+/**
+ * Reads the entry file and every module it imports, directly or not. Problems such as a
+ * missing module are diagnostics.
+ *
+ * @param entry the entry file's path, which names it in diagnostics
+ * @param stdlib the directory of the `lynx:` modules
+ * @return the program
+ * @throws IOException when the entry or `lynx:core` cannot be read
+ */
+export Loaded loadProgram(string entry, string stdlib)
+{
+    SourceMap sources = new SourceMap();
+    ProgramBuilder builder = new ProgramBuilder();
+    List<Diagnostic> problems = new List<Diagnostic>();
+    // `lynx:core` comes first: every module sees it.
+    string coreText = Files.read(joinPath(stdlib, "core.lynx"));
+    integer core = sources.add("lynx:core", coreText);
+    builder.add(core, coreText);
+    builder.markLibrary(core);
+    integer entryFile = sources.add(entry, Files.read(entry));
+    // Files by their normalized path, so each module is read once however it is named.
+    Map<string, integer> loaded = new Map<string, integer>();
+    loaded.put(normalized(entry), entryFile);
+    Map<integer, string> paths = new Map<integer, string>();
+    paths.put(entryFile, entry);
+    List<integer> queue = new List<integer>();
+    queue.add(entryFile);
+    while (!queue.isEmpty())
+    {
+        integer file = queue.removeAt(queue.size() - 1);
+        Unit unit = builder.add(file, sources.file(file).text);
+        List<StringLit> specifiers = new List<StringLit>();
+        for (var imported : unit.imports)
+        {
+            specifiers.add(imported.source);
+        }
+        for (integer i = unit.itemStart; i < unit.itemEnd; i++)
+        {
+            Item item = builder.items.get(i);
+            if (item is ReExport reExport)
+            {
+                specifiers.add(reExport.source);
+            }
+        }
+        string from = paths.get(file) ?? entry;
+        for (StringLit specifier : specifiers)
+        {
+            Target resolved = resolve(specifier, from, stdlib);
+            Diagnostic? problem = resolved.problem;
+            if (problem != null)
+            {
+                problems.add(problem);
+                continue;
+            }
+            integer target = core;
+            if (!resolved.core)
+            {
+                string key = normalized(resolved.path);
+                integer? known = loaded.get(key);
+                if (known != null)
+                {
+                    target = known;
+                }
+                else
+                {
+                    string text;
+                    try
+                    {
+                        text = Files.read(resolved.path);
+                    }
+                    catch (Files.IOException error)
+                    {
+                        problems.add(
+                            unresolved(
+                                specifier,
+                                "cannot read `" + resolved.path + "`: " + error.message,
+                                null
+                            )
+                        );
+                        continue;
+                    }
+                    target = sources.add(resolved.path, text);
+                    loaded.put(key, target);
+                    paths.put(target, resolved.path);
+                    queue.add(target);
+                }
+            }
+            if (specifier.value.startsWith("lynx:"))
+            {
+                builder.markLibrary(target);
+            }
+            builder.link(specifier.span, target);
+        }
+    }
+    Program program = builder.finish(entryFile, core);
+    return new Loaded(sources, program, builder.diagnostics, problems);
+}

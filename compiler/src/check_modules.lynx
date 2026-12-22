@@ -1,0 +1,840 @@
+// Modules (Specification §19): each file's own names, its exports, its imports, and the
+// prelude that `lynx:core` gives every module.
+//
+// Declarations are numbered for the whole program; only names are per module. A module
+// sees its own top-level declarations, then what it imports, then the prelude.
+
+import { List, Map, Set } from "lynx:collections";
+import { Bound, CheckerBase, Entity, EntityKind, ExportRef, ModuleScope, TypeRef, annotationEntity, defRef, functionsEntity, suggest, typeEntity, varEntity } from "./check_base.lynx";
+import { Program, Unit } from "./program.lynx";
+import { Access, FnKind, FnSig, GlobalVar, Resolution, ResKind, TypeDef } from "./semantic.lynx";
+import { Diagnostic, Span, errorAt } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { Decl, DeclItem, Export, Expr, Ident, Import, ImportKind, ImportSpec, Item, MemberExpr, NameExpr, QualifiedName, ReExport, TypeNode } from "./ast.lynx";
+
+/** `Object` is always the first definition. */
+export final integer OBJECT = 0;
+
+/**
+ * Names and modules: scopes, exports, imports, and lookups of top-level names.
+ */
+export abstract class ModulesChecker extends CheckerBase
+{
+    public ModulesChecker(Program program)
+    {
+        super(program);
+    }
+
+    public abstract Resolution? lookup(string name);
+    public abstract integer overloadedCall(Expr callee, Ident name, List<integer> overloads, List<Expr> args, Span span, integer receiver, List<TypeNode> explicit);
+    public abstract void checkArgs(List<Expr> args);
+    public abstract void noteGlobal(integer global);
+    public abstract void noteUse(Span used, Span declared);
+    public abstract integer applyTypeArgs(integer def, List<TypeNode>? args, Span span);
+    public abstract Span typeRefSpan(TypeRef found);
+
+    /** The scope of a module, if it has one. */
+    public ModuleScope? scopeOf(integer module)
+    {
+        return modules.get(module);
+    }
+
+    /** A module's own declaration called `name`. */
+    public Entity? ownEntity(integer module, string name)
+    {
+        ModuleScope? scope = modules.get(module);
+        if (scope == null)
+        {
+            return null;
+        }
+        TypeRef? type = scope.types.get(name);
+        if (type != null)
+        {
+            return typeEntity(type);
+        }
+        integer? annotationId = scope.annotations.get(name);
+        if (annotationId != null)
+        {
+            return annotationEntity(annotationId);
+        }
+        return scope.names.get(name);
+    }
+
+    /** What `module` exports as `name`, following re-exports. */
+    public Entity? exportOf(integer module, string name)
+    {
+        integer m = module;
+        string n = name;
+        // A chain of re-exports longer than this goes around in a circle.
+        for (integer i = 0; i < 64; i++)
+        {
+            ModuleScope? scope = modules.get(m);
+            if (scope == null)
+            {
+                return null;
+            }
+            ExportRef? exportRef = scope.exports.get(n);
+            if (exportRef == null)
+            {
+                return null;
+            }
+            if (exportRef.own)
+            {
+                return ownEntity(m, n);
+            }
+            m = exportRef.module;
+            n = exportRef.name;
+        }
+        return null;
+    }
+
+    public Entity? defaultOf(integer module)
+    {
+        ModuleScope? scope = modules.get(module);
+        if (scope == null)
+        {
+            return null;
+        }
+        string? name = scope.defaultExport;
+        if (name == null)
+        {
+            return null;
+        }
+        return ownEntity(module, name);
+    }
+
+    /**
+     * What `name` means at the top level of the current module: its own declaration, an
+     * import, or the prelude.
+     */
+    public Entity? topLevel(string name)
+    {
+        Entity? own = ownEntity(current, name);
+        if (own != null)
+        {
+            return own;
+        }
+        ModuleScope? scope = modules.get(current);
+        if (scope != null)
+        {
+            Bound? bound = scope.imported.get(name);
+            if (bound != null)
+            {
+                return bound.entity;
+            }
+        }
+        if (name == "Object")
+        {
+            return typeEntity(defRef(OBJECT));
+        }
+        if (core < 0 || core == current)
+        {
+            return null;
+        }
+        return exportOf(core, name);
+    }
+
+    /** A struct, class, interface, or enum by name, as the current module sees it. */
+    public TypeRef? findType(string name)
+    {
+        Entity? found = topLevel(name);
+        if (found == null || found.kind != EntityKind.TYPE)
+        {
+            return null;
+        }
+        return found.type;
+    }
+
+    /** The module an `import * as Name` binds `name` to, or -1. */
+    public integer namespace(string name)
+    {
+        ModuleScope? scope = modules.get(current);
+        if (scope == null)
+        {
+            return -1;
+        }
+        Bound? bound = scope.namespaces.get(name);
+        return bound == null ? -1 : bound.module;
+    }
+
+    /** A type declared in `lynx:core`, such as `Exception`. */
+    public TypeRef? coreType(string name)
+    {
+        if (core < 0)
+        {
+            return null;
+        }
+        Entity? found = ownEntity(core, name);
+        if (found == null || found.kind != EntityKind.TYPE)
+        {
+            return null;
+        }
+        return found.type;
+    }
+
+    /** `Files` in `Files.read(...)`, when it names a namespace import and no variable; or -1. */
+    public integer namespaceObject(Expr object)
+    {
+        if (object is NameExpr name && name.typeArgs.isEmpty())
+        {
+            if (lookup(name.name.name) != null || findType(name.name.name) != null)
+            {
+                return -1;
+            }
+            return namespace(name.name.name);
+        }
+        return -1;
+    }
+
+    /** What `Namespace.name` exports, or a reported error. */
+    public Entity? namespaceEntity(integer module, Ident name)
+    {
+        Entity? entity = exportOf(module, name.name);
+        if (entity != null)
+        {
+            return entity;
+        }
+        boolean isPrivate = ownEntity(module, name.name) != null;
+        string message = isPrivate ? "`" + name.name + "` is not exported by its module" : "the module has no export named `"
+            + name.name + "`";
+        error("E0145", name.span, message, "not found through this import");
+        return null;
+    }
+
+    /** `Namespace.function(args)`. */
+    public integer namespaceCall(Expr callee, integer module, Ident name, List<Expr> args, Span span)
+    {
+        Entity? entity = namespaceEntity(module, name);
+        if (entity == null)
+        {
+            checkArgs(args);
+            return errorTy();
+        }
+        if (entity.kind == EntityKind.FUNCTIONS)
+        {
+            List<TypeNode> explicit = new List<TypeNode>();
+            if (callee is MemberExpr member)
+            {
+                explicit = member.typeArgs;
+            }
+            return overloadedCall(callee, name, entity.functions, args, span, -1, explicit);
+        }
+        error("E0118", name.span, "`" + name.name + "` is not a function", "cannot be called");
+        checkArgs(args);
+        return errorTy();
+    }
+
+    /** `Namespace.variable`. */
+    public integer namespaceValue(Expr id, integer module, Ident name)
+    {
+        Entity? entity = namespaceEntity(module, name);
+        if (entity == null)
+        {
+            return errorTy();
+        }
+        if (entity.kind == EntityKind.VAR)
+        {
+            integer global = entity.id;
+            out.resolutions.put(id, new Resolution(ResKind.GLOBAL, global));
+            noteGlobal(global);
+            noteUse(name.span, out.globals.get(global).span);
+            return out.globals.get(global).ty;
+        }
+        if (entity.kind == EntityKind.FUNCTIONS)
+        {
+            error(
+                "E0118",
+                name.span,
+                "`" + name.name + "` is a function, not a value",
+                "functions can only be called"
+            );
+            return errorTy();
+        }
+        error(
+            "E0118",
+            name.span,
+            "`" + name.name + "` is a type, not a value",
+            "use its members, or create one with `new`"
+        );
+        return errorTy();
+    }
+
+    /** `Namespace.Type` in a type. */
+    public TypeRef? qualifiedType(QualifiedName name)
+    {
+        if (name.parts.size() > 2)
+        {
+            error(
+                "E0119",
+                name.span,
+                "a type name has at most one namespace before it",
+                "write `Namespace.Type`"
+            );
+            return null;
+        }
+        Ident space = name.parts.get(0);
+        Ident typeName = name.parts.get(1);
+        integer module = namespace(space.name);
+        if (module < 0)
+        {
+            error(
+                "E0119",
+                space.span,
+                "cannot find namespace `" + space.name + "`",
+                "not imported with `import * as`"
+            );
+            return null;
+        }
+        Entity? entity = namespaceEntity(module, typeName);
+        if (entity == null)
+        {
+            return null;
+        }
+        if (entity.kind == EntityKind.TYPE)
+        {
+            return entity.type;
+        }
+        error(
+            "E0119",
+            typeName.span,
+            "`" + typeName.name + "` is not a type",
+            "a function or variable"
+        );
+        return null;
+    }
+
+    /** The type a struct, class, interface, or enum name stands for, with type arguments. */
+    public integer typeRefTy(TypeRef found, List<TypeNode>? args, Span span)
+    {
+        if (!found.isEnum)
+        {
+            return applyTypeArgs(found.id, args, span);
+        }
+        if (args != null)
+        {
+            string name = out.enums.get(found.id).name;
+            error(
+                "E0141",
+                span,
+                "enum `" + name + "` takes no type arguments",
+                "remove the `<...>`"
+            );
+        }
+        return out.enums.get(found.id).ty;
+    }
+
+    /** Every top-level name the current module can use, for suggestions. */
+    public List<string> topLevelNames()
+    {
+        List<string> names = new List<string>();
+        ModuleScope? scope = modules.get(current);
+        if (scope != null)
+        {
+            names.addAll(scope.names.keys());
+            names.addAll(scope.imported.keys());
+        }
+        if (core >= 0 && core != current)
+        {
+            ModuleScope? coreScope = modules.get(core);
+            if (coreScope != null)
+            {
+                names.addAll(coreScope.exports.keys());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * Records the exports of each module's own declarations and its re-exports, before any
+     * name is looked up.
+     */
+    public void declareExports()
+    {
+        for (Unit unit : program.units)
+        {
+            enterFile(unit.file);
+            for (integer i = unit.itemStart; i < unit.itemEnd; i++)
+            {
+                Item item = program.items.get(i);
+                if (item is DeclItem declItem)
+                {
+                    Ident name = declItem.decl.name;
+                    if (declItem.exportKind == Export.NAMED)
+                    {
+                        scope().exports.put(name.name, new ExportRef(true, -1, ""));
+                    }
+                    else if (declItem.exportKind == Export.DEFAULT)
+                    {
+                        if (scope().defaultExport != null)
+                        {
+                            error(
+                                "E0145",
+                                name.span,
+                                "a module has only one default export",
+                                "a second `export default`"
+                            );
+                        }
+                        else
+                        {
+                            scope().defaultExport = name.name;
+                        }
+                    }
+                }
+                else if (item is ReExport reExport)
+                {
+                    integer target = program.link(reExport.source.span);
+                    if (target < 0)
+                    {
+                        continue;
+                    }
+                    for (ImportSpec spec : reExport.specs)
+                    {
+                        Ident exported = spec.alias ?? spec.name;
+                        scope().exports
+                            .put(exported.name, new ExportRef(false, target, spec.name.name));
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Binds each module's imports. The first pass, before signatures, binds types and
+     * namespaces, which signatures can use; the second binds the rest and reports what
+     * cannot be imported.
+     */
+    public void bindImports(boolean last)
+    {
+        for (Unit unit : program.units)
+        {
+            enterFile(unit.file);
+            for (Import imported : unit.imports)
+            {
+                integer target = program.link(imported.source.span);
+                if (target < 0)
+                {
+                    continue; // the loader reported it
+                }
+                string path = imported.source.value;
+                switch (imported.kind)
+                {
+                    case SIDE_EFFECT ->
+                    {
+                    }
+                    case NAMESPACE ->
+                    {
+                        if (!last)
+                        {
+                            bindName(imported.name!!, null, target, last);
+                        }
+                    }
+                    case DEFAULT ->
+                    {
+                        Entity? entity = defaultOf(target);
+                        if (entity != null)
+                        {
+                            bindName(imported.name!!, entity, -1, last);
+                        }
+                        else if (last)
+                        {
+                            error(
+                                "E0145",
+                                imported.name!!.span,
+                                "`" + path + "` has no default export",
+                                "nothing to import here"
+                            );
+                        }
+                    }
+                    case NAMED ->
+                    {
+                        for (ImportSpec spec : imported.specs)
+                        {
+                            Ident local = spec.alias ?? spec.name;
+                            Entity? found = exportOf(target, spec.name.name);
+                            if (found != null)
+                            {
+                                bindName(local, found, -1, last);
+                            }
+                            else if (last)
+                            {
+                                notExported(target, spec.name, path);
+                            }
+                        }
+                    }
+                }
+            }
+            if (last)
+            {
+                checkReExports(unit);
+            }
+        }
+    }
+
+    public void notExported(integer target, Ident name, string path)
+    {
+        boolean isPrivate = ownEntity(target, name.name) != null;
+        Diagnostic diagnostic = isPrivate ? errorAt(
+            "E0145",
+            "`" + name.name + "` is not exported by `" + path + "`",
+            name.span,
+            "private to its module"
+        )
+            .withHelp("add `export` to its declaration") : errorAt(
+                "E0145",
+                "`" + path + "` has no export named `" + name.name + "`",
+                name.span,
+                "not found"
+            );
+        if (!isPrivate)
+        {
+            List<string> exported = new List<string>();
+            ModuleScope? scope = modules.get(target);
+            if (scope != null)
+            {
+                exported.addAll(scope.exports.keys());
+            }
+            string? suggestion = suggest(name.name, exported);
+            if (suggestion != null)
+            {
+                diagnostic.withHelp("did you mean `" + suggestion + "`?");
+            }
+        }
+        push(diagnostic);
+    }
+
+    /** Binds one imported name in the current module: an entity, or a namespace module. */
+    public void bindName(Ident local, Entity? entity, integer namespaceModule, boolean last)
+    {
+        ModuleScope scope = scope();
+        // Types are bound in the first pass, everything in the last: skip repeats.
+        if (entity != null)
+        {
+            Bound? already = scope.imported.get(local.name);
+            if (already != null && already.entity != null && already.entity!!.same(entity)
+                && already.span == local.span)
+            {
+                return;
+            }
+        }
+        if (!last && entity != null && entity.kind != EntityKind.TYPE
+            && entity.kind != EntityKind.ANNOTATION)
+        {
+            return;
+        }
+        Entity? own = ownEntity(current, local.name);
+        if (own != null)
+        {
+            Span span = entitySpan(own);
+            push(
+                errorAt(
+                    "E0145",
+                    "`" + local.name + "` is already declared in this module",
+                    local.span,
+                    "imported here"
+                )
+                    .secondary(span, "declared here")
+                    .withHelp("rename the import: `{ Name as OtherName }`")
+            );
+            return;
+        }
+        Bound? earlier = scope.imported.get(local.name) ?? scope.namespaces.get(local.name);
+        if (earlier != null)
+        {
+            // The same declaration imported twice under one name is harmless.
+            if (earlier.entity != null && entity != null && earlier.entity!!.same(entity))
+            {
+                return;
+            }
+            push(
+                errorAt(
+                    "E0145",
+                    "`" + local.name + "` is imported twice",
+                    local.span,
+                    "imported again here"
+                )
+                    .secondary(earlier.span, "first imported here")
+                    .withHelp("rename one of them with `as`")
+            );
+            return;
+        }
+        if (entity != null)
+        {
+            scope.imported.put(local.name, new Bound(entity, -1, local.span));
+        }
+        else if (namespaceModule >= 0)
+        {
+            scope.namespaces.put(local.name, new Bound(null, namespaceModule, local.span));
+        }
+    }
+
+    public Span entitySpan(Entity entity)
+    {
+        return switch (entity.kind)
+        {
+            case TYPE -> typeRefSpan(entity.type!!);
+            case FUNCTIONS -> out.functions.get(entity.functions.get(0)).span;
+            case VAR -> out.globals.get(entity.id).span;
+            case ANNOTATION -> out.annotations.get(entity.id).span;
+        };
+    }
+
+    public void checkReExports(Unit unit)
+    {
+        for (integer i = unit.itemStart; i < unit.itemEnd; i++)
+        {
+            Item item = program.items.get(i);
+            if (item is ReExport reExport)
+            {
+                integer target = program.link(reExport.source.span);
+                if (target < 0)
+                {
+                    continue;
+                }
+                for (ImportSpec spec : reExport.specs)
+                {
+                    if (exportOf(target, spec.name.name) == null)
+                    {
+                        notExported(target, spec.name, reExport.source.value);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Exported declarations cannot show types that other modules cannot name (Specification §19.3). */
+    public void checkExposedTypes()
+    {
+        for (Unit unit : program.units)
+        {
+            if (unit.file == core)
+            {
+                continue;
+            }
+            enterFile(unit.file);
+            ModuleScope? scope = modules.get(unit.file);
+            if (scope == null)
+            {
+                continue;
+            }
+            List<string> exported = new List<string>();
+            for (string name : scope.exports.keys())
+            {
+                if (scope.exports.get(name)!!.own)
+                {
+                    exported.add(name);
+                }
+            }
+            string? defaultName = scope.defaultExport;
+            if (defaultName != null)
+            {
+                exported.add(defaultName);
+            }
+            for (string name : exported)
+            {
+                Entity? entity = ownEntity(unit.file, name);
+                if (entity == null)
+                {
+                    continue;
+                }
+                List<integer> shownTypes = new List<integer>();
+                List<Span> shownSpans = new List<Span>();
+                if (entity.kind == EntityKind.FUNCTIONS)
+                {
+                    for (integer f : entity.functions)
+                    {
+                        FnSig sig = out.functions.get(f);
+                        for (integer t : sig.params)
+                        {
+                            shownTypes.add(t);
+                            shownSpans.add(sig.span);
+                        }
+                        shownTypes.add(sig.ret);
+                        shownSpans.add(sig.span);
+                    }
+                }
+                else if (entity.kind == EntityKind.VAR)
+                {
+                    GlobalVar g = out.globals.get(entity.id);
+                    shownTypes.add(g.ty);
+                    shownSpans.add(g.span);
+                }
+                else if (entity.kind == EntityKind.TYPE && !entity.type!!.isEnum)
+                {
+                    TypeDef info = out.defs.get(entity.type!!.id);
+                    for (integer t : info.parentTypes())
+                    {
+                        shownTypes.add(t);
+                        shownSpans.add(info.span);
+                    }
+                    for (var field : info.fields)
+                    {
+                        if (field.access != Access.PRIVATE)
+                        {
+                            shownTypes.add(field.ty);
+                            shownSpans.add(field.span);
+                        }
+                    }
+                    List<integer> methods = info.allMethods();
+                    methods.addAll(info.constructors);
+                    for (integer f : methods)
+                    {
+                        FnSig sig = out.functions.get(f);
+                        if (sig.access == Access.PRIVATE || sig.implicit)
+                        {
+                            continue;
+                        }
+                        for (integer t : sig.params)
+                        {
+                            shownTypes.add(t);
+                            shownSpans.add(sig.span);
+                        }
+                        if (sig.kind != FnKind.CONSTRUCTOR)
+                        {
+                            shownTypes.add(sig.ret);
+                            shownSpans.add(sig.span);
+                        }
+                    }
+                }
+                for (integer i = 0; i < shownTypes.size(); i++)
+                {
+                    string? hidden = privateTypeIn(shownTypes.get(i), unit.file);
+                    if (hidden != null)
+                    {
+                        push(
+                            errorAt(
+                                "E0145",
+                                "exported `" + name + "` uses `" + hidden
+                                    + "`, which is not exported",
+                                shownSpans.get(i),
+                                "other modules cannot name `" + hidden + "`"
+                            )
+                                .withHelp("export `" + hidden + "` too")
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean isExported(integer module, string name)
+    {
+        ModuleScope? scope = modules.get(module);
+        if (scope == null)
+        {
+            return false;
+        }
+        string? defaultName = scope.defaultExport;
+        return scope.exports.containsKey(name) || (defaultName != null && defaultName == name);
+    }
+
+    /** A type declared in `module` without `export` that `ty` mentions. */
+    public string? privateTypeIn(integer ty, integer module)
+    {
+        TyKind kind = out.types.kind(ty);
+        switch (kind.tag)
+        {
+            case NULLABLE, ARRAY ->
+            {
+                return privateTypeIn(kind.inner, module);
+            }
+            case STRUCT, CLASS, INTERFACE ->
+            {
+                TypeDef info = out.defs.get(kind.id);
+                if (info.span.file == module && !isExported(module, info.name)
+                    && !info.name.contains("#"))
+                {
+                    return info.name;
+                }
+                for (integer arg : kind.args)
+                {
+                    string? found = privateTypeIn(arg, module);
+                    if (found != null)
+                    {
+                        return found;
+                    }
+                }
+                return null;
+            }
+            case ENUM ->
+            {
+                var info = out.enums.get(kind.id);
+                if (info.span.file == module && !isExported(module, info.name))
+                {
+                    return info.name;
+                }
+                return null;
+            }
+            default ->
+            {
+                return null;
+            }
+        }
+    }
+
+    /**
+     * The order modules are initialized in: `lynx:core`, then every module after the
+     * modules it imports, depth first from the entry (Specification §19.6).
+     */
+    public List<integer> moduleOrder()
+    {
+        List<integer> order = new List<integer>();
+        Set<integer> seen = new Set<integer>();
+        if (core >= 0)
+        {
+            seen.add(core);
+            order.add(core);
+        }
+        visitModule(program.file, seen, order);
+        // Modules nothing reaches (none, normally) still come last.
+        for (Unit unit : program.units)
+        {
+            if (!seen.contains(unit.file))
+            {
+                order.add(unit.file);
+            }
+        }
+        return order;
+    }
+
+    private void visitModule(integer file, Set<integer> seen, List<integer> order)
+    {
+        if (!seen.add(file))
+        {
+            return;
+        }
+        for (Unit unit : program.units)
+        {
+            if (unit.file != file)
+            {
+                continue;
+            }
+            List<integer> targets = new List<integer>();
+            for (Import imported : unit.imports)
+            {
+                integer target = program.link(imported.source.span);
+                if (target >= 0)
+                {
+                    targets.add(target);
+                }
+            }
+            for (integer i = unit.itemStart; i < unit.itemEnd; i++)
+            {
+                Item item = program.items.get(i);
+                if (item is ReExport reExport)
+                {
+                    integer target = program.link(reExport.source.span);
+                    if (target >= 0)
+                    {
+                        targets.add(target);
+                    }
+                }
+            }
+            for (integer target : targets)
+            {
+                visitModule(target, seen, order);
+            }
+            break;
+        }
+        order.add(file);
+    }
+}

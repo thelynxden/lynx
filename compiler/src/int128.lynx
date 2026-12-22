@@ -1,0 +1,344 @@
+// 128-bit signed integers, for the exact constant arithmetic of Specification §6.4: every
+// integer constant of every type fits, and so do the results the checker must reject.
+
+/**
+ * A 128-bit two's complement integer: `hi` holds the upper 64 bits, `lo` the lower ones.
+ */
+export struct Int128
+{
+    long hi;
+    ulong lo;
+
+    /**
+     * Returns whether this value is below zero.
+     *
+     * @return whether it is negative
+     */
+    boolean isNegative()
+    {
+        return hi < 0L;
+    }
+
+    /**
+     * Returns whether this value is zero.
+     *
+     * @return whether it is zero
+     */
+    boolean isZero()
+    {
+        return hi == 0L && lo == 0uL;
+    }
+
+    /**
+     * Compares with another value.
+     *
+     * @param other the other value
+     * @return -1, 0, or 1
+     */
+    integer compare(Int128 other)
+    {
+        if (hi != other.hi)
+        {
+            return hi < other.hi ? -1 : 1;
+        }
+        if (lo != other.lo)
+        {
+            return lo < other.lo ? -1 : 1;
+        }
+        return 0;
+    }
+
+    /**
+     * Returns the decimal digits, with `-` before a negative value.
+     *
+     * @return the text
+     */
+    string toString()
+    {
+        if (isZero())
+        {
+            return "0";
+        }
+        boolean negative = isNegative();
+        Int128 rest = negative ? negate128(this) : this;
+        string digits = "";
+        Int128 ten = int128Of(10L);
+        while (!rest.isZero())
+        {
+            Int128[] parts = divideMagnitudes(rest, ten);
+            digits = parts[1].lo.toString() + digits;
+            rest = parts[0];
+        }
+        return negative ? "-" + digits : digits;
+    }
+}
+
+/** The smallest and largest 128-bit values. */
+export final Int128 INT128_MIN = Int128 { hi: -9223372036854775807L - 1L, lo: 0uL };
+export final Int128 INT128_MAX = Int128 { hi: 9223372036854775807L, lo: 18446744073709551615uL };
+
+/**
+ * Makes a value from a `long`.
+ *
+ * @param value the value
+ * @return the same value in 128 bits
+ */
+export Int128 int128Of(long value)
+{
+    return Int128 { hi: value < 0L ? -1L : 0L, lo: value as ulong };
+}
+
+/**
+ * Makes a value from a `ulong`.
+ *
+ * @param value the value
+ * @return the same value in 128 bits
+ */
+export Int128 int128OfUnsigned(ulong value)
+{
+    return Int128 { hi: 0L, lo: value };
+}
+
+/** The value with every bit flipped: `~value`. */
+export Int128 not128(Int128 value)
+{
+    return Int128 { hi: ~value.hi, lo: ~value.lo };
+}
+
+/** `-value`, wrapping for the smallest value. */
+export Int128 negate128(Int128 value)
+{
+    Int128 flipped = not128(value);
+    return wrappingAdd128(flipped, int128OfUnsigned(1uL));
+}
+
+Int128 wrappingAdd128(Int128 a, Int128 b)
+{
+    ulong lo = a.lo.wrappingAdd(b.lo);
+    long carry = lo < a.lo ? 1L : 0L;
+    return Int128 { hi: a.hi.wrappingAdd(b.hi).wrappingAdd(carry), lo: lo };
+}
+
+/**
+ * `a + b`.
+ *
+ * @return the sum, or null when it does not fit in 128 bits
+ */
+export Int128? add128(Int128 a, Int128 b)
+{
+    Int128 sum = wrappingAdd128(a, b);
+    // Overflow when both operands have the same sign and the sum has the other.
+    if (a.isNegative() == b.isNegative() && sum.isNegative() != a.isNegative())
+    {
+        return null;
+    }
+    return sum;
+}
+
+/**
+ * `a - b`.
+ *
+ * @return the difference, or null when it does not fit in 128 bits
+ */
+export Int128? subtract128(Int128 a, Int128 b)
+{
+    Int128 difference = wrappingAdd128(a, negate128(b));
+    if (a.isNegative() != b.isNegative() && difference.isNegative() != a.isNegative())
+    {
+        return null;
+    }
+    return difference;
+}
+
+/** The magnitude of a value, as an unsigned 128-bit number in an `Int128`. */
+Int128 magnitude(Int128 value)
+{
+    return value.isNegative() ? negate128(value) : value;
+}
+
+/** The full 128-bit product of two 64-bit unsigned numbers. */
+Int128 multiplyWide(ulong a, ulong b)
+{
+    ulong mask = 4294967295uL;
+    ulong a0 = a & mask;
+    ulong a1 = a >> 32;
+    ulong b0 = b & mask;
+    ulong b1 = b >> 32;
+    ulong p00 = a0 * b0;
+    ulong p01 = a0 * b1;
+    ulong p10 = a1 * b0;
+    ulong p11 = a1 * b1;
+    ulong middle = (p00 >> 32) + (p01 & mask) + (p10 & mask);
+    ulong lo = (p00 & mask) | (middle << 32);
+    ulong hi = p11 + (p01 >> 32) + (p10 >> 32) + (middle >> 32);
+    return Int128 { hi: hi as long, lo: lo };
+}
+
+/**
+ * `a * b`.
+ *
+ * @return the product, or null when it does not fit in 128 bits
+ */
+export Int128? multiply128(Int128 a, Int128 b)
+{
+    Int128 x = magnitude(a);
+    Int128 y = magnitude(b);
+    ulong xHi = x.hi as ulong;
+    ulong yHi = y.hi as ulong;
+    if (xHi != 0uL && yHi != 0uL)
+    {
+        return null;
+    }
+    Int128 low = multiplyWide(x.lo, y.lo);
+    // One of the cross products is zero.
+    Int128 cross = multiplyWide(xHi, y.lo);
+    if (cross.hi != 0L)
+    {
+        return null;
+    }
+    Int128 other = multiplyWide(x.lo, yHi);
+    if (other.hi != 0L)
+    {
+        return null;
+    }
+    ulong? high = (low.hi as ulong).checkedAdd(cross.lo);
+    if (high == null)
+    {
+        return null;
+    }
+    ulong? total = high.checkedAdd(other.lo);
+    if (total == null)
+    {
+        return null;
+    }
+    Int128 product = Int128 { hi: total as long, lo: low.lo };
+    boolean negative = a.isNegative() != b.isNegative();
+    if (negative)
+    {
+        // Magnitudes up to 2^127 have a negative value.
+        if (product.isNegative() && !(product.hi == INT128_MIN.hi && product.lo == 0uL))
+        {
+            return null;
+        }
+        return negate128(product);
+    }
+    if (product.isNegative())
+    {
+        return null;
+    }
+    return product;
+}
+
+/** Compares two unsigned 128-bit numbers. */
+integer compareUnsigned(Int128 a, Int128 b)
+{
+    ulong aHi = a.hi as ulong;
+    ulong bHi = b.hi as ulong;
+    if (aHi != bHi)
+    {
+        return aHi < bHi ? -1 : 1;
+    }
+    if (a.lo != b.lo)
+    {
+        return a.lo < b.lo ? -1 : 1;
+    }
+    return 0;
+}
+
+/** Shifts an unsigned 128-bit number left by one bit, putting `bit` at the bottom. */
+Int128 shiftInBit(Int128 value, ulong bit)
+{
+    ulong hi = ((value.hi as ulong) << 1) | (value.lo >> 63);
+    return Int128 { hi: hi as long, lo: (value.lo << 1) | bit };
+}
+
+/** The quotient and remainder of two unsigned 128-bit numbers; `b` is not zero. */
+Int128[] divideMagnitudes(Int128 a, Int128 b)
+{
+    Int128 quotient = int128OfUnsigned(0uL);
+    Int128 remainder = int128OfUnsigned(0uL);
+    for (integer i = 127; i >= 0; i--)
+    {
+        ulong word = i >= 64 ? a.hi as ulong : a.lo;
+        ulong bit = (word >> (i % 64)) & 1uL;
+        remainder = shiftInBit(remainder, bit);
+        quotient = shiftInBit(quotient, 0uL);
+        if (compareUnsigned(remainder, b) >= 0)
+        {
+            remainder = wrappingAdd128(remainder, negate128(b));
+            quotient = Int128 { hi: quotient.hi, lo: quotient.lo | 1uL };
+        }
+    }
+    return [quotient, remainder];
+}
+
+/**
+ * `a / b`, truncating toward zero; `b` is not zero.
+ *
+ * @return the quotient, or null when it does not fit (the smallest value divided by -1)
+ */
+export Int128? divide128(Int128 a, Int128 b)
+{
+    if (a.compare(INT128_MIN) == 0 && b.compare(int128Of(-1L)) == 0)
+    {
+        return null;
+    }
+    Int128 quotient = divideMagnitudes(magnitude(a), magnitude(b))[0];
+    return a.isNegative() != b.isNegative() ? negate128(quotient) : quotient;
+}
+
+/**
+ * `a % b`, with the sign of `a`; `b` is not zero.
+ *
+ * @return the remainder, or null when the division overflows
+ */
+export Int128? remainder128(Int128 a, Int128 b)
+{
+    if (a.compare(INT128_MIN) == 0 && b.compare(int128Of(-1L)) == 0)
+    {
+        return null;
+    }
+    Int128 remainder = divideMagnitudes(magnitude(a), magnitude(b))[1];
+    return a.isNegative() ? negate128(remainder) : remainder;
+}
+
+export Int128 and128(Int128 a, Int128 b)
+{
+    return Int128 { hi: a.hi & b.hi, lo: a.lo & b.lo };
+}
+
+export Int128 or128(Int128 a, Int128 b)
+{
+    return Int128 { hi: a.hi | b.hi, lo: a.lo | b.lo };
+}
+
+export Int128 xor128(Int128 a, Int128 b)
+{
+    return Int128 { hi: a.hi ^ b.hi, lo: a.lo ^ b.lo };
+}
+
+/**
+ * `value << shift`, for a shift below 64; bits shifted out are lost.
+ */
+export Int128 shiftLeft128(Int128 value, integer shift)
+{
+    if (shift == 0)
+    {
+        return value;
+    }
+    ulong hi = ((value.hi as ulong) << shift) | (value.lo >> (64 - shift));
+    return Int128 { hi: hi as long, lo: value.lo << shift };
+}
+
+/**
+ * `value >> shift`, arithmetic, for a shift below 64.
+ */
+export Int128 shiftRight128(Int128 value, integer shift)
+{
+    if (shift == 0)
+    {
+        return value;
+    }
+    ulong lo = (value.lo >> shift) | ((value.hi as ulong) << (64 - shift));
+    return Int128 { hi: value.hi >> shift, lo: lo };
+}

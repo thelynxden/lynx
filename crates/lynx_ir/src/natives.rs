@@ -74,6 +74,7 @@ const SUPPORTED: &[&str] = &[
     "lynx_math_floor",
     "lynx_math_ceil",
     "lynx_math_round",
+    "lynx_env_get",
     "lynx_fs_read",
     "lynx_fs_write",
     "lynx_fs_exists",
@@ -480,6 +481,16 @@ impl Natives {
                 }
                 Value::Void
             }
+            "lynx_env_get" => match std::env::var(&*text(&args[0])) {
+                Ok(value) => {
+                    self.ok();
+                    string(&value)
+                }
+                Err(_) => {
+                    self.fail_with(status::NOT_FOUND, String::new());
+                    string("")
+                }
+            },
             "lynx_fs_exists" => {
                 self.ok();
                 Value::Bool(fs::metadata(&*text(&args[0])).is_ok())

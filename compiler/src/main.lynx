@@ -1,26 +1,57 @@
-// The Lynx front end, written in Lynx (T24.1).
+// The Lynx front end, written in Lynx (T24.1, T24.2).
 //
 // `main dump-syntax <file>` prints the file's tokens, syntax tree, and syntax errors in the
-// form that `lynxc dump-syntax` prints, so the two front ends can be compared.
+// form that `lynxc dump-syntax` prints. `main dump-check <file>` loads the program whose
+// entry is the file, checks it, and prints its diagnostics and expression types in the
+// form that `lynxc dump-check` prints. The two front ends can be compared on both.
+//
+// The `lynx:` modules are read from the directory named by the `LYNX_STDLIB` environment
+// variable, or else from `stdlib` in the current directory.
 
 import * as Files from "lynx:filesystem";
+import { environment } from "lynx:system";
+import { dumpCheck } from "./check_dump.lynx";
 import { dumpSyntax } from "./dump.lynx";
+
+/**
+ * The directory of the standard library's modules.
+ *
+ * @return the directory
+ */
+string stdlibDirectory()
+{
+    return environment("LYNX_STDLIB") ?? "stdlib";
+}
 
 integer main(string[] args)
 {
-    if (args.length() != 2 || args[0] != "dump-syntax")
+    if (args.length() != 2 || (args[0] != "dump-syntax" && args[0] != "dump-check"))
     {
-        __printError("usage: main dump-syntax <file>");
+        __printError("usage: main dump-syntax <file> | main dump-check <file>");
         return 2;
+    }
+    string path = args[1];
+    if (args[0] == "dump-check")
+    {
+        try
+        {
+            print(dumpCheck(path, stdlibDirectory()));
+        }
+        catch (Files.IOException error)
+        {
+            __printError("error: cannot read " + path + ": " + error.message);
+            return 1;
+        }
+        return 0;
     }
     string text;
     try
     {
-        text = Files.read(args[1]);
+        text = Files.read(path);
     }
     catch (Exception error)
     {
-        __printError("error: cannot read " + args[1] + ": " + error.message);
+        __printError("error: cannot read " + path + ": " + error.message);
         return 1;
     }
     print(dumpSyntax(text));

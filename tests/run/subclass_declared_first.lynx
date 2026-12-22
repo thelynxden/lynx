@@ -1,0 +1,37 @@
+// A subclass declared before its superclass still holds the superclass's fields: the
+// classes of a program are laid out superclasses first, whatever their order in the source.
+
+class Leaf extends Middle
+{
+    public string leaf = "leaf";
+
+    public Leaf()
+    {
+        super("middle");
+    }
+}
+
+abstract class Middle extends Root
+{
+    public string middle;
+
+    public Middle(string middle)
+    {
+        this.middle = middle;
+    }
+}
+
+abstract class Root
+{
+    public string root = "root";
+    public integer count = 3;
+}
+
+void main()
+{
+    Leaf leaf = new Leaf();
+    println(leaf.root + " " + leaf.count + " " + leaf.middle + " " + leaf.leaf);
+    Root root = leaf;
+    root.count = root.count + 1;
+    println(leaf.count);
+}

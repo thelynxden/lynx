@@ -1,0 +1,219 @@
+// The order top-level and static variables are initialized in (Specification §19.6).
+//
+// While checking, the checker records which variables and functions each initializer,
+// function, and class's field initializers use. A variable's initializer runs after the
+// initializers of every variable it uses, directly or through the functions it calls;
+// otherwise modules run in import order, and declarations in source order. Initializers
+// that need each other are an error.
+
+import { List, Map, Set } from "lynx:collections";
+import { RefOwnerKind, Refs } from "./check_base.lynx";
+import { joinWith } from "./check_classes.lynx";
+import { ExceptionsChecker } from "./check_exceptions.lynx";
+import { Program } from "./program.lynx";
+import { FnKind, FnSig, GlobalVar } from "./semantic.lynx";
+import { Diagnostic, errorAt } from "./token.lynx";
+
+/** The key of the code whose references are recorded. */
+string ownerKey(RefOwnerKind kind, integer id)
+{
+    return kind.ordinal() + ":" + id;
+}
+
+/**
+ * The order variables are initialized in.
+ */
+export abstract class InitChecker extends ExceptionsChecker
+{
+    public InitChecker(Program program)
+    {
+        super(program);
+    }
+
+    private Refs currentRefs()
+    {
+        string key = ownerKey(refOwnerKind, refOwnerId);
+        Refs? found = refs.get(key);
+        if (found != null)
+        {
+            return found;
+        }
+        Refs made = new Refs();
+        refs.put(key, made);
+        return made;
+    }
+
+    /** Records a use of `global` by the code being checked. */
+    @Override
+    public void noteGlobal(integer global)
+    {
+        if (refOwnerId < 0)
+        {
+            return;
+        }
+        Refs found = currentRefs();
+        if (!found.globals.contains(global))
+        {
+            found.globals.add(global);
+        }
+    }
+
+    /** Records a call of `function` by the code being checked. */
+    public void noteFunction(integer function)
+    {
+        if (refOwnerId < 0)
+        {
+            return;
+        }
+        Refs found = currentRefs();
+        if (!found.functions.contains(function))
+        {
+            found.functions.add(function);
+        }
+    }
+
+    /** The variables an initializer uses, directly or through what it calls. */
+    private List<integer> initializerUses(integer global)
+    {
+        List<integer> found = new List<integer>();
+        Set<string> seen = new Set<string>();
+        List<RefOwnerKind> workKinds = new List<RefOwnerKind>();
+        List<integer> workIds = new List<integer>();
+        workKinds.add(RefOwnerKind.GLOBAL);
+        workIds.add(global);
+        while (!workKinds.isEmpty())
+        {
+            RefOwnerKind kind = workKinds.removeAt(workKinds.size() - 1);
+            integer id = workIds.removeAt(workIds.size() - 1);
+            string key = ownerKey(kind, id);
+            if (!seen.add(key))
+            {
+                continue;
+            }
+            // A constructor also runs the field initializers of its class and superclasses.
+            if (kind == RefOwnerKind.FUNCTION)
+            {
+                FnSig sig = out.functions.get(id);
+                if (sig.kind == FnKind.CONSTRUCTOR)
+                {
+                    integer current = sig.owner;
+                    while (current >= 0)
+                    {
+                        workKinds.add(RefOwnerKind.FIELDS);
+                        workIds.add(current);
+                        current = out.defs.get(current).parent;
+                    }
+                }
+            }
+            Refs? used = refs.get(key);
+            if (used == null)
+            {
+                continue;
+            }
+            for (integer g : used.globals)
+            {
+                if (!found.contains(g))
+                {
+                    found.add(g);
+                }
+            }
+            for (integer f : used.functions)
+            {
+                workKinds.add(RefOwnerKind.FUNCTION);
+                workIds.add(f);
+            }
+        }
+        return found;
+    }
+
+    public void initOrder()
+    {
+        List<integer> base = new List<integer>();
+        for (integer file : moduleOrder())
+        {
+            for (integer g = 0; g < out.globals.size(); g++)
+            {
+                if (out.globals.get(g).span.file == file)
+                {
+                    base.add(g);
+                }
+            }
+        }
+        // 0: in progress, 1: done.
+        Map<integer, integer> state = new Map<integer, integer>();
+        List<integer> order = new List<integer>();
+        List<boolean> reported = new List<boolean>();
+        reported.add(false);
+        for (integer global : base)
+        {
+            visitGlobal(global, state, order, new List<integer>(), reported);
+        }
+        out.initOrder = order;
+    }
+
+    /** Constants have their values before anything runs. */
+    private boolean runs(integer g)
+    {
+        return out.globals.get(g).constant == null;
+    }
+
+    private void visitGlobal(integer global, Map<integer, integer> state, List<integer> order, List<integer> path, List<boolean> reported)
+    {
+        integer? known = state.get(global);
+        if (known != null)
+        {
+            if (known == 0 && !reported.get(0))
+            {
+                reported.set(0, true);
+                cycleError(global, path);
+            }
+            return;
+        }
+        state.put(global, 0);
+        path.add(global);
+        List<integer> uses = runs(global) ? initializerUses(global) : new List<integer>();
+        for (integer used : uses)
+        {
+            if (runs(used))
+            {
+                visitGlobal(used, state, order, path, reported);
+            }
+        }
+        path.removeAt(path.size() - 1);
+        state.put(global, 1);
+        order.add(global);
+    }
+
+    private void cycleError(integer global, List<integer> path)
+    {
+        integer start = path.indexOf(global);
+        if (start < 0)
+        {
+            start = 0;
+        }
+        List<string> names = new List<string>();
+        for (integer i = start; i < path.size(); i++)
+        {
+            names.add("`" + out.globals.get(path.get(i)).name + "`");
+        }
+        GlobalVar first = out.globals.get(global);
+        names.add("`" + first.name + "`");
+        Diagnostic diagnostic = errorAt(
+            "E0146",
+            "the initializer of `" + first.name + "` depends on itself",
+            first.span,
+            "initialized here"
+        )
+            .withNote("each needs the next: " + joinWith(names, " -> "));
+        for (integer i = start + 1; i < path.size(); i++)
+        {
+            GlobalVar other = out.globals.get(path.get(i));
+            diagnostic.secondary(other.span, "`" + other.name + "` is part of the cycle");
+        }
+        push(
+            diagnostic.withHelp(
+                "compute one of them inside a function called after initialization, such as `main`"
+            )
+        );
+    }
+}

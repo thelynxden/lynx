@@ -1,0 +1,346 @@
+// Arrays (Specification §17.1): literals, `new T[n]`, indexing, element assignment, and
+// for-each loops.
+
+import { List } from "lynx:collections";
+import { Flow, LoopContext, setBit } from "./check_base.lynx";
+import { PatternsChecker } from "./check_patterns.lynx";
+import { Program } from "./program.lynx";
+import { Span, errorAt } from "./token.lynx";
+import { TyKind, TyTag, commonNumeric, widens } from "./types.lynx";
+import { Expr, ForEachStmt, Ident, NewArrayExpr, PrimitiveKind, Stmt, TypeNode } from "./ast.lynx";
+
+/**
+ * Arrays and for-each loops.
+ */
+export abstract class ArraysChecker extends PatternsChecker
+{
+    public ArraysChecker(Program program)
+    {
+        super(program);
+    }
+
+    public abstract integer coreDef(string name);
+    public abstract integer numeric(integer ty);
+    public abstract void body(Stmt stmt);
+    public abstract Flow loopExit(boolean infinite, Flow exit, Flow? breaks);
+
+    /** The element type of an array type, or -1. */
+    public integer elementOf(integer ty)
+    {
+        TyKind kind = out.types.kind(ty);
+        return kind.tag == TyTag.ARRAY ? kind.inner : -1;
+    }
+
+    /**
+     * The `T` of a type that is an `Iterable<T>` (Specification §16.2): itself, through its
+     * supertypes, or through a type parameter's bounds; or -1.
+     */
+    public integer iterableElement(integer ty)
+    {
+        integer iterable = coreDef("Iterable");
+        if (iterable < 0)
+        {
+            return -1;
+        }
+        TyKind kind = out.types.kind(ty);
+        if (kind.tag == TyTag.PARAM)
+        {
+            List<integer> bounds = new List<integer>();
+            bounds.addAll(out.typeParams.get(kind.id).bounds);
+            for (integer b : bounds)
+            {
+                integer found = iterableElement(b);
+                if (found >= 0)
+                {
+                    return found;
+                }
+            }
+            return -1;
+        }
+        integer instance = instanceOf(ty, iterable);
+        if (instance < 0)
+        {
+            return -1;
+        }
+        List<integer> args = out.types.args(instance);
+        return args.isEmpty() ? -1 : args.get(0);
+    }
+
+    /** Values that live on the heap and compare by identity: objects and arrays. */
+    public boolean isHeap(integer ty)
+    {
+        return isReference(ty) || elementOf(ty) >= 0;
+    }
+
+    /** An index or length: an `integer`, or a smaller integer type that widens to it. */
+    private void checkIndex(Expr index, string what)
+    {
+        integer integerTy = prim(PrimitiveKind.INTEGER);
+        checkExpr(index, integerTy);
+        coerce(index, integerTy, what);
+    }
+
+    /** `[a, b, c]`, typed by its target when there is one (Specification §17.1). */
+    public integer arrayLiteral(List<Expr> elements, Span span, integer expected)
+    {
+        integer target = expected >= 0 ? elementOf(expected) : -1;
+        if (target >= 0)
+        {
+            for (Expr e : elements)
+            {
+                checkExpr(e, target);
+                coerce(e, target, "the array's element type");
+            }
+            return expected;
+        }
+        if (elements.isEmpty())
+        {
+            push(
+                errorAt(
+                    "E0113",
+                    "cannot tell the element type of an empty array literal",
+                    span,
+                    "no elements to infer it from"
+                )
+                    .withHelp("give it a type: `integer[] empty = [];`")
+            );
+            return errorTy();
+        }
+        // Without a target, the elements decide: one type, or numbers with a common type.
+        integer firstTy = checkExpr(elements.get(0), -1);
+        integer hint = numeric(firstTy) >= 0 ? firstTy : -1;
+        List<integer> types = new List<integer>();
+        types.add(firstTy);
+        for (integer i = 1; i < elements.size(); i++)
+        {
+            types.add(checkExpr(elements.get(i), hint));
+        }
+        for (integer ty : types)
+        {
+            if (isError(ty))
+            {
+                return errorTy();
+            }
+        }
+        integer element = firstTy;
+        boolean same = true;
+        for (integer ty : types)
+        {
+            same = same && ty == firstTy;
+        }
+        if (!same)
+        {
+            PrimitiveKind? common = null;
+            boolean ok = true;
+            for (integer ty : types)
+            {
+                PrimitiveKind? p = out.types.primitive(ty);
+                if (numeric(ty) < 0 || p == null)
+                {
+                    ok = false;
+                    break;
+                }
+                if (common == null)
+                {
+                    common = p;
+                }
+                else
+                {
+                    common = commonNumeric(common, p);
+                    if (common == null)
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+            }
+            element = ok && common != null ? prim(common) : -1;
+        }
+        if (element < 0)
+        {
+            integer other = 0;
+            while (types.get(other) == firstTy)
+            {
+                other++;
+            }
+            push(
+                errorAt(
+                    "E0103",
+                    "the elements of this array have different types: " + show(firstTy) + " and "
+                        + show(types.get(other)),
+                    elements.get(other).span,
+                    "mismatched types"
+                )
+                    .withHelp("give the array a type, such as `Shape[] shapes = [...]`")
+            );
+            return errorTy();
+        }
+        if (isVoid(element))
+        {
+            error("E0103", span, "arrays cannot hold `void` values", "these elements have no value");
+            return errorTy();
+        }
+        for (integer i = 0; i < elements.size(); i++)
+        {
+            if (types.get(i) != element)
+            {
+                out.coercions.put(elements.get(i), element);
+            }
+        }
+        return out.types.array(element);
+    }
+
+    /** `new T[n]`, and `new T[n][]` for arrays of arrays, filled with default values. */
+    public integer newArray(NewArrayExpr created)
+    {
+        integer ty = resolveType(created.element);
+        for (integer i = 0; i < created.extraDims; i++)
+        {
+            ty = out.types.array(ty);
+        }
+        checkIndex(created.length, "an array length");
+        if (isError(ty))
+        {
+            return ty;
+        }
+        if (!hasDefault(ty))
+        {
+            string shown = out.types.display(ty);
+            push(
+                errorAt(
+                    "E0111",
+                    "`new " + shown + "[n]` needs a default value for each element, and " + show(ty)
+                        + " has none",
+                    created.element.span,
+                    "no default value (Specification §4.6)"
+                )
+                    .withHelp("use nullable elements, `" + shown
+                    + "?[]`, or an array literal such as `[a, b]`")
+            );
+            return errorTy();
+        }
+        return out.types.array(ty);
+    }
+
+    /** `array[index]`. */
+    public integer index(Expr object, Expr index, Span span)
+    {
+        integer ty = checkExpr(object, -1);
+        ty = requireNonNull(ty, object.span);
+        checkIndex(index, "an array index");
+        if (isError(ty))
+        {
+            return ty;
+        }
+        integer element = elementOf(ty);
+        if (element >= 0)
+        {
+            return element;
+        }
+        var diagnostic = errorAt(
+            "E0104",
+            "cannot index " + show(ty),
+            span,
+            "only arrays can be indexed"
+        );
+        if (out.types.isPrim(ty, PrimitiveKind.STRING))
+        {
+            diagnostic.withNote(
+                "strings are not indexed, because byte and character positions differ; use `substring` (Specification §4.3)"
+            );
+        }
+        push(diagnostic);
+        return errorTy();
+    }
+
+    /** `for (T name : array)`: a fresh variable for each element. */
+    public void forEach(ForEachStmt loop)
+    {
+        integer ty = checkExpr(loop.iterable, -1);
+        ty = requireNonNull(ty, loop.iterable.span);
+        List<Stmt> stmts = new List<Stmt>();
+        stmts.add(loop.body);
+        forgetNarrowingInLoop(stmts, new List<Expr>());
+        integer element = elementOf(ty);
+        if (element < 0)
+        {
+            element = iterableElement(ty);
+        }
+        if (element < 0)
+        {
+            if (isError(ty))
+            {
+                element = ty;
+            }
+            else
+            {
+                push(
+                    errorAt(
+                        "E0103",
+                        "cannot loop over " + show(ty),
+                        loop.iterable.span,
+                        "not an array or an `Iterable`"
+                    )
+                        .withNote("for-each loops over arrays and `Iterable<T>` values")
+                );
+                element = errorTy();
+            }
+        }
+        integer variable = element;
+        TypeNode? declared = loop.type;
+        if (declared != null)
+        {
+            integer declaredTy = resolveType(declared);
+            if (!converts(element, declaredTy))
+            {
+                push(
+                    errorAt(
+                        "E0103",
+                        "the elements are " + show(element) + ", which do not convert to "
+                            + show(declaredTy),
+                        declared.span,
+                        "mismatched types"
+                    )
+                );
+            }
+            variable = declaredTy;
+        }
+        scopes.add(new List<integer>());
+        Flow exit = flow.copy();
+        loops.add(new LoopContext());
+        integer local = declareLocal(loop.name, variable, loop.isFinal, false);
+        if (local >= 0)
+        {
+            setBit(flow.assigned, local);
+            setBit(flow.maybe, local);
+        }
+        body(loop.body);
+        LoopContext context = loops.removeAt(loops.size() - 1);
+        // The body may run no times.
+        flow = loopExit(false, exit, context.breaks);
+        scopes.removeAt(scopes.size() - 1);
+    }
+
+    /**
+     * Whether a value of type `from` converts implicitly to `to`, without an expression (so
+     * without the constant rules for literals).
+     */
+    @Override
+    public boolean converts(integer from, integer to)
+    {
+        integer inner = innerOf(to);
+        if (inner >= 0)
+        {
+            integer fromInner = innerOf(from);
+            integer actual = fromInner >= 0 ? fromInner : from;
+            return out.types.isNull(actual) || converts(actual, inner);
+        }
+        if (from == to || isError(from) || isError(to) || upcastDistance(from, to) >= 0)
+        {
+            return true;
+        }
+        PrimitiveKind? f = out.types.primitive(from);
+        PrimitiveKind? t = out.types.primitive(to);
+        return f != null && t != null && widens(f, t);
+    }
+}

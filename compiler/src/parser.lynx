@@ -7,7 +7,7 @@
 
 import { List } from "lynx:collections";
 import { Lexed, lex } from "./lexer.lynx";
-import { Diagnostic, Keyword, Span, Token, TokenKind, keywordText, spanOf } from "./token.lynx";
+import { Diagnostic, Keyword, Label, Span, Token, TokenKind, errorAt as lynxError, keywordText, spanOf } from "./token.lynx";
 import { Annotation, AnnotationArg, AnnotationDecl, AnnotationElement, ArmBodyKind, ArrayExpr, ArrayType, AsExpr, AssignExpr, AssignOp, BinaryExpr, BinaryOp, Block, BlockStmt, BreakStmt, CallExpr, Catch, ConditionalExpr, ConstructorDecl, ContinueStmt, Decl, DeclItem, DoWhileStmt, EmptyStmt, EnumConstant, EnumDecl, ErrorExpr, ErrorStmt, ErrorType, Export, Expr, ExprStmt, FieldInit, ForEachStmt, ForStmt, FunctionDecl, IS_PRECEDENCE, Ident, IfStmt, Import, ImportKind, ImportSpec, IndexExpr, IsExpr, Item, LambdaExpr, LambdaParam, LiteralExpr, LiteralKind, LiteralPattern, MemberExpr, Modifier, ModifierUse, Modifiers, Module, NameExpr, NamePattern, NamedType, NewArrayExpr, NewExpr, NullableType, Param, Pattern, PostfixExpr, PostfixOp, PrimitiveKind, PrimitiveType, QualifiedName, ReExport, ReturnStmt, Stmt, StringLit, StructExpr, SuperExpr, Switch, SwitchArm, SwitchExpr, SwitchStmt, ThisExpr, ThrowStmt, TryStmt, TypeDecl, TypeDeclKind, TypeNode, TypeParam, TypePattern, UnaryExpr, UnaryOp, VarDecl, VarStmt, WhileStmt, precedence } from "./ast.lynx";
 
 /**
@@ -26,6 +26,8 @@ export class Parsed
     public Module module;
     /** Lexer and parser diagnostics, in source order. */
     public List<Diagnostic> diagnostics;
+    /** The documentation comments, in order. */
+    public List<Span> docComments = new List<Span>();
 
     public Parsed(List<Token> tokens, Module module, List<Diagnostic> diagnostics)
     {
@@ -38,19 +40,22 @@ export class Parsed
 /**
  * Lexes and parses one file.
  *
+ * @param file the file's number, for spans
  * @param text the file's text
  * @return its tokens, syntax tree, and syntax errors
  */
-export Parsed parse(string text)
+export Parsed parse(integer file, string text)
 {
-    Lexed lexed = lex(text);
-    Parser parser = new Parser(text, lexed);
+    Lexed lexed = lex(file, text);
+    Parser parser = new Parser(file, text, lexed);
     Module module = parser.module();
     List<Diagnostic> diagnostics = new List<>();
     diagnostics.addAll(lexed.diagnostics);
     diagnostics.addAll(parser.diagnostics);
     sortBySpan(diagnostics);
-    return new Parsed(lexed.tokens, module, diagnostics);
+    Parsed parsed = new Parsed(lexed.tokens, module, diagnostics);
+    parsed.docComments = lexed.docComments;
+    return parsed;
 }
 
 /**
@@ -65,7 +70,7 @@ void sortBySpan(List<Diagnostic> diagnostics)
     {
         Diagnostic moving = diagnostics.get(i);
         integer j = i;
-        while (j > 0 && diagnostics.get(j - 1).span.start > moving.span.start)
+        while (j > 0 && diagnostics.get(j - 1).primarySpan()!!.start > moving.primarySpan()!!.start)
         {
             diagnostics.set(j, diagnostics.get(j - 1));
             j--;
@@ -231,8 +236,11 @@ class Parser
     private Span? leadingDoc = null;
     private List<Annotation> leadingAnnotations = new List<>();
 
-    public Parser(string text, Lexed lexed)
+    private integer file;
+
+    public Parser(integer file, string text, Lexed lexed)
     {
+        this.file = file;
         this.text = text;
         tokens = lexed.tokens;
         docComments = lexed.docComments;
@@ -317,7 +325,7 @@ class Parser
     private Span spanFrom(integer start)
     {
         integer end = prevEnd();
-        return spanOf(start, end > start ? end : start);
+        return spanOf(file, start, end > start ? end : start);
     }
 
     /** True when `n` tokens starting at the current one are adjacent (no space between). */
@@ -400,16 +408,40 @@ class Parser
         recovering = true;
     }
 
-    private void errorAt(Span span, string code, string message)
+    private void errorAt(Span span, string code, string message, string label)
     {
-        report(new Diagnostic(code, message, span));
+        report(lynxError(code, message, span, label));
     }
 
     /** "expected X, found Y" at the current token. */
     private void expected(string what)
     {
         Token token = current();
-        errorAt(token.span, "E0010", "expected " + what + ", found " + describe(token));
+        errorAt(
+            token.span,
+            "E0010",
+            "expected " + what + ", found " + describe(token),
+            "expected " + what
+        );
+    }
+
+    /** The closing delimiter of a block or list; points back at the opening one if missing. */
+    private void expectClose(TokenKind close, string what, Span open)
+    {
+        if (eat(close))
+        {
+            return;
+        }
+        Token token = current();
+        report(
+            lynxError(
+                "E0010",
+                "expected " + what + ", found " + describe(token),
+                token.span,
+                "expected " + what
+            )
+                .secondary(open, "to close this")
+        );
     }
 
     private boolean expect(TokenKind kind, string what)
@@ -450,7 +482,9 @@ class Parser
             integer end = prevEnd();
             if (!diagnostics.isEmpty())
             {
-                diagnostics.last().span = spanOf(end, end);
+                Label label = diagnostics.last().labels.get(0);
+                label.span = spanOf(file, end, end);
+                label.message = "add `;` here";
             }
             recovering = false;
             insertedSemi = pos;
@@ -466,7 +500,12 @@ class Parser
     {
         if (depth >= MAX_NESTING)
         {
-            errorAt(current().span, "E0013", "code is nested too deeply");
+            errorAt(
+                current().span,
+                "E0013",
+                "code is nested too deeply",
+                "more than " + MAX_NESTING + " levels of nesting"
+            );
             return true;
         }
         return false;
@@ -615,7 +654,7 @@ class Parser
             return new Ident(textOf(token.span), token.span);
         }
         expected("an identifier");
-        return new Ident("", spanOf(token.span.start, token.span.start));
+        return new Ident("", spanOf(file, token.span.start, token.span.start));
     }
 
     private boolean atContextual(string word)
@@ -663,10 +702,11 @@ class Parser
                 if (!items.isEmpty())
                 {
                     diagnostics.add(
-                        new Diagnostic(
+                        lynxError(
                             "E0015",
                             "imports must come before declarations",
-                            imported.span
+                            imported.span,
+                            "move this import to the top of the file"
                         )
                     );
                 }
@@ -745,7 +785,7 @@ class Parser
     /** `{ A, B as C }` */
     private List<ImportSpec> importSpecs()
     {
-        bump(); // {
+        Span open = bump().span; // {
         List<ImportSpec> specs = new List<>();
         while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
         {
@@ -762,7 +802,7 @@ class Parser
                 break;
             }
         }
-        expect(TokenKind.R_BRACE, "`}`");
+        expectClose(TokenKind.R_BRACE, "`}`", open);
         return specs;
     }
 
@@ -901,11 +941,12 @@ class Parser
                 if (earlier.modifier == found)
                 {
                     diagnostics.add(
-                        new Diagnostic(
+                        lynxError(
                             "E0011",
                             "duplicate modifier `" + found!!.name().toLowerCase() + "`",
-                            span
-                        )
+                            span,
+                            "remove this"
+                        ).secondary(earlier.span, "already given here")
                     );
                     break;
                 }
@@ -940,7 +981,7 @@ class Parser
         List<AnnotationArg>? named = null;
         if (at(TokenKind.L_PAREN))
         {
-            bump();
+            Span open = bump().span;
             if (at(TokenKind.R_PAREN))
             {
                 // `@Name()` is the same as `@Name`.
@@ -965,7 +1006,7 @@ class Parser
             {
                 value = expr();
             }
-            expect(TokenKind.R_PAREN, "`)`");
+            expectClose(TokenKind.R_PAREN, "`)`", open);
         }
         Annotation use = new Annotation(name, spanFrom(start));
         use.value = value;
@@ -980,7 +1021,7 @@ class Parser
         {
             return params;
         }
-        bump();
+        Span open = bump().span;
         while (true)
         {
             integer start = tokenStart();
@@ -1000,13 +1041,14 @@ class Parser
                 break;
             }
         }
-        expect(TokenKind.GT, "`>`");
+        expectClose(TokenKind.GT, "`>`", open);
         return params;
     }
 
     private List<Param> params()
     {
         List<Param> params = new List<>();
+        Span open = current().span;
         if (!expect(TokenKind.L_PAREN, "`(`"))
         {
             return params;
@@ -1028,7 +1070,7 @@ class Parser
                 break;
             }
         }
-        expect(TokenKind.R_PAREN, "`)`");
+        expectClose(TokenKind.R_PAREN, "`)`", open);
         return params;
     }
 
@@ -1114,6 +1156,7 @@ class Parser
     private List<Decl> classBody(string? className)
     {
         List<Decl> members = new List<>();
+        Span open = current().span;
         if (!expect(TokenKind.L_BRACE, "`{`"))
         {
             return members;
@@ -1134,7 +1177,7 @@ class Parser
                 bump();
             }
         }
-        expect(TokenKind.R_BRACE, "`}`");
+        expectClose(TokenKind.R_BRACE, "`}`", open);
         return members;
     }
 
@@ -1169,10 +1212,11 @@ class Parser
                 nested = annotationDecl(modifiers, start);
             }
             diagnostics.add(
-                new Diagnostic(
+                lynxError(
                     "E0014",
                     "nested type declarations are not supported yet",
-                    keyword.to(nested.name.span)
+                    keyword.to(nested.name.span),
+                    "declare this type at the top level of the module"
                 )
             );
             return null;
@@ -1200,15 +1244,23 @@ class Parser
         Ident name = ident();
         if (className == null)
         {
-            errorAt(name.span, "E0010", "anonymous classes cannot declare constructors");
-        }
-        else if (className != name.name)
-        {
             errorAt(
                 name.span,
                 "E0010",
-                "constructor `" + name.name
-                    + "` does not match the class name `" + className + "`"
+                "anonymous classes cannot declare constructors",
+                "if this is a method, add its return type"
+            );
+        }
+        else if (className != name.name)
+        {
+            report(
+                lynxError(
+                    "E0010",
+                    "constructor `" + name.name
+                        + "` does not match the class name `" + className + "`",
+                    name.span,
+                    "constructors are named after their class"
+                ).withHelp("if this is a method, add its return type")
             );
         }
         List<Param> params = this.params();
@@ -1221,6 +1273,7 @@ class Parser
         bump(); // enum
         Ident name = ident();
         List<EnumConstant> constants = new List<>();
+        Span open = current().span;
         if (expect(TokenKind.L_BRACE, "`{`"))
         {
             while (at(TokenKind.IDENT))
@@ -1232,7 +1285,7 @@ class Parser
                     break;
                 }
             }
-            expect(TokenKind.R_BRACE, "`}`");
+            expectClose(TokenKind.R_BRACE, "`}`", open);
         }
         return new EnumDecl(modifiers, name, constants, spanFrom(start));
     }
@@ -1242,6 +1295,7 @@ class Parser
         bump(); // annotation
         Ident name = ident();
         List<AnnotationElement> elements = new List<>();
+        Span open = current().span;
         if (expect(TokenKind.L_BRACE, "`{`"))
         {
             while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
@@ -1263,7 +1317,12 @@ class Parser
                 {
                     // Parse the body so the error is reported once, then drop it.
                     Block body = block();
-                    errorAt(body.span, "E0010", "annotation elements have no bodies");
+                    errorAt(
+                        body.span,
+                        "E0010",
+                        "annotation elements have no bodies",
+                        "remove this body"
+                    );
                 }
                 else
                 {
@@ -1278,7 +1337,7 @@ class Parser
                     bump();
                 }
             }
-            expect(TokenKind.R_BRACE, "`}`");
+            expectClose(TokenKind.R_BRACE, "`}`", open);
         }
         return new AnnotationDecl(modifiers, name, elements, spanFrom(start));
     }
@@ -1358,7 +1417,12 @@ class Parser
         {
             if (!diamond)
             {
-                errorAt(open.to(current().span), "E0010", "empty type argument list");
+                errorAt(
+                    open.to(current().span),
+                    "E0010",
+                    "empty type argument list",
+                    "`<>` is only allowed after `new`"
+                );
             }
             bump();
             return args;
@@ -1372,7 +1436,7 @@ class Parser
             }
         }
         // Each `>` is its own token, so `List<List<integer>>` closes both lists (Grammar §2).
-        expect(TokenKind.GT, "`>`");
+        expectClose(TokenKind.GT, "`>`", open);
         return args;
     }
 
@@ -1380,6 +1444,7 @@ class Parser
     {
         integer start = tokenStart();
         List<Stmt> stmts = new List<>();
+        Span open = current().span;
         if (!expect(TokenKind.L_BRACE, "`{`"))
         {
             return new Block(stmts, spanFrom(start));
@@ -1393,7 +1458,7 @@ class Parser
                 bump();
             }
         }
-        expect(TokenKind.R_BRACE, "`}`");
+        expectClose(TokenKind.R_BRACE, "`}`", open);
         return new Block(stmts, spanFrom(start));
     }
 
@@ -1505,9 +1570,10 @@ class Parser
 
     private Expr parenExpr()
     {
+        Span open = current().span;
         expect(TokenKind.L_PAREN, "`(`");
         Expr inner = expr();
-        expect(TokenKind.R_PAREN, "`)`");
+        expectClose(TokenKind.R_PAREN, "`)`", open);
         return inner;
     }
 
@@ -1584,7 +1650,12 @@ class Parser
         Ident name = ident();
         if (at(TokenKind.L_PAREN))
         {
-            errorAt(current().span, "E0014", "local functions are not supported yet");
+            errorAt(
+                current().span,
+                "E0014",
+                "local functions are not supported yet",
+                "declare the function at the top level, or assign a lambda to a functional interface"
+            );
         }
         Expr? init = null;
         if (eat(TokenKind.EQ))
@@ -1601,6 +1672,7 @@ class Parser
     private Stmt forStatement()
     {
         bump(); // for
+        Span open = current().span;
         if (!expect(TokenKind.L_PAREN, "`(`"))
         {
             return new ErrorStmt();
@@ -1626,7 +1698,7 @@ class Parser
             Ident name = ident();
             expect(TokenKind.COLON, "`:`");
             Expr iterable = expr();
-            expect(TokenKind.R_PAREN, "`)`");
+            expectClose(TokenKind.R_PAREN, "`)`", open);
             Stmt body = statement();
             return new ForEachStmt(isFinal, type, name, iterable, body);
         }
@@ -1657,7 +1729,7 @@ class Parser
         {
             update = exprList(TokenKind.R_PAREN);
         }
-        expect(TokenKind.R_PAREN, "`)`");
+        expectClose(TokenKind.R_PAREN, "`)`", open);
         Stmt body = statement();
         return new ForStmt(initVar, initExprs, cond, update, body);
     }
@@ -1679,7 +1751,7 @@ class Parser
         List<VarDecl> resources = new List<>();
         if (at(TokenKind.L_PAREN))
         {
-            bump();
+            Span open = bump().span;
             while (!at(TokenKind.R_PAREN) && !at(TokenKind.EOF))
             {
                 resources.add(localVar(false));
@@ -1688,7 +1760,7 @@ class Parser
                     break;
                 }
             }
-            expect(TokenKind.R_PAREN, "`)`");
+            expectClose(TokenKind.R_PAREN, "`)`", open);
         }
         Block body = block();
         List<Catch> catches = new List<>();
@@ -1696,6 +1768,7 @@ class Parser
         {
             integer catchStart = tokenStart();
             bump();
+            Span open = current().span;
             expect(TokenKind.L_PAREN, "`(`");
             List<TypeNode> types = new List<>();
             types.add(ty(true));
@@ -1704,7 +1777,7 @@ class Parser
                 types.add(ty(true));
             }
             Ident name = ident();
-            expect(TokenKind.R_PAREN, "`)`");
+            expectClose(TokenKind.R_PAREN, "`)`", open);
             Block catchBody = block();
             catches.add(new Catch(types, name, catchBody, spanFrom(catchStart)));
         }
@@ -1715,7 +1788,16 @@ class Parser
         }
         if (resources.isEmpty() && catches.isEmpty() && finallyBlock == null)
         {
-            diagnostics.add(new Diagnostic("E0012", "`try` without `catch` or `finally`", trySpan));
+            diagnostics.add(
+                lynxError(
+                    "E0012",
+                    "`try` without `catch` or `finally`",
+                    trySpan,
+                    "this `try` handles nothing"
+                )
+                    .secondary(spanFrom(start), "add a `catch` or `finally` block after this")
+                    .withNote("only a `try` with resources may stand alone")
+            );
         }
         return new TryStmt(resources, body, catches, finallyBlock);
     }
@@ -1726,6 +1808,7 @@ class Parser
         bump(); // switch
         Expr scrutinee = parenExpr();
         List<SwitchArm> arms = new List<>();
+        Span open = current().span;
         if (expect(TokenKind.L_BRACE, "`{`"))
         {
             while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
@@ -1737,7 +1820,7 @@ class Parser
                     bump();
                 }
             }
-            expect(TokenKind.R_BRACE, "`}`");
+            expectClose(TokenKind.R_BRACE, "`}`", open);
         }
         return new Switch(scrutinee, arms);
     }
@@ -1870,7 +1953,7 @@ class Parser
         }
         else
         {
-            bump(); // (
+            Span open = bump().span; // (
             while (!at(TokenKind.R_PAREN) && !at(TokenKind.EOF))
             {
                 integer paramStart = tokenStart();
@@ -1888,7 +1971,7 @@ class Parser
                     break;
                 }
             }
-            expect(TokenKind.R_PAREN, "`)`");
+            expectClose(TokenKind.R_PAREN, "`)`", open);
         }
         expect(TokenKind.ARROW, "`->`");
         Expr? bodyExpr = null;
@@ -2086,7 +2169,7 @@ class Parser
                 Expr operand = unaryOperand();
                 Expr inner = spanned(
                     new UnaryExpr(UnaryOp.NOT, operand),
-                    spanOf(start + 1, prevEnd())
+                    spanOf(file, start + 1, prevEnd())
                 );
                 return spanned(new UnaryExpr(UnaryOp.NOT, inner), spanFrom(start));
             }
@@ -2137,9 +2220,9 @@ class Parser
             }
             else if (kind == TokenKind.L_BRACKET)
             {
-                bump();
+                Span open = bump().span;
                 Expr index = expr();
-                expect(TokenKind.R_BRACKET, "`]`");
+                expectClose(TokenKind.R_BRACKET, "`]`", open);
                 next = new IndexExpr(result, index);
             }
             else if (kind == TokenKind.BANG_BANG || kind == TokenKind.PLUS_PLUS
@@ -2182,7 +2265,7 @@ class Parser
 
     private List<Expr> args()
     {
-        bump(); // (
+        Span open = bump().span; // (
         List<Expr> args = new List<>();
         while (!at(TokenKind.R_PAREN) && !at(TokenKind.EOF))
         {
@@ -2192,7 +2275,7 @@ class Parser
                 break;
             }
         }
-        expect(TokenKind.R_PAREN, "`)`");
+        expectClose(TokenKind.R_PAREN, "`)`", open);
         return args;
     }
 
@@ -2287,9 +2370,9 @@ class Parser
         else if (token.kind == TokenKind.L_PAREN)
         {
             // Parentheses only group; the formatter keeps the ones written.
-            bump();
+            Span open = bump().span;
             Expr inner = expr();
-            expect(TokenKind.R_PAREN, "`)`");
+            expectClose(TokenKind.R_PAREN, "`)`", open);
             inner.parenthesized = true;
             return inner;
         }
@@ -2299,7 +2382,7 @@ class Parser
         }
         else if (token.kind == TokenKind.L_BRACKET)
         {
-            bump();
+            Span open = bump().span;
             List<Expr> elements = new List<>();
             while (!at(TokenKind.R_BRACKET) && !at(TokenKind.EOF))
             {
@@ -2309,7 +2392,7 @@ class Parser
                     break;
                 }
             }
-            expect(TokenKind.R_BRACKET, "`]`");
+            expectClose(TokenKind.R_BRACKET, "`]`", open);
             result = new ArrayExpr(elements);
         }
         else if (token.isKeyword(Keyword.SWITCH))
@@ -2344,7 +2427,7 @@ class Parser
         {
             typeArgs = this.typeArgs(false);
         }
-        bump(); // {
+        Span open = bump().span; // {
         List<FieldInit> fields = new List<>();
         while (!at(TokenKind.R_BRACE) && !at(TokenKind.EOF))
         {
@@ -2356,7 +2439,7 @@ class Parser
                 break;
             }
         }
-        expect(TokenKind.R_BRACE, "`}`");
+        expectClose(TokenKind.R_BRACE, "`}`", open);
         return new StructExpr(name, typeArgs, fields);
     }
 
@@ -2391,9 +2474,9 @@ class Parser
         }
         if (at(TokenKind.L_BRACKET))
         {
-            bump();
+            Span open = bump().span;
             Expr length = expr();
-            expect(TokenKind.R_BRACKET, "`]`");
+            expectClose(TokenKind.R_BRACKET, "`]`", open);
             integer extraDims = 0;
             while (at(TokenKind.L_BRACKET) && peekAt(1) == TokenKind.R_BRACKET)
             {

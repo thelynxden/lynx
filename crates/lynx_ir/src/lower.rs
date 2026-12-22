@@ -69,6 +69,7 @@ pub fn lower(
         core: module.core,
         fn_instances: HashMap::new(),
         class_instances: HashMap::new(),
+        built_classes: std::collections::HashSet::new(),
         struct_instances: HashMap::new(),
         pending_bodies: Vec::new(),
         options,
@@ -195,6 +196,8 @@ struct Lowerer<'a> {
     /// The copy of each generic function, class, and struct for each set of type arguments.
     fn_instances: HashMap<(FnId, Vec<Ty>), FuncId>,
     class_instances: HashMap<(DefId, Vec<Ty>), ClassId>,
+    /// Classes that are not generic whose fields and method tables are built.
+    built_classes: std::collections::HashSet<ClassId>,
     struct_instances: HashMap<(DefId, Vec<Ty>), StructId>,
     /// Copies of generic functions whose bodies are not lowered yet.
     pending_bodies: Vec<(FnId, FuncId, TypeMap)>,
@@ -599,6 +602,17 @@ impl<'a> Lowerer<'a> {
         id
     }
 
+    /// Builds a class that is not generic, once. Other definitions are left alone.
+    fn build_plain_class(&mut self, def: DefId) {
+        let DefIr::Class(class) = self.def_ir[def.0 as usize] else {
+            return;
+        };
+        if self.built_classes.insert(class) {
+            let ty = self.checked.defs[def.0 as usize].ty;
+            self.build_class(ty, class);
+        }
+    }
+
     /// The class of the value `this` in the code being lowered.
     fn this_type(&mut self, def: DefId) -> Ty {
         let ty = self.checked.defs[def.0 as usize].ty;
@@ -619,6 +633,11 @@ impl<'a> Lowerer<'a> {
             }
             None => None,
         };
+        // A subclass starts with its superclass's fields, so that one is built first, even
+        // when it is declared later in the program.
+        if let Some(p) = parent_ty.and_then(|p| self.types.def_of(p)) {
+            self.build_plain_class(DefId(p));
+        }
         let mut fields = match parent {
             Some(p) => self.program.classes[p.0 as usize].fields.clone(),
             None => Vec::new(),
@@ -1029,10 +1048,8 @@ impl<'a> Lowerer<'a> {
                 bodies.push(id);
             }
         }
-        for (index, def) in checked.defs.iter().enumerate() {
-            if let DefIr::Class(class) = self.def_ir[index] {
-                self.build_class(def.ty, class);
-            }
+        for index in 0..checked.defs.len() {
+            self.build_plain_class(DefId(index as u32));
         }
 
         self.globals();

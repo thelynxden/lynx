@@ -1,0 +1,589 @@
+// Null safety (Specification §7): `null`, `T?`, `?.`, `??`, `??=`, `!!`, and narrowing a
+// nullable local or parameter to its non-null type after a check.
+
+import { List, Set } from "lynx:collections";
+import { bit, clearBit, setBit } from "./check_base.lynx";
+import { StructsChecker } from "./check_structs.lynx";
+import { Program } from "./program.lynx";
+import { ResKind, Resolution } from "./semantic.lynx";
+import { Span, errorAt } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { ArmBodyKind, ArrayExpr, AsExpr, AssignExpr, BinaryExpr, BinaryOp, BlockStmt, CallExpr, ConditionalExpr, Decl, DoWhileStmt, Expr, ExprStmt, FieldInit, ForEachStmt, ForStmt, FunctionDecl, IfStmt, IndexExpr, IsExpr, LambdaExpr, LiteralExpr, LiteralKind, MemberExpr, NameExpr, NewArrayExpr, NewExpr, PostfixExpr, PostfixOp, PrimitiveKind, ReturnStmt, Stmt, StructExpr, Switch, SwitchArm, SwitchExpr, SwitchStmt, ThrowStmt, TryStmt, UnaryExpr, UnaryOp, VarDecl, VarStmt, WhileStmt } from "./ast.lynx";
+
+/** Names of assigned variables, from a walk of the syntax tree. */
+export class Assigned
+{
+    public Set<string> all = new Set<string>();
+    /** Those assigned inside a lambda or anonymous class. */
+    public Set<string> inClosures = new Set<string>();
+    /** Lambdas and anonymous classes the walk is inside. */
+    public integer depth = 0;
+
+    public Assigned()
+    {
+    }
+}
+
+/**
+ * Nullable types, the null-safe operators, and narrowing.
+ */
+export abstract class NullsChecker extends StructsChecker
+{
+    public NullsChecker(Program program)
+    {
+        super(program);
+    }
+
+    public abstract integer assignTarget(Expr target, boolean reads);
+
+    /** The type a nullable type makes nullable, or -1. */
+    @Override
+    public integer innerOf(integer ty)
+    {
+        TyKind kind = out.types.kind(ty);
+        return kind.tag == TyTag.NULLABLE ? kind.inner : -1;
+    }
+
+    /** `T?` and the type of `null`: types whose values may be null. */
+    public boolean mayBeNull(integer ty)
+    {
+        TyTag tag = out.types.tag(ty);
+        return tag == TyTag.NULLABLE || tag == TyTag.NULL;
+    }
+
+    /** `T?` for a type `T`; nullable types, `void`, and errors stay as they are. */
+    @Override
+    public integer nullableOf(integer ty)
+    {
+        if (mayBeNull(ty) || isError(ty) || isVoid(ty))
+        {
+            return ty;
+        }
+        return out.types.nullable(ty);
+    }
+
+    /**
+     * Using a member of a value that may be null is an error; returns the non-null type so
+     * checking goes on without more errors.
+     */
+    @Override
+    public integer requireNonNull(integer ty, Span span)
+    {
+        integer inner = innerOf(ty);
+        if (inner < 0)
+        {
+            return ty;
+        }
+        push(
+            errorAt("E0136", "this value may be null: it is " + show(ty), span, "may be null")
+                .withHelp("check it with `!= null` first, or use `?.`, `??`, or `!!`")
+        );
+        return inner;
+    }
+
+    /** `a ?? b`: `b` when `a` is null. The result is non-null when `b` is. */
+    public integer coalesce(Expr lhs, Expr rhs, integer expected)
+    {
+        integer hint = expected >= 0 ? nullableOf(expected) : -1;
+        integer left = checkExpr(lhs, hint);
+        if (isError(left))
+        {
+            checkExpr(rhs, -1);
+            return left;
+        }
+        // A left side that is never null (such as a narrowed local) is its own result.
+        integer inner = innerOf(left);
+        if (inner < 0)
+        {
+            checkExpr(rhs, left);
+            coerce(rhs, left, "the left side's type");
+            return left;
+        }
+        integer right = checkExpr(rhs, inner);
+        if (mayBeNull(right))
+        {
+            coerce(rhs, left, "the left side's type");
+            return left;
+        }
+        coerce(rhs, inner, "the left side's type");
+        return inner;
+    }
+
+    private void neverNull(Expr expr, integer ty, string what)
+    {
+        push(
+            errorAt("E0136", what + " is never null", expr.span, "this is " + show(ty))
+                .withNote("only `T?` values can be null")
+        );
+    }
+
+    /** `a ??= b`: assigns `b` to `a` when `a` is null. */
+    public integer coalesceAssign(Expr target, Expr value)
+    {
+        integer targetTy = assignTarget(target, true);
+        if (targetTy < 0)
+        {
+            checkExpr(value, -1);
+            return errorTy();
+        }
+        integer inner = innerOf(targetTy);
+        if (inner < 0)
+        {
+            if (!isError(targetTy))
+            {
+                neverNull(target, targetTy, "the target of `??=`");
+            }
+            checkExpr(value, -1);
+            return targetTy;
+        }
+        integer valueTy = checkExpr(value, inner);
+        coerce(value, mayBeNull(valueTy) ? targetTy : inner, "the target's type");
+        // Afterwards the target has a value unless the fallback could be null.
+        afterAssignment(target, !mayBeNull(valueTy));
+        return targetTy;
+    }
+
+    /** `a!!`: `a` as non-null; throws `NullException` when it is null. */
+    public integer nonNullAssert(Expr operand)
+    {
+        integer ty = checkExpr(operand, -1);
+        integer inner = innerOf(ty);
+        return inner >= 0 ? inner : ty;
+    }
+
+    /** The nullable local a plain name refers to, or -1. */
+    private integer nullableLocal(Expr expr)
+    {
+        if (!(expr is NameExpr))
+        {
+            return -1;
+        }
+        Resolution? resolution = out.resolutions.get(expr);
+        if (resolution != null && resolution.kind == ResKind.LOCAL
+            && innerOf(out.locals.get(resolution.id).ty) >= 0)
+        {
+            return resolution.id;
+        }
+        return -1;
+    }
+
+    public boolean isNullLiteral(Expr expr)
+    {
+        return expr is LiteralExpr literal && literal.kind == LiteralKind.NULL;
+    }
+
+    /** Nullable locals known to be non-null when `cond` is `when` (Specification §7.3). */
+    private void nullFacts(Expr cond, boolean when, List<integer> facts)
+    {
+        if (cond is BinaryExpr binary)
+        {
+            if (binary.op == BinaryOp.EQ || binary.op == BinaryOp.NOT_EQ)
+            {
+                Expr variable = binary.lhs;
+                if (isNullLiteral(binary.rhs))
+                {
+                    variable = binary.lhs;
+                }
+                else if (isNullLiteral(binary.lhs))
+                {
+                    variable = binary.rhs;
+                }
+                else
+                {
+                    return;
+                }
+                if ((binary.op == BinaryOp.NOT_EQ) == when)
+                {
+                    integer local = nullableLocal(variable);
+                    if (local >= 0)
+                    {
+                        facts.add(local);
+                    }
+                }
+            }
+            else if (binary.op == BinaryOp.AND && when)
+            {
+                nullFacts(binary.lhs, true, facts);
+                nullFacts(binary.rhs, true, facts);
+            }
+            else if (binary.op == BinaryOp.OR && !when)
+            {
+                nullFacts(binary.lhs, false, facts);
+                nullFacts(binary.rhs, false, facts);
+            }
+        }
+        else if (cond is UnaryExpr unary && unary.op == UnaryOp.NOT)
+        {
+            nullFacts(unary.operand, !when, facts);
+        }
+        else if (cond is IsExpr test && when)
+        {
+            // A value that passes a type test is not null.
+            integer local = nullableLocal(test.expr);
+            if (local >= 0)
+            {
+                facts.add(local);
+            }
+        }
+    }
+
+    /** Code that runs only when `cond` is `when` treats its checked locals as non-null. */
+    public void assumeNotNull(Expr cond, boolean when)
+    {
+        List<integer> facts = new List<integer>();
+        nullFacts(cond, when, facts);
+        for (integer local : facts)
+        {
+            narrow(local);
+        }
+    }
+
+    /** Treats `local` as non-null from here, unless a closure can change it. */
+    public void narrow(integer local)
+    {
+        if (!closureModified.contains(out.locals.get(local).name))
+        {
+            setBit(flow.nonnull, local);
+        }
+    }
+
+    /** The names a lambda or anonymous class among `stmts` assigns. */
+    public Set<string> assignedInClosures(List<Stmt> stmts)
+    {
+        Assigned names = new Assigned();
+        for (Stmt stmt : stmts)
+        {
+            assignedInStmt(stmt, names);
+        }
+        return names.inClosures;
+    }
+
+    public boolean isNarrowed(integer local)
+    {
+        return bit(flow.nonnull, local);
+    }
+
+    /** After `target = value`, a nullable local is non-null exactly when the value is. */
+    public void afterAssignment(Expr target, boolean nonnull)
+    {
+        integer local = nullableLocal(target);
+        if (local < 0)
+        {
+            return;
+        }
+        if (nonnull)
+        {
+            narrow(local);
+        }
+        else
+        {
+            clearBit(flow.nonnull, local);
+        }
+    }
+
+    /**
+     * A loop can run its body again after assigning a local, so locals assigned anywhere
+     * in the loop are not narrowed when it starts.
+     */
+    public void forgetNarrowingInLoop(List<Stmt> stmts, List<Expr> exprs)
+    {
+        Assigned names = new Assigned();
+        for (Stmt stmt : stmts)
+        {
+            assignedInStmt(stmt, names);
+        }
+        for (Expr expr : exprs)
+        {
+            assignedInExpr(expr, names);
+        }
+        for (List<integer> scope : scopes)
+        {
+            for (integer local : scope)
+            {
+                if (names.all.contains(out.locals.get(local).name))
+                {
+                    clearBit(flow.nonnull, local);
+                }
+            }
+        }
+    }
+
+    private void armParts(Switch switchBody, List<Expr> exprs, List<Stmt> stmts)
+    {
+        exprs.add(switchBody.scrutinee);
+        for (SwitchArm arm : switchBody.arms)
+        {
+            if (arm.bodyKind == ArmBodyKind.BLOCK)
+            {
+                stmts.addAll(arm.block!!.stmts);
+            }
+            else
+            {
+                exprs.add(arm.expr!!);
+            }
+        }
+    }
+
+    public void assignedInStmt(Stmt stmt, Assigned names)
+    {
+        List<Expr> exprs = new List<Expr>();
+        List<Stmt> stmts = new List<Stmt>();
+        if (stmt is BlockStmt block)
+        {
+            stmts.addAll(block.block.stmts);
+        }
+        else if (stmt is VarStmt variable)
+        {
+            Expr? init = variable.decl.init;
+            if (init != null)
+            {
+                exprs.add(init);
+            }
+        }
+        else if (stmt is IfStmt ifStmt)
+        {
+            exprs.add(ifStmt.cond);
+            stmts.add(ifStmt.then);
+            Stmt? otherwise = ifStmt.otherwise;
+            if (otherwise != null)
+            {
+                stmts.add(otherwise);
+            }
+        }
+        else if (stmt is WhileStmt whileStmt)
+        {
+            exprs.add(whileStmt.cond);
+            stmts.add(whileStmt.body);
+        }
+        else if (stmt is DoWhileStmt doWhile)
+        {
+            exprs.add(doWhile.cond);
+            stmts.add(doWhile.body);
+        }
+        else if (stmt is ForStmt forStmt)
+        {
+            VarDecl? initVar = forStmt.initVar;
+            List<Expr>? initExprs = forStmt.initExprs;
+            if (initVar != null)
+            {
+                Expr? init = initVar.init;
+                if (init != null)
+                {
+                    exprs.add(init);
+                }
+            }
+            else if (initExprs != null)
+            {
+                exprs.addAll(initExprs);
+            }
+            Expr? cond = forStmt.cond;
+            if (cond != null)
+            {
+                exprs.add(cond);
+            }
+            exprs.addAll(forStmt.update);
+            stmts.add(forStmt.body);
+        }
+        else if (stmt is ForEachStmt forEach)
+        {
+            exprs.add(forEach.iterable);
+            stmts.add(forEach.body);
+        }
+        else if (stmt is SwitchStmt switchStmt)
+        {
+            armParts(switchStmt.switchBody, exprs, stmts);
+        }
+        else if (stmt is TryStmt attempt)
+        {
+            stmts.addAll(attempt.body.stmts);
+            for (var c : attempt.catches)
+            {
+                stmts.addAll(c.body.stmts);
+            }
+            var finallyBlock = attempt.finallyBlock;
+            if (finallyBlock != null)
+            {
+                stmts.addAll(finallyBlock.stmts);
+            }
+        }
+        else if (stmt is ReturnStmt returnStmt)
+        {
+            Expr? value = returnStmt.value;
+            if (value != null)
+            {
+                exprs.add(value);
+            }
+        }
+        else if (stmt is ThrowStmt throwStmt)
+        {
+            exprs.add(throwStmt.value);
+        }
+        else if (stmt is ExprStmt exprStmt)
+        {
+            exprs.add(exprStmt.expr);
+        }
+        for (Expr e : exprs)
+        {
+            assignedInExpr(e, names);
+        }
+        for (Stmt s : stmts)
+        {
+            assignedInStmt(s, names);
+        }
+    }
+
+    public void assignedInExpr(Expr expr, Assigned names)
+    {
+        List<Expr> children = new List<Expr>();
+        Expr? assigned = null;
+        if (expr is AssignExpr assign)
+        {
+            assigned = assign.target;
+            children.add(assign.target);
+            children.add(assign.value);
+        }
+        else if (expr is UnaryExpr unary)
+        {
+            if (unary.op == UnaryOp.PRE_INCREMENT || unary.op == UnaryOp.PRE_DECREMENT)
+            {
+                assigned = unary.operand;
+            }
+            children.add(unary.operand);
+        }
+        else if (expr is PostfixExpr postfix)
+        {
+            if (postfix.op == PostfixOp.INCREMENT || postfix.op == PostfixOp.DECREMENT)
+            {
+                assigned = postfix.operand;
+            }
+            children.add(postfix.operand);
+        }
+        else if (expr is BinaryExpr binary)
+        {
+            children.add(binary.lhs);
+            children.add(binary.rhs);
+        }
+        else if (expr is ConditionalExpr conditional)
+        {
+            children.add(conditional.cond);
+            children.add(conditional.then);
+            children.add(conditional.otherwise);
+        }
+        else if (expr is IsExpr test)
+        {
+            children.add(test.expr);
+        }
+        else if (expr is AsExpr cast)
+        {
+            children.add(cast.expr);
+        }
+        else if (expr is MemberExpr member)
+        {
+            children.add(member.object);
+        }
+        else if (expr is CallExpr call)
+        {
+            children.add(call.callee);
+            children.addAll(call.args);
+        }
+        else if (expr is IndexExpr index)
+        {
+            children.add(index.object);
+            children.add(index.index);
+        }
+        else if (expr is NewExpr created)
+        {
+            children.addAll(created.args);
+            names.depth++;
+            List<Decl>? body = created.body;
+            if (body != null)
+            {
+                for (Decl decl : body)
+                {
+                    if (decl is FunctionDecl method)
+                    {
+                        var methodBody = method.body;
+                        if (methodBody != null)
+                        {
+                            for (Stmt stmt : methodBody.stmts)
+                            {
+                                assignedInStmt(stmt, names);
+                            }
+                        }
+                    }
+                    else if (decl is VarDecl field)
+                    {
+                        Expr? init = field.init;
+                        if (init != null)
+                        {
+                            assignedInExpr(init, names);
+                        }
+                    }
+                }
+            }
+            names.depth--;
+        }
+        else if (expr is LambdaExpr lambda)
+        {
+            names.depth++;
+            Expr? bodyExpr = lambda.bodyExpr;
+            if (bodyExpr != null)
+            {
+                assignedInExpr(bodyExpr, names);
+            }
+            else
+            {
+                for (Stmt stmt : lambda.bodyBlock!!.stmts)
+                {
+                    assignedInStmt(stmt, names);
+                }
+            }
+            names.depth--;
+        }
+        else if (expr is NewArrayExpr newArray)
+        {
+            children.add(newArray.length);
+        }
+        else if (expr is ArrayExpr array)
+        {
+            children.addAll(array.elements);
+        }
+        else if (expr is StructExpr literal)
+        {
+            for (FieldInit f : literal.fields)
+            {
+                children.add(f.value);
+            }
+        }
+        else if (expr is SwitchExpr switchExpr)
+        {
+            children.add(switchExpr.switchBody.scrutinee);
+            for (SwitchArm arm : switchExpr.switchBody.arms)
+            {
+                if (arm.bodyKind == ArmBodyKind.BLOCK)
+                {
+                    for (Stmt stmt : arm.block!!.stmts)
+                    {
+                        assignedInStmt(stmt, names);
+                    }
+                }
+                else
+                {
+                    children.add(arm.expr!!);
+                }
+            }
+        }
+        if (assigned != null && assigned is NameExpr name)
+        {
+            if (names.depth > 0)
+            {
+                names.inClosures.add(name.name.name);
+            }
+            names.all.add(name.name.name);
+        }
+        for (Expr child : children)
+        {
+            assignedInExpr(child, names);
+        }
+    }
+}

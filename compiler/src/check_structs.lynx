@@ -1,0 +1,2470 @@
+// Structs, classes, and enums (Specification §11, §13, §14): declarations and members,
+// `this`, field and method access, struct literals, and constructors. Inheritance and
+// virtual methods are in check_classes.lynx.
+
+import { List, Map, Set } from "lynx:collections";
+import { Entity, EntityKind, FieldRef, Flow, RefOwnerKind, StructContext, TypeMap, TypeRef, defRef, enumRef, hasModifier, modifierText, setBit, startFlow, suggest } from "./check_base.lynx";
+import { joinWith, sameTypes } from "./check_classes.lynx";
+import { InterfacesChecker } from "./check_interfaces.lynx";
+import { Program } from "./program.lynx";
+import { Access, BuiltinMethod, DefKind, EnumInfo, Field, FnKind, FnSig, GlobalVar, MethodTable, ResKind, Resolution, TypeDef, enumMethods, fieldRes, methodRes, primitiveMethods, valueMethods } from "./semantic.lynx";
+import { Diagnostic, Span, errorAt, spanOf } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { Block, CallExpr, ConstructorDecl, Decl, EnumConstant, EnumDecl, ErrorExpr, Expr, ExprStmt, FieldInit, FunctionDecl, Ident, IndexExpr, MemberExpr, Modifier, ModifierUse, Modifiers, NameExpr, NamedType, NewExpr, PrimitiveKind, QualifiedName, Stmt, StructExpr, SuperExpr, ThisExpr, TypeDecl, TypeNode, VarDecl } from "./ast.lynx";
+
+/** A member with a body to check after every signature is known. */
+export class MemberBody
+{
+    public FunctionDecl? method;
+    public ConstructorDecl? constructor;
+    public integer id;
+
+    public MemberBody(FunctionDecl? method, ConstructorDecl? constructor, integer id)
+    {
+        this.method = method;
+        this.constructor = constructor;
+        this.id = id;
+    }
+}
+
+/** Why a field cannot be assigned through some place. */
+class PlaceProblem
+{
+    public string code;
+    public string reason;
+    public string? note;
+
+    public PlaceProblem(string code, string reason, string? note)
+    {
+        this.code = code;
+        this.reason = reason;
+        this.note = note;
+    }
+}
+
+/** What a member's modifiers say. */
+class Mods
+{
+    public Access access;
+    public boolean isStatic;
+    public boolean isFinal;
+    public boolean isAbstract;
+
+    public Mods(Access access, boolean isStatic, boolean isFinal, boolean isAbstract)
+    {
+        this.access = access;
+        this.isStatic = isStatic;
+        this.isFinal = isFinal;
+        this.isAbstract = isAbstract;
+    }
+}
+
+/** The `this` local and its type. */
+export class ThisLocal
+{
+    public integer local;
+    public integer ty;
+
+    public ThisLocal(integer local, integer ty)
+    {
+        this.local = local;
+        this.ty = ty;
+    }
+}
+
+/** The type of a member access's object, and whether it is `super`. */
+class Receiver
+{
+    public integer ty;
+    public boolean viaSuper;
+
+    public Receiver(integer ty, boolean viaSuper)
+    {
+        this.ty = ty;
+        this.viaSuper = viaSuper;
+    }
+}
+
+final string METHODS_CANNOT_CHANGE_THIS = "methods that change a struct are an open design question (Specification §13.3); return a changed copy instead, or use a constructor";
+
+boolean allows(Modifier[] allowed, Modifier modifier)
+{
+    for (Modifier m : allowed)
+    {
+        if (m == modifier)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Declarations of structs, classes, interfaces, and enums, and the use of their members.
+ */
+export abstract class StructsChecker extends InterfacesChecker
+{
+    public StructsChecker(Program program)
+    {
+        super(program);
+    }
+
+    public abstract integer checkExpr(Expr expr, integer expected);
+    public abstract boolean coerce(Expr expr, integer target, string context);
+    public abstract integer declareLocal(Ident name, integer ty, boolean isFinal, boolean isParam);
+    public abstract integer declareThis(integer function, Span span, boolean isFinal);
+    public abstract void block(Block block);
+    public abstract void noteCapture(integer local);
+    public abstract boolean capturedHere(integer local);
+    public abstract integer asyncReturn(integer ret, Span span);
+    public abstract integer requireNonNull(integer ty, Span span);
+    public abstract integer nullableOf(integer ty);
+    public abstract void unknownMethod(PrimitiveKind receiver, Ident name);
+    public abstract integer anonymousClass(Expr id, TypeNode ty, List<Expr> args, List<Decl> members, Span span);
+
+    @Override
+    public Span typeRefSpan(TypeRef found)
+    {
+        return found.isEnum ? out.enums.get(found.id).span : out.defs.get(found.id).span;
+    }
+
+    private void typeModifiers(Modifiers modifiers, Modifier[] allowed, string what)
+    {
+        for (ModifierUse use : modifiers.list)
+        {
+            if (allows(allowed, use.modifier))
+            {
+                continue;
+            }
+            Diagnostic diagnostic = errorAt(
+                "E0122",
+                "`" + modifierText(use.modifier) + "` is not allowed on " + what,
+                use.span,
+                "remove this"
+            );
+            if (use.modifier == Modifier.PUBLIC || use.modifier == Modifier.PRIVATE
+                || use.modifier == Modifier.PROTECTED)
+            {
+                diagnostic.withHelp(
+                    "top-level declarations are shared with other modules by `export`"
+                );
+            }
+            push(diagnostic);
+        }
+        if (hasModifier(modifiers, Modifier.ABSTRACT) && hasModifier(modifiers, Modifier.FINAL))
+        {
+            error(
+                "E0122",
+                modifiers.list.get(0).span,
+                what + " cannot be both `abstract` and `final`",
+                "an abstract class must be extended to be used"
+            );
+        }
+        misplacedOverride(modifiers, what);
+    }
+
+    /** Declares the name of a struct, class, or interface; its members come later. */
+    public integer declareDef(TypeDecl decl, DefKind kind)
+    {
+        string what = "an interface";
+        Modifier[] allowed = [];
+        if (kind == DefKind.STRUCT)
+        {
+            what = "a struct";
+        }
+        else if (kind == DefKind.CLASS)
+        {
+            what = "a class";
+            allowed = [Modifier.ABSTRACT, Modifier.FINAL];
+        }
+        typeModifiers(decl.modifiers, allowed, what);
+        clearTypeScope();
+        List<integer> typeParams = declareTypeParams(decl.typeParams);
+        List<integer> args = new List<integer>();
+        for (integer param : typeParams)
+        {
+            args.add(paramTy(param));
+        }
+        if (kind == DefKind.STRUCT && !decl.extendsTypes.isEmpty())
+        {
+            error(
+                "E0131",
+                decl.extendsTypes.get(0).span,
+                "structs cannot extend other types",
+                "remove this"
+            );
+        }
+        integer id = out.defs.size();
+        string name = decl.name.name;
+        TyTag tag = kind == DefKind.STRUCT ? TyTag.STRUCT : kind == DefKind.CLASS ? TyTag.CLASS : TyTag.INTERFACE;
+        integer ty = out.types.def(tag, id, name, args);
+        TypeDef info = new TypeDef(kind, name, decl.name.span, ty);
+        info.isAbstract = hasModifier(decl.modifiers, Modifier.ABSTRACT);
+        info.isFinal = hasModifier(decl.modifiers, Modifier.FINAL);
+        info.typeParams = typeParams;
+        out.defs.add(info);
+        scope().types.put(name, defRef(id));
+        return id;
+    }
+
+    public void declareEnum(EnumDecl decl)
+    {
+        Modifier[] allowed = [];
+        typeModifiers(decl.modifiers, allowed, "an enum");
+        integer id = out.enums.size();
+        integer ty = out.types.enumType(id, decl.name.name);
+        List<Ident> constants = new List<Ident>();
+        for (EnumConstant constant : decl.constants)
+        {
+            Ident? first = null;
+            for (Ident c : constants)
+            {
+                if (c.name == constant.name.name)
+                {
+                    first = c;
+                    break;
+                }
+            }
+            if (first != null)
+            {
+                alreadyDeclared(constant.name, first.span);
+            }
+            else
+            {
+                constants.add(constant.name);
+            }
+        }
+        List<string> names = new List<string>();
+        for (Ident c : constants)
+        {
+            names.add(c.name);
+        }
+        out.enums.add(new EnumInfo(decl.name.name, decl.name.span, ty, names));
+        scope().types.put(decl.name.name, enumRef(id));
+    }
+
+    /**
+     * Reports modifiers a member cannot have. Struct members are public by default and
+     * class members private (Specification §11.2, §13.1).
+     */
+    private Mods memberModifiers(integer owner, Modifiers modifiers, Modifier[] allowed, string what)
+    {
+        // Struct and interface members are public by default and cannot be protected.
+        boolean isStruct = out.defs.get(owner).kind != DefKind.CLASS;
+        for (ModifierUse use : modifiers.list)
+        {
+            if (allows(allowed, use.modifier) && !(isStruct && use.modifier == Modifier.PROTECTED))
+            {
+                continue;
+            }
+            if (use.modifier == Modifier.PROTECTED && isStruct)
+            {
+                push(
+                    errorAt(
+                        "E0122",
+                        "`protected` is not allowed on " + what,
+                        use.span,
+                        "remove this"
+                    )
+                        .withNote(
+                            "structs cannot be extended, so there are no subclasses to see it"
+                        )
+                );
+            }
+            else
+            {
+                error(
+                    "E0122",
+                    use.span,
+                    "`" + modifierText(use.modifier) + "` is not allowed on " + what,
+                    "remove this"
+                );
+            }
+        }
+        Access access = Access.PUBLIC;
+        if (hasModifier(modifiers, Modifier.PUBLIC))
+        {
+            access = Access.PUBLIC;
+        }
+        else if (hasModifier(modifiers, Modifier.PROTECTED) && !isStruct)
+        {
+            access = Access.PROTECTED;
+        }
+        else if (hasModifier(modifiers, Modifier.PRIVATE) || !isStruct)
+        {
+            access = Access.PRIVATE;
+        }
+        return new Mods(
+            access,
+            hasModifier(modifiers, Modifier.STATIC),
+            hasModifier(modifiers, Modifier.FINAL),
+            hasModifier(modifiers, Modifier.ABSTRACT)
+        );
+    }
+
+    /** The span of a member already named `name`, for duplicate checks. */
+    private Span? memberNamed(integer id, string name)
+    {
+        TypeDef info = out.defs.get(id);
+        integer field = info.field(name);
+        if (field >= 0)
+        {
+            return info.fields.get(field).span;
+        }
+        integer? global = info.statics.get(name);
+        if (global != null)
+        {
+            return out.globals.get(global).span;
+        }
+        List<integer>? overloads = info.methods.get(name);
+        if (overloads != null)
+        {
+            return out.functions.get(overloads.get(0)).span;
+        }
+        return null;
+    }
+
+    public List<MemberBody> declareMembers(List<Decl> members, integer id)
+    {
+        List<MemberBody> bodies = new List<MemberBody>();
+        enterDef(id);
+        string defName = out.defs.get(id).name;
+        for (Decl member : members)
+        {
+            if (member is VarDecl field)
+            {
+                declareField(field, id, defName);
+            }
+            else if (member is FunctionDecl method)
+            {
+                integer fid = declareMethod(method, id);
+                if (fid >= 0)
+                {
+                    bodies.add(new MemberBody(method, null, fid));
+                }
+            }
+            else if (member is ConstructorDecl constructor)
+            {
+                if (out.defs.get(id).kind == DefKind.INTERFACE)
+                {
+                    error(
+                        "E0131",
+                        constructor.name.span,
+                        "interfaces cannot have constructors",
+                        "an interface has no objects of its own"
+                    );
+                    continue;
+                }
+                Modifier[] allowed = [Modifier.PUBLIC, Modifier.PROTECTED, Modifier.PRIVATE];
+                Mods mods = memberModifiers(id, constructor.modifiers, allowed, "a constructor");
+                misplacedOverride(constructor.modifiers, "a constructor");
+                List<integer> params = new List<integer>();
+                for (var param : constructor.params)
+                {
+                    params.add(resolveType(param.type));
+                }
+                integer other = -1;
+                for (integer c : out.defs.get(id).constructors)
+                {
+                    if (sameTypes(out.functions.get(c).params, params))
+                    {
+                        other = c;
+                        break;
+                    }
+                }
+                if (other >= 0)
+                {
+                    push(
+                        errorAt(
+                            "E0101",
+                            "`" + defName
+                                + "` already has a constructor with the same parameter types",
+                            constructor.name.span,
+                            "declared again here"
+                        )
+                            .secondary(out.functions.get(other).span, "first declared here")
+                    );
+                    continue;
+                }
+                integer fid = pushConstructor(id, params, constructor.name.span, mods.access);
+                bodies.add(new MemberBody(null, constructor, fid));
+            }
+        }
+        // A class without constructors gets a public one without parameters (§11.3).
+        TypeDef info = out.defs.get(id);
+        if (info.kind == DefKind.CLASS && info.constructors.isEmpty())
+        {
+            integer fid = pushConstructor(id, new List<integer>(), info.span, Access.PUBLIC);
+            out.functions.get(fid).implicit = true;
+        }
+        return bodies;
+    }
+
+    @Override
+    public integer pushConstructor(integer owner, List<integer> params, Span span, Access access)
+    {
+        TypeDef info = out.defs.get(owner);
+        integer fid = out.functions.size();
+        FnSig sig = new FnSig(info.name, params, info.ty, span, FnKind.CONSTRUCTOR);
+        sig.owner = owner;
+        sig.access = access;
+        out.functions.add(sig);
+        info.constructors.add(fid);
+        return fid;
+    }
+
+    private void declareField(VarDecl field, integer id, string defName)
+    {
+        boolean isInterface = out.defs.get(id).kind == DefKind.INTERFACE;
+        if (isInterface
+            && !(hasModifier(field.modifiers, Modifier.STATIC)
+            && hasModifier(field.modifiers, Modifier.FINAL)))
+        {
+            error(
+                "E0131",
+                field.name.span,
+                "interfaces can only have `static final` constants",
+                "add `static final`"
+            );
+        }
+        Modifier[] allowed = [Modifier.PUBLIC, Modifier.PROTECTED, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL];
+        Mods mods = memberModifiers(id, field.modifiers, allowed, "a field");
+        misplacedOverride(field.modifiers, "a field");
+        mods.isStatic = mods.isStatic || isInterface;
+        integer ty = -1;
+        TypeNode? written = field.type;
+        if (written != null)
+        {
+            ty = resolveType(written);
+            if (isVoid(ty))
+            {
+                error(
+                    "E0103",
+                    field.name.span,
+                    "fields cannot have type `void`",
+                    "`void` has no values to store"
+                );
+            }
+        }
+        else
+        {
+            error(
+                "E0113",
+                field.name.span,
+                "`var` is only for local variables",
+                "write the type of this field"
+            );
+            ty = errorTy();
+        }
+        Span? previous = memberNamed(id, field.name.name);
+        if (previous != null)
+        {
+            alreadyDeclared(field.name, previous);
+            return;
+        }
+        if (mods.isStatic)
+        {
+            integer global = out.globals.size();
+            GlobalVar g = new GlobalVar(
+                defName + "." + field.name.name,
+                ty,
+                mods.isFinal,
+                field.name.span,
+                field.init
+            );
+            g.owner = id;
+            g.access = mods.access;
+            out.globals.add(g);
+            out.defs.get(id).statics.put(field.name.name, global);
+        }
+        else
+        {
+            out.defs
+                .get(id)
+                .fields
+                .add(
+                    new Field(
+                        field.name.name,
+                        ty,
+                        field.name.span,
+                        mods.access,
+                        mods.isFinal,
+                        field.init
+                    )
+                );
+        }
+    }
+
+    private integer declareMethod(FunctionDecl method, integer id)
+    {
+        DefKind kind = out.defs.get(id).kind;
+        boolean isClass = kind == DefKind.CLASS;
+        Modifier[] allowed = [Modifier.PUBLIC, Modifier.PRIVATE, Modifier.STATIC];
+        string what = "a method";
+        if (kind == DefKind.INTERFACE)
+        {
+            allowed = [Modifier.PUBLIC, Modifier.DEFAULT, Modifier.STATIC];
+            what = "an interface method";
+        }
+        else if (isClass)
+        {
+            allowed = [Modifier.PUBLIC, Modifier.PROTECTED, Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL, Modifier.ABSTRACT, Modifier.ASYNC];
+        }
+        else
+        {
+            allowed = [Modifier.PUBLIC, Modifier.PRIVATE, Modifier.STATIC, Modifier.ASYNC];
+            what = "a struct method";
+        }
+        Mods mods = memberModifiers(id, method.modifiers, allowed, what);
+        if (kind == DefKind.INTERFACE)
+        {
+            // Interface methods are abstract unless `default` or `static` (Specification §12.1).
+            boolean hasBody = hasModifier(method.modifiers, Modifier.DEFAULT) || mods.isStatic;
+            mods.isAbstract = !hasBody && method.body == null;
+            if (method.body != null && !hasBody)
+            {
+                push(
+                    errorAt(
+                        "E0131",
+                        "interface method `" + method.name.name
+                            + "` has a body but is not `default` or `static`",
+                        method.body!!.span,
+                        "only `default` and `static` methods have bodies"
+                    )
+                        .withHelp("add `default`, or remove the body")
+                );
+            }
+            else if (method.body == null && hasBody)
+            {
+                push(
+                    errorAt(
+                        "E0123",
+                        "method `" + method.name.name + "` has no body",
+                        method.name.span,
+                        "add a body in `{ }`"
+                    )
+                );
+            }
+        }
+        else if (mods.isAbstract)
+        {
+            checkAbstractMethod(
+                method,
+                id,
+                mods.isStatic,
+                mods.access == Access.PRIVATE,
+                mods.isFinal
+            );
+        }
+        else if (method.body == null)
+        {
+            push(
+                errorAt(
+                    "E0123",
+                    "method `" + method.name.name + "` has no body",
+                    method.name.span,
+                    "add a body in `{ }`"
+                )
+                    .withNote("only `abstract` methods are declared without a body")
+            );
+        }
+        // A static method does not see the definition's type parameters.
+        List<string> savedNames = new List<string>();
+        savedNames.addAll(typeScopeNames);
+        List<integer> savedTypes = new List<integer>();
+        savedTypes.addAll(typeScopeTypes);
+        if (mods.isStatic)
+        {
+            clearTypeScope();
+        }
+        List<integer> own = declareTypeParams(method.typeParams);
+        pushTypeParams(own);
+        resolveBounds(method.typeParams, own);
+        List<integer> params = new List<integer>();
+        for (var param : method.params)
+        {
+            params.add(resolveType(param.type));
+        }
+        integer ret = resolveType(method.returnType);
+        boolean isAsync = hasModifier(method.modifiers, Modifier.ASYNC);
+        if (isAsync)
+        {
+            if (mods.isAbstract)
+            {
+                error(
+                    "E0149",
+                    method.name.span,
+                    "an `abstract` method cannot be `async`",
+                    "`async` describes a body, and this method has none"
+                );
+            }
+            asyncReturn(ret, method.name.span);
+        }
+        typeScopeNames = savedNames;
+        typeScopeTypes = savedTypes;
+        string name = method.name.name;
+        TypeDef info = out.defs.get(id);
+        boolean isField = info.field(name) >= 0 || info.statics.containsKey(name);
+        if (isField)
+        {
+            alreadyDeclared(method.name, memberNamed(id, name)!!);
+            return -1;
+        }
+        List<integer> overloads = info.methods.get(name) ?? new List<integer>();
+        for (integer other : overloads)
+        {
+            if (sameTypes(out.functions.get(other).params, params))
+            {
+                push(
+                    errorAt(
+                        "E0101",
+                        "`" + name + "` is already declared with the same parameter types",
+                        method.name.span,
+                        "declared again here"
+                    )
+                        .secondary(out.functions.get(other).span, "first declared here")
+                        .withNote(
+                            "overloads must differ in the number or types of their parameters"
+                        )
+                );
+                return -1;
+            }
+        }
+        integer fid = out.functions.size();
+        FnSig sig = new FnSig(
+            name,
+            params,
+            ret,
+            method.name.span,
+            mods.isStatic ? FnKind.STATIC : FnKind.METHOD
+        );
+        sig.owner = id;
+        sig.access = mods.access;
+        sig.isAbstract = mods.isAbstract;
+        sig.isAsync = isAsync;
+        sig.isFinal = mods.isFinal;
+        sig.typeParams = own;
+        out.functions.add(sig);
+        Span? mark = overrideAnnotation(method.modifiers);
+        if (mark != null)
+        {
+            overrideMarks.put(fid, mark);
+        }
+        // A struct's declared `string toString()` replaces the generated text (§13.2).
+        if (!isClass && name == "toString" && params.isEmpty() && !mods.isStatic)
+        {
+            if (out.types.isPrim(ret, PrimitiveKind.STRING))
+            {
+                info.toStringFn = fid;
+            }
+            else if (!isError(ret))
+            {
+                error(
+                    "E0103",
+                    method.returnType.span,
+                    "`toString()` must return `string`",
+                    "change this to `string`"
+                );
+            }
+        }
+        List<integer>? existing = info.methods.get(name);
+        if (existing == null)
+        {
+            List<integer> list = new List<integer>();
+            list.add(fid);
+            info.methods.put(name, list);
+        }
+        else
+        {
+            existing.add(fid);
+        }
+        return fid;
+    }
+
+    /** Specification §13.2: a struct cannot contain itself by value. */
+    public void checkRecursiveStructs()
+    {
+        for (integer start = 0; start < out.defs.size(); start++)
+        {
+            if (recursive.contains(start))
+            {
+                continue;
+            }
+            List<integer>? path = containmentCycle(start);
+            if (path == null)
+            {
+                continue;
+            }
+            List<string> chain = new List<string>();
+            for (integer k = 0; k < path.size(); k += 2)
+            {
+                TypeDef owner = out.defs.get(path.get(k));
+                chain.add(owner.name + "." + owner.fields.get(path.get(k + 1)).name);
+                recursive.add(path.get(k));
+            }
+            TypeDef info = out.defs.get(start);
+            chain.add(info.name);
+            push(
+                errorAt(
+                    "E0125",
+                    "struct `" + info.name + "` contains itself",
+                    info.span,
+                    "a value of this struct would never end"
+                )
+                    .withNote("through " + joinWith(chain, " -> "))
+                    .withHelp("structs are stored inline; a class (Phase 8) can refer to itself")
+            );
+        }
+    }
+
+    /** Fields leading from `start` back to itself, as definition and field index pairs. */
+    private List<integer>? containmentCycle(integer start)
+    {
+        List<integer> stackDefs = new List<integer>();
+        List<List<integer>> stackPaths = new List<List<integer>>();
+        stackDefs.add(start);
+        stackPaths.add(new List<integer>());
+        Set<integer> seen = new Set<integer>();
+        while (!stackDefs.isEmpty())
+        {
+            integer current = stackDefs.removeAt(stackDefs.size() - 1);
+            List<integer> path = stackPaths.removeAt(stackPaths.size() - 1);
+            List<Field> fields = out.defs.get(current).fields;
+            for (integer index = 0; index < fields.size(); index++)
+            {
+                TyKind kind = out.types.kind(fields.get(index).ty);
+                if (kind.tag != TyTag.STRUCT)
+                {
+                    continue;
+                }
+                List<integer> next = new List<integer>();
+                next.addAll(path);
+                next.add(current);
+                next.add(index);
+                if (kind.id == start)
+                {
+                    return next;
+                }
+                if (seen.add(kind.id))
+                {
+                    stackDefs.add(kind.id);
+                    stackPaths.add(next);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Field initializers run wherever a value is created, so they cannot use `this`. */
+    public void checkFieldInitializers(integer id)
+    {
+        List<Field> fields = out.defs.get(id).fields;
+        enterDef(id);
+        refOwnerKind = RefOwnerKind.FIELDS;
+        refOwnerId = id;
+        for (Field f : fields)
+        {
+            Expr? init = f.init;
+            if (init == null)
+            {
+                continue;
+            }
+            flow = startFlow();
+            scopes = new List<List<integer>>();
+            scopes.add(new List<integer>());
+            context = new StructContext(id);
+            checkExpr(init, f.ty);
+            coerce(init, f.ty, "the field's type");
+        }
+        context = null;
+        scopes.clear();
+    }
+
+    public void checkConstructor(ConstructorDecl constructor, integer id)
+    {
+        FnSig sig = out.functions.get(id);
+        List<integer> params = sig.params;
+        integer owner = sig.owner;
+        enterFunction(id);
+        refOwnerKind = RefOwnerKind.FUNCTION;
+        refOwnerId = id;
+        returnType = prim(PrimitiveKind.VOID);
+        flow = startFlow();
+        loops.clear();
+        scopes = new List<List<integer>>();
+        scopes.add(new List<integer>());
+        StructContext made = new StructContext(owner);
+        made.isConstructor = true;
+        context = made;
+        boolean isClass = isClassDef(owner);
+        integer self = declareThis(id, constructor.name.span, isClass);
+        // Fields without any default must be assigned before `this` is complete. Hidden
+        // locals (their names are not identifiers) let definite assignment track them.
+        List<integer> pending = new List<integer>();
+        List<Field> fields = new List<Field>();
+        fields.addAll(out.defs.get(owner).fields);
+        for (Field f : fields)
+        {
+            if (f.init != null || hasDefault(f.ty))
+            {
+                pending.add(-1);
+            }
+            else
+            {
+                pending.add(declareLocal(new Ident("this." + f.name, f.span), f.ty, false, false));
+            }
+        }
+        // A class constructor may start with `this(...)` or `super(...)`; otherwise it calls
+        // `super()` implicitly.
+        Expr? firstCall = null;
+        if (!constructor.body.stmts.isEmpty())
+        {
+            Stmt first = constructor.body.stmts.get(0);
+            if (first is ExprStmt statement && statement.expr is CallExpr call
+                && (call.callee is ThisExpr || call.callee is SuperExpr))
+            {
+                firstCall = call.callee;
+            }
+        }
+        made.self = self;
+        made.pendingFields = pending;
+        made.constructorCall = firstCall;
+        if (isClass && firstCall == null)
+        {
+            implicitSuper(owner, constructor.name.span);
+        }
+        for (integer i = 0; i < constructor.params.size() && i < params.size(); i++)
+        {
+            var param = constructor.params.get(i);
+            integer local = declareLocal(param.name, params.get(i), param.isFinal, true);
+            if (local >= 0)
+            {
+                setBit(flow.assigned, local);
+                setBit(flow.maybe, local);
+            }
+        }
+        block(constructor.body);
+        Span body = constructor.body.span;
+        checkFieldsAssigned(spanOf(body.file, body.end > 0 ? body.end - 1 : 0, body.end));
+        scopes.clear();
+        returnType = -1;
+        context = null;
+    }
+
+    /** Fields of `this` that a constructor has not assigned yet. */
+    private List<string> unassignedFields()
+    {
+        List<string> missing = new List<string>();
+        StructContext? c = context;
+        if (c == null || !c.isConstructor)
+        {
+            return missing;
+        }
+        TypeDef info = out.defs.get(c.id);
+        for (integer i = 0; i < c.pendingFields.size(); i++)
+        {
+            integer local = c.pendingFields.get(i);
+            if (local >= 0 && !flow.isAssigned(local))
+            {
+                missing.add("`" + info.fields.get(i).name + "`");
+            }
+        }
+        return missing;
+    }
+
+    /** At the end of a constructor (or a `return` in one), every field must have a value. */
+    public void checkFieldsAssigned(Span span)
+    {
+        List<string> missing = unassignedFields();
+        if (missing.isEmpty() || !flow.reachable)
+        {
+            return;
+        }
+        boolean one = missing.size() == 1;
+        push(
+            errorAt(
+                "E0111",
+                "field" + (one ? "" : "s") + " " + joinWith(missing, ", ") + " "
+                    + (one ? "is" : "are") + " not assigned on every path through this constructor",
+                span,
+                "the constructor can finish here"
+            )
+                .withNote(
+                    "a field needs a value here when its type has no default (Specification §4.6)"
+                )
+        );
+    }
+
+    /** The `this` local, or null after reporting that there is none here. */
+    public ThisLocal? thisLocal(Span span, string what)
+    {
+        StructContext? c = context;
+        if (c == null)
+        {
+            push(
+                errorAt(
+                    "E0131",
+                    "`this` can only be used inside a struct's methods and constructors",
+                    span,
+                    "not inside a struct"
+                )
+            );
+            return null;
+        }
+        if (c.self < 0)
+        {
+            push(
+                errorAt(
+                    "E0131",
+                    what + " needs `this`, which is not available here",
+                    span,
+                    "no `this` here"
+                )
+                    .withNote("static methods and field initializers have no `this`")
+            );
+            return null;
+        }
+        integer local = c.self;
+        noteCapture(local);
+        if (capturedHere(local) && c.isConstructor && out.defs.get(c.id).kind == DefKind.STRUCT)
+        {
+            // A struct constructor builds `this` in place; methods cannot change it, so their
+            // closures can copy it.
+            push(
+                errorAt(
+                    "E0140",
+                    what + " of a struct cannot be used in a lambda in its constructor",
+                    span,
+                    "uses the struct's `this` before it is complete"
+                )
+                    .withHelp("copy what the lambda needs into a local variable first")
+            );
+            return null;
+        }
+        return new ThisLocal(local, out.locals.get(local).ty);
+    }
+
+    /** Uses of the whole `this` in a constructor need every field assigned first. */
+    public void checkThisComplete(Span span, string what)
+    {
+        List<string> missing = unassignedFields();
+        if (missing.isEmpty())
+        {
+            return;
+        }
+        push(
+            errorAt(
+                "E0111",
+                what + " before every field of `this` has a value",
+                span,
+                joinWith(missing, ", ") + " not assigned yet"
+            )
+        );
+    }
+
+    /** `this` as a value. */
+    public integer thisValue(Expr id, Span span)
+    {
+        ThisLocal? found = thisLocal(span, "`this`");
+        if (found == null)
+        {
+            return errorTy();
+        }
+        out.resolutions.put(id, new Resolution(ResKind.LOCAL, found.local));
+        checkThisComplete(span, "`this` is used");
+        return found.ty;
+    }
+
+    /** `this` as the object of a field access, which does not need the whole value; or -1. */
+    private integer thisObject(Expr object)
+    {
+        ThisLocal? found = thisLocal(object.span, "`this`");
+        if (found == null)
+        {
+            return -1;
+        }
+        out.resolutions.put(object, new Resolution(ResKind.LOCAL, found.local));
+        out.exprTypes.put(object, found.ty);
+        return found.ty;
+    }
+
+    /** A field read through `this`, written as `field` or `this.field`. */
+    private void checkFieldRead(integer owner, integer field, Span span)
+    {
+        // Only the constructor's own fields can be unassigned; inherited ones are set first.
+        StructContext? c = context;
+        if (c == null || !c.isConstructor || c.id != owner || field >= c.pendingFields.size())
+        {
+            return;
+        }
+        integer local = c.pendingFields.get(field);
+        if (local >= 0 && !flow.isAssigned(local) && reportedReads.add(local))
+        {
+            string name = out.defs.get(c.id).fields.get(field).name;
+            push(
+                errorAt(
+                    "E0111",
+                    "field `" + name + "` is used before it is assigned",
+                    span,
+                    "may not have a value here"
+                )
+            );
+        }
+    }
+
+    /** A plain name that means `this.field`. */
+    public integer thisField(integer owner, integer field, Span span)
+    {
+        Field f = out.defs.get(owner).fields.get(field);
+        if (thisLocal(span, "field `" + f.name + "`") == null)
+        {
+            return errorTy();
+        }
+        noteUse(span, f.span);
+        checkAccess(owner, f.access, span, "field `" + f.name + "`");
+        checkFieldRead(owner, field, span);
+        // An inherited field of a generic superclass, as `this` sees it.
+        StructContext? c = context;
+        if (c != null)
+        {
+            return memberTy(out.defs.get(c.id).ty, owner, f.ty);
+        }
+        return f.ty;
+    }
+
+    /** A method called by its plain name, on `this`. */
+    public void implicitThis(Ident name)
+    {
+        if (thisLocal(name.span, "method `" + name.name + "`") != null)
+        {
+            checkThisComplete(name.span, "`" + name.name + "` is called");
+        }
+    }
+
+    /** The struct or enum a member access goes through, for `Type.member`. A variable with the same name wins. */
+    private TypeRef? typeObject(Expr object)
+    {
+        if (object is NameExpr name && name.typeArgs.isEmpty())
+        {
+            if (lookup(name.name.name) != null)
+            {
+                return null;
+            }
+            return findType(name.name.name);
+        }
+        // `Files.Reader.open(...)`: a type through a namespace import.
+        if (object is MemberExpr member)
+        {
+            integer module = namespaceObject(member.object);
+            if (module < 0)
+            {
+                return null;
+            }
+            Entity? found = exportOf(module, member.name.name);
+            if (found == null || found.kind != EntityKind.TYPE)
+            {
+                return null;
+            }
+            return found.type;
+        }
+        return null;
+    }
+
+    /** Whether code here can use a member of `owner` with `access` (Specification §11.2). */
+    public boolean canAccess(integer owner, Access access)
+    {
+        StructContext? c = context;
+        integer here = c == null ? -1 : c.id;
+        return switch (access)
+        {
+            case PUBLIC -> true;
+            case PRIVATE -> here == owner;
+            case PROTECTED -> here >= 0 && isSubclass(here, owner);
+        };
+    }
+
+    public void checkAccess(integer owner, Access access, Span span, string what)
+    {
+        if (canAccess(owner, access))
+        {
+            return;
+        }
+        string ownerName = out.defs.get(owner).name;
+        if (access == Access.PROTECTED)
+        {
+            error(
+                "E0130",
+                span,
+                what + " is protected",
+                "only `" + ownerName + "` and its subclasses can use it"
+            );
+        }
+        else
+        {
+            error(
+                "E0130",
+                span,
+                what + " is private",
+                "only code inside `" + ownerName + "` can use it"
+            );
+        }
+    }
+
+    @Override
+    public void checkArgs(List<Expr> args)
+    {
+        for (Expr arg : args)
+        {
+            checkExpr(arg, -1);
+        }
+    }
+
+    public string kindWord(integer def)
+    {
+        return switch (out.defs.get(def).kind)
+        {
+            case STRUCT -> "struct";
+            case CLASS -> "class";
+            case INTERFACE -> "interface";
+        };
+    }
+
+    private boolean isThisOrSuper(Expr expr)
+    {
+        return expr is ThisExpr || expr is SuperExpr;
+    }
+
+    /**
+     * The type of a member access's object, with `this` and `super` handled. `whole` is
+     * false when only a field is read, which a constructor may do before every field is
+     * assigned.
+     */
+    private Receiver? receiverType(Expr object, boolean whole)
+    {
+        Span span = object.span;
+        boolean nullSafe = nullSafeReceiver;
+        if (object is ThisExpr)
+        {
+            if (whole)
+            {
+                return new Receiver(thisValue(object, span), false);
+            }
+            integer ty = thisObject(object);
+            return ty < 0 ? null : new Receiver(ty, false);
+        }
+        if (object is SuperExpr)
+        {
+            ThisLocal? found = thisLocal(span, "`super`");
+            if (found == null)
+            {
+                return null;
+            }
+            integer owner = context!!.id;
+            integer parent = isClassDef(owner) ? out.defs.get(owner).parent : -1;
+            if (parent < 0)
+            {
+                error(
+                    "E0131",
+                    span,
+                    "`super` can only be used in a class",
+                    "there is no superclass here"
+                );
+                return null;
+            }
+            // The superclass with the type arguments this class gives it.
+            integer ty = out.defs.get(owner).parentTy >= 0 ? out.defs.get(owner).parentTy : out.defs
+                .get(parent)
+                .ty;
+            out.resolutions.put(object, new Resolution(ResKind.LOCAL, found.local));
+            out.exprTypes.put(object, ty);
+            if (whole)
+            {
+                checkThisComplete(span, "`super` is used");
+            }
+            return new Receiver(ty, true);
+        }
+        // With `?.` a nullable object is used as its non-null type; with `.` it is an error
+        // (Specification §7.2).
+        integer ty = checkExpr(object, -1);
+        if (nullSafe)
+        {
+            integer inner = innerOf(ty);
+            return new Receiver(inner >= 0 ? inner : ty, false);
+        }
+        return new Receiver(requireNonNull(ty, span), false);
+    }
+
+    /** Every field name of a definition and its superclasses, for suggestions. */
+    private List<string> fieldNames(integer def)
+    {
+        List<string> names = new List<string>();
+        integer current = def;
+        while (current >= 0)
+        {
+            for (Field f : out.defs.get(current).fields)
+            {
+                names.add(f.name);
+            }
+            current = out.defs.get(current).parent;
+        }
+        return names;
+    }
+
+    private List<string> methodNames(integer def)
+    {
+        List<string> names = new List<string>();
+        for (integer d : ancestors(def))
+        {
+            names.addAll(out.defs.get(d).methods.keys());
+        }
+        return names;
+    }
+
+    /** `value.name` outside a call. */
+    public integer memberValue(Expr id, Expr object, Ident name, boolean nullSafe, Span span)
+    {
+        // `a?.b` is null when `a` is.
+        boolean previous = nullSafeReceiver;
+        nullSafeReceiver = nullSafe;
+        integer ty = memberValueOf(id, object, name, span);
+        nullSafeReceiver = previous;
+        return nullSafe ? nullableOf(ty) : ty;
+    }
+
+    private integer memberValueOf(Expr id, Expr object, Ident name, Span span)
+    {
+        TypeRef? found = typeObject(object);
+        if (found != null)
+        {
+            return staticMember(id, found, name);
+        }
+        integer module = namespaceObject(object);
+        if (module >= 0)
+        {
+            return namespaceValue(id, module, name);
+        }
+        Receiver? receiver = receiverType(object, false);
+        if (receiver == null)
+        {
+            return errorTy();
+        }
+        if (isError(receiver.ty))
+        {
+            return receiver.ty;
+        }
+        // A type parameter's members are those of its bounds.
+        integer ty = boundWithMember(receiver.ty, name.name, true);
+        integer def = defOf(ty);
+        if (def >= 0)
+        {
+            FieldRef? field = findField(def, name.name);
+            if (field != null)
+            {
+                Field f = out.defs.get(field.owner).fields.get(field.index);
+                noteUse(name.span, f.span);
+                integer fieldTy = memberTy(ty, field.owner, f.ty);
+                checkAccess(field.owner, f.access, name.span, "field `" + name.name + "`");
+                if (isThisOrSuper(object))
+                {
+                    checkFieldRead(field.owner, field.index, name.span);
+                }
+                out.resolutions.put(id, fieldRes(ResKind.FIELD, field.owner, field.index));
+                return fieldTy;
+            }
+            boolean isStruct = out.defs.get(def).kind == DefKind.STRUCT;
+            if (!findMethods(def, name.name).isEmpty() || (isStruct && name.name == "toString"))
+            {
+                methodNotField(name);
+            }
+            else
+            {
+                string message = kindWord(def) + " `" + out.defs.get(def).name + "` has no field `"
+                    + name.name + "`";
+                unknownMember(message, name.span, suggest(name.name, fieldNames(def)));
+            }
+            return errorTy();
+        }
+        TyKind kind = out.types.kind(ty);
+        if (kind.tag == TyTag.ENUM)
+        {
+            if (enumMethods().find(name.name) != null)
+            {
+                methodNotField(name);
+            }
+            else
+            {
+                unknownMember(
+                    "enum `" + kind.name + "` values have no field `" + name.name + "`",
+                    name.span,
+                    null
+                );
+            }
+        }
+        else if (kind.tag == TyTag.PRIMITIVE)
+        {
+            if (primitiveMethods(kind.prim).find(name.name) != null)
+            {
+                methodNotField(name);
+            }
+            else
+            {
+                unknownMethod(kind.prim, name);
+            }
+        }
+        else if (kind.tag == TyTag.ARRAY && (name.name == "length" || name.name == "toString"))
+        {
+            methodNotField(name);
+        }
+        else if (kind.tag == TyTag.ARRAY)
+        {
+            unknownMember("arrays have no field `" + name.name + "`", name.span, null);
+        }
+        else
+        {
+            error("E0126", span, show(ty) + " has no members", "no fields or methods");
+        }
+        return errorTy();
+    }
+
+    private void methodNotField(Ident name)
+    {
+        push(
+            errorAt(
+                "E0118",
+                "`" + name.name + "` is a method, not a field",
+                name.span,
+                "methods must be called"
+            )
+                .withHelp("call it: `" + name.name + "()`")
+        );
+    }
+
+    private void unknownMember(string message, Span span, string? suggestion)
+    {
+        Diagnostic diagnostic = errorAt("E0126", message, span, "unknown name");
+        if (suggestion != null)
+        {
+            diagnostic.withHelp("did you mean `" + suggestion + "`?");
+        }
+        push(diagnostic);
+    }
+
+    /** `Type.staticField` or `Enum.CONSTANT`. */
+    private integer staticMember(Expr id, TypeRef found, Ident name)
+    {
+        if (!found.isEnum)
+        {
+            integer s = found.id;
+            integer global = findStatic(s, name.name);
+            if (global >= 0)
+            {
+                GlobalVar g = out.globals.get(global);
+                checkAccess(g.owner >= 0 ? g.owner : s, g.access, name.span, "`" + name.name + "`");
+                out.resolutions.put(id, new Resolution(ResKind.GLOBAL, global));
+                noteGlobal(global);
+                noteUse(name.span, g.span);
+                return g.ty;
+            }
+            string infoName = out.defs.get(s).name;
+            if (!findMethods(s, name.name).isEmpty())
+            {
+                methodNotField(name);
+            }
+            else if (findField(s, name.name) != null)
+            {
+                push(
+                    errorAt(
+                        "E0131",
+                        "`" + name.name + "` is not a static field",
+                        name.span,
+                        "each value has its own"
+                    )
+                        .withHelp("read it from a value of type `" + infoName + "`")
+                );
+            }
+            else
+            {
+                string message = kindWord(s) + " `" + infoName + "` has no static member `"
+                    + name.name + "`";
+                unknownMember(
+                    message,
+                    name.span,
+                    suggest(name.name, out.defs.get(s).statics.keys())
+                );
+            }
+            return errorTy();
+        }
+        EnumInfo info = out.enums.get(found.id);
+        integer ordinal = info.constants.indexOf(name.name);
+        if (ordinal >= 0)
+        {
+            out.resolutions.put(id, fieldRes(ResKind.ENUM_CONSTANT, found.id, ordinal));
+            return info.ty;
+        }
+        if (name.name == "values")
+        {
+            methodNotField(name);
+        }
+        else
+        {
+            unknownMember(
+                "enum `" + info.name + "` has no constant `" + name.name + "`",
+                name.span,
+                suggest(name.name, info.constants)
+            );
+        }
+        return errorTy();
+    }
+
+    /** `value.method(args)`, `super.method(args)`, and `Type.method(args)`. */
+    public integer methodCall(Expr callee, Expr object, Ident name, boolean nullSafe, List<Expr> args, Span span)
+    {
+        // `a?.m()` is null when `a` is, and then does not evaluate the arguments.
+        boolean previous = nullSafeReceiver;
+        nullSafeReceiver = nullSafe;
+        integer ty = methodCallOf(callee, object, name, args, span);
+        nullSafeReceiver = previous;
+        return nullSafe ? nullableOf(ty) : ty;
+    }
+
+    private List<TypeNode> explicitTypeArgs(Expr callee)
+    {
+        if (callee is MemberExpr member)
+        {
+            return member.typeArgs;
+        }
+        return new List<TypeNode>();
+    }
+
+    private integer methodCallOf(Expr callee, Expr object, Ident name, List<Expr> args, Span span)
+    {
+        TypeRef? found = typeObject(object);
+        if (found != null)
+        {
+            return staticCall(callee, found, name, args, span);
+        }
+        integer module = namespaceObject(object);
+        if (module >= 0)
+        {
+            return namespaceCall(callee, module, name, args, span);
+        }
+        Receiver? receiver = receiverType(object, true);
+        if (receiver == null)
+        {
+            checkArgs(args);
+            return errorTy();
+        }
+        // `this` and `super` are not typed elsewhere; other objects keep their own type,
+        // which `?.` must not replace with the non-null one.
+        if (!out.exprTypes.containsKey(object))
+        {
+            out.exprTypes.put(object, receiver.ty);
+        }
+        if (isError(receiver.ty))
+        {
+            checkArgs(args);
+            return receiver.ty;
+        }
+        // Every value has `toString`, `hashCode`, and `equals`; for a type parameter they
+        // are its type argument's own.
+        if (out.types.tag(receiver.ty) == TyTag.PARAM)
+        {
+            BuiltinMethod? method = valueMethods().find(name.name);
+            if (method != null)
+            {
+                return builtinCall(callee, method, name, args, span);
+            }
+        }
+        integer ty = boundWithMember(receiver.ty, name.name, false);
+        TyKind kind = out.types.kind(ty);
+        if (kind.tag == TyTag.PARAM)
+        {
+            unknownMethodMessage(
+                "type parameter `" + kind.name + "` has no method `" + name.name + "`",
+                name.span,
+                null
+            );
+            checkArgs(args);
+            return errorTy();
+        }
+        integer def = defOf(ty);
+        if (def >= 0)
+        {
+            List<integer> overloads = findMethods(def, name.name);
+            string defName = out.defs.get(def).name;
+            if (overloads.isEmpty())
+            {
+                if (out.defs.get(def).kind == DefKind.STRUCT)
+                {
+                    BuiltinMethod? method = valueMethods().find(name.name);
+                    if (method != null)
+                    {
+                        return builtinCall(callee, method, name, args, span);
+                    }
+                }
+                List<string> candidates = methodNames(def);
+                candidates.add("toString");
+                unknownMethodMessage(
+                    kindWord(def) + " `" + defName + "` has no method `" + name.name + "`",
+                    name.span,
+                    suggest(name.name, candidates)
+                );
+                checkArgs(args);
+                return errorTy();
+            }
+            List<integer> instance = new List<integer>();
+            for (integer f : overloads)
+            {
+                if (out.functions.get(f).kind == FnKind.METHOD)
+                {
+                    instance.add(f);
+                }
+            }
+            if (instance.isEmpty())
+            {
+                push(
+                    errorAt(
+                        "E0131",
+                        "`" + name.name + "` is a static method",
+                        name.span,
+                        "called on a value"
+                    )
+                        .withHelp("call it on the type: `" + defName + "." + name.name + "(...)`")
+                );
+                checkArgs(args);
+                return errorTy();
+            }
+            integer ret = overloadedCall(
+                callee,
+                name,
+                instance,
+                args,
+                span,
+                ty,
+                explicitTypeArgs(callee)
+            );
+            checkChosenAccess(callee, name);
+            if (receiver.viaSuper)
+            {
+                Resolution? chosen = out.resolutions.get(callee);
+                if (chosen != null && chosen.kind == ResKind.FUNCTION
+                    && out.functions.get(chosen.id).isAbstract)
+                {
+                    error(
+                        "E0134",
+                        name.span,
+                        "`super." + name.name + "` is abstract, so there is nothing to call",
+                        "abstract method"
+                    );
+                }
+            }
+            return ret;
+        }
+        if (kind.tag == TyTag.ENUM)
+        {
+            BuiltinMethod? method = enumMethods().find(name.name);
+            if (method != null)
+            {
+                return builtinCall(callee, method, name, args, span);
+            }
+            unknownMethodMessage(
+                "enum `" + kind.name + "` has no method `" + name.name + "`",
+                name.span,
+                suggest(name.name, enumMethods().names)
+            );
+            checkArgs(args);
+            return errorTy();
+        }
+        if (kind.tag == TyTag.PRIMITIVE)
+        {
+            BuiltinMethod? method = primitiveMethods(kind.prim).find(name.name);
+            if (method != null)
+            {
+                return builtinCall(callee, method, name, args, span);
+            }
+            unknownMethod(kind.prim, name);
+            checkArgs(args);
+            return errorTy();
+        }
+        if (kind.tag == TyTag.ARRAY)
+        {
+            MethodTable table = new MethodTable()
+                .with("length", BuiltinMethod.LENGTH)
+                .with("toString", BuiltinMethod.TO_STRING)
+                .with("hashCode", BuiltinMethod.HASH_CODE)
+                .with("equals", BuiltinMethod.EQUALS);
+            BuiltinMethod? method = table.find(name.name);
+            if (method == null)
+            {
+                unknownMethodMessage(
+                    "arrays have no method `" + name.name + "`",
+                    name.span,
+                    suggest(name.name, table.names)
+                );
+                checkArgs(args);
+                return errorTy();
+            }
+            return builtinCall(callee, method, name, args, span);
+        }
+        error("E0124", span, show(ty) + " has no methods", "no methods to call");
+        checkArgs(args);
+        return errorTy();
+    }
+
+    private void unknownMethodMessage(string message, Span span, string? suggestion)
+    {
+        Diagnostic diagnostic = errorAt("E0124", message, span, "unknown method");
+        if (suggestion != null)
+        {
+            diagnostic.withHelp("did you mean `" + suggestion + "`?");
+        }
+        push(diagnostic);
+    }
+
+    /** Reports a call to a method or constructor this code cannot see. */
+    @Override
+    public void checkChosenAccess(Expr callee, Ident name)
+    {
+        Resolution? chosen = out.resolutions.get(callee);
+        if (chosen == null || chosen.kind != ResKind.FUNCTION)
+        {
+            return;
+        }
+        FnSig sig = out.functions.get(chosen.id);
+        if (sig.owner >= 0)
+        {
+            string what = sig.kind == FnKind.CONSTRUCTOR ? "this constructor" : "method `"
+                + name.name + "`";
+            checkAccess(sig.owner, sig.access, name.span, what);
+        }
+    }
+
+    /** `Type.staticMethod(args)` and `Enum.values()`. */
+    private integer staticCall(Expr callee, TypeRef found, Ident name, List<Expr> args, Span span)
+    {
+        if (!found.isEnum)
+        {
+            integer s = found.id;
+            List<integer> overloads = findMethods(s, name.name);
+            List<integer> statics = new List<integer>();
+            for (integer f : overloads)
+            {
+                if (out.functions.get(f).kind == FnKind.STATIC)
+                {
+                    statics.add(f);
+                }
+            }
+            if (!statics.isEmpty())
+            {
+                integer ret = overloadedCall(
+                    callee,
+                    name,
+                    statics,
+                    args,
+                    span,
+                    -1,
+                    explicitTypeArgs(callee)
+                );
+                checkChosenAccess(callee, name);
+                return ret;
+            }
+            string infoName = out.defs.get(s).name;
+            if (overloads.isEmpty())
+            {
+                unknownMethodMessage(
+                    kindWord(s) + " `" + infoName + "` has no static method `" + name.name + "`",
+                    name.span,
+                    suggest(name.name, methodNames(s))
+                );
+            }
+            else
+            {
+                push(
+                    errorAt(
+                        "E0131",
+                        "`" + name.name + "` is not a static method",
+                        name.span,
+                        "called on the type itself"
+                    )
+                        .withHelp("call it on a value of type `" + infoName + "`")
+                );
+            }
+        }
+        else if (name.name == "values")
+        {
+            if (!args.isEmpty())
+            {
+                error("E0106", span, "`values` takes no arguments", "wrong number of arguments");
+                checkArgs(args);
+                return errorTy();
+            }
+            out.resolutions.put(callee, methodRes(BuiltinMethod.VALUES));
+            return out.types.array(out.enums.get(found.id).ty);
+        }
+        else
+        {
+            unknownMethodMessage(
+                "enum `" + out.enums.get(found.id).name + "` has no static method `" + name.name
+                    + "`",
+                name.span,
+                null
+            );
+        }
+        checkArgs(args);
+        return errorTy();
+    }
+
+    /** A method of a built-in type, or a generated method of a struct or enum. */
+    private integer builtinCall(Expr callee, BuiltinMethod method, Ident name, List<Expr> args, Span span)
+    {
+        integer stringTy = prim(PrimitiveKind.STRING);
+        integer integerTy = prim(PrimitiveKind.INTEGER);
+        integer booleanTy = prim(PrimitiveKind.BOOLEAN);
+        List<integer> params = new List<integer>();
+        integer ret = stringTy;
+        switch (method)
+        {
+            case TO_STRING, NAME, TRIM, TO_UPPER_CASE, TO_LOWER_CASE ->
+            {
+                ret = stringTy;
+            }
+            case LENGTH, ORDINAL, HASH_CODE ->
+            {
+                ret = integerTy;
+            }
+            case IS_EMPTY ->
+            {
+                ret = booleanTy;
+            }
+            case CONTAINS, STARTS_WITH, ENDS_WITH ->
+            {
+                params.add(stringTy);
+                ret = booleanTy;
+            }
+            case INDEX_OF ->
+            {
+                params.add(stringTy);
+                ret = integerTy;
+            }
+            case SUBSTRING ->
+            {
+                params.add(integerTy);
+                params.add(integerTy);
+                ret = stringTy;
+            }
+            case CHARS ->
+            {
+                ret = out.types.array(prim(PrimitiveKind.CHARACTER));
+            }
+            default ->
+            {
+                // The receiver's own type: `a.compareTo(b)` needs `b` of the same type.
+                integer receiver = integerTy;
+                if (callee is MemberExpr member)
+                {
+                    integer objectTy = typeOf(member.object);
+                    if (objectTy >= 0)
+                    {
+                        integer inner = innerOf(objectTy);
+                        receiver = inner >= 0 ? inner : objectTy;
+                    }
+                }
+                params.add(receiver);
+                if (method == BuiltinMethod.COMPARE_TO)
+                {
+                    ret = integerTy;
+                }
+                else if (method == BuiltinMethod.EQUALS)
+                {
+                    ret = booleanTy;
+                }
+                else if (method == BuiltinMethod.CHECKED_ADD || method == BuiltinMethod.CHECKED_SUB
+                    || method == BuiltinMethod.CHECKED_MUL)
+                {
+                    ret = nullableOf(receiver);
+                }
+                else
+                {
+                    ret = receiver;
+                }
+            }
+        }
+        if (args.size() != params.size())
+        {
+            error(
+                "E0106",
+                span,
+                "`" + name.name + "` takes " + params.size() + " argument"
+                    + (params.size() == 1 ? "" : "s") + ", but " + args.size() + " "
+                    + (args.size() == 1 ? "was" : "were") + " given",
+                "wrong number of arguments"
+            );
+            checkArgs(args);
+            return errorTy();
+        }
+        for (integer i = 0; i < args.size(); i++)
+        {
+            checkExpr(args.get(i), params.get(i));
+            coerce(args.get(i), params.get(i), "the parameter's type");
+        }
+        out.resolutions.put(callee, methodRes(method));
+        return ret;
+    }
+
+    /** `object.name = ...`; the target's type, or -1. */
+    public integer memberTarget(Expr target, Expr object, Ident name, boolean nullSafe, boolean reads)
+    {
+        Span span = target.span;
+        if (nullSafe)
+        {
+            error(
+                "E0117",
+                span,
+                "cannot assign through `?.`",
+                "check the object with `!= null` first"
+            );
+            return -1;
+        }
+        integer module = namespaceObject(object);
+        if (module >= 0)
+        {
+            integer ty = namespaceValue(target, module, name);
+            if (!isError(ty))
+            {
+                error(
+                    "E0112",
+                    span,
+                    "cannot assign to `" + name.name + "`: it is imported",
+                    "only the module that declares a variable can assign it"
+                );
+            }
+            return -1;
+        }
+        TypeRef? found = typeObject(object);
+        if (found != null)
+        {
+            integer ty = staticMember(target, found, name);
+            if (isError(ty))
+            {
+                return -1;
+            }
+            Resolution? resolution = out.resolutions.get(target);
+            if (resolution != null && resolution.kind == ResKind.GLOBAL)
+            {
+                GlobalVar g = out.globals.get(resolution.id);
+                if (g.isFinal)
+                {
+                    push(
+                        errorAt(
+                            "E0112",
+                            "cannot assign to `" + g.name + "`: it is `final`",
+                            name.span,
+                            "assigned here"
+                        )
+                            .secondary(g.span, "declared `final` here")
+                    );
+                }
+            }
+            else
+            {
+                error(
+                    "E0117",
+                    span,
+                    "cannot assign to an enum constant",
+                    "enum constants never change"
+                );
+                return -1;
+            }
+            out.exprTypes.put(target, ty);
+            return ty;
+        }
+        Receiver? receiver = receiverType(object, false);
+        if (receiver == null || isError(receiver.ty))
+        {
+            return -1;
+        }
+        integer ty = boundWithMember(receiver.ty, name.name, true);
+        integer def = defOf(ty);
+        if (def < 0 || out.defs.get(def).kind == DefKind.INTERFACE)
+        {
+            error("E0117", span, "cannot assign to this expression", show(ty) + " has no fields");
+            return -1;
+        }
+        FieldRef? field = findField(def, name.name);
+        if (field == null)
+        {
+            string message = kindWord(def) + " `" + out.defs.get(def).name + "` has no field `"
+                + name.name + "`";
+            unknownMember(message, name.span, suggest(name.name, fieldNames(def)));
+            return -1;
+        }
+        return fieldTarget(target, object, field.owner, field.index, name, reads);
+    }
+
+    /**
+     * Assignment to a field: `object.field`, or a plain `field` (on `this`) when `object` is
+     * null. Returns the field's type, or -1.
+     */
+    public integer fieldTarget(Expr target, Expr? object, integer owner, integer field, Ident name, boolean reads)
+    {
+        boolean throughThis = object == null || isThisOrSuper(object);
+        if (object == null && thisLocal(name.span, "field `" + name.name + "`") == null)
+        {
+            return -1;
+        }
+        Field f = out.defs.get(owner).fields.get(field);
+        noteUse(name.span, f.span);
+        // Through a generic object, the field's type has the object's type arguments.
+        integer receiver = object == null ? -1 : typeOf(object);
+        if (receiver < 0 && context != null)
+        {
+            receiver = out.defs.get(context!!.id).ty;
+        }
+        integer ty = f.ty;
+        if (receiver >= 0)
+        {
+            integer inner = innerOf(receiver);
+            integer r = boundWithMember(inner >= 0 ? inner : receiver, name.name, true);
+            ty = memberTy(r, owner, ty);
+        }
+        checkAccess(owner, f.access, name.span, "field `" + name.name + "`");
+        boolean inConstructor = context != null && context!!.isConstructor && context!!.id == owner;
+        PlaceProblem? problem = null;
+        if (f.isFinal && !(inConstructor && throughThis))
+        {
+            problem = new PlaceProblem("E0112", "it is a `final` field", null);
+        }
+        else
+        {
+            problem = placeProblem(object);
+        }
+        // A struct is a value: changing its field changes the variable that holds it.
+        if (object != null)
+        {
+            integer local = structRoot(object);
+            if (local >= 0)
+            {
+                noteCapture(local);
+                out.mutated.add(local);
+            }
+        }
+        if (problem != null)
+        {
+            Diagnostic diagnostic = errorAt(
+                problem.code,
+                "cannot assign to `" + name.name + "`: " + problem.reason,
+                name.span,
+                "assigned here"
+            );
+            string? note = problem.note;
+            if (note != null)
+            {
+                diagnostic.withNote(note);
+            }
+            push(diagnostic);
+        }
+        if (throughThis && inConstructor)
+        {
+            StructContext c = context!!;
+            integer pending = field < c.pendingFields.size() ? c.pendingFields.get(field) : -1;
+            if (pending >= 0)
+            {
+                if (reads)
+                {
+                    checkFieldRead(owner, field, name.span);
+                }
+                setBit(flow.assigned, pending);
+                setBit(flow.maybe, pending);
+            }
+        }
+        out.resolutions.put(target, fieldRes(ResKind.FIELD, owner, field));
+        out.exprTypes.put(target, ty);
+        return ty;
+    }
+
+    /** The local variable holding the struct value `object` is part of, as in `a.b` for `a`; or -1. */
+    private integer structRoot(Expr object)
+    {
+        integer ty = typeOf(object);
+        if (ty < 0 || isReference(ty))
+        {
+            return -1;
+        }
+        if (object is NameExpr)
+        {
+            Resolution? resolution = out.resolutions.get(object);
+            return resolution != null && resolution.kind == ResKind.LOCAL ? resolution.id : -1;
+        }
+        if (object is MemberExpr member)
+        {
+            return structRoot(member.object);
+        }
+        return -1;
+    }
+
+    private PlaceProblem? thisProblem()
+    {
+        StructContext? c = context;
+        if (c == null)
+        {
+            return null;
+        }
+        if (!isClassDef(c.id) && !c.isConstructor && c.self >= 0)
+        {
+            return new PlaceProblem(
+                "E0112",
+                "struct methods cannot change `this`",
+                METHODS_CANNOT_CHANGE_THIS
+            );
+        }
+        return null;
+    }
+
+    private PlaceProblem finalVariable(string name)
+    {
+        return new PlaceProblem(
+            "E0112",
+            "`" + name + "` is `final`",
+            "fields of a `final` struct variable cannot be assigned (Specification §13.2)"
+        );
+    }
+
+    /**
+     * Why fields of `object` (already checked) cannot change, if they cannot: a struct is a
+     * value, so a field changes only through a variable that holds it.
+     */
+    private PlaceProblem? placeProblem(Expr? object)
+    {
+        // Objects are references, so their fields change wherever the reference came from.
+        if (object != null)
+        {
+            integer t = typeOf(object);
+            if (t >= 0 && isReference(t))
+            {
+                return null;
+            }
+        }
+        if (object == null)
+        {
+            return thisProblem();
+        }
+        if (object is ThisExpr || object is SuperExpr)
+        {
+            return thisProblem();
+        }
+        if (object is NameExpr name)
+        {
+            Resolution? resolution = out.resolutions.get(object);
+            if (resolution == null)
+            {
+                return null;
+            }
+            switch (resolution.kind)
+            {
+                case LOCAL ->
+                {
+                    return out.locals.get(resolution.id).isFinal ? finalVariable(name.name.name) : null;
+                }
+                case GLOBAL ->
+                {
+                    return out.globals.get(resolution.id).isFinal ? finalVariable(name.name.name) : null;
+                }
+                case FIELD ->
+                {
+                    Field f = out.defs.get(resolution.id).fields.get(resolution.index);
+                    boolean inConstructor = context != null && context!!.isConstructor;
+                    return f.isFinal && !inConstructor ? finalVariable(name.name.name) : thisProblem();
+                }
+                default ->
+                {
+                    return null;
+                }
+            }
+        }
+        if (object is MemberExpr member)
+        {
+            Resolution? resolution = out.resolutions.get(object);
+            if (resolution == null)
+            {
+                return null;
+            }
+            if (resolution.kind == ResKind.FIELD)
+            {
+                Field f = out.defs.get(resolution.id).fields.get(resolution.index);
+                boolean inConstructor = context != null && context!!.isConstructor;
+                return f.isFinal && !inConstructor ? finalVariable(member.name.name) : placeProblem(
+                    member.object
+                );
+            }
+            if (resolution.kind == ResKind.GLOBAL)
+            {
+                return out.globals.get(resolution.id).isFinal ? finalVariable(member.name.name) : null;
+            }
+            return null;
+        }
+        // An array element is a place of its own: the array is a reference.
+        if (object is ErrorExpr || object is IndexExpr)
+        {
+            return null;
+        }
+        return new PlaceProblem(
+            "E0117",
+            "the struct here is a temporary copy, so the change would be lost",
+            "store the value in a variable, change the variable, and use that"
+        );
+    }
+
+    private void checkValues(List<FieldInit> fields)
+    {
+        for (FieldInit f : fields)
+        {
+            checkExpr(f.value, -1);
+        }
+    }
+
+    /** `Name { field: value, ... }` */
+    public integer structLiteral(StructExpr literal, Span span, integer expected)
+    {
+        QualifiedName name = literal.name;
+        List<FieldInit> fields = literal.fields;
+        TypeRef? found = null;
+        if (name.parts.size() > 1)
+        {
+            found = qualifiedType(name);
+            if (found == null)
+            {
+                checkValues(fields);
+                return errorTy();
+            }
+        }
+        else
+        {
+            found = findType(name.parts.get(0).name);
+        }
+        Ident first = name.parts.last();
+        if (found != null)
+        {
+            noteUse(first.span, typeRefSpan(found));
+        }
+        if (found == null)
+        {
+            if (typeNames.contains(first.name))
+            {
+                unsupported(first.span, "classes", "Phase 8");
+            }
+            else
+            {
+                List<string> names = new List<string>();
+                for (TypeDef d : out.defs)
+                {
+                    names.add(d.name);
+                }
+                Diagnostic diagnostic = errorAt(
+                    "E0119",
+                    "cannot find struct `" + first.name + "`",
+                    first.span,
+                    "unknown struct"
+                );
+                string? suggestion = suggest(first.name, names);
+                if (suggestion != null)
+                {
+                    diagnostic.withHelp("did you mean `" + suggestion + "`?");
+                }
+                push(diagnostic);
+            }
+            checkValues(fields);
+            return errorTy();
+        }
+        if (found.isEnum)
+        {
+            error(
+                "E0131",
+                first.span,
+                "`" + first.name + "` is an enum, not a struct",
+                "only structs are written with `{ ... }`"
+            );
+            checkValues(fields);
+            return errorTy();
+        }
+        integer s = found.id;
+        if (out.defs.get(s).kind != DefKind.STRUCT)
+        {
+            error(
+                "E0131",
+                first.span,
+                "`" + first.name + "` is a " + kindWord(s) + ", not a struct",
+                "create objects with `new " + first.name + "(...)`"
+            );
+            checkValues(fields);
+            return errorTy();
+        }
+        integer structTy = out.defs.get(s).ty;
+        // Values checked on their own, to infer the type arguments.
+        Set<Expr> checkedValues = new Set<Expr>();
+        List<integer> params = out.defs.get(s).typeParams;
+        if (!params.isEmpty() || !literal.typeArgs.isEmpty())
+        {
+            integer target = expected;
+            if (target >= 0)
+            {
+                integer inner = innerOf(target);
+                target = inner >= 0 ? inner : target;
+            }
+            if (!literal.typeArgs.isEmpty())
+            {
+                structTy = applyTypeArgs(s, literal.typeArgs, name.span);
+            }
+            else if (target >= 0 && defOf(target) == s)
+            {
+                structTy = target;
+            }
+            else
+            {
+                TypeMap inferred = new TypeMap();
+                for (FieldInit f : fields)
+                {
+                    integer ty = checkExpr(f.value, -1);
+                    checkedValues.add(f.value);
+                    integer index = out.defs.get(s).field(f.name.name);
+                    if (index >= 0)
+                    {
+                        unify(out.defs.get(s).fields.get(index).ty, ty, params, inferred);
+                    }
+                }
+                List<integer> args = new List<integer>();
+                for (integer param : params)
+                {
+                    integer t = inferred.find(param);
+                    if (t < 0)
+                    {
+                        string paramName = out.typeParams.get(param).name;
+                        push(
+                            errorAt(
+                                "E0142",
+                                "cannot infer the type arguments of `" + first.name + "`",
+                                span,
+                                "nothing here says what `" + paramName + "` is"
+                            )
+                                .withHelp("write them: `" + first.name + "<...> { ... }`")
+                        );
+                        return errorTy();
+                    }
+                    args.add(t);
+                }
+                structTy = out.types.withArgs(structTy, args);
+                boundCheckTypes.add(structTy);
+                boundCheckSpans.add(span);
+            }
+            if (isError(structTy))
+            {
+                for (FieldInit f : fields)
+                {
+                    if (!checkedValues.contains(f.value))
+                    {
+                        checkExpr(f.value, -1);
+                    }
+                }
+                return structTy;
+            }
+        }
+        TypeMap map = defMap(s, structTy);
+        TypeDef info = out.defs.get(s);
+        boolean inside = context != null && context!!.id == s;
+        if (info.hasPrivateFields() && !inside)
+        {
+            push(
+                errorAt(
+                    "E0130",
+                    "struct `" + info.name + "` has private fields",
+                    first.span,
+                    "cannot be written as a literal here"
+                )
+                    .withHelp("create it with one of its constructors or static methods")
+            );
+            checkValues(fields);
+            return structTy;
+        }
+        List<Span?> given = new List<Span?>();
+        for (integer i = 0; i < info.fields.size(); i++)
+        {
+            given.add(null);
+        }
+        for (FieldInit f : fields)
+        {
+            integer field = info.field(f.name.name);
+            if (field < 0)
+            {
+                List<string> candidates = new List<string>();
+                for (Field each : info.fields)
+                {
+                    candidates.add(each.name);
+                }
+                unknownMember(
+                    "struct `" + info.name + "` has no field `" + f.name.name + "`",
+                    f.name.span,
+                    suggest(f.name.name, candidates)
+                );
+                if (!checkedValues.contains(f.value))
+                {
+                    checkExpr(f.value, -1);
+                }
+                continue;
+            }
+            Span? firstSpan = given.get(field);
+            if (firstSpan != null)
+            {
+                push(
+                    errorAt(
+                        "E0127",
+                        "field `" + f.name.name + "` is given twice",
+                        f.name.span,
+                        "given again here"
+                    )
+                        .secondary(firstSpan, "first given here")
+                );
+                if (!checkedValues.contains(f.value))
+                {
+                    checkExpr(f.value, -1);
+                }
+                continue;
+            }
+            given.set(field, f.name.span);
+            integer ty = subst(info.fields.get(field).ty, map);
+            if (!checkedValues.contains(f.value))
+            {
+                checkExpr(f.value, ty);
+            }
+            coerce(f.value, ty, "the field's type");
+        }
+        List<string> missing = new List<string>();
+        for (integer i = 0; i < info.fields.size(); i++)
+        {
+            Field f = info.fields.get(i);
+            if (given.get(i) == null && f.init == null && !hasDefault(f.ty))
+            {
+                missing.add("`" + f.name + "`");
+            }
+        }
+        if (!missing.isEmpty())
+        {
+            push(
+                errorAt(
+                    "E0127",
+                    "missing field" + (missing.size() == 1 ? "" : "s") + " "
+                        + joinWith(missing, ", ") + " in `" + info.name + "`",
+                    span,
+                    "every field without a default must be given"
+                )
+                    .withNote(
+                        "a field's default is its initializer, or its type's default value (Specification §4.6)"
+                    )
+            );
+        }
+        return structTy;
+    }
+
+    /** `new Name(args)`, which calls a constructor. */
+    public integer newValue(NewExpr id, Span span, integer expected)
+    {
+        TypeNode ty = id.type;
+        List<Expr> args = id.args;
+        List<Decl>? members = id.body;
+        if (members != null)
+        {
+            return anonymousClass(id, ty, args, members, span);
+        }
+        integer target = resolveType(ty);
+        if (isError(target))
+        {
+            checkArgs(args);
+            return target;
+        }
+        Span typeSpan = ty.span;
+        TyKind kind = out.types.kind(target);
+        if (kind.tag != TyTag.STRUCT && kind.tag != TyTag.CLASS)
+        {
+            error(
+                "E0131",
+                typeSpan,
+                "cannot create " + show(target) + " with `new`",
+                "`new` calls a struct's constructor"
+            );
+            checkArgs(args);
+            return errorTy();
+        }
+        integer s = kind.id;
+        string name = kind.name;
+        if (out.defs.get(s).isAbstract)
+        {
+            push(
+                errorAt(
+                    "E0134",
+                    "cannot create an object of abstract class `" + name + "`",
+                    typeSpan,
+                    "abstract class"
+                )
+                    .withHelp("create one of its concrete subclasses instead")
+            );
+            checkArgs(args);
+            return errorTy();
+        }
+        List<integer> constructors = new List<integer>();
+        constructors.addAll(out.defs.get(s).constructors);
+        if (constructors.isEmpty())
+        {
+            push(
+                errorAt(
+                    "E0131",
+                    "struct `" + name + "` has no constructors",
+                    typeSpan,
+                    "nothing to call"
+                )
+                    .withHelp("create it with a struct literal: `" + name + " { ... }`")
+            );
+            checkArgs(args);
+            return errorTy();
+        }
+        Ident ident = new Ident(name, typeSpan);
+        // `new Box<>(...)`: the type arguments come from the target, or else the arguments.
+        boolean diamond = ty is NamedType named && named.args != null && named.args!!.isEmpty()
+            && !out.defs.get(s).typeParams.isEmpty();
+        if (diamond)
+        {
+            integer e = expected;
+            if (e >= 0)
+            {
+                integer inner = innerOf(e);
+                e = inner >= 0 ? inner : e;
+            }
+            if (e >= 0 && defOf(e) == s)
+            {
+                target = e;
+            }
+            else
+            {
+                inferOwner = true;
+            }
+        }
+        overloadedCall(id, ident, constructors, args, span, target, new List<TypeNode>());
+        inferOwner = false;
+        checkChosenAccess(id, ident);
+        if (diamond && defOf(target) == s && target == out.defs.get(s).ty)
+        {
+            integer count = out.defs.get(s).typeParams.size();
+            List<integer>? found = out.typeArgs.get(id);
+            if (found == null || found.size() < count)
+            {
+                return errorTy();
+            }
+            List<integer> args2 = new List<integer>();
+            for (integer i = 0; i < count; i++)
+            {
+                args2.add(found.get(i));
+            }
+            target = out.types.withArgs(target, args2);
+            boundCheckTypes.add(target);
+            boundCheckSpans.add(typeSpan);
+        }
+        return target;
+    }
+}

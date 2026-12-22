@@ -1,0 +1,765 @@
+// Classes and inheritance (Specification §11): the `Object` root, superclasses, virtual
+// methods and their vtable slots, overriding rules and `@Override`, abstract classes, and
+// constructor chaining with `this(...)` and `super(...)`.
+
+import { List, Map, Set } from "lynx:collections";
+import { Entity, EntityKind, FieldRef, StructContext, setBit } from "./check_base.lynx";
+import { GenericsChecker } from "./check_generics.lynx";
+import { OBJECT } from "./check_modules.lynx";
+import { Program } from "./program.lynx";
+import { Access, DefKind, FnKind, FnSig, TypeDef } from "./semantic.lynx";
+import { Diagnostic, Span, errorAt, spanOf } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { Annotation, Expr, FunctionDecl, Ident, Modifiers, PrimitiveKind, TypeDecl, TypeNode } from "./ast.lynx";
+
+/**
+ * Classes, inheritance, virtual methods, and constructor chaining.
+ */
+export abstract class ClassesChecker extends GenericsChecker
+{
+    public ClassesChecker(Program program)
+    {
+        super(program);
+    }
+
+    public abstract boolean isCoreAnnotation(integer id);
+    public abstract boolean hasDefault(integer ty);
+    public abstract integer pushConstructor(integer owner, List<integer> params, Span span, Access access);
+    public abstract void checkChosenAccess(Expr callee, Ident name);
+    public abstract List<integer> interfaceClosure(integer def);
+    public abstract List<integer> ancestors(integer def);
+    public abstract boolean implementsInterfaceMethod(integer def, integer f);
+    public abstract void checkOverrideMark(integer f, boolean overrides);
+
+    /**
+     * `@Override` among a declaration's annotations: `lynx:core`'s, unless the module
+     * declares or imports another annotation with that name.
+     *
+     * @return its span, or null
+     */
+    public Span? overrideAnnotation(Modifiers modifiers)
+    {
+        for (Annotation a : modifiers.annotations)
+        {
+            if (a.name.parts.size() != 1)
+            {
+                continue;
+            }
+            Ident name = a.name.parts.get(0);
+            Entity? found = topLevel(name.name);
+            boolean matches = false;
+            if (found == null)
+            {
+                matches = name.name == "Override" && core < 0;
+            }
+            else if (found.kind == EntityKind.ANNOTATION)
+            {
+                matches = name.name == "Override" && isCoreAnnotation(found.id);
+            }
+            if (matches)
+            {
+                return a.span;
+            }
+        }
+        return null;
+    }
+
+    /** `@Override` belongs on methods only. */
+    public void misplacedOverride(Modifiers modifiers, string what)
+    {
+        Span? span = overrideAnnotation(modifiers);
+        if (span != null)
+        {
+            error(
+                "E0132",
+                span,
+                "`@Override` is not allowed on " + what,
+                "it marks methods that override another method"
+            );
+        }
+    }
+
+    /** Declares `Object`, the root of every class, with `toString()`, `hashCode()`, and `equals(Object? other)`. */
+    public void declareObject(integer file)
+    {
+        Span span = spanOf(file, 0, 0);
+        integer ty = out.types.def(TyTag.CLASS, OBJECT, "Object", new List<integer>());
+        out.defs.add(new TypeDef(DefKind.CLASS, "Object", span, ty));
+        integer objectOrNull = out.types.nullable(ty);
+        string[] names = ["toString", "hashCode", "equals"];
+        integer[] returns = [prim(PrimitiveKind.STRING), prim(PrimitiveKind.INTEGER), prim(
+            PrimitiveKind.BOOLEAN
+        )];
+        for (integer slot = 0; slot < 3; slot++)
+        {
+            List<integer> params = new List<integer>();
+            if (slot == 2)
+            {
+                params.add(objectOrNull);
+            }
+            integer fid = out.functions.size();
+            FnSig sig = new FnSig(names[slot], params, returns[slot], span, FnKind.METHOD);
+            sig.owner = OBJECT;
+            sig.slot = slot;
+            sig.implicit = true;
+            out.functions.add(sig);
+            TypeDef object = out.defs.get(OBJECT);
+            List<integer> overloads = new List<integer>();
+            overloads.add(fid);
+            object.methods.put(names[slot], overloads);
+            object.vtable.add(fid);
+        }
+        integer constructor = pushConstructor(OBJECT, new List<integer>(), span, Access.PUBLIC);
+        out.functions.get(constructor).implicit = true;
+        typeNames.add("Object");
+    }
+
+    /** Classes and interfaces: values that are references to objects. */
+    public boolean isReference(integer ty)
+    {
+        TyTag tag = out.types.tag(ty);
+        return tag == TyTag.CLASS || tag == TyTag.INTERFACE;
+    }
+
+    public boolean isClassDef(integer def)
+    {
+        return out.defs.get(def).kind == DefKind.CLASS;
+    }
+
+    /** `sub` is `sup` or one of its subclasses. */
+    public boolean isSubclass(integer sub, integer sup)
+    {
+        integer current = sub;
+        while (current >= 0)
+        {
+            if (current == sup)
+            {
+                return true;
+            }
+            current = out.defs.get(current).parent;
+        }
+        return false;
+    }
+
+    /**
+     * How far `from` converts implicitly to `to` (Specification §11.4, §12.2), or -1: a
+     * class to a superclass or an interface it implements, an interface to one it extends,
+     * a struct to an interface it implements, and any reference to `Object`.
+     */
+    @Override
+    public integer upcastDistance(integer from, integer to)
+    {
+        integer distance = upcastDistanceByDef(from, to);
+        if (distance < 0)
+        {
+            return -1;
+        }
+        // Generic types are invariant: `ArrayList<string>` is a `List<string>` only.
+        if (out.types.args(to).isEmpty())
+        {
+            return distance;
+        }
+        integer fromDef = defOf(from);
+        integer toDef = defOf(to);
+        var map = defMap(fromDef, from);
+        for (integer s : out.defs.get(fromDef).supertypes)
+        {
+            if (defOf(s) == toDef)
+            {
+                return sameAfter(s, map, to) ? distance : -1;
+            }
+        }
+        return -1;
+    }
+
+    private integer upcastDistanceByDef(integer from, integer to)
+    {
+        integer farthest = 100;
+        integer fromDef = defOf(from);
+        integer toDef = defOf(to);
+        if (fromDef < 0 || toDef < 0 || fromDef == toDef)
+        {
+            return -1;
+        }
+        DefKind fromKind = out.defs.get(fromDef).kind;
+        DefKind toKind = out.defs.get(toDef).kind;
+        if (toKind == DefKind.CLASS && toDef == OBJECT && fromKind != DefKind.STRUCT)
+        {
+            return farthest;
+        }
+        if (toKind == DefKind.CLASS && fromKind == DefKind.CLASS)
+        {
+            integer current = out.defs.get(fromDef).parent;
+            integer distance = 1;
+            while (current >= 0)
+            {
+                if (current == toDef)
+                {
+                    return distance;
+                }
+                distance = distance >= 255 ? 255 : distance + 1;
+                current = out.defs.get(current).parent;
+            }
+            return -1;
+        }
+        if (toKind == DefKind.INTERFACE)
+        {
+            integer index = interfaceClosure(fromDef).indexOf(toDef);
+            return index < 0 ? -1 : (index >= 254 ? 255 : index + 1);
+        }
+        return -1;
+    }
+
+    /** A field by name, searching superclasses. */
+    @Override
+    public FieldRef? findField(integer def, string name)
+    {
+        integer current = def;
+        while (current >= 0)
+        {
+            integer field = out.defs.get(current).field(name);
+            if (field >= 0)
+            {
+                return new FieldRef(current, field);
+            }
+            current = out.defs.get(current).parent;
+        }
+        return null;
+    }
+
+    /** A static field by name, searching superclasses and interfaces, or -1. */
+    public integer findStatic(integer def, string name)
+    {
+        for (integer d : ancestors(def))
+        {
+            integer? global = out.defs.get(d).statics.get(name);
+            if (global != null)
+            {
+                return global;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Methods named `name`, searching superclasses, then interfaces. A method hides one
+     * further up with the same parameters, which it overrides or implements.
+     */
+    @Override
+    public List<integer> findMethods(integer def, string name)
+    {
+        List<integer> found = new List<integer>();
+        for (integer d : ancestors(def))
+        {
+            List<integer>? overloads = out.defs.get(d).methods.get(name);
+            if (overloads == null)
+            {
+                continue;
+            }
+            for (integer f : overloads)
+            {
+                List<integer> params = out.functions.get(f).params;
+                boolean hidden = false;
+                for (integer g : found)
+                {
+                    if (sameTypes(out.functions.get(g).params, params))
+                    {
+                        hidden = true;
+                        break;
+                    }
+                }
+                if (!hidden)
+                {
+                    found.add(f);
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Resolves `extends` for every class and returns the classes ordered superclasses
+     * first. Classes without `extends` extend `Object`.
+     */
+    public List<integer> resolveParents(List<TypeDecl> decls, List<integer> ids)
+    {
+        integer objectTy = out.defs.get(OBJECT).ty;
+        for (integer i = 0; i < decls.size(); i++)
+        {
+            TypeDecl decl = decls.get(i);
+            integer id = ids.get(i);
+            enterDef(id);
+            integer parentTy = objectTy;
+            integer parent = OBJECT;
+            if (!decl.extendsTypes.isEmpty())
+            {
+                TypeNode written = decl.extendsTypes.get(0);
+                integer ty = resolveType(written);
+                parentTy = ty;
+                TyKind kind = out.types.kind(ty);
+                if (kind.tag == TyTag.CLASS)
+                {
+                    if (out.defs.get(kind.id).isFinal)
+                    {
+                        push(
+                            errorAt(
+                                "E0135",
+                                "cannot extend `" + kind.name + "`: it is a `final` class",
+                                written.span,
+                                "final classes cannot be extended"
+                            )
+                                .secondary(out.defs.get(kind.id).span, "declared `final` here")
+                        );
+                    }
+                    parent = kind.id;
+                }
+                else if (kind.tag != TyTag.ERROR)
+                {
+                    string help = kind.tag == TyTag.INTERFACE ? "a class implements interfaces with `implements`" : "a class can only extend another class";
+                    push(
+                        errorAt(
+                            "E0135",
+                            "cannot extend " + show(ty) + ": it is not a class",
+                            written.span,
+                            "not a class"
+                        )
+                            .withHelp(help)
+                    );
+                }
+            }
+            if (parent == OBJECT)
+            {
+                parentTy = objectTy;
+            }
+            out.defs.get(id).parent = parent;
+            out.defs.get(id).parentTy = parentTy;
+        }
+        clearTypeScope();
+        // A class that extends itself, directly or not, is reported and cut loose.
+        for (integer id : ids)
+        {
+            integer current = out.defs.get(id).parent;
+            for (integer step = 0; step <= ids.size(); step++)
+            {
+                if (current < 0)
+                {
+                    break;
+                }
+                if (current == id)
+                {
+                    TypeDef info = out.defs.get(id);
+                    error(
+                        "E0135",
+                        info.span,
+                        "class `" + info.name + "` extends itself",
+                        "the class hierarchy has a cycle here"
+                    );
+                    info.parent = OBJECT;
+                    info.parentTy = objectTy;
+                    break;
+                }
+                current = out.defs.get(current).parent;
+            }
+        }
+        List<integer> order = new List<integer>();
+        Set<integer> done = new Set<integer>();
+        done.add(OBJECT);
+        for (integer id : ids)
+        {
+            List<integer> chain = new List<integer>();
+            integer current = id;
+            while (current >= 0 && !done.contains(current))
+            {
+                chain.add(current);
+                current = out.defs.get(current).parent;
+            }
+            for (integer k = chain.size() - 1; k >= 0; k--)
+            {
+                done.add(chain.get(k));
+                order.add(chain.get(k));
+            }
+        }
+        return order;
+    }
+
+    /** Abstract methods (Specification §11.4) have no body and live in abstract classes. */
+    public void checkAbstractMethod(FunctionDecl method, integer owner, boolean modsStatic, boolean modsPrivate, boolean modsFinal)
+    {
+        TypeDef info = out.defs.get(owner);
+        string name = method.name.name;
+        if (method.body != null)
+        {
+            error(
+                "E0134",
+                method.body!!.span,
+                "abstract method `" + name + "` cannot have a body",
+                "remove the body, or remove `abstract`"
+            );
+        }
+        if (!info.isAbstract)
+        {
+            push(
+                errorAt(
+                    "E0134",
+                    "`" + name + "` is abstract, so class `" + info.name
+                        + "` must be declared `abstract`",
+                    method.name.span,
+                    "abstract method"
+                )
+                    .withHelp("write `abstract class " + info.name + "`")
+            );
+        }
+        boolean[] bad = [modsStatic, modsPrivate, modsFinal];
+        string[] words = ["static", "private", "final"];
+        for (integer i = 0; i < 3; i++)
+        {
+            if (bad[i])
+            {
+                error(
+                    "E0134",
+                    method.name.span,
+                    "an abstract method cannot be `" + words[i] + "`",
+                    "it must be overridden by subclasses"
+                );
+            }
+        }
+    }
+
+    /** The methods of a definition in declaration order. */
+    public List<integer> ownMethodsSorted(integer id)
+    {
+        List<integer> own = out.defs.get(id).allMethods();
+        sortIntegers(own);
+        return own;
+    }
+
+    /** Builds the vtable of a class from its superclass's, checking each override. */
+    public void buildVtable(integer id)
+    {
+        integer parent = out.defs.get(id).parent;
+        List<integer> vtable = new List<integer>();
+        if (parent >= 0)
+        {
+            vtable.addAll(out.defs.get(parent).vtable);
+        }
+        for (integer f : ownMethodsSorted(id))
+        {
+            FnSig sig = out.functions.get(f);
+            string name = sig.name;
+            Span span = sig.span;
+            Span? mark = overrideMarks.get(f);
+            integer overridden = -1;
+            for (integer slot = 0; slot < vtable.size(); slot++)
+            {
+                integer g = vtable.get(slot);
+                if (out.functions.get(g).name == name && sameTypes(paramsIn(id, g), sig.params))
+                {
+                    overridden = slot;
+                    break;
+                }
+            }
+            if (sig.kind == FnKind.STATIC)
+            {
+                if (mark != null)
+                {
+                    error(
+                        "E0132",
+                        mark,
+                        "`@Override` is not allowed on a static method",
+                        "static methods are not inherited by objects"
+                    );
+                }
+                continue;
+            }
+            if (!sig.typeParams.isEmpty())
+            {
+                // A generic method is copied for each set of type arguments, so it has no
+                // vtable slot and cannot override or be overridden: calls are direct.
+                if (overridden >= 0)
+                {
+                    Span baseSpan = out.functions.get(vtable.get(overridden)).span;
+                    push(
+                        errorAt(
+                            "E0141",
+                            "generic method `" + name + "` cannot override",
+                            span,
+                            "has type parameters"
+                        )
+                            .secondary(baseSpan, "the method it would override")
+                    );
+                }
+                if (sig.isAbstract)
+                {
+                    error(
+                        "E0141",
+                        span,
+                        "an abstract method cannot have type parameters",
+                        "generic methods need a body"
+                    );
+                }
+                checkOverrideMark(f, false);
+                continue;
+            }
+            if (overridden < 0)
+            {
+                boolean doesImplement = implementsInterfaceMethod(id, f);
+                checkOverrideMark(f, doesImplement);
+                if (sig.access != Access.PRIVATE)
+                {
+                    sig.slot = vtable.size();
+                    vtable.add(f);
+                }
+                continue;
+            }
+            integer base = vtable.get(overridden);
+            FnSig baseSig = out.functions.get(base);
+            string ownerName = baseSig.owner >= 0 ? out.defs.get(baseSig.owner).name : "";
+            Span baseSpan = baseSig.span;
+            integer baseRet = returnIn(id, base);
+            integer ret = sig.ret;
+            if (baseSig.isFinal)
+            {
+                overrideProblem(
+                    span,
+                    baseSpan,
+                    "cannot override `" + ownerName + "." + name + "`: it is `final`",
+                    "overrides a final method"
+                );
+            }
+            if (ret != baseRet && !isError(ret) && !isError(baseRet))
+            {
+                overrideProblem(
+                    span,
+                    baseSpan,
+                    "`" + name + "` must return " + show(baseRet) + " like the method it overrides",
+                    "different return type"
+                );
+            }
+            if (sig.access.ordinal() < baseSig.access.ordinal())
+            {
+                overrideProblem(
+                    span,
+                    baseSpan,
+                    "`" + name + "` cannot be less visible than `" + ownerName + "." + name + "`",
+                    "weaker access"
+                );
+            }
+            if (mark == null)
+            {
+                push(
+                    errorAt(
+                        "E0132",
+                        "`" + name + "` overrides `" + ownerName + "." + name
+                            + "` without `@Override`",
+                        span,
+                        "add `@Override` before this method"
+                    )
+                        .withNote(
+                            "`@Override` is required on every overriding method (Specification §11.4)"
+                        )
+                );
+            }
+            sig.slot = overridden;
+            vtable.set(overridden, f);
+        }
+        TypeDef info = out.defs.get(id);
+        if (!info.isAbstract)
+        {
+            List<string> missing = new List<string>();
+            for (integer f : vtable)
+            {
+                FnSig sig = out.functions.get(f);
+                // Abstract methods of this class itself were reported where they are declared.
+                if (sig.isAbstract && sig.owner != id)
+                {
+                    string owner = sig.owner >= 0 ? out.defs.get(sig.owner).name : "";
+                    missing.add("`" + owner + "." + sig.name + "`");
+                }
+            }
+            if (!missing.isEmpty())
+            {
+                push(
+                    errorAt(
+                        "E0134",
+                        "class `" + info.name + "` does not implement " + joinWith(missing, ", "),
+                        info.span,
+                        "missing implementations"
+                    )
+                        .withHelp("implement them, or declare `abstract class " + info.name + "`")
+                );
+            }
+        }
+        info.vtable = vtable;
+    }
+
+    private void overrideProblem(Span span, Span baseSpan, string message, string label)
+    {
+        push(errorAt("E0133", message, span, label).secondary(baseSpan, "the overridden method"));
+    }
+
+    /** The superclass constructor a constructor calls implicitly: one without parameters. */
+    public void implicitSuper(integer owner, Span span)
+    {
+        integer parent = out.defs.get(owner).parent;
+        if (parent < 0)
+        {
+            return;
+        }
+        string parentName = out.defs.get(parent).name;
+        for (integer constructor : out.defs.get(parent).constructors)
+        {
+            if (out.functions.get(constructor).params.isEmpty())
+            {
+                if (out.functions.get(constructor).access == Access.PRIVATE)
+                {
+                    error(
+                        "E0130",
+                        span,
+                        "the constructor `" + parentName + "()` is private",
+                        "called implicitly here"
+                    );
+                }
+                return;
+            }
+        }
+        push(
+            errorAt(
+                "E0131",
+                "`" + parentName + "` has no constructor without parameters",
+                span,
+                "a constructor here calls `super()` implicitly"
+            )
+                .withHelp("call one of its constructors with `super(...)` as the first statement")
+        );
+    }
+
+    /**
+     * A class without constructors gets one that takes nothing; that needs every field to
+     * have a value (Specification §11.3).
+     */
+    public void checkImplicitConstructor(integer id)
+    {
+        TypeDef info = out.defs.get(id);
+        if (info.constructors.isEmpty())
+        {
+            return;
+        }
+        integer constructor = info.constructors.get(0);
+        if (!out.functions.get(constructor).implicit || id == OBJECT)
+        {
+            return;
+        }
+        List<string> missing = new List<string>();
+        for (var field : info.fields)
+        {
+            if (field.init == null && !hasDefault(field.ty))
+            {
+                missing.add("`" + field.name + "`");
+            }
+        }
+        if (!missing.isEmpty())
+        {
+            push(
+                errorAt(
+                    "E0131",
+                    "class `" + info.name + "` needs a constructor",
+                    info.span,
+                    joinWith(missing, ", ") + " " + (missing.size() == 1 ? "has" : "have")
+                        + " no default value"
+                )
+                    .withHelp(
+                        "give the fields initializers, or declare a constructor that assigns them"
+                    )
+            );
+        }
+        implicitSuper(id, info.span);
+    }
+
+    /** `this(...)` or `super(...)`, allowed only as the first statement of a constructor. */
+    public integer constructorCall(Expr callee, boolean isSuper, List<Expr> args, Span span)
+    {
+        integer voidTy = prim(PrimitiveKind.VOID);
+        string word = isSuper ? "super" : "this";
+        StructContext? context = this.context;
+        boolean allowed = context != null && context.isConstructor
+            && context.constructorCall == callee && isClassDef(context.id);
+        if (!allowed)
+        {
+            push(
+                errorAt(
+                    "E0131",
+                    "`" + word + "(...)` must be the first statement of a class constructor",
+                    span,
+                    "not allowed here"
+                )
+            );
+            checkArgs(args);
+            return voidTy;
+        }
+        integer owner = context!!.id;
+        integer target = isSuper ? out.defs.get(owner).parent : owner;
+        List<integer> constructors = new List<integer>();
+        constructors.addAll(out.defs.get(target).constructors);
+        Ident ident = new Ident(word, callee.span);
+        integer receiver = isSuper ? out.defs.get(owner).parentTy : out.defs.get(owner).ty;
+        overloadedCall(callee, ident, constructors, args, span, receiver, new List<TypeNode>());
+        checkChosenAccess(callee, ident);
+        if (!isSuper && this.context != null)
+        {
+            // The other constructor assigns every field.
+            for (integer local : this.context!!.pendingFields)
+            {
+                if (local >= 0)
+                {
+                    setBit(flow.assigned, local);
+                    setBit(flow.maybe, local);
+                }
+            }
+        }
+        return voidTy;
+    }
+}
+
+/** Whether two lists of types are equal. */
+export boolean sameTypes(List<integer> a, List<integer> b)
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+    for (integer i = 0; i < a.size(); i++)
+    {
+        if (a.get(i) != b.get(i))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+/** Sorts numbers in place, smallest first. */
+export void sortIntegers(List<integer> list)
+{
+    for (integer i = 1; i < list.size(); i++)
+    {
+        integer moving = list.get(i);
+        integer j = i;
+        while (j > 0 && list.get(j - 1) > moving)
+        {
+            list.set(j, list.get(j - 1));
+            j--;
+        }
+        list.set(j, moving);
+    }
+}
+
+/** Texts joined with a separator. */
+export string joinWith(List<string> parts, string separator)
+{
+    string out = "";
+    for (integer i = 0; i < parts.size(); i++)
+    {
+        out = out + (i > 0 ? separator : "") + parts.get(i);
+    }
+    return out;
+}

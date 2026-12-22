@@ -1,0 +1,561 @@
+// What the semantic checker learns about a program: its functions, variables, types, and
+// the type of every expression, with the diagnostics it reports.
+
+import { List, Map, Set } from "lynx:collections";
+import { Const } from "./consts.lynx";
+import { Diagnostic, Span } from "./token.lynx";
+import { Types, isIntegerPrim, isNumericPrim } from "./types.lynx";
+import { Expr, PrimitiveKind, TypeNode } from "./ast.lynx";
+
+/** Built-in functions from the prelude (Specification §5.3). */
+export enum Intrinsic
+{
+    PRINT,
+    PRINTLN,
+    /** `printError(text)`: a line on standard error. `lynx:core` only. */
+    PRINT_ERROR,
+    /** `typeName(object)`: the name of an object's class. `lynx:core` only. */
+    TYPE_NAME,
+    /** `stackTrace()`: the running functions, innermost first. `lynx:core` only. */
+    STACK_TRACE,
+    /** `uncheckedValue(value)`: a `T?` as a `T`, without a null check. Standard library only. */
+    UNCHECKED_VALUE
+}
+
+/** Methods of the built-in types (Specification §4.3, §4.5). */
+export enum BuiltinMethod
+{
+    TO_STRING,
+    LENGTH,
+    IS_EMPTY,
+    TRIM,
+    TO_UPPER_CASE,
+    TO_LOWER_CASE,
+    CONTAINS,
+    STARTS_WITH,
+    ENDS_WITH,
+    INDEX_OF,
+    SUBSTRING,
+    NAME,
+    ORDINAL,
+    VALUES,
+    COMPARE_TO,
+    HASH_CODE,
+    EQUALS,
+    CHARS,
+    WRAPPING_ADD,
+    WRAPPING_SUB,
+    WRAPPING_MUL,
+    CHECKED_ADD,
+    CHECKED_SUB,
+    CHECKED_MUL,
+    SATURATING_ADD,
+    SATURATING_SUB,
+    SATURATING_MUL
+}
+
+/** What a name expression refers to. */
+export enum ResKind
+{
+    LOCAL,
+    GLOBAL,
+    FUNCTION,
+    INTRINSIC,
+    /** A method of a built-in type, or a generated one of a struct or enum. */
+    METHOD,
+    /** A field: `id` is its definition, `index` its number there. */
+    FIELD,
+    /** An enum constant: `id` is the enum, `index` the ordinal. */
+    ENUM_CONSTANT
+}
+
+export class Resolution
+{
+    public ResKind kind;
+    public integer id;
+    public integer index = 0;
+    public Intrinsic intrinsic = Intrinsic.PRINT;
+    public BuiltinMethod method = BuiltinMethod.TO_STRING;
+
+    public Resolution(ResKind kind, integer id)
+    {
+        this.kind = kind;
+        this.id = id;
+    }
+}
+
+export Resolution intrinsicRes(Intrinsic intrinsic)
+{
+    Resolution r = new Resolution(ResKind.INTRINSIC, -1);
+    r.intrinsic = intrinsic;
+    return r;
+}
+
+export Resolution methodRes(BuiltinMethod method)
+{
+    Resolution r = new Resolution(ResKind.METHOD, -1);
+    r.method = method;
+    return r;
+}
+
+export Resolution fieldRes(ResKind kind, integer id, integer index)
+{
+    Resolution r = new Resolution(kind, id);
+    r.index = index;
+    return r;
+}
+
+/** Who can use a member (Specification §11.2), from least to most visible. */
+export enum Access
+{
+    PRIVATE,
+    PROTECTED,
+    PUBLIC
+}
+
+export enum DefKind
+{
+    STRUCT,
+    CLASS,
+    INTERFACE
+}
+
+export enum FnKind
+{
+    /** A top-level function. */
+    FUNCTION,
+    /** A method; it receives `this` as a hidden first parameter. */
+    METHOD,
+    /** A `static` method. */
+    STATIC,
+    /** A constructor; it returns the new value. */
+    CONSTRUCTOR
+}
+
+/** A function, method, or constructor. */
+export class FnSig
+{
+    public string name;
+    public List<integer> params;
+    /** The struct or class itself for constructors. */
+    public integer ret;
+    /** The declared name, which identifies the declaration. */
+    public Span span;
+    public FnKind kind;
+    /** The struct, class, or interface of a method or constructor, or -1. */
+    public integer owner = -1;
+    public Access access = Access.PUBLIC;
+    /** The local that holds `this`, once the body is checked, or -1. */
+    public integer self = -1;
+    public boolean isAbstract = false;
+    public boolean isAsync = false;
+    public boolean isFinal = false;
+    /** The vtable slot of a virtual method, or -1. */
+    public integer slot = -1;
+    /** Written by the compiler: `Object`'s methods and implicit constructors. */
+    public boolean implicit = false;
+    /** The function's own type parameters; a method also has its owner's. */
+    public List<integer> typeParams = new List<integer>();
+
+    public FnSig(string name, List<integer> params, integer ret, Span span, FnKind kind)
+    {
+        this.name = name;
+        this.params = params;
+        this.ret = ret;
+        this.span = span;
+        this.kind = kind;
+    }
+}
+
+/** A type parameter of a generic declaration. */
+export class TypeParamDef
+{
+    public string name;
+    public Span span;
+    /** What the type argument must extend or implement (Specification §15.2). */
+    public List<integer> bounds = new List<integer>();
+
+    public TypeParamDef(string name, Span span)
+    {
+        this.name = name;
+        this.span = span;
+    }
+}
+
+/** A top-level variable, or a static field. */
+export class GlobalVar
+{
+    /** `Counter.count` for static fields. */
+    public string name;
+    public integer ty;
+    public boolean isFinal;
+    public Span span;
+    public Const? constant = null;
+    public Expr? init;
+    /** The struct or class of a static field, or -1. */
+    public integer owner = -1;
+    public Access access = Access.PUBLIC;
+
+    public GlobalVar(string name, integer ty, boolean isFinal, Span span, Expr? init)
+    {
+        this.name = name;
+        this.ty = ty;
+        this.isFinal = isFinal;
+        this.span = span;
+        this.init = init;
+    }
+}
+
+/** An instance field. */
+export class Field
+{
+    public string name;
+    public integer ty;
+    public Span span;
+    public Access access;
+    public boolean isFinal;
+    /** The initializer, evaluated for each new value that does not set the field. */
+    public Expr? init;
+
+    public Field(string name, integer ty, Span span, Access access, boolean isFinal, Expr? init)
+    {
+        this.name = name;
+        this.ty = ty;
+        this.span = span;
+        this.access = access;
+        this.isFinal = isFinal;
+        this.init = init;
+    }
+}
+
+/** A struct, class, or interface. */
+export class TypeDef
+{
+    public DefKind kind;
+    public string name;
+    public Span span;
+    public integer ty;
+    /** The superclass of a class (`Object` for classes without `extends`), or -1. */
+    public integer parent = -1;
+    /** The superclass with its type arguments, or -1. */
+    public integer parentTy = -1;
+    /** The interfaces with their type arguments. */
+    public List<integer> interfaceTys = new List<integer>();
+    /** Interfaces a class or struct implements, or an interface extends. */
+    public List<integer> interfaces = new List<integer>();
+    public boolean isAbstract = false;
+    public boolean isFinal = false;
+    /** Instance fields declared here, in declaration order. */
+    public List<Field> fields = new List<Field>();
+    /** Instance and static methods by name, with their overloads. */
+    public Map<string, List<integer>> methods = new Map<string, List<integer>>();
+    public List<integer> constructors = new List<integer>();
+    public Map<string, integer> statics = new Map<string, integer>();
+    /** A declared `string toString()`, or -1. */
+    public integer toStringFn = -1;
+    /** A class's virtual methods by slot; for an interface, its own instance methods. */
+    public List<integer> vtable = new List<integer>();
+    /** Each interface implemented, with the method for each of its slots (-1 for none). */
+    public List<integer> itableInterfaces = new List<integer>();
+    public List<List<integer>> itableMethods = new List<List<integer>>();
+    /** For a closure class: the enclosing locals it uses. */
+    public List<integer> captures = new List<integer>();
+    /** Type parameters. Closure classes have those of the code around them. */
+    public List<integer> typeParams = new List<integer>();
+    /** Every superclass and interface, directly or not, in this definition's own type parameters. */
+    public List<integer> supertypes = new List<integer>();
+
+    public TypeDef(DefKind kind, string name, Span span, integer ty)
+    {
+        this.kind = kind;
+        this.name = name;
+        this.span = span;
+        this.ty = ty;
+    }
+
+    /** The index of a field declared here, or -1. */
+    public integer field(string name)
+    {
+        for (integer i = 0; i < fields.size(); i++)
+        {
+            if (fields.get(i).name == name)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public boolean hasPrivateFields()
+    {
+        for (Field f : fields)
+        {
+            if (f.access != Access.PUBLIC)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The direct superclass and interfaces, with type arguments. */
+    public List<integer> parentTypes()
+    {
+        List<integer> out = new List<integer>();
+        if (parentTy >= 0)
+        {
+            out.add(parentTy);
+        }
+        out.addAll(interfaceTys);
+        return out;
+    }
+
+    /** Every method, in the order the names were declared, then by overload. */
+    public List<integer> allMethods()
+    {
+        List<integer> out = new List<integer>();
+        for (List<integer> overloads : methods.values())
+        {
+            out.addAll(overloads);
+        }
+        return out;
+    }
+}
+
+export class EnumInfo
+{
+    public string name;
+    public Span span;
+    public integer ty;
+    public List<string> constants;
+
+    public EnumInfo(string name, Span span, integer ty, List<string> constants)
+    {
+        this.name = name;
+        this.span = span;
+        this.ty = ty;
+        this.constants = constants;
+    }
+}
+
+/** A local variable or parameter. */
+export class Local
+{
+    public string name;
+    public integer ty;
+    public boolean isFinal;
+    public boolean isParam;
+    public Span span;
+    public Const? constant = null;
+    /** Loop nesting where the variable was declared. */
+    public integer loopDepth;
+
+    public Local(string name, integer ty, boolean isFinal, boolean isParam, Span span, integer loopDepth)
+    {
+        this.name = name;
+        this.ty = ty;
+        this.isFinal = isFinal;
+        this.isParam = isParam;
+        this.span = span;
+        this.loopDepth = loopDepth;
+    }
+}
+
+/** An element of an `annotation` declaration. */
+export class ElementInfo
+{
+    public string name;
+    public integer ty;
+    public Span span;
+    public Expr? defaultValue;
+
+    public ElementInfo(string name, integer ty, Span span, Expr? defaultValue)
+    {
+        this.name = name;
+        this.ty = ty;
+        this.span = span;
+        this.defaultValue = defaultValue;
+    }
+}
+
+/** An `annotation` declaration (Specification §22.2). */
+export class AnnotationInfo
+{
+    public string name;
+    public Span span;
+    public List<ElementInfo> elements = new List<ElementInfo>();
+    /** The kinds of declaration it may be used on, from `@Target`; null for all. */
+    public List<string>? targets = null;
+    /** `SOURCE` or `METADATA`, from `@Retention`. */
+    public string retention = "METADATA";
+
+    public AnnotationInfo(string name, Span span)
+    {
+        this.name = name;
+        this.span = span;
+    }
+}
+
+/** One annotation on one declaration. */
+export class Applied
+{
+    public integer annotationId;
+    public Span span;
+    public List<string> names = new List<string>();
+    public List<Const?> values = new List<Const?>();
+
+    public Applied(integer annotationId, Span span)
+    {
+        this.annotationId = annotationId;
+        this.span = span;
+    }
+}
+
+/**
+ * Everything the checker learned about a program.
+ */
+export class Checked
+{
+    public Types types = new Types();
+    public List<TypeParamDef> typeParams = new List<TypeParamDef>();
+    public List<AnnotationInfo> annotations = new List<AnnotationInfo>();
+    /** The annotations on each declaration, by the declaration's name. */
+    public Map<Span, List<Applied>> applied = new Map<Span, List<Applied>>();
+    /** Functions and methods marked `@Test`. */
+    public List<integer> tests = new List<integer>();
+    /** The type arguments of each generic call and `new`. */
+    public Map<Expr, List<integer>> typeArgs = new Map<Expr, List<integer>>();
+    /** The class each lambda and anonymous class expression creates an object of. */
+    public Map<Expr, integer> closures = new Map<Expr, integer>();
+    public Set<integer> captured = new Set<integer>();
+    public Set<integer> mutated = new Set<integer>();
+    public Map<TypeNode, integer> resolvedTypes = new Map<TypeNode, integer>();
+    public List<integer> initOrder = new List<integer>();
+    public Map<Expr, integer> exprTypes = new Map<Expr, integer>();
+    /** Implicit conversions: the expression's value is converted to this type. */
+    public Map<Expr, integer> coercions = new Map<Expr, integer>();
+    public Map<Expr, Resolution> resolutions = new Map<Expr, Resolution>();
+    public List<FnSig> functions = new List<FnSig>();
+    public List<GlobalVar> globals = new List<GlobalVar>();
+    public List<Local> locals = new List<Local>();
+    public List<TypeDef> defs = new List<TypeDef>();
+    public List<EnumInfo> enums = new List<EnumInfo>();
+    public List<Diagnostic> diagnostics = new List<Diagnostic>();
+
+    public Checked()
+    {
+    }
+
+    public boolean hasErrors()
+    {
+        for (Diagnostic d : diagnostics)
+        {
+            if (d.isError())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+/**
+ * Built-in methods by name.
+ */
+export class MethodTable
+{
+    public List<string> names = new List<string>();
+    public List<BuiltinMethod> methods = new List<BuiltinMethod>();
+
+    public MethodTable()
+    {
+    }
+
+    public MethodTable with(string name, BuiltinMethod method)
+    {
+        names.add(name);
+        methods.add(method);
+        return this;
+    }
+
+    /** The method called `name`, or null. */
+    public BuiltinMethod? find(string name)
+    {
+        integer i = names.indexOf(name);
+        return i < 0 ? null : methods.get(i);
+    }
+}
+
+/** The methods of every enum value. */
+export MethodTable enumMethods()
+{
+    return new MethodTable()
+        .with("toString", BuiltinMethod.TO_STRING)
+        .with("name", BuiltinMethod.NAME)
+        .with("ordinal", BuiltinMethod.ORDINAL)
+        .with("hashCode", BuiltinMethod.HASH_CODE)
+        .with("equals", BuiltinMethod.EQUALS);
+}
+
+/** What every value that is not an object has. */
+export MethodTable valueMethods()
+{
+    return new MethodTable()
+        .with("toString", BuiltinMethod.TO_STRING)
+        .with("hashCode", BuiltinMethod.HASH_CODE)
+        .with("equals", BuiltinMethod.EQUALS);
+}
+
+/** The methods of a primitive type. */
+export MethodTable primitiveMethods(PrimitiveKind p)
+{
+    if (p == PrimitiveKind.VOID)
+    {
+        return new MethodTable();
+    }
+    if (p == PrimitiveKind.STRING)
+    {
+        return new MethodTable()
+            .with("hashCode", BuiltinMethod.HASH_CODE)
+            .with("equals", BuiltinMethod.EQUALS)
+            .with("chars", BuiltinMethod.CHARS)
+            .with("compareTo", BuiltinMethod.COMPARE_TO)
+            .with("toString", BuiltinMethod.TO_STRING)
+            .with("length", BuiltinMethod.LENGTH)
+            .with("isEmpty", BuiltinMethod.IS_EMPTY)
+            .with("trim", BuiltinMethod.TRIM)
+            .with("toUpperCase", BuiltinMethod.TO_UPPER_CASE)
+            .with("toLowerCase", BuiltinMethod.TO_LOWER_CASE)
+            .with("contains", BuiltinMethod.CONTAINS)
+            .with("startsWith", BuiltinMethod.STARTS_WITH)
+            .with("endsWith", BuiltinMethod.ENDS_WITH)
+            .with("indexOf", BuiltinMethod.INDEX_OF)
+            .with("substring", BuiltinMethod.SUBSTRING);
+    }
+    if (isIntegerPrim(p))
+    {
+        return new MethodTable()
+            .with("toString", BuiltinMethod.TO_STRING)
+            .with("hashCode", BuiltinMethod.HASH_CODE)
+            .with("equals", BuiltinMethod.EQUALS)
+            .with("compareTo", BuiltinMethod.COMPARE_TO)
+            .with("wrappingAdd", BuiltinMethod.WRAPPING_ADD)
+            .with("wrappingSub", BuiltinMethod.WRAPPING_SUB)
+            .with("wrappingMul", BuiltinMethod.WRAPPING_MUL)
+            .with("checkedAdd", BuiltinMethod.CHECKED_ADD)
+            .with("checkedSub", BuiltinMethod.CHECKED_SUB)
+            .with("checkedMul", BuiltinMethod.CHECKED_MUL)
+            .with("saturatingAdd", BuiltinMethod.SATURATING_ADD)
+            .with("saturatingSub", BuiltinMethod.SATURATING_SUB)
+            .with("saturatingMul", BuiltinMethod.SATURATING_MUL);
+    }
+    if (isNumericPrim(p) || p == PrimitiveKind.CHARACTER)
+    {
+        return new MethodTable()
+            .with("toString", BuiltinMethod.TO_STRING)
+            .with("hashCode", BuiltinMethod.HASH_CODE)
+            .with("equals", BuiltinMethod.EQUALS)
+            .with("compareTo", BuiltinMethod.COMPARE_TO);
+    }
+    return valueMethods();
+}

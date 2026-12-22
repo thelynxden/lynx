@@ -1,0 +1,201 @@
+// A program: the syntax trees of all its files, parsed one at a time so that a loader can
+// read each file's imports before loading the files they name.
+
+import { List, Map } from "lynx:collections";
+import { Doc, parseDoc } from "./doc.lynx";
+import { Parsed, parse } from "./parser.lynx";
+import { Diagnostic, Span } from "./token.lynx";
+import { Import, Item } from "./ast.lynx";
+
+/**
+ * One file of a program: one module (Specification §19.1).
+ */
+export class Unit
+{
+    public integer file;
+    public List<Import> imports;
+    /** Its items are `Program.items` from `itemStart` up to `itemEnd`. */
+    public integer itemStart;
+    public integer itemEnd;
+
+    public Unit(integer file, List<Import> imports, integer itemStart, integer itemEnd)
+    {
+        this.file = file;
+        this.imports = imports;
+        this.itemStart = itemStart;
+        this.itemEnd = itemEnd;
+    }
+}
+
+/**
+ * The parsed files of a program, with the entry file that has `main`.
+ */
+export class Program
+{
+    /** The entry file. */
+    public integer file;
+    /** The entry file's imports. */
+    public List<Import> imports;
+    /** The items of every file, file by file. */
+    public List<Item> items;
+    public List<Unit> units;
+    /** `lynx:core`, or -1 when the program does not include it. */
+    public integer core;
+    /** The standard-library modules (`lynx:core` included). */
+    public List<integer> library;
+    /** The file each module specifier names, by {@link linkKey} of its string. */
+    public Map<string, integer> links;
+    /** Every documentation comment, parsed, by its span. */
+    public Map<Span, Doc> docs;
+
+    public Program(integer file, List<Import> imports, List<Item> items, List<Unit> units, integer core, List<integer> library, Map<string, integer> links, Map<Span, Doc> docs)
+    {
+        this.file = file;
+        this.imports = imports;
+        this.items = items;
+        this.units = units;
+        this.core = core;
+        this.library = library;
+        this.links = links;
+        this.docs = docs;
+    }
+
+    /**
+     * Returns the file a module specifier names.
+     *
+     * @param specifier the span of the specifier's string
+     * @return the file, or -1 when it names none
+     */
+    public integer link(Span specifier)
+    {
+        return links.getOrDefault(linkKey(specifier), -1);
+    }
+}
+
+/**
+ * The key of a module specifier in {@link Program.links}: its file and position.
+ *
+ * @param specifier the span of the specifier's string
+ * @return the key
+ */
+export string linkKey(Span specifier)
+{
+    return specifier.file + ":" + specifier.start;
+}
+
+/**
+ * Collects the files of a program, then makes the {@link Program}.
+ */
+export class ProgramBuilder
+{
+    public List<Item> items = new List<Item>();
+    public List<Unit> units = new List<Unit>();
+    public List<Diagnostic> diagnostics = new List<Diagnostic>();
+    private Map<string, integer> links = new Map<string, integer>();
+    private List<integer> library = new List<integer>();
+    private Map<Span, Doc> docs = new Map<Span, Doc>();
+
+    public ProgramBuilder()
+    {
+    }
+
+    /**
+     * Parses one file.
+     *
+     * @param file the file's number
+     * @param text its text
+     * @return its unit
+     */
+    public Unit add(integer file, string text)
+    {
+        Parsed parsed = parse(file, text);
+        for (Span span : parsed.docComments)
+        {
+            docs.put(span, parseDoc(text, span));
+        }
+        integer start = items.size();
+        items.addAll(parsed.module.items);
+        Unit unit = new Unit(file, parsed.module.imports, start, items.size());
+        units.add(unit);
+        diagnostics.addAll(parsed.diagnostics);
+        return unit;
+    }
+
+    /**
+     * Marks a file as part of the standard library.
+     *
+     * @param file the file's number
+     */
+    public void markLibrary(integer file)
+    {
+        if (!library.contains(file))
+        {
+            library.add(file);
+        }
+    }
+
+    /**
+     * Records the file a module specifier names.
+     *
+     * @param specifier the span of the specifier's string
+     * @param target the file
+     */
+    public void link(Span specifier, integer target)
+    {
+        links.put(linkKey(specifier), target);
+    }
+
+    /**
+     * Makes the program. Diagnostics are sorted by file, then by position; those without
+     * a position go last.
+     *
+     * @param entry the file that has `main`
+     * @param core `lynx:core`, or -1
+     * @return the program
+     */
+    public Program finish(integer entry, integer core)
+    {
+        sortDiagnostics();
+        List<Import> imports = new List<Import>();
+        for (Unit unit : units)
+        {
+            if (unit.file == entry)
+            {
+                imports = unit.imports;
+                break;
+            }
+        }
+        return new Program(entry, imports, items, units, core, library, links, docs);
+    }
+
+    private void sortDiagnostics()
+    {
+        for (integer i = 1; i < diagnostics.size(); i++)
+        {
+            Diagnostic moving = diagnostics.get(i);
+            integer j = i;
+            while (j > 0 && comesAfter(diagnostics.get(j - 1), moving))
+            {
+                diagnostics.set(j, diagnostics.get(j - 1));
+                j--;
+            }
+            diagnostics.set(j, moving);
+        }
+    }
+}
+
+/** Whether `a` sorts after `b`: by file, then by start; those without spans last. */
+boolean comesAfter(Diagnostic a, Diagnostic b)
+{
+    Span? x = a.primarySpan();
+    Span? y = b.primarySpan();
+    if (x == null)
+    {
+        return y != null;
+    }
+    if (y == null)
+    {
+        return false;
+    }
+    return x.file > y.file || (x.file == y.file && x.start > y.start);
+}

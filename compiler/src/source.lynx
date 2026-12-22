@@ -1,0 +1,105 @@
+// The source files of a program, numbered in the order they were read, with line and
+// column lookup for byte offsets.
+
+import { List } from "lynx:collections";
+import { utf8Length } from "./lexer.lynx";
+import { Span } from "./token.lynx";
+
+/**
+ * One source file and the byte offset where each of its lines starts.
+ */
+export class SourceFile
+{
+    public string name;
+    public string text;
+    private List<integer> lineStarts = new List<integer>();
+
+    public SourceFile(string name, string text)
+    {
+        this.name = name;
+        this.text = text;
+        lineStarts.add(0);
+        integer offset = 0;
+        for (character c : text.chars())
+        {
+            offset += utf8Length(c);
+            if (c == '\n')
+            {
+                lineStarts.add(offset);
+            }
+        }
+    }
+
+    /**
+     * Returns the 1-based line and column of a byte offset, as `line:column`. Columns count
+     * characters, not bytes.
+     *
+     * @param offset the byte offset
+     * @return the position
+     */
+    public string lineCol(integer offset)
+    {
+        integer at = offset > text.length() ? text.length() : offset;
+        integer low = 0;
+        integer high = lineStarts.size() - 1;
+        while (low < high)
+        {
+            integer middle = (low + high + 1) / 2;
+            if (lineStarts.get(middle) <= at)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+        integer column = text.substring(lineStarts.get(low), at).chars().length() + 1;
+        return (low + 1) + ":" + column;
+    }
+
+    /**
+     * Returns the text of a span, clamped to the file.
+     *
+     * @param span the span
+     * @return its text
+     */
+    public string slice(Span span)
+    {
+        integer end = span.end > text.length() ? text.length() : span.end;
+        integer start = span.start > end ? end : span.start;
+        return text.substring(start, end);
+    }
+}
+
+/**
+ * The files of a program, by number.
+ */
+export class SourceMap
+{
+    private List<SourceFile> files = new List<SourceFile>();
+
+    /**
+     * Adds a file.
+     *
+     * @param name the file's name, as diagnostics show it
+     * @param text its text
+     * @return its number
+     */
+    public integer add(string name, string text)
+    {
+        files.add(new SourceFile(name, text));
+        return files.size() - 1;
+    }
+
+    /**
+     * Returns a file.
+     *
+     * @param id its number
+     * @return the file
+     */
+    public SourceFile file(integer id)
+    {
+        return files.get(id);
+    }
+}

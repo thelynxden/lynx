@@ -1,0 +1,621 @@
+// Generics (Specification §15): type parameters, type arguments, bounds, and inference.
+//
+// Generic code is checked once, with each type parameter standing for any type that
+// satisfies its bounds.
+
+import { List } from "lynx:collections";
+import { FieldRef, TypeMap } from "./check_base.lynx";
+import { ModulesChecker } from "./check_modules.lynx";
+import { Program } from "./program.lynx";
+import { DefKind, FnKind, FnSig, TypeDef, TypeParamDef } from "./semantic.lynx";
+import { Span, errorAt } from "./token.lynx";
+import { TyKind, TyTag, commonNumeric, isNumericPrim } from "./types.lynx";
+import { Ident, PrimitiveKind, TypeNode, TypeParam } from "./ast.lynx";
+
+/**
+ * Type parameters, type arguments, bounds, and the inference of type arguments.
+ */
+export abstract class GenericsChecker extends ModulesChecker
+{
+    public GenericsChecker(Program program)
+    {
+        super(program);
+    }
+
+    public abstract void alreadyDeclared(Ident name, Span previous);
+    public abstract integer resolveType(TypeNode node);
+    public abstract boolean isTaskDef(integer def);
+    public abstract integer voidStruct();
+    public abstract FieldRef? findField(integer def, string name);
+    public abstract List<integer> findMethods(integer def, string name);
+    public abstract integer upcastDistance(integer from, integer to);
+    public abstract integer innerOf(integer ty);
+
+    /** Declares type parameters; their bounds are resolved later. */
+    public List<integer> declareTypeParams(List<TypeParam> params)
+    {
+        List<integer> ids = new List<integer>();
+        for (TypeParam param : params)
+        {
+            integer earlier = -1;
+            for (integer id : ids)
+            {
+                if (out.typeParams.get(id).name == param.name.name)
+                {
+                    earlier = id;
+                    break;
+                }
+            }
+            if (earlier >= 0)
+            {
+                alreadyDeclared(param.name, out.typeParams.get(earlier).span);
+                continue;
+            }
+            if (typeScopeNames.contains(param.name.name))
+            {
+                error(
+                    "E0101",
+                    param.name.span,
+                    "type parameter `" + param.name.name + "` is already declared",
+                    "an enclosing declaration has one with this name"
+                );
+            }
+            ids.add(out.typeParams.size());
+            out.typeParams.add(new TypeParamDef(param.name.name, param.name.span));
+        }
+        return ids;
+    }
+
+    public integer paramTy(integer id)
+    {
+        return out.types.param(id, out.typeParams.get(id).name);
+    }
+
+    /** Puts type parameters in scope, after those already there. */
+    public void pushTypeParams(List<integer> ids)
+    {
+        for (integer id : ids)
+        {
+            integer ty = paramTy(id);
+            typeScopeNames.add(out.typeParams.get(id).name);
+            typeScopeTypes.add(ty);
+        }
+    }
+
+    public void clearTypeScope()
+    {
+        typeScopeNames.clear();
+        typeScopeTypes.clear();
+    }
+
+    /** The type parameters in scope inside a definition's members (not its static ones). */
+    public void enterDef(integer def)
+    {
+        enterFile(out.defs.get(def).span.file);
+        clearTypeScope();
+        pushTypeParams(out.defs.get(def).typeParams);
+    }
+
+    /** The type parameters in scope inside a function or method. */
+    public void enterFunction(integer function)
+    {
+        FnSig sig = out.functions.get(function);
+        enterFile(sig.span.file);
+        clearTypeScope();
+        if (sig.owner >= 0 && sig.kind != FnKind.STATIC)
+        {
+            pushTypeParams(out.defs.get(sig.owner).typeParams);
+        }
+        pushTypeParams(sig.typeParams);
+    }
+
+    /** Resolves the bounds of type parameters, with them in scope. */
+    public void resolveBounds(List<TypeParam> params, List<integer> ids)
+    {
+        integer count = params.size() < ids.size() ? params.size() : ids.size();
+        for (integer i = 0; i < count; i++)
+        {
+            TypeParam param = params.get(i);
+            List<integer> bounds = new List<integer>();
+            boolean hasClass = false;
+            for (TypeNode bound : param.bounds)
+            {
+                integer ty = resolveType(bound);
+                TyTag tag = out.types.tag(ty);
+                if (tag == TyTag.ERROR)
+                {
+                    continue;
+                }
+                if (tag == TyTag.INTERFACE)
+                {
+                    bounds.add(ty);
+                }
+                else if (tag == TyTag.CLASS && !hasClass && bounds.isEmpty())
+                {
+                    hasClass = true;
+                    bounds.add(ty);
+                }
+                else if (tag == TyTag.CLASS)
+                {
+                    error(
+                        "E0141",
+                        bound.span,
+                        "a class bound must come first, and there can be only one",
+                        "a type argument extends one class"
+                    );
+                }
+                else
+                {
+                    error(
+                        "E0141",
+                        bound.span,
+                        show(ty) + " cannot be a bound",
+                        "bounds are classes and interfaces"
+                    );
+                }
+            }
+            out.typeParams.get(ids.get(i)).bounds = bounds;
+        }
+    }
+
+    /** `T` in `T`'s own scope, or -1 when no type parameter has this name. */
+    public integer findTypeParam(string name)
+    {
+        for (integer i = typeScopeNames.size() - 1; i >= 0; i--)
+        {
+            if (typeScopeNames.get(i) == name)
+            {
+                return typeScopeTypes.get(i);
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * `Name<args>` for a generic definition, checking the number of arguments. The diamond
+     * `<>` gives the definition's own parameters, for `new` to infer.
+     */
+    @Override
+    public integer applyTypeArgs(integer def, List<TypeNode>? args, Span span)
+    {
+        TypeDef info = out.defs.get(def);
+        integer base = info.ty;
+        integer count = info.typeParams.size();
+        string name = info.name;
+        if (args == null)
+        {
+            if (count == 0)
+            {
+                return base;
+            }
+            push(
+                errorAt(
+                    "E0141",
+                    "`" + name + "` needs type arguments",
+                    span,
+                    "`" + name + "` takes " + count
+                )
+                    .withHelp("write them, such as `" + name + "<integer>`")
+            );
+            return errorTy();
+        }
+        if (args.isEmpty() && count > 0)
+        {
+            return base;
+        }
+        List<integer> resolved = new List<integer>();
+        for (TypeNode t : args)
+        {
+            resolved.add(resolveType(t));
+        }
+        if (resolved.size() != count)
+        {
+            error(
+                "E0141",
+                span,
+                "`" + name + "` takes " + count + " type argument" + (count == 1 ? "" : "s")
+                    + ", but " + resolved.size() + " " + (resolved.size() == 1 ? "was" : "were")
+                    + " given",
+                "wrong number of type arguments"
+            );
+            return errorTy();
+        }
+        for (integer t : resolved)
+        {
+            if (isError(t))
+            {
+                return errorTy();
+            }
+        }
+        // `Task<void>`: a task without a value, which holds lynx:core's `__Void`.
+        if (isTaskDef(def) && isVoid(resolved.get(0)))
+        {
+            integer voidTy = voidStruct();
+            if (voidTy >= 0)
+            {
+                resolved.set(0, voidTy);
+            }
+        }
+        for (integer i = 0; i < resolved.size(); i++)
+        {
+            if (isVoid(resolved.get(i)))
+            {
+                error(
+                    "E0141",
+                    args.get(i).span,
+                    "`void` cannot be a type argument",
+                    "not a type of values"
+                );
+                return errorTy();
+            }
+        }
+        integer ty = out.types.withArgs(base, resolved);
+        boundCheckTypes.add(ty);
+        boundCheckSpans.add(span);
+        return ty;
+    }
+
+    /** The supertypes of every definition, in its own type parameters. */
+    public void computeSupertypes(integer def)
+    {
+        List<integer> found = new List<integer>();
+        List<integer> queue = out.defs.get(def).parentTypes();
+        integer next = 0;
+        while (next < queue.size())
+        {
+            integer ty = queue.get(next);
+            next++;
+            if (found.contains(ty) || defOf(ty) == def)
+            {
+                continue;
+            }
+            found.add(ty);
+            integer d = defOf(ty);
+            if (d < 0)
+            {
+                continue;
+            }
+            TypeMap map = defMap(d, ty);
+            for (integer parent : out.defs.get(d).parentTypes())
+            {
+                queue.add(subst(parent, map));
+            }
+        }
+        out.defs.get(def).supertypes = found;
+    }
+
+    /** The struct, class, or interface a type names, or -1. */
+    public integer defOf(integer ty)
+    {
+        return out.types.defOf(ty);
+    }
+
+    /** Each type parameter of `def` with its argument in `ty`, an instance of `def`. */
+    public TypeMap defMap(integer def, integer ty)
+    {
+        TypeMap map = new TypeMap();
+        List<integer> params = out.defs.get(def).typeParams;
+        List<integer> args = out.types.args(ty);
+        for (integer i = 0; i < params.size() && i < args.size(); i++)
+        {
+            map.add(params.get(i), args.get(i));
+        }
+        return map;
+    }
+
+    public integer subst(integer ty, TypeMap map)
+    {
+        if (map.isEmpty())
+        {
+            return ty;
+        }
+        return out.types.substitute(ty, map.params, map.values);
+    }
+
+    /** `ty` (or a supertype of it) as an instance of `def`, or -1. */
+    public integer instanceOf(integer ty, integer def)
+    {
+        integer own = defOf(ty);
+        if (own < 0)
+        {
+            return -1;
+        }
+        if (own == def)
+        {
+            return ty;
+        }
+        TypeMap map = defMap(own, ty);
+        for (integer s : out.defs.get(own).supertypes)
+        {
+            if (defOf(s) == def)
+            {
+                return subst(s, map);
+            }
+        }
+        return -1;
+    }
+
+    /** The type arguments a member of `owner` sees through `receiver`. */
+    public TypeMap ownerMap(integer receiver, integer owner)
+    {
+        if (out.defs.get(owner).typeParams.isEmpty())
+        {
+            return new TypeMap();
+        }
+        integer instance = instanceOf(receiver, owner);
+        if (instance < 0)
+        {
+            return new TypeMap();
+        }
+        return defMap(owner, instance);
+    }
+
+    /** A method's parameter types as seen from inside `def`, which inherits it. */
+    public List<integer> paramsIn(integer def, integer f)
+    {
+        FnSig sig = out.functions.get(f);
+        if (sig.owner < 0)
+        {
+            return sig.params;
+        }
+        TypeMap map = ownerMap(out.defs.get(def).ty, sig.owner);
+        List<integer> params = new List<integer>();
+        for (integer p : sig.params)
+        {
+            params.add(subst(p, map));
+        }
+        return params;
+    }
+
+    /** A method's return type as seen from inside `def`, which inherits it. */
+    public integer returnIn(integer def, integer f)
+    {
+        FnSig sig = out.functions.get(f);
+        if (sig.owner < 0)
+        {
+            return sig.ret;
+        }
+        TypeMap map = ownerMap(out.defs.get(def).ty, sig.owner);
+        return subst(sig.ret, map);
+    }
+
+    /**
+     * For a type parameter, the first bound with a field (or method) called `name`, whose
+     * members the parameter has; other types are returned as they are.
+     */
+    public integer boundWithMember(integer ty, string name, boolean field)
+    {
+        TyKind kind = out.types.kind(ty);
+        if (kind.tag != TyTag.PARAM)
+        {
+            return ty;
+        }
+        for (integer b : out.typeParams.get(kind.id).bounds)
+        {
+            integer d = defOf(b);
+            if (d >= 0 && (field ? findField(d, name) != null : !findMethods(d, name).isEmpty()))
+            {
+                return b;
+            }
+        }
+        return ty;
+    }
+
+    /** The type of a member declared as `ty` in `owner`, seen through `receiver`. */
+    public integer memberTy(integer receiver, integer owner, integer ty)
+    {
+        return subst(ty, ownerMap(receiver, owner));
+    }
+
+    /** Whether `generic`, with `map` applied, is `concrete`, without making new types. */
+    public boolean sameAfter(integer generic, TypeMap map, integer concrete)
+    {
+        if (generic == concrete && !out.types.hasParams(generic))
+        {
+            return true;
+        }
+        TyKind g = out.types.kind(generic);
+        TyKind c = out.types.kind(concrete);
+        if (g.tag == TyTag.PARAM)
+        {
+            integer found = map.find(g.id);
+            return found >= 0 ? found == concrete : generic == concrete;
+        }
+        if ((g.tag == TyTag.NULLABLE && c.tag == TyTag.NULLABLE)
+            || (g.tag == TyTag.ARRAY && c.tag == TyTag.ARRAY))
+        {
+            return sameAfter(g.inner, map, c.inner);
+        }
+        if (g.tag == TyTag.NULLABLE)
+        {
+            // `T?` with `T` a nullable type is that type.
+            return out.types.tag(g.inner) == TyTag.PARAM && c.tag == TyTag.NULLABLE
+                && sameAfter(g.inner, map, concrete);
+        }
+        if (g.isDef() && c.isDef())
+        {
+            if (g.id != c.id || g.args.size() != c.args.size())
+            {
+                return false;
+            }
+            for (integer i = 0; i < g.args.size(); i++)
+            {
+                if (!sameAfter(g.args.get(i), map, c.args.get(i)))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** Whether a type argument satisfies a bound, both with type arguments applied. */
+    public boolean satisfies(integer arg, integer bound)
+    {
+        if (isError(arg) || isError(bound) || arg == bound)
+        {
+            return true;
+        }
+        TyKind kind = out.types.kind(arg);
+        if (kind.tag == TyTag.PARAM)
+        {
+            for (integer b : out.typeParams.get(kind.id).bounds)
+            {
+                if (satisfies(b, bound))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (kind.tag == TyTag.PRIMITIVE)
+        {
+            // Numbers, characters, and strings compare with themselves.
+            PrimitiveKind p = kind.prim;
+            return (isNumericPrim(p) || p == PrimitiveKind.CHARACTER || p == PrimitiveKind.STRING)
+                && isComparableOf(bound, arg);
+        }
+        return upcastDistance(arg, bound) >= 0;
+    }
+
+    /** Whether `ty` is `Comparable<of>` from `lynx:core`. */
+    public boolean isComparableOf(integer ty, integer of)
+    {
+        TyKind kind = out.types.kind(ty);
+        if (kind.tag != TyTag.INTERFACE)
+        {
+            return false;
+        }
+        TypeDef info = out.defs.get(kind.id);
+        return info.name == "Comparable" && info.span.file == core && kind.args.size() == 1
+            && kind.args.get(0) == of;
+    }
+
+    /** Reports type arguments that do not satisfy their parameters' bounds. */
+    public void checkBounds()
+    {
+        List<integer> types = boundCheckTypes;
+        List<Span> spans = boundCheckSpans;
+        boundCheckTypes = new List<integer>();
+        boundCheckSpans = new List<Span>();
+        for (integer i = 0; i < types.size(); i++)
+        {
+            integer def = defOf(types.get(i));
+            if (def < 0)
+            {
+                continue;
+            }
+            checkArgsBounds(defMap(def, types.get(i)), spans.get(i));
+        }
+    }
+
+    /** Reports each type argument in `map` that does not satisfy its parameter's bounds. */
+    public boolean checkArgsBounds(TypeMap map, Span span)
+    {
+        boolean ok = true;
+        for (integer i = 0; i < map.size(); i++)
+        {
+            integer param = map.params.get(i);
+            integer arg = map.values.get(i);
+            List<integer> bounds = new List<integer>();
+            bounds.addAll(out.typeParams.get(param).bounds);
+            for (integer declared : bounds)
+            {
+                integer bound = subst(declared, map);
+                if (!satisfies(arg, bound))
+                {
+                    ok = false;
+                    string name = out.typeParams.get(param).name;
+                    push(
+                        errorAt(
+                            "E0141",
+                            show(arg) + " does not satisfy the bound of `" + name + "`",
+                            span,
+                            "`" + name + "` must extend " + show(bound)
+                        )
+                            .secondary(
+                                out.typeParams.get(param).span,
+                                "type parameter declared here"
+                            )
+                    );
+                }
+            }
+        }
+        return ok;
+    }
+
+    /**
+     * Learns type arguments from a parameter type and an argument type: `List<T>` and
+     * `List<string>` give `T = string`. Returns false on a conflict.
+     */
+    public boolean unify(integer param, integer arg, List<integer> unknowns, TypeMap found)
+    {
+        TyKind kind = out.types.kind(param);
+        if (kind.tag == TyTag.PARAM && unknowns.contains(kind.id))
+        {
+            TyTag argTag = out.types.tag(arg);
+            if (argTag == TyTag.NULL || argTag == TyTag.ERROR)
+            {
+                return true;
+            }
+            integer i = found.indexOf(kind.id);
+            if (i < 0)
+            {
+                found.add(kind.id, arg);
+                return true;
+            }
+            integer known = found.values.get(i);
+            if (known == arg)
+            {
+                return true;
+            }
+            // Two numbers give their common type (Specification §8.2).
+            PrimitiveKind? a = out.types.primitive(known);
+            PrimitiveKind? b = out.types.primitive(arg);
+            if (a != null && b != null && isNumericPrim(a) && isNumericPrim(b))
+            {
+                PrimitiveKind? common = commonNumeric(a, b);
+                if (common != null)
+                {
+                    found.values.set(i, prim(common));
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (kind.tag == TyTag.NULLABLE)
+        {
+            integer inner = innerOf(arg);
+            return unify(kind.inner, inner >= 0 ? inner : arg, unknowns, found);
+        }
+        if (kind.tag == TyTag.ARRAY)
+        {
+            TyKind argKind = out.types.kind(arg);
+            if (argKind.tag == TyTag.ARRAY)
+            {
+                return unify(kind.inner, argKind.inner, unknowns, found);
+            }
+            return true;
+        }
+        if (kind.isDef() && !kind.args.isEmpty())
+        {
+            integer inner = innerOf(arg);
+            integer instance = instanceOf(inner >= 0 ? inner : arg, kind.id);
+            if (instance < 0)
+            {
+                return true;
+            }
+            List<integer> instanceArgs = out.types.args(instance);
+            for (integer i = 0; i < kind.args.size() && i < instanceArgs.size(); i++)
+            {
+                if (!unify(kind.args.get(i), instanceArgs.get(i), unknowns, found))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return true;
+    }
+}

@@ -1,0 +1,1339 @@
+// The checker's driver and its declarations and statements: the order in which a program
+// is checked, top-level functions and variables, `main`, written types, function bodies,
+// local variables, and the statements of Specification §16 that have no file of their own.
+
+import { List, Set } from "lynx:collections";
+import { Entity, EntityKind, Flow, LoopContext, ModuleScope, RefOwnerKind, StructContext, TypeRef, hasModifier, mergeFlows, modifierText, setBit, startFlow, suggest } from "./check_base.lynx";
+import { sameTypes } from "./check_classes.lynx";
+import { AnnotationsChecker, DeclKind } from "./check_annotations.lynx";
+import { OBJECT } from "./check_modules.lynx";
+import { MemberBody } from "./check_structs.lynx";
+import { mergeInto } from "./check_switch.lynx";
+import { Program } from "./program.lynx";
+import { Access, DefKind, FnKind, FnSig, GlobalVar, Local, ResKind, Resolution, TypeDef } from "./semantic.lynx";
+import { Diagnostic, Severity, Span, errorAt, spanOf, warningAt } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { AnnotationDecl, ArrayType, Block, BlockStmt, BreakStmt, ContinueStmt, Decl, DeclItem, DoWhileStmt, EmptyStmt, EnumDecl, ErrorStmt, ErrorType, Expr, ExprStmt, ForEachStmt, ForStmt, FunctionDecl, Ident, IfStmt, Item, LambdaExpr, LiteralExpr, LiteralKind, Modifier, ModifierUse, NamedType, NullableType, Param, PrimitiveKind, PrimitiveType, ReturnStmt, Stmt, SwitchStmt, ThrowStmt, TryStmt, TypeDecl, TypeDeclKind, TypeNode, VarDecl, VarStmt, WhileStmt } from "./ast.lynx";
+
+/** Common Java and C names for Lynx's built-in types, for "did you mean" help. */
+final string[] HINT_NAMES = ["int", "Integer", "bool", "Boolean", "char", "String", "str", "Long", "Double", "Float"];
+final string[] HINT_TYPES = ["integer", "integer", "boolean", "boolean", "character", "string", "string", "long", "double", "float"];
+
+/** Prelude types that arrive in later phases (Specification §5.3). */
+final string[] PRELUDE_TYPES = ["Object", "Exception", "Task", "Iterable", "Iterator", "Comparable", "Closeable", "Action", "Function", "Predicate", "Supplier", "Consumer"];
+
+final string[] PRIMITIVE_NAMES = ["void", "boolean", "byte", "short", "integer", "long", "ubyte", "ushort", "uinteger", "ulong", "isize", "usize", "float", "double", "character", "string"];
+
+boolean contains(string[] names, string name)
+{
+    for (string n : names)
+    {
+        if (n == name)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Whether a written type is one of the given primitives. */
+boolean isPrimitiveNode(TypeNode node, PrimitiveKind a, PrimitiveKind b)
+{
+    return node is PrimitiveType p && (p.kind == a || p.kind == b);
+}
+
+/**
+ * The order of checking, declarations, and statements.
+ */
+export abstract class DeclsChecker extends AnnotationsChecker
+{
+    public DeclsChecker(Program program)
+    {
+        super(program);
+    }
+
+    /** Checks the whole program. */
+    public void checkAll(boolean requireMain)
+    {
+        declareExports();
+        // Type names first, so any signature can use any struct, class, or enum. `Object`
+        // belongs to lynx:core.
+        declareObject(core >= 0 ? core : program.file);
+        List<TypeDecl> structDecls = new List<TypeDecl>();
+        List<integer> structIds = new List<integer>();
+        for (Item item : program.items)
+        {
+            if (!(item is DeclItem))
+            {
+                continue;
+            }
+            Decl decl = (item as DeclItem).decl;
+            if (!(decl is TypeDecl || decl is EnumDecl || decl is AnnotationDecl))
+            {
+                continue;
+            }
+            Ident name = decl.name;
+            enterFile(name.span.file);
+            ModuleScope scope = scope();
+            TypeRef? previous = scope.types.get(name.name);
+            integer? previousAnnotation = scope.annotations.get(name.name);
+            if (previousAnnotation != null)
+            {
+                Span? declared = annotationDecls.get(previousAnnotation);
+                if (declared != null)
+                {
+                    alreadyDeclared(name, declared);
+                    continue;
+                }
+            }
+            if (previous != null)
+            {
+                alreadyDeclared(name, typeRefSpan(previous));
+                continue;
+            }
+            typeNames.add(name.name);
+            if (decl is TypeDecl typeDecl)
+            {
+                DefKind kind = switch (typeDecl.kind)
+                {
+                    case STRUCT -> DefKind.STRUCT;
+                    case CLASS -> DefKind.CLASS;
+                    case INTERFACE -> DefKind.INTERFACE;
+                };
+                integer id = declareDef(typeDecl, kind);
+                structDecls.add(typeDecl);
+                structIds.add(id);
+            }
+            else if (decl is EnumDecl enumDecl)
+            {
+                declareEnum(enumDecl);
+            }
+            else if (decl is AnnotationDecl annotationDecl)
+            {
+                declareAnnotation(annotationDecl);
+            }
+        }
+
+        // Imported types, which signatures may use.
+        bindImports(false);
+
+        // Bounds of the definitions' type parameters, which may name any type.
+        for (integer i = 0; i < structDecls.size(); i++)
+        {
+            integer id = structIds.get(i);
+            enterDef(id);
+            resolveBounds(structDecls.get(i).typeParams, out.defs.get(id).typeParams);
+        }
+        clearTypeScope();
+
+        // Then signatures, so functions can call functions declared later.
+        List<FunctionDecl> functions = new List<FunctionDecl>();
+        List<integer> functionIds = new List<integer>();
+        List<integer> variables = new List<integer>();
+        for (Item item : program.items)
+        {
+            if (!(item is DeclItem))
+            {
+                continue;
+            }
+            Decl decl = (item as DeclItem).decl;
+            enterFile(decl.span.file);
+            if (decl is FunctionDecl function)
+            {
+                functionIds.add(declareFunction(function));
+                functions.add(function);
+            }
+            else if (decl is VarDecl variable)
+            {
+                integer id = declareGlobal(variable);
+                if (id >= 0)
+                {
+                    variables.add(id);
+                }
+            }
+        }
+        List<TypeDecl> classDecls = new List<TypeDecl>();
+        List<integer> classIds = new List<integer>();
+        for (integer i = 0; i < structDecls.size(); i++)
+        {
+            if (isClassDef(structIds.get(i)))
+            {
+                classDecls.add(structDecls.get(i));
+                classIds.add(structIds.get(i));
+            }
+        }
+        // Every import, now that functions and variables are declared.
+        bindImports(true);
+        List<integer> classOrder = resolveParents(classDecls, classIds);
+        resolveInterfaces(structDecls, structIds);
+        for (integer index = 0; index < out.defs.size(); index++)
+        {
+            computeSupertypes(index);
+        }
+        List<MemberBody> members = new List<MemberBody>();
+        for (integer i = 0; i < structDecls.size(); i++)
+        {
+            members.addAll(declareMembers(structDecls.get(i).members, structIds.get(i)));
+        }
+        checkRecursiveStructs();
+        for (integer id : structIds)
+        {
+            if (out.defs.get(id).kind == DefKind.INTERFACE)
+            {
+                buildInterface(id);
+            }
+        }
+        for (integer id : classOrder)
+        {
+            buildVtable(id);
+        }
+        for (integer id : structIds)
+        {
+            if (out.defs.get(id).kind != DefKind.INTERFACE)
+            {
+                buildItables(id);
+            }
+        }
+        for (integer id : classOrder)
+        {
+            checkImplicitConstructor(id);
+        }
+        clearTypeScope();
+        checkBounds();
+
+        // Static fields are globals too, so this checks every top-level and static variable.
+        List<integer> statics = new List<integer>();
+        for (integer g = 0; g < out.globals.size(); g++)
+        {
+            if (out.globals.get(g).owner >= 0)
+            {
+                statics.add(g);
+            }
+        }
+        for (integer id : variables)
+        {
+            checkGlobal(id);
+        }
+        for (integer id : statics)
+        {
+            checkGlobal(id);
+        }
+        for (integer id : structIds)
+        {
+            checkFieldInitializers(id);
+        }
+        // Annotations, now that constants have their values (Specification §22).
+        checkAnnotationDecls();
+        checkAllAnnotations();
+        for (integer i = 0; i < functions.size(); i++)
+        {
+            checkFunction(functions.get(i), functionIds.get(i));
+        }
+        for (MemberBody member : members)
+        {
+            FunctionDecl? method = member.method;
+            if (method != null)
+            {
+                checkFunction(method, member.id);
+            }
+            else
+            {
+                checkConstructor(member.constructor!!, member.id);
+            }
+        }
+        checkBounds();
+        checkExposedTypes();
+        blockingWaitWarnings();
+        deprecationWarnings();
+        initOrder();
+        if (requireMain)
+        {
+            enterFile(program.file);
+            checkMain();
+        }
+    }
+
+    @Override
+    public void alreadyDeclared(Ident name, Span previous)
+    {
+        push(
+            errorAt(
+                "E0101",
+                "`" + name.name + "` is already declared",
+                name.span,
+                "declared again here"
+            )
+                .secondary(previous, "first declared here")
+        );
+    }
+
+    private integer declareFunction(FunctionDecl function)
+    {
+        for (ModifierUse use : function.modifiers.list)
+        {
+            Modifier modifier = use.modifier;
+            if (modifier == Modifier.NATIVE || modifier == Modifier.ASYNC)
+            {
+                continue;
+            }
+            string message = "`" + modifierText(modifier)
+                + "` is not allowed on a top-level function";
+            if (modifier == Modifier.PUBLIC || modifier == Modifier.PROTECTED
+                || modifier == Modifier.PRIVATE)
+            {
+                push(
+                    errorAt("E0122", message, use.span, "remove this").withHelp(
+                        "top-level declarations are shared with other modules by `export`"
+                    )
+                );
+            }
+            else
+            {
+                error("E0122", use.span, message, "remove this");
+            }
+        }
+        misplacedOverride(function.modifiers, "a top-level function");
+        boolean isNative = hasModifier(function.modifiers, Modifier.NATIVE);
+        if (function.body == null && !isNative)
+        {
+            push(
+                errorAt(
+                    "E0123",
+                    "function `" + function.name.name + "` has no body",
+                    function.name.span,
+                    "add a body in `{ }`"
+                )
+                    .withNote("only `native` functions are declared without a body")
+            );
+        }
+        clearTypeScope();
+        List<integer> own = declareTypeParams(function.typeParams);
+        pushTypeParams(own);
+        resolveBounds(function.typeParams, own);
+        List<integer> params = new List<integer>();
+        for (Param param : function.params)
+        {
+            params.add(resolveType(param.type));
+        }
+        integer ret = resolveType(function.returnType);
+        boolean isAsync = hasModifier(function.modifiers, Modifier.ASYNC);
+        if (isAsync)
+        {
+            asyncReturn(ret, function.name.span);
+        }
+        clearTypeScope();
+        integer id = out.functions.size();
+        FnSig sig = new FnSig(function.name.name, params, ret, function.name.span, FnKind.FUNCTION);
+        sig.isAsync = isAsync;
+        sig.typeParams = own;
+        out.functions.add(sig);
+        Entity? existing = scope().names.get(function.name.name);
+        if (existing == null)
+        {
+            List<integer> overloads = new List<integer>();
+            overloads.add(id);
+            Entity entity = new Entity(EntityKind.FUNCTIONS);
+            entity.functions = overloads;
+            scope().names.put(function.name.name, entity);
+        }
+        else if (existing.kind == EntityKind.FUNCTIONS)
+        {
+            integer duplicate = -1;
+            for (integer other : existing.functions)
+            {
+                if (sameTypes(out.functions.get(other).params, params))
+                {
+                    duplicate = other;
+                    break;
+                }
+            }
+            if (duplicate >= 0)
+            {
+                push(
+                    errorAt(
+                        "E0101",
+                        "`" + function.name.name
+                            + "` is already declared with the same parameter types",
+                        function.name.span,
+                        "declared again here"
+                    )
+                        .secondary(out.functions.get(duplicate).span, "first declared here")
+                        .withNote(
+                            "overloads must differ in the number or types of their parameters"
+                        )
+                );
+            }
+            else
+            {
+                List<integer> overloads = new List<integer>();
+                overloads.addAll(existing.functions);
+                overloads.add(id);
+                Entity entity = new Entity(EntityKind.FUNCTIONS);
+                entity.functions = overloads;
+                scope().names.put(function.name.name, entity);
+            }
+        }
+        else
+        {
+            alreadyDeclared(function.name, out.globals.get(existing.id).span);
+        }
+        return id;
+    }
+
+    private integer declareGlobal(VarDecl variable)
+    {
+        boolean isFinal = false;
+        for (ModifierUse use : variable.modifiers.list)
+        {
+            if (use.modifier == Modifier.FINAL)
+            {
+                isFinal = true;
+            }
+            else
+            {
+                error(
+                    "E0122",
+                    use.span,
+                    "`" + modifierText(use.modifier) + "` is not allowed on a top-level variable",
+                    "remove this"
+                );
+            }
+        }
+        integer ty = -1;
+        TypeNode? written = variable.type;
+        if (written != null)
+        {
+            ty = resolveType(written);
+        }
+        else
+        {
+            error(
+                "E0113",
+                variable.name.span,
+                "`var` is only for local variables",
+                "write the type of this top-level variable"
+            );
+            ty = errorTy();
+        }
+        integer id = out.globals.size();
+        out.globals
+            .add(new GlobalVar(variable.name.name, ty, isFinal, variable.name.span, variable.init));
+        Entity? previous = scope().names.get(variable.name.name);
+        if (previous != null)
+        {
+            Span previousSpan = previous.kind == EntityKind.VAR ? out.globals.get(previous.id).span : out.functions
+                .get(previous.functions.get(0))
+                .span;
+            alreadyDeclared(variable.name, previousSpan);
+            return -1;
+        }
+        Entity entity = new Entity(EntityKind.VAR);
+        entity.id = id;
+        scope().names.put(variable.name.name, entity);
+        return id;
+    }
+
+    private void checkGlobal(integer id)
+    {
+        GlobalVar global = out.globals.get(id);
+        enterFile(global.span.file);
+        refOwnerKind = RefOwnerKind.GLOBAL;
+        refOwnerId = id;
+        flow = startFlow();
+        scopes = new List<List<integer>>();
+        scopes.add(new List<integer>());
+        context = global.owner >= 0 ? new StructContext(global.owner) : null;
+        Expr? init = global.init;
+        if (init != null)
+        {
+            checkExpr(init, global.ty);
+            if (coerce(init, global.ty, "the variable's type") && global.isFinal)
+            {
+                global.constant = constant(init);
+            }
+        }
+        else if (global.isFinal)
+        {
+            string what = global.owner >= 0 ? "static field" : "top-level variable";
+            error(
+                "E0112",
+                global.span,
+                "final " + what + " `" + global.name + "` needs an initializer",
+                "add `= value`"
+            );
+        }
+        else if (!hasDefault(global.ty))
+        {
+            error(
+                "E0111",
+                global.span,
+                "`" + global.name + "` needs an initializer: " + show(global.ty)
+                    + " has no default value",
+                "add `= value`"
+            );
+        }
+        context = null;
+        scopes.clear();
+    }
+
+    /** Specification §4.6. */
+    @Override
+    public boolean hasDefault(integer ty)
+    {
+        TyKind kind = out.types.kind(ty);
+        switch (kind.tag)
+        {
+            case PRIMITIVE ->
+            {
+                return kind.prim != PrimitiveKind.VOID;
+            }
+            case NULLABLE, ERROR ->
+            {
+                return true;
+            }
+            case STRUCT ->
+            {
+                // A struct that contains itself was reported; do not recurse forever.
+                if (recursive.contains(kind.id))
+                {
+                    return true;
+                }
+                for (var field : out.defs.get(kind.id).fields)
+                {
+                    if (field.init == null && !hasDefault(field.ty))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            default ->
+            {
+                return false;
+            }
+        }
+    }
+
+    private void checkMain()
+    {
+        List<FunctionDecl> mains = new List<FunctionDecl>();
+        for (Item item : program.items)
+        {
+            if (item is DeclItem declItem && declItem.decl is FunctionDecl f
+                && f.name.name == "main" && f.name.span.file == program.file)
+            {
+                mains.add(f);
+            }
+        }
+        if (mains.isEmpty())
+        {
+            push(
+                new Diagnostic(Severity.ERROR, "E0116", "no `main` function found").withHelp(
+                    "a program starts at a top-level `void main()`"
+                )
+            );
+            return;
+        }
+        if (mains.size() > 1)
+        {
+            push(
+                errorAt(
+                    "E0116",
+                    "a program can have only one `main` function",
+                    mains.get(1).name.span,
+                    "second `main` here"
+                )
+                    .secondary(mains.get(0).name.span, "first `main` here")
+            );
+        }
+        for (FunctionDecl main : mains)
+        {
+            // `async` versions return `Task<void>` or `Task<integer>`.
+            boolean returnsOk = false;
+            if (hasModifier(main.modifiers, Modifier.ASYNC))
+            {
+                TypeNode written = main.returnType;
+                if (written is NamedType named && named.name.parts.size() == 1
+                    && named.name.parts.get(0).name == "Task")
+                {
+                    List<TypeNode>? args = named.args;
+                    returnsOk = args != null && args.size() == 1
+                        && isPrimitiveNode(args.get(0), PrimitiveKind.VOID, PrimitiveKind.INTEGER);
+                }
+            }
+            else
+            {
+                returnsOk = isPrimitiveNode(
+                    main.returnType,
+                    PrimitiveKind.VOID,
+                    PrimitiveKind.INTEGER
+                );
+            }
+            boolean paramsOk = main.params.isEmpty();
+            if (main.params.size() == 1)
+            {
+                TypeNode written = main.params.get(0).type;
+                paramsOk = written is ArrayType array
+                    && isPrimitiveNode(array.element, PrimitiveKind.STRING, PrimitiveKind.STRING);
+            }
+            if (!returnsOk || !paramsOk)
+            {
+                push(
+                    errorAt(
+                        "E0116",
+                        "invalid signature for `main`",
+                        main.name.span,
+                        "this `main` cannot start a program"
+                    )
+                        .withNote(
+                            "valid forms: `void main()`, `integer main()`, `void main(string[] args)`, `integer main(string[] args)`, and their `async` versions returning `Task`"
+                        )
+                );
+            }
+        }
+    }
+
+    @Override
+    public integer resolveType(TypeNode node)
+    {
+        integer ty = resolveTypeUncached(node);
+        out.resolvedTypes.put(node, ty);
+        return ty;
+    }
+
+    private integer resolveTypeUncached(TypeNode node)
+    {
+        if (node is PrimitiveType p)
+        {
+            return prim(p.kind);
+        }
+        if (node is NullableType nullable)
+        {
+            return out.types.nullable(resolveType(nullable.inner));
+        }
+        if (node is ArrayType array)
+        {
+            return out.types.array(resolveType(array.element));
+        }
+        if (node is NamedType named)
+        {
+            string first = named.name.parts.get(0).name;
+            if (named.name.parts.size() > 1)
+            {
+                // `Files.Reader`: a type through a namespace import.
+                TypeRef? found = qualifiedType(named.name);
+                return found == null ? errorTy() : typeRefTy(found, named.args, node.span);
+            }
+            integer param = findTypeParam(first);
+            if (param >= 0)
+            {
+                if (named.args != null)
+                {
+                    error(
+                        "E0141",
+                        named.name.span,
+                        "type parameter `" + first + "` takes no type arguments",
+                        "remove the `<...>`"
+                    );
+                    return errorTy();
+                }
+                return param;
+            }
+            TypeRef? found = findType(first);
+            if (found != null)
+            {
+                noteUse(named.name.span, typeRefSpan(found));
+                return typeRefTy(found, named.args, node.span);
+            }
+            if (typeNames.contains(first) || contains(PRELUDE_TYPES, first))
+            {
+                unsupported(named.name.span, "this type", "a later phase");
+            }
+            else
+            {
+                Diagnostic diagnostic = errorAt(
+                    "E0119",
+                    "cannot find type `" + first + "`",
+                    named.name.span,
+                    "unknown type"
+                );
+                integer hint = -1;
+                for (integer i = 0; i < HINT_NAMES.length(); i++)
+                {
+                    if (HINT_NAMES[i] == first)
+                    {
+                        hint = i;
+                        break;
+                    }
+                }
+                if (hint >= 0)
+                {
+                    diagnostic.withHelp("Lynx calls this type `" + HINT_TYPES[hint] + "`");
+                }
+                else
+                {
+                    List<string> primitives = new List<string>();
+                    for (string n : PRIMITIVE_NAMES)
+                    {
+                        primitives.add(n);
+                    }
+                    string? suggestion = suggest(first, primitives);
+                    if (suggestion != null)
+                    {
+                        diagnostic.withHelp("did you mean `" + suggestion + "`?");
+                    }
+                }
+                push(diagnostic);
+            }
+            return errorTy();
+        }
+        return errorTy();
+    }
+
+    private void checkFunction(FunctionDecl function, integer id)
+    {
+        Block? body = function.body;
+        if (body == null)
+        {
+            return;
+        }
+        FnSig sig = out.functions.get(id);
+        enterFunction(id);
+        refOwnerKind = RefOwnerKind.FUNCTION;
+        refOwnerId = id;
+        // An `async` function's body returns the value of its task (Specification §21.1).
+        integer ret = sig.ret;
+        if (sig.isAsync)
+        {
+            asyncBodies.add(body.span);
+            integer value = taskValue(ret);
+            ret = value >= 0 ? value : errorTy();
+        }
+        inAsync = sig.isAsync;
+        returnType = ret;
+        flow = startFlow();
+        loops.clear();
+        scopes = new List<List<integer>>();
+        scopes.add(new List<integer>());
+        closureModified = assignedInClosures(body.stmts);
+        context = sig.owner >= 0 ? new StructContext(sig.owner) : null;
+        if (sig.kind == FnKind.METHOD)
+        {
+            // Methods cannot change `this` (Specification §13.3), so it is `final`.
+            integer self = declareThis(id, function.name.span, true);
+            if (context != null)
+            {
+                context!!.self = self;
+            }
+        }
+        for (integer i = 0; i < function.params.size() && i < sig.params.size(); i++)
+        {
+            Param param = function.params.get(i);
+            integer local = declareLocal(param.name, sig.params.get(i), param.isFinal, true);
+            if (local >= 0)
+            {
+                setBit(flow.assigned, local);
+                setBit(flow.maybe, local);
+            }
+        }
+        block(body);
+        if (flow.reachable && !isVoid(ret) && !isError(ret))
+        {
+            Span end = spanOf(
+                body.span.file,
+                body.span.end > 0 ? body.span.end - 1 : 0,
+                body.span.end
+            );
+            push(
+                errorAt(
+                    "E0108",
+                    "`" + function.name.name + "` does not return a value on every path",
+                    end,
+                    "this point can be reached without returning a " + show(ret)
+                )
+                    .secondary(function.name.span, "declared to return " + show(ret))
+            );
+        }
+        scopes.clear();
+        returnType = -1;
+        inAsync = false;
+        context = null;
+    }
+
+    /** Declares the `this` local of a method or constructor, as an assigned parameter. */
+    @Override
+    public integer declareThis(integer function, Span span, boolean isFinal)
+    {
+        FnSig sig = out.functions.get(function);
+        integer ty = out.defs.get(sig.owner).ty;
+        integer local = declareLocal(new Ident("this", span), ty, isFinal, true);
+        if (local < 0)
+        {
+            return -1;
+        }
+        setBit(flow.assigned, local);
+        setBit(flow.maybe, local);
+        sig.self = local;
+        return local;
+    }
+
+    /** Declares a local in the current scope, or reports shadowing (Specification §6.3); -1 then. */
+    @Override
+    public integer declareLocal(Ident name, integer ty, boolean isFinal, boolean isParam)
+    {
+        // An anonymous class method has its own `this` inside the enclosing method.
+        if (name.name != "this")
+        {
+            for (integer s = scopes.size() - 1; s >= 0; s--)
+            {
+                List<integer> scope = scopes.get(s);
+                for (integer k = scope.size() - 1; k >= 0; k--)
+                {
+                    Local previous = out.locals.get(scope.get(k));
+                    if (previous.name == name.name)
+                    {
+                        string what = previous.isParam ? "parameter" : "variable";
+                        push(
+                            errorAt(
+                                "E0102",
+                                "`" + name.name + "` is already a " + what + " in this function",
+                                name.span,
+                                "declared again here"
+                            )
+                                .secondary(previous.span, "the " + what + " is declared here")
+                                .withNote(
+                                    "a local variable cannot shadow another local variable or parameter"
+                                )
+                        );
+                        return -1;
+                    }
+                }
+            }
+        }
+        integer id = out.locals.size();
+        out.locals.add(new Local(name.name, ty, isFinal, isParam, name.span, loopDepth()));
+        scopes.last().add(id);
+        return id;
+    }
+
+    @Override
+    public void block(Block block)
+    {
+        scopes.add(new List<integer>());
+        for (Stmt stmt : block.stmts)
+        {
+            statement(stmt);
+        }
+        scopes.removeAt(scopes.size() - 1);
+    }
+
+    /** A statement used as the body of `if`, `while`, or `for` gets its own scope. */
+    @Override
+    public void body(Stmt stmt)
+    {
+        scopes.add(new List<integer>());
+        statement(stmt);
+        scopes.removeAt(scopes.size() - 1);
+    }
+
+    private void popScope()
+    {
+        scopes.removeAt(scopes.size() - 1);
+    }
+
+    private void statement(Stmt stmt)
+    {
+        if (!flow.reachable && !flow.deadReported && !(stmt is EmptyStmt))
+        {
+            flow.deadReported = true;
+            push(warningAt("E0121", "unreachable code", stmt.span, "this statement can never run"));
+        }
+        if (stmt is BlockStmt blockStmt)
+        {
+            block(blockStmt.block);
+        }
+        else if (stmt is VarStmt varStmt)
+        {
+            VarDecl decl = varStmt.decl;
+            applyAnnotations(
+                decl.modifiers.annotations,
+                DeclKind.VARIABLE,
+                decl.name.span,
+                decl.span
+            );
+            localVar(decl);
+        }
+        else if (stmt is IfStmt ifStmt)
+        {
+            // `is` bindings in the condition live in the statement's own scope, and have a
+            // value only where the condition is true.
+            scopes.add(new List<integer>());
+            condition(ifStmt.cond);
+            Flow before = flow.copy();
+            assumeTrue(ifStmt.cond);
+            assumeNotNull(ifStmt.cond, true);
+            body(ifStmt.then);
+            Flow afterThen = flow;
+            flow = before;
+            assumeNotNull(ifStmt.cond, false);
+            Stmt? otherwise = ifStmt.otherwise;
+            if (otherwise != null)
+            {
+                body(otherwise);
+            }
+            flow = mergeFlows(afterThen, flow);
+            popScope();
+        }
+        else if (stmt is WhileStmt whileStmt)
+        {
+            scopes.add(new List<integer>());
+            boolean infinite = isTrue(whileStmt.cond);
+            forgetNarrowingInLoop(listOf(whileStmt.body), exprList(whileStmt.cond));
+            condition(whileStmt.cond);
+            // Leaving the loop means the condition was false.
+            Flow exit = exitFlow(whileStmt.cond);
+            assumeTrue(whileStmt.cond);
+            assumeNotNull(whileStmt.cond, true);
+            loops.add(new LoopContext());
+            body(whileStmt.body);
+            LoopContext context = loops.removeAt(loops.size() - 1);
+            flow = loopExit(infinite, exit, context.breaks);
+            popScope();
+        }
+        else if (stmt is DoWhileStmt doWhile)
+        {
+            forgetNarrowingInLoop(listOf(doWhile.body), exprList(doWhile.cond));
+            loops.add(new LoopContext());
+            body(doWhile.body);
+            LoopContext context = loops.removeAt(loops.size() - 1);
+            Flow? continues = context.continues;
+            if (continues != null)
+            {
+                flow = mergeFlows(flow, continues);
+            }
+            boolean infinite = isTrue(doWhile.cond);
+            condition(doWhile.cond);
+            Flow exit = exitFlow(doWhile.cond);
+            flow = loopExit(infinite, exit, context.breaks);
+        }
+        else if (stmt is ForStmt forStmt)
+        {
+            scopes.add(new List<integer>());
+            VarDecl? initVar = forStmt.initVar;
+            List<Expr>? initExprs = forStmt.initExprs;
+            if (initVar != null)
+            {
+                localVar(initVar);
+            }
+            else if (initExprs != null)
+            {
+                for (Expr expr : initExprs)
+                {
+                    checkExpr(expr, -1);
+                }
+            }
+            Expr? cond = forStmt.cond;
+            boolean infinite = cond == null || isTrue(cond);
+            List<Expr> loopExprs = new List<Expr>();
+            loopExprs.addAll(forStmt.update);
+            if (cond != null)
+            {
+                loopExprs.add(cond);
+            }
+            forgetNarrowingInLoop(listOf(forStmt.body), loopExprs);
+            if (cond != null)
+            {
+                condition(cond);
+            }
+            Flow exit = flow.copy();
+            if (cond != null)
+            {
+                exit = exitFlow(cond);
+                assumeNotNull(cond, true);
+            }
+            loops.add(new LoopContext());
+            body(forStmt.body);
+            Flow? continues = loops.last().continues;
+            if (continues != null)
+            {
+                flow = mergeFlows(flow, continues);
+            }
+            for (Expr expr : forStmt.update)
+            {
+                checkExpr(expr, -1);
+            }
+            LoopContext context = loops.removeAt(loops.size() - 1);
+            flow = loopExit(infinite, exit, context.breaks);
+            popScope();
+        }
+        else if (stmt is ForEachStmt forEachStmt)
+        {
+            forEach(forEachStmt);
+        }
+        else if (stmt is SwitchStmt switchStmt)
+        {
+            switchStatement(switchStmt.switchBody);
+        }
+        else if (stmt is TryStmt tryStmt)
+        {
+            tryStatement(tryStmt);
+        }
+        else if (stmt is ThrowStmt throwStmt)
+        {
+            throwValue(throwStmt.value);
+        }
+        else if (stmt is ReturnStmt returnStmt)
+        {
+            returnStatement(stmt.span, returnStmt.value);
+        }
+        else if (stmt is BreakStmt || stmt is ContinueStmt)
+        {
+            boolean isBreak = stmt is BreakStmt;
+            Flow current = flow.copy();
+            // `break` leaves the innermost loop or switch; `continue` skips switches.
+            LoopContext? target = null;
+            if (isBreak)
+            {
+                target = loops.isEmpty() ? null : loops.last();
+            }
+            else
+            {
+                for (integer i = loops.size() - 1; i >= 0; i--)
+                {
+                    if (!loops.get(i).isSwitch)
+                    {
+                        target = loops.get(i);
+                        break;
+                    }
+                }
+            }
+            if (target != null)
+            {
+                if (isBreak)
+                {
+                    target.breaks = mergeInto(target.breaks, current);
+                }
+                else
+                {
+                    target.continues = mergeInto(target.continues, current);
+                }
+                flow = flow.dead();
+            }
+            else
+            {
+                string word = isBreak ? "break" : "continue";
+                error(
+                    "E0110",
+                    stmt.span,
+                    "`" + word + "` outside a loop",
+                    "there is no loop to leave here"
+                );
+            }
+        }
+        else if (stmt is ExprStmt exprStmt)
+        {
+            checkExpr(exprStmt.expr, -1);
+        }
+    }
+
+    /** The flow when a loop condition is false: the current flow, narrowed for that. */
+    private Flow exitFlow(Expr cond)
+    {
+        Flow saved = flow;
+        flow = saved.copy();
+        assumeNotNull(cond, false);
+        Flow exit = flow;
+        flow = saved;
+        return exit;
+    }
+
+    private List<Stmt> listOf(Stmt stmt)
+    {
+        List<Stmt> list = new List<Stmt>();
+        list.add(stmt);
+        return list;
+    }
+
+    private List<Expr> exprList(Expr expr)
+    {
+        List<Expr> list = new List<Expr>();
+        list.add(expr);
+        return list;
+    }
+
+    /** Loops around the current point (switch statements are not loops). */
+    public integer loopDepth()
+    {
+        integer depth = 0;
+        for (LoopContext c : loops)
+        {
+            if (!c.isSwitch)
+            {
+                depth++;
+            }
+        }
+        return depth;
+    }
+
+    /** Flow after a loop: through the condition being false (unless it is always true), or through a `break`. */
+    @Override
+    public Flow loopExit(boolean infinite, Flow exit, Flow? breaks)
+    {
+        Flow throughCondition = infinite ? exit.dead() : exit.copy();
+        return breaks == null ? throughCondition : mergeFlows(throughCondition, breaks);
+    }
+
+    public boolean isTrue(Expr cond)
+    {
+        return cond is LiteralExpr literal && literal.kind == LiteralKind.BOOL && literal.boolValue;
+    }
+
+    public void condition(Expr cond)
+    {
+        integer booleanTy = prim(PrimitiveKind.BOOLEAN);
+        integer ty = checkExpr(cond, booleanTy);
+        if (ty != booleanTy && !isError(ty))
+        {
+            push(
+                errorAt(
+                    "E0105",
+                    "condition has type " + show(ty) + ", not `boolean`",
+                    cond.span,
+                    "expected a `boolean`"
+                )
+                    .withNote("Lynx has no truthiness: write a comparison such as `count != 0`")
+            );
+        }
+    }
+
+    private void returnStatement(Span span, Expr? value)
+    {
+        checkReturnInFinally(span);
+        integer ret = returnType;
+        integer voidTy = prim(PrimitiveKind.VOID);
+        if (value != null && ret == voidTy)
+        {
+            checkExpr(value, -1);
+            error(
+                "E0109",
+                value.span,
+                "a `void` function cannot return a value",
+                "remove this value"
+            );
+        }
+        else if (value != null)
+        {
+            checkExpr(value, ret);
+            coerce(value, ret, "the function's return type");
+        }
+        else if (ret != voidTy && !isError(ret))
+        {
+            error("E0109", span, "missing return value of type " + show(ret), "add a value");
+        }
+        checkFieldsAssigned(span);
+        flow = flow.dead();
+    }
+
+    @Override
+    public void localVar(VarDecl decl)
+    {
+        boolean isFinal = false;
+        for (ModifierUse use : decl.modifiers.list)
+        {
+            if (use.modifier == Modifier.FINAL)
+            {
+                isFinal = true;
+            }
+            else
+            {
+                error(
+                    "E0122",
+                    use.span,
+                    "`" + modifierText(use.modifier) + "` is not allowed on a local variable",
+                    "only `final` and annotations are allowed here"
+                );
+            }
+        }
+        integer ty = -1;
+        TypeNode? written = decl.type;
+        Expr? init = decl.init;
+        if (written != null)
+        {
+            ty = resolveType(written);
+            if (isVoid(ty))
+            {
+                error(
+                    "E0103",
+                    decl.name.span,
+                    "variables cannot have type `void`",
+                    "`void` has no values to store"
+                );
+            }
+            if (init != null)
+            {
+                checkExpr(init, ty);
+                coerce(init, ty, "the variable's type");
+            }
+        }
+        else
+        {
+            ty = inferVar(decl);
+        }
+        integer local = declareLocal(decl.name, ty, isFinal, false);
+        if (local < 0)
+        {
+            return;
+        }
+        if (init != null)
+        {
+            setBit(flow.assigned, local);
+            setBit(flow.maybe, local);
+            // Rejected initializers (such as `var x = null`) have no type.
+            integer initTy = typeOf(init);
+            if (initTy >= 0 && !mayBeNull(initTy))
+            {
+                narrow(local);
+            }
+            if (isFinal)
+            {
+                out.locals.get(local).constant = constant(init);
+            }
+        }
+    }
+
+    /** `var` (Specification §6.2). */
+    private integer inferVar(VarDecl decl)
+    {
+        Expr? init = decl.init;
+        if (init == null)
+        {
+            error(
+                "E0113",
+                decl.name.span,
+                "`var` needs an initializer",
+                "nothing to infer the type from"
+            );
+            return errorTy();
+        }
+        if (isNullLiteral(init))
+        {
+            error(
+                "E0113",
+                init.span,
+                "cannot infer a type from `null`",
+                "write the type, for example `string? name = null;`"
+            );
+            return errorTy();
+        }
+        if (init is LambdaExpr)
+        {
+            error(
+                "E0113",
+                init.span,
+                "cannot infer a type from a lambda",
+                "write the functional interface type instead of `var`"
+            );
+            return errorTy();
+        }
+        integer ty = checkExpr(init, -1);
+        if (isVoid(ty))
+        {
+            error(
+                "E0113",
+                init.span,
+                "cannot infer a type: this expression has no value",
+                "it has type `void`"
+            );
+            return errorTy();
+        }
+        return ty;
+    }
+
+    @Override
+    public Resolution? lookup(string name)
+    {
+        for (integer s = scopes.size() - 1; s >= 0; s--)
+        {
+            List<integer> scope = scopes.get(s);
+            for (integer k = scope.size() - 1; k >= 0; k--)
+            {
+                if (out.locals.get(scope.get(k)).name == name)
+                {
+                    return new Resolution(ResKind.LOCAL, scope.get(k));
+                }
+            }
+        }
+        // Inside a struct, its members can be used without `this.` (Specification §11.1).
+        StructContext? c = context;
+        if (c != null)
+        {
+            var field = findField(c.id, name);
+            if (field != null)
+            {
+                Resolution r = new Resolution(ResKind.FIELD, field.owner);
+                r.index = field.index;
+                return r;
+            }
+            integer global = findStatic(c.id, name);
+            if (global >= 0)
+            {
+                return new Resolution(ResKind.GLOBAL, global);
+            }
+            List<integer> methods = findMethods(c.id, name);
+            if (!methods.isEmpty())
+            {
+                return new Resolution(ResKind.FUNCTION, methods.get(0));
+            }
+        }
+        Entity? found = topLevel(name);
+        if (found == null)
+        {
+            return null;
+        }
+        if (found.kind == EntityKind.VAR)
+        {
+            return new Resolution(ResKind.GLOBAL, found.id);
+        }
+        if (found.kind == EntityKind.FUNCTIONS)
+        {
+            return new Resolution(ResKind.FUNCTION, found.functions.get(0));
+        }
+        return null;
+    }
+
+    public void notFound(Ident name)
+    {
+        List<string> candidates = new List<string>();
+        for (List<integer> scope : scopes)
+        {
+            for (integer local : scope)
+            {
+                candidates.add(out.locals.get(local).name);
+            }
+        }
+        StructContext? c = context;
+        if (c != null)
+        {
+            TypeDef info = out.defs.get(c.id);
+            for (var field : info.fields)
+            {
+                candidates.add(field.name);
+            }
+            candidates.addAll(info.statics.keys());
+            candidates.addAll(info.methods.keys());
+        }
+        candidates.addAll(topLevelNames());
+        Diagnostic diagnostic = errorAt(
+            "E0100",
+            "cannot find `" + name.name + "` in this scope",
+            name.span,
+            "not found"
+        );
+        string? suggestion = suggest(name.name, candidates);
+        if (suggestion != null)
+        {
+            diagnostic.withHelp("did you mean `" + suggestion + "`?");
+        }
+        push(diagnostic);
+    }
+}

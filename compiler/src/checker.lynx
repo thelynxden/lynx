@@ -1,0 +1,223 @@
+// The semantic checker (docs/TASKS.md Phases 3 to 22): name resolution and type checking of
+// a whole program, written in Lynx after the Rust checker (crates/lynx_sema).
+//
+// The checker is a chain of classes, one file for each area, from check_base.lynx up to
+// `Checker` here; `checkProgram` runs it, and `dumpTypes` shows what it found.
+
+import { List } from "lynx:collections";
+import { StringBuilder } from "lynx:strings";
+import { checkDocs } from "./check_docs.lynx";
+import { ExprsChecker } from "./check_exprs.lynx";
+import { Program, Unit } from "./program.lynx";
+import { Checked } from "./semantic.lynx";
+import { SourceFile, SourceMap } from "./source.lynx";
+import { isSpace } from "./text.lynx";
+import { Diagnostic, Span } from "./token.lynx";
+import { Expr, Import } from "./ast.lynx";
+
+export { Checked } from "./semantic.lynx";
+
+/**
+ * The whole checker.
+ */
+export class Checker extends ExprsChecker
+{
+    public Checker(Program program)
+    {
+        super(program);
+    }
+}
+
+/**
+ * Checks a program.
+ *
+ * @param program the parsed program
+ * @param sources its files
+ * @param requireMain whether the entry file must declare `main`
+ * @return what the checker found, with its diagnostics sorted by position
+ */
+export Checked checkProgram(Program program, SourceMap sources, boolean requireMain)
+{
+    Checker checker = new Checker(program);
+    for (Unit unit : program.units)
+    {
+        for (Import imported : unit.imports)
+        {
+            if (checker.testing < 0 && imported.source.value == "lynx:testing")
+            {
+                checker.testing = program.link(imported.source.span);
+            }
+        }
+    }
+    checker.checkAll(requireMain);
+    Checked out = checker.out;
+    out.diagnostics.addAll(checkDocs(program));
+    sortByStart(out.diagnostics);
+    return out;
+}
+
+/** Where a diagnostic sorts: its start, or after everything without a span. */
+integer startOf(Diagnostic diagnostic)
+{
+    Span? span = diagnostic.primarySpan();
+    return span == null ? 2147483647 : span.start;
+}
+
+/** Sorts diagnostics by start, keeping the order of those that start at the same place. */
+void sortByStart(List<Diagnostic> diagnostics)
+{
+    List<integer> keys = new List<integer>();
+    for (Diagnostic d : diagnostics)
+    {
+        keys.add(startOf(d));
+    }
+    List<integer> order = sortedOrder(keys, keys);
+    List<Diagnostic> sorted = new List<Diagnostic>();
+    for (integer i : order)
+    {
+        sorted.add(diagnostics.get(i));
+    }
+    diagnostics.clear();
+    diagnostics.addAll(sorted);
+}
+
+/**
+ * The indexes of entries sorted by a first key, then by a second one, stably (merge sort).
+ *
+ * @param first the first key of each entry
+ * @param second the second key of each entry
+ * @return the indexes in sorted order
+ */
+List<integer> sortedOrder(List<integer> first, List<integer> second)
+{
+    integer n = first.size();
+    integer[] order = new integer[n];
+    integer[] buffer = new integer[n];
+    for (integer i = 0; i < n; i++)
+    {
+        order[i] = i;
+    }
+    integer width = 1;
+    while (width < n)
+    {
+        integer start = 0;
+        while (start < n)
+        {
+            integer middle = start + width < n ? start + width : n;
+            integer end = start + 2 * width < n ? start + 2 * width : n;
+            integer left = start;
+            integer right = middle;
+            for (integer k = start; k < end; k++)
+            {
+                boolean takeLeft = left < middle;
+                if (takeLeft && right < end)
+                {
+                    integer a = order[left];
+                    integer b = order[right];
+                    takeLeft = first.get(a) < first.get(b)
+                        || (first.get(a) == first.get(b) && second.get(a) <= second.get(b));
+                }
+                if (takeLeft)
+                {
+                    buffer[k] = order[left];
+                    left++;
+                }
+                else
+                {
+                    buffer[k] = order[right];
+                    right++;
+                }
+            }
+            start = end;
+        }
+        integer[] swap = order;
+        order = buffer;
+        buffer = swap;
+        width = width * 2;
+    }
+    List<integer> result = new List<integer>();
+    for (integer i = 0; i < n; i++)
+    {
+        result.add(order[i]);
+    }
+    return result;
+}
+
+/** A text's words, separated by single spaces. */
+string squeezeSpaces(string text)
+{
+    StringBuilder out = new StringBuilder();
+    boolean pending = false;
+    for (character c : text.chars())
+    {
+        if (isSpace(c))
+        {
+            pending = out.length() > 0;
+            continue;
+        }
+        if (pending)
+        {
+            out.append(" ");
+            pending = false;
+        }
+        out.append(c);
+    }
+    return out.toString();
+}
+
+/**
+ * The type of every expression of the entry file, one per line in source order (outer
+ * expressions first): `line:column text : type`, plus `-> type` when the value is
+ * implicitly converted.
+ *
+ * @param program the program
+ * @param checked what the checker found
+ * @param sources its files
+ * @return the lines
+ */
+export string dumpTypes(Program program, Checked checked, SourceMap sources)
+{
+    SourceFile file = sources.file(program.file);
+    List<Expr> exprs = new List<Expr>();
+    List<integer> starts = new List<integer>();
+    List<integer> ends = new List<integer>();
+    for (Expr expr : checked.exprTypes.keys())
+    {
+        // Only the program's own file; library code such as `lynx:core` is not shown.
+        if (expr.span.file == program.file)
+        {
+            exprs.add(expr);
+            starts.add(expr.span.start);
+            ends.add(-expr.span.end);
+        }
+    }
+    StringBuilder out = new StringBuilder();
+    for (integer i : sortedOrder(starts, ends))
+    {
+        Expr expr = exprs.get(i);
+        string text = squeezeSpaces(file.slice(expr.span));
+        character[] chars = text.chars();
+        if (chars.length() > 60)
+        {
+            StringBuilder cut = new StringBuilder();
+            for (integer k = 0; k < 57; k++)
+            {
+                cut.append(chars[k]);
+            }
+            text = cut.toString() + "...";
+        }
+        out.append(file.lineCol(expr.span.start));
+        out.append(" ");
+        out.append(text);
+        out.append(" : ");
+        out.append(checked.types.display(checked.exprTypes.get(expr)!!));
+        integer? target = checked.coercions.get(expr);
+        if (target != null)
+        {
+            out.append(" -> ");
+            out.append(checked.types.display(target));
+        }
+        out.append("\n");
+    }
+    return out.toString();
+}

@@ -1,0 +1,533 @@
+// `switch` statements and expressions (Specification §16.5).
+
+import { List } from "lynx:collections";
+import { ClosuresChecker } from "./check_closures.lynx";
+import { Flow, LoopContext, mergeFlows, setBit, suggest } from "./check_base.lynx";
+import { joinWith } from "./check_classes.lynx";
+import { Const, ConstTag } from "./consts.lynx";
+import { Program } from "./program.lynx";
+import { EnumInfo } from "./semantic.lynx";
+import { Diagnostic, Span, errorAt, spanOf } from "./token.lynx";
+import { TyKind, TyTag, commonNumeric, isIntegerPrim } from "./types.lynx";
+import { ArmBodyKind, Expr, Ident, LiteralExpr, LiteralKind, LiteralPattern, NamePattern, Pattern, PrimitiveKind, Switch, SwitchArm, TypePattern } from "./ast.lynx";
+
+/** What the cases of a switch cover. */
+class Coverage
+{
+    public boolean exhaustive;
+    /** Enum constants with no case, for the "not exhaustive" help. */
+    public List<string> missing;
+    /** For each arm, the variable its type pattern binds (`case Circle c`), or null. */
+    public List<Ident?> bindingNames;
+    public List<integer> bindingTypes;
+
+    public Coverage(boolean exhaustive, List<string> missing, List<Ident?> bindingNames, List<integer> bindingTypes)
+    {
+        this.exhaustive = exhaustive;
+        this.missing = missing;
+        this.bindingNames = bindingNames;
+        this.bindingTypes = bindingTypes;
+    }
+}
+
+/** A case label's value as a text, for finding duplicates. */
+string constKey(Const value)
+{
+    return switch (value.tag)
+    {
+        case INT -> "int:" + value.intValue.toString();
+        case BOOL -> "bool:" + value.boolValue;
+        case CHAR -> "char:" + value.charValue;
+        case STR -> "str:" + value.text;
+    };
+}
+
+/** Merges a flow into an optional one. */
+export Flow mergeInto(Flow? slot, Flow flow)
+{
+    return slot == null ? flow.copy() : mergeFlows(slot, flow);
+}
+
+/**
+ * Switch statements and switch expressions.
+ */
+export abstract class SwitchChecker extends ClosuresChecker
+{
+    public SwitchChecker(Program program)
+    {
+        super(program);
+    }
+
+    public abstract void throwValue(Expr value);
+    public abstract Const? constant(Expr expr);
+
+    /** Checks the scrutinee and every case label. */
+    private Coverage switchCases(Switch switchBody)
+    {
+        integer scrutinee = checkExpr(switchBody.scrutinee, -1);
+        // Cases match the non-null value; `case null` matches null (Specification §16.5).
+        boolean nullable = innerOf(scrutinee) >= 0;
+        integer ty = nullable ? innerOf(scrutinee) : scrutinee;
+        TyKind kind = out.types.kind(ty);
+        integer enumId = kind.tag == TyTag.ENUM ? kind.id : -1;
+        boolean reference = isReference(ty);
+        boolean valid = enumId >= 0 || reference || isError(ty);
+        if (!valid && kind.tag == TyTag.PRIMITIVE)
+        {
+            PrimitiveKind p = kind.prim;
+            valid = isIntegerPrim(p) || p == PrimitiveKind.CHARACTER || p == PrimitiveKind.STRING
+                || p == PrimitiveKind.BOOLEAN;
+        }
+        if (!valid)
+        {
+            push(
+                errorAt(
+                    "E0129",
+                    "cannot switch on a value of type " + show(ty),
+                    switchBody.scrutinee.span,
+                    "unsupported type"
+                )
+                    .withNote(
+                        "switch works on integers, characters, strings, booleans, enums, and (with type patterns) classes and interfaces"
+                    )
+            );
+        }
+        List<string> seenKeys = new List<string>();
+        List<Span> seenSpans = new List<Span>();
+        Span? defaultSpan = null;
+        List<Ident?> bindingNames = new List<Ident?>();
+        List<integer> bindingTypes = new List<integer>();
+        for (SwitchArm arm : switchBody.arms)
+        {
+            bindingNames.add(null);
+            bindingTypes.add(-1);
+            if (arm.patterns.isEmpty())
+            {
+                if (defaultSpan != null)
+                {
+                    push(
+                        errorAt(
+                            "E0129",
+                            "a switch can have only one `default`",
+                            arm.span,
+                            "second `default` here"
+                        )
+                            .secondary(defaultSpan, "first `default` here")
+                    );
+                }
+                else
+                {
+                    defaultSpan = arm.span;
+                }
+                continue;
+            }
+            for (Pattern pattern : arm.patterns)
+            {
+                string key = "";
+                Span span = arm.span;
+                if (pattern is LiteralPattern literal)
+                {
+                    Expr expr = literal.value;
+                    span = expr.span;
+                    if (expr is LiteralExpr nullLiteral && nullLiteral.kind == LiteralKind.NULL)
+                    {
+                        if (!nullable && !isError(ty))
+                        {
+                            push(
+                                errorAt(
+                                    "E0136",
+                                    "`case null` on a value that is never null",
+                                    span,
+                                    "the value is " + show(ty)
+                                )
+                                    .withNote("only `T?` values can be null")
+                            );
+                            continue;
+                        }
+                        key = "null";
+                    }
+                    else
+                    {
+                        if (reference)
+                        {
+                            checkExpr(expr, -1);
+                            onlyTypePatterns(span);
+                            continue;
+                        }
+                        if (enumId >= 0)
+                        {
+                            checkExpr(expr, -1);
+                            error(
+                                "E0129",
+                                span,
+                                "this case is not a constant of enum `" + out.enums.get(enumId).name
+                                    + "`",
+                                "write the constant's name, such as `case NORTH`"
+                            );
+                            continue;
+                        }
+                        checkExpr(expr, ty);
+                        if (!valid || !coerce(expr, ty, "the switch value's type"))
+                        {
+                            continue;
+                        }
+                        Const? value = constant(expr);
+                        if (value == null)
+                        {
+                            continue;
+                        }
+                        key = constKey(value);
+                    }
+                }
+                else if (pattern is NamePattern named)
+                {
+                    Ident name = named.name;
+                    if (reference)
+                    {
+                        onlyTypePatterns(name.span);
+                        continue;
+                    }
+                    if (enumId < 0)
+                    {
+                        if (valid && !isError(ty))
+                        {
+                            push(
+                                errorAt(
+                                    "E0129",
+                                    "`" + name.name + "` is not a constant here",
+                                    name.span,
+                                    "not a literal"
+                                )
+                                    .withNote("only enum constants are written by name in a `case`")
+                            );
+                        }
+                        continue;
+                    }
+                    EnumInfo info = out.enums.get(enumId);
+                    integer ordinal = info.constants.indexOf(name.name);
+                    if (ordinal < 0)
+                    {
+                        Diagnostic diagnostic = errorAt(
+                            "E0129",
+                            "enum `" + info.name + "` has no constant `" + name.name + "`",
+                            name.span,
+                            "unknown constant"
+                        );
+                        string? suggestion = suggest(name.name, info.constants);
+                        if (suggestion != null)
+                        {
+                            diagnostic.withHelp("did you mean `" + suggestion + "`?");
+                        }
+                        push(diagnostic);
+                        continue;
+                    }
+                    key = "ordinal:" + ordinal;
+                    span = name.span;
+                }
+                else if (pattern is TypePattern typed)
+                {
+                    span = spanOf(
+                        typed.type.span.file,
+                        typed.type.span.start,
+                        typed.binding.span.end
+                    );
+                    integer to = resolveType(typed.type);
+                    if (!typeTest(ty, to, span, "this case"))
+                    {
+                        continue;
+                    }
+                    if (arm.patterns.size() > 1)
+                    {
+                        // Once per arm.
+                        Pattern? firstTypePattern = null;
+                        for (Pattern p : arm.patterns)
+                        {
+                            if (p is TypePattern)
+                            {
+                                firstTypePattern = p;
+                                break;
+                            }
+                        }
+                        if (firstTypePattern == pattern)
+                        {
+                            error(
+                                "E0129",
+                                span,
+                                "a case with a type pattern cannot list other patterns",
+                                "write it as its own case"
+                            );
+                        }
+                    }
+                    else
+                    {
+                        bindingNames.set(bindingNames.size() - 1, typed.binding);
+                        bindingTypes.set(bindingTypes.size() - 1, to);
+                    }
+                    key = "type:" + to;
+                }
+                integer first = seenKeys.indexOf(key);
+                if (first >= 0)
+                {
+                    push(
+                        errorAt("E0129", "duplicate case", span, "this value is already handled")
+                            .secondary(seenSpans.get(first), "first handled here")
+                    );
+                }
+                else
+                {
+                    seenKeys.add(key);
+                    seenSpans.add(span);
+                }
+            }
+        }
+        List<string> missing = new List<string>();
+        if (enumId >= 0)
+        {
+            List<string> constants = out.enums.get(enumId).constants;
+            for (integer i = 0; i < constants.size(); i++)
+            {
+                if (!seenKeys.contains("ordinal:" + i))
+                {
+                    missing.add(constants.get(i));
+                }
+            }
+        }
+        boolean allBooleans = out.types.isPrim(ty, PrimitiveKind.BOOLEAN)
+            && seenKeys.contains("bool:true") && seenKeys.contains("bool:false");
+        boolean exhaustive = defaultSpan != null || (enumId >= 0 && missing.isEmpty())
+            || allBooleans || isError(ty) || !valid;
+        return new Coverage(exhaustive, missing, bindingNames, bindingTypes);
+    }
+
+    private void onlyTypePatterns(Span span)
+    {
+        error(
+            "E0129",
+            span,
+            "a switch on a class or interface value matches only type patterns",
+            "write a type pattern such as `case Circle c`"
+        );
+    }
+
+    /** Opens an arm's scope, with its type pattern's variable when it has one. */
+    private void beginArm(Coverage coverage, integer index)
+    {
+        scopes.add(new List<integer>());
+        Ident? name = coverage.bindingNames.get(index);
+        if (name != null)
+        {
+            integer local = declareLocal(name, coverage.bindingTypes.get(index), false, false);
+            if (local >= 0)
+            {
+                setBit(flow.assigned, local);
+                setBit(flow.maybe, local);
+            }
+        }
+    }
+
+    /** A switch statement. `break` inside it leaves the switch. */
+    public void switchStatement(Switch switchBody)
+    {
+        Coverage coverage = switchCases(switchBody);
+        Flow before = flow.copy();
+        Flow? after = null;
+        LoopContext context = new LoopContext();
+        context.isSwitch = true;
+        loops.add(context);
+        for (integer index = 0; index < switchBody.arms.size(); index++)
+        {
+            SwitchArm arm = switchBody.arms.get(index);
+            flow = before.copy();
+            beginArm(coverage, index);
+            switch (arm.bodyKind)
+            {
+                case EXPR ->
+                {
+                    checkExpr(arm.expr!!, -1);
+                }
+                case BLOCK ->
+                {
+                    block(arm.block!!);
+                }
+                case THROW ->
+                {
+                    throwValue(arm.expr!!);
+                }
+            }
+            scopes.removeAt(scopes.size() - 1);
+            after = mergeInto(after, flow);
+        }
+        LoopContext done = loops.removeAt(loops.size() - 1);
+        // Without a matching case, nothing runs.
+        if (!coverage.exhaustive)
+        {
+            after = mergeInto(after, before);
+        }
+        Flow? breaks = done.breaks;
+        if (breaks != null)
+        {
+            after = mergeInto(after, breaks);
+        }
+        flow = after ?? before.dead();
+    }
+
+    /** A switch expression: every arm produces a value, and some arm must match. */
+    public integer switchExpression(Switch switchBody, Span span, integer expected)
+    {
+        Coverage coverage = switchCases(switchBody);
+        Flow before = flow.copy();
+        Flow? after = null;
+        List<Expr> valueExprs = new List<Expr>();
+        List<integer> values = new List<integer>();
+        boolean failed = false;
+        for (integer index = 0; index < switchBody.arms.size(); index++)
+        {
+            SwitchArm arm = switchBody.arms.get(index);
+            flow = before.copy();
+            beginArm(coverage, index);
+            switch (arm.bodyKind)
+            {
+                case EXPR ->
+                {
+                    // Later arms are typed toward the first one, like `? :`.
+                    integer hint = expected;
+                    if (hint < 0 && !values.isEmpty() && numeric(values.get(0)) >= 0)
+                    {
+                        hint = values.get(0);
+                    }
+                    Expr expr = arm.expr!!;
+                    integer ty = checkExpr(expr, hint);
+                    if (expected >= 0)
+                    {
+                        failed = !coerce(expr, expected, "the expected type") || failed;
+                    }
+                    valueExprs.add(expr);
+                    values.add(ty);
+                }
+                case BLOCK ->
+                {
+                    push(
+                        errorAt(
+                            "E0129",
+                            "an arm of a switch expression must be an expression",
+                            arm.block!!.span,
+                            "a block cannot produce the value"
+                        )
+                            .withNote(
+                                "how a block arm produces a value is an open decision (Specification §26)"
+                            )
+                    );
+                    failed = true;
+                }
+                case THROW ->
+                {
+                    // A `throw` arm produces no value, so it takes no part in the type.
+                    throwValue(arm.expr!!);
+                }
+            }
+            scopes.removeAt(scopes.size() - 1);
+            after = mergeInto(after, flow);
+        }
+        flow = after ?? before.dead();
+        if (!coverage.exhaustive)
+        {
+            string help = "add a `default` arm";
+            if (!coverage.missing.isEmpty())
+            {
+                List<string> cases = new List<string>();
+                for (string c : coverage.missing)
+                {
+                    cases.add("`case " + c + "`");
+                }
+                help = "add " + joinWith(cases, ", ") + ", or a `default` arm";
+            }
+            push(
+                errorAt(
+                    "E0128",
+                    "switch expression does not handle every value",
+                    span,
+                    "some values match no case"
+                )
+                    .withHelp(help)
+            );
+        }
+        boolean anyError = failed;
+        for (integer ty : values)
+        {
+            anyError = anyError || isError(ty);
+        }
+        if (anyError)
+        {
+            return errorTy();
+        }
+        if (expected >= 0)
+        {
+            return expected;
+        }
+        if (values.isEmpty())
+        {
+            return errorTy();
+        }
+        integer first = values.get(0);
+        boolean same = true;
+        for (integer ty : values)
+        {
+            same = same && ty == first;
+        }
+        if (same)
+        {
+            return first;
+        }
+        PrimitiveKind? common = null;
+        boolean ok = true;
+        for (integer ty : values)
+        {
+            PrimitiveKind? p = out.types.primitive(ty);
+            if (numeric(ty) < 0 || p == null)
+            {
+                ok = false;
+                break;
+            }
+            if (common == null)
+            {
+                common = p;
+            }
+            else
+            {
+                common = commonNumeric(common, p);
+                if (common == null)
+                {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if (ok && common != null)
+        {
+            integer ty = prim(common);
+            for (integer i = 0; i < values.size(); i++)
+            {
+                if (values.get(i) != ty)
+                {
+                    out.coercions.put(valueExprs.get(i), ty);
+                }
+            }
+            return ty;
+        }
+        integer other = 0;
+        while (values.get(other) == first)
+        {
+            other++;
+        }
+        push(
+            errorAt(
+                "E0103",
+                "the arms of this switch have different types: " + show(first) + " and "
+                    + show(values.get(other)),
+                valueExprs.get(other).span,
+                "mismatched types"
+            )
+        );
+        return errorTy();
+    }
+}

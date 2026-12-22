@@ -1,0 +1,75 @@
+// Small string helpers the standard library does not have. Whitespace is ASCII
+// whitespace, as for `string.trim()`.
+
+/**
+ * Returns whether a character is ASCII whitespace.
+ *
+ * @param c the character
+ * @return whether it is a space, tab, line feed, carriage return, vertical tab, or form feed
+ */
+export boolean isSpace(character c)
+{
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u{0B}' || c == '\u{0C}';
+}
+
+/**
+ * Returns a text without its leading whitespace.
+ *
+ * @param text the text
+ * @return the text from its first character that is not whitespace
+ */
+export string trimStart(string text)
+{
+    integer start = 0;
+    for (character c : text.chars())
+    {
+        if (!isSpace(c))
+        {
+            break;
+        }
+        start++;
+    }
+    return text.substring(start, text.length());
+}
+
+/**
+ * Returns a text without its trailing whitespace.
+ *
+ * @param text the text
+ * @return the text up to its last character that is not whitespace
+ */
+export string trimEnd(string text)
+{
+    string trimmed = text.trim();
+    if (trimmed.isEmpty())
+    {
+        return "";
+    }
+    integer start = text.length() - trimStart(text).length();
+    return text.substring(0, start + trimmed.length());
+}
+
+/**
+ * Returns whether a text is empty or only whitespace.
+ *
+ * @param text the text
+ * @return whether it has no other characters
+ */
+export boolean isBlank(string text)
+{
+    return text.trim().isEmpty();
+}
+
+/**
+ * Returns the byte offset of a text in another, searching from an offset.
+ *
+ * @param text the text to search
+ * @param needle what to find
+ * @param from where to start
+ * @return the offset, or -1
+ */
+export integer indexFrom(string text, string needle, integer from)
+{
+    integer found = text.substring(from, text.length()).indexOf(needle);
+    return found < 0 ? -1 : from + found;
+}

@@ -1,0 +1,238 @@
+// Warnings about documentation comments (LynxDoc, Specification §3.2): tags LynxDoc does
+// not know, `@param` tags that name no parameter, and `@return` on what returns nothing.
+// Only the program's own files: the standard library is checked by its own tests.
+
+import { List, Set } from "lynx:collections";
+import { joinWith } from "./check_classes.lynx";
+import { Doc, DocParam, DocProblem } from "./doc.lynx";
+import { Program } from "./program.lynx";
+import { Diagnostic, Span, warningAt } from "./token.lynx";
+import { ConstructorDecl, Decl, DeclItem, EnumConstant, EnumDecl, FunctionDecl, Item, Modifiers, Param, PrimitiveKind, PrimitiveType, TypeDecl, TypeDeclKind, TypeParam, VarDecl } from "./ast.lynx";
+
+/** What a documentation comment documents. */
+class Target
+{
+    /** "function `add`", "class `Point`", ... */
+    public string what;
+    /** Parameter names, for functions, methods, and constructors; null for other declarations. */
+    public List<string>? params = null;
+    public List<string> typeParams = new List<string>();
+    /** Whether `@return` makes sense: a function or method that returns a value. */
+    public boolean returns = false;
+
+    public Target(string what)
+    {
+        this.what = what;
+    }
+}
+
+List<string> paramNames(List<Param> params)
+{
+    List<string> names = new List<string>();
+    for (Param p : params)
+    {
+        names.add(p.name.name);
+    }
+    return names;
+}
+
+List<string> typeParamNames(List<TypeParam> params)
+{
+    List<string> names = new List<string>();
+    for (TypeParam p : params)
+    {
+        names.add(p.name.name);
+    }
+    return names;
+}
+
+Target functionTarget(string kind, FunctionDecl f)
+{
+    Target target = new Target(kind + " `" + f.name.name + "`");
+    target.params = paramNames(f.params);
+    target.typeParams = typeParamNames(f.typeParams);
+    target.returns = !(f.returnType is PrimitiveType p && p.kind == PrimitiveKind.VOID);
+    return target;
+}
+
+/**
+ * The documentation warnings (E0151) of a program's own files.
+ *
+ * @param program the program
+ * @return the warnings
+ */
+export List<Diagnostic> checkDocs(Program program)
+{
+    List<Diagnostic> found = new List<Diagnostic>();
+    for (Item item : program.items)
+    {
+        if (!(item is DeclItem))
+        {
+            continue;
+        }
+        Decl decl = (item as DeclItem).decl;
+        if (program.library.contains(decl.span.file) || decl.span.file == program.core)
+        {
+            continue;
+        }
+        if (decl is FunctionDecl f)
+        {
+            checkDoc(program, f.modifiers, functionTarget("function", f), found);
+        }
+        else if (decl is TypeDecl d)
+        {
+            string kind = switch (d.kind)
+            {
+                case CLASS -> "class";
+                case INTERFACE -> "interface";
+                case STRUCT -> "struct";
+            };
+            Target target = new Target(kind + " `" + d.name.name + "`");
+            target.typeParams = typeParamNames(d.typeParams);
+            checkDoc(program, d.modifiers, target, found);
+            for (Decl member : d.members)
+            {
+                if (member is VarDecl field)
+                {
+                    checkDoc(
+                        program,
+                        field.modifiers,
+                        new Target("field `" + field.name.name + "`"),
+                        found
+                    );
+                }
+                else if (member is FunctionDecl method)
+                {
+                    checkDoc(program, method.modifiers, functionTarget("method", method), found);
+                }
+                else if (member is ConstructorDecl constructor)
+                {
+                    Target made = new Target("constructor `" + constructor.name.name + "`");
+                    made.params = paramNames(constructor.params);
+                    checkDoc(program, constructor.modifiers, made, found);
+                }
+            }
+        }
+        else if (decl is EnumDecl e)
+        {
+            checkDoc(program, e.modifiers, new Target("enum `" + e.name.name + "`"), found);
+            for (EnumConstant constant : e.constants)
+            {
+                Span? span = constant.doc;
+                if (span != null)
+                {
+                    Doc? doc = program.docs.get(span);
+                    if (doc != null)
+                    {
+                        checkTags(doc, new Target("constant `" + constant.name.name + "`"), found);
+                    }
+                }
+            }
+        }
+        else if (decl is VarDecl v)
+        {
+            checkDoc(program, v.modifiers, new Target("variable `" + v.name.name + "`"), found);
+        }
+        else
+        {
+            checkDoc(
+                program,
+                decl.modifiers,
+                new Target("annotation `" + decl.name.name + "`"),
+                found
+            );
+        }
+    }
+    return found;
+}
+
+void checkDoc(Program program, Modifiers modifiers, Target target, List<Diagnostic> found)
+{
+    Span? span = modifiers.doc;
+    if (span == null)
+    {
+        return;
+    }
+    Doc? doc = program.docs.get(span);
+    if (doc != null)
+    {
+        checkTags(doc, target, found);
+    }
+}
+
+Diagnostic warn(Span span, string message, string label)
+{
+    return warningAt("E0151", message, span, label);
+}
+
+void checkTags(Doc doc, Target target, List<Diagnostic> found)
+{
+    for (DocProblem problem : doc.problems)
+    {
+        Diagnostic diagnostic = warn(problem.span, problem.message, "in this documentation comment");
+        if (problem.message.startsWith("unknown"))
+        {
+            diagnostic.withHelp(
+                "the tags are @param, @return, @throws, @see, @since, @deprecated, and @example"
+            );
+        }
+        found.add(diagnostic);
+    }
+    Set<string> seen = new Set<string>();
+    for (DocParam param : doc.params)
+    {
+        string shown = param.isType ? "<" + param.name + ">" : param.name;
+        if (!seen.add((param.isType ? "type:" : "value:") + param.name))
+        {
+            found.add(
+                warn(param.span, "`" + shown + "` is documented twice", "documented again here")
+            );
+            continue;
+        }
+        List<string> names = target.typeParams;
+        string kind = "type parameter";
+        if (!param.isType)
+        {
+            List<string>? params = target.params;
+            if (params == null)
+            {
+                Diagnostic diagnostic = warn(
+                    param.span,
+                    "`@param " + shown + "` on " + target.what + ", which has no parameters",
+                    "no parameter has this name"
+                );
+                if (!target.typeParams.isEmpty())
+                {
+                    diagnostic.withHelp("document a type parameter as `@param <T>`");
+                }
+                found.add(diagnostic);
+                continue;
+            }
+            names = params;
+            kind = "parameter";
+        }
+        if (!names.contains(param.name))
+        {
+            string help = names.isEmpty() ? target.what + " has no " + kind + "s" : "its " + kind
+                + "s are " + joinWith(names, ", ");
+            found.add(
+                warn(
+                    param.span,
+                    "`@param " + shown + "` names no " + kind + " of " + target.what,
+                    "no parameter has this name"
+                ).withHelp(help)
+            );
+        }
+    }
+    var returns = doc.returns;
+    if (returns != null && !target.returns)
+    {
+        found.add(
+            warn(
+                returns.span,
+                "`@return` on " + target.what + ", which returns nothing",
+                "nothing is returned"
+            )
+        );
+    }
+}

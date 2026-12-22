@@ -1,0 +1,455 @@
+// Exceptions (Specification §20): `throw`, `try`/`catch`/`finally`, and
+// try-with-resources; and `async` functions, `await`, and `Task` (Specification §21.1).
+
+import { List } from "lynx:collections";
+import { Flow, TypeRef, mergeFlows, setBit } from "./check_base.lynx";
+import { SwitchChecker } from "./check_switch.lynx";
+import { Program } from "./program.lynx";
+import { Local } from "./semantic.lynx";
+import { Span, errorAt, warningAt } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { Block, Catch, Expr, PrimitiveKind, Stmt, TryStmt, TypeNode, VarDecl } from "./ast.lynx";
+
+/**
+ * Exceptions and asynchronous functions.
+ */
+export abstract class ExceptionsChecker extends SwitchChecker
+{
+    public ExceptionsChecker(Program program)
+    {
+        super(program);
+    }
+
+    public abstract void localVar(VarDecl decl);
+
+    /** A class or interface declared in `lynx:core`, such as `Exception`; or -1. */
+    @Override
+    public integer coreDef(string name)
+    {
+        TypeRef? found = coreType(name);
+        return found == null || found.isEnum ? -1 : found.id;
+    }
+
+    /** Whether `ty` is `Exception` or one of its subclasses. */
+    private boolean isException(integer ty)
+    {
+        integer exception = coreDef("Exception");
+        TyKind kind = out.types.kind(ty);
+        return exception >= 0 && kind.tag == TyTag.CLASS && isSubclass(kind.id, exception);
+    }
+
+    /** `throw value`: the value must be a non-null exception. */
+    @Override
+    public void throwValue(Expr value)
+    {
+        integer ty = checkExpr(value, -1);
+        if (!isError(ty) && !isException(ty))
+        {
+            push(
+                errorAt(
+                    "E0138",
+                    "only exceptions can be thrown, found " + show(ty),
+                    value.span,
+                    "not an exception"
+                )
+                    .withHelp("throw a value of a class that extends `Exception`")
+            );
+        }
+        flow = flow.dead();
+    }
+
+    /** The closest class that every one of `types` extends, or -1. */
+    private integer commonSuperclass(List<integer> types)
+    {
+        if (types.isEmpty())
+        {
+            return -1;
+        }
+        integer current = defOf(types.get(0));
+        while (current >= 0)
+        {
+            boolean all = true;
+            for (integer ty : types)
+            {
+                integer def = defOf(ty);
+                all = all && def >= 0 && isSubclass(def, current);
+            }
+            if (all)
+            {
+                return out.defs.get(current).ty;
+            }
+            current = out.defs.get(current).parent;
+        }
+        return -1;
+    }
+
+    /**
+     * Facts that hold whether or not a `try` body ran to completion: only what was true
+     * before it, but anything assigned in `regions` may have happened.
+     */
+    private Flow uncertainFlow(Flow before, List<Flow> ends, List<Stmt> regions)
+    {
+        Flow made = before.copy();
+        for (Flow end : ends)
+        {
+            for (integer i = 0; i < end.maybe.size(); i++)
+            {
+                if (end.maybe.get(i))
+                {
+                    setBit(made.maybe, i);
+                }
+            }
+        }
+        Flow saved = flow;
+        flow = made;
+        forgetNarrowingInLoop(regions, new List<Expr>());
+        Flow result = flow;
+        flow = saved;
+        return result;
+    }
+
+    public void tryStatement(TryStmt attempt)
+    {
+        Flow before = flow.copy();
+        // Resources are visible in the body only, and closed in reverse order.
+        scopes.add(new List<integer>());
+        integer closeable = coreDef("Closeable");
+        for (VarDecl resource : attempt.resources)
+        {
+            localVar(resource);
+            List<integer> scope = scopes.last();
+            if (scope.isEmpty())
+            {
+                continue;
+            }
+            Local info = out.locals.get(scope.last());
+            info.isFinal = true;
+            boolean closes = closeable >= 0 && converts(info.ty, out.defs.get(closeable).ty);
+            if (!closes && !isError(info.ty))
+            {
+                push(
+                    errorAt(
+                        "E0138",
+                        "a resource must implement `Closeable`, found " + show(info.ty),
+                        resource.name.span,
+                        "not closeable"
+                    )
+                        .withNote(
+                            "try-with-resources calls `close()` on each resource (Specification §20.5)"
+                        )
+                );
+            }
+        }
+        block(attempt.body);
+        scopes.removeAt(scopes.size() - 1);
+        Flow tryEnd = flow.copy();
+        List<Stmt> regions = attempt.body.stmts;
+        // A catch starts with what held before the try: the body may have stopped anywhere.
+        List<Flow> tryEnds = new List<Flow>();
+        tryEnds.add(tryEnd);
+        Flow catchStart = uncertainFlow(before, tryEnds, regions);
+        List<Flow> ends = new List<Flow>();
+        ends.add(tryEnd);
+        List<integer> caughtTypes = new List<integer>();
+        List<Span> caughtSpans = new List<Span>();
+        List<Stmt> allRegions = new List<Stmt>();
+        allRegions.addAll(regions);
+        for (Catch c : attempt.catches)
+        {
+            flow = catchStart.copy();
+            List<integer> types = new List<integer>();
+            List<Span> typeSpans = new List<Span>();
+            for (TypeNode written : c.types)
+            {
+                integer ty = resolveType(written);
+                Span span = written.span;
+                if (isError(ty))
+                {
+                    continue;
+                }
+                if (!isException(ty))
+                {
+                    push(
+                        errorAt(
+                            "E0137",
+                            show(ty) + " is not an exception type",
+                            span,
+                            "cannot be caught"
+                        )
+                            .withHelp("catch `Exception` or one of its subclasses")
+                    );
+                    continue;
+                }
+                integer earlier = -1;
+                for (integer k = 0; k < caughtTypes.size(); k++)
+                {
+                    integer other = caughtTypes.get(k);
+                    if (upcastDistance(ty, other) >= 0 || ty == other)
+                    {
+                        earlier = k;
+                        break;
+                    }
+                }
+                if (earlier >= 0)
+                {
+                    integer other = caughtTypes.get(earlier);
+                    push(
+                        errorAt(
+                            "E0137",
+                            "unreachable catch: " + show(ty) + " is already caught",
+                            span,
+                            "can never match"
+                        )
+                            .secondary(caughtSpans.get(earlier), show(other) + " is caught here")
+                    );
+                    continue;
+                }
+                // `catch (A | B e)` with related types: the wider one is enough.
+                integer related = -1;
+                for (integer k = 0; k < types.size(); k++)
+                {
+                    integer other = types.get(k);
+                    if (upcastDistance(ty, other) >= 0 || upcastDistance(other, ty) >= 0)
+                    {
+                        related = k;
+                        break;
+                    }
+                }
+                if (related >= 0)
+                {
+                    push(
+                        errorAt(
+                            "E0137",
+                            "unreachable catch: " + show(types.get(related)) + " and " + show(ty)
+                                + " are related",
+                            span,
+                            "one of these is enough"
+                        )
+                            .secondary(typeSpans.get(related), "the other alternative")
+                    );
+                    continue;
+                }
+                types.add(ty);
+                typeSpans.add(span);
+            }
+            caughtTypes.addAll(types);
+            caughtSpans.addAll(typeSpans);
+            integer variable = commonSuperclass(types);
+            if (variable < 0)
+            {
+                variable = errorTy();
+            }
+            scopes.add(new List<integer>());
+            integer local = declareLocal(c.name, variable, true, false);
+            if (local >= 0)
+            {
+                setBit(flow.assigned, local);
+                setBit(flow.maybe, local);
+            }
+            block(c.body);
+            scopes.removeAt(scopes.size() - 1);
+            ends.add(flow.copy());
+            allRegions.addAll(c.body.stmts);
+        }
+        Flow after = ends.get(0).copy();
+        for (integer i = 1; i < ends.size(); i++)
+        {
+            after = mergeFlows(after, ends.get(i));
+        }
+        Block? finallyBlock = attempt.finallyBlock;
+        if (finallyBlock != null)
+        {
+            // `finally` runs on every path, after an exception too.
+            flow = uncertainFlow(before, ends, allRegions);
+            finallyDepth++;
+            block(finallyBlock);
+            finallyDepth--;
+            Flow done = flow.copy();
+            for (integer i = 0; i < done.assigned.size(); i++)
+            {
+                if (done.assigned.get(i))
+                {
+                    setBit(after.assigned, i);
+                }
+            }
+            if (!done.reachable)
+            {
+                after = after.dead();
+            }
+        }
+        flow = after;
+    }
+
+    /** `return` inside `finally` would discard an exception that is being thrown. */
+    public void checkReturnInFinally(Span span)
+    {
+        if (finallyDepth > 0)
+        {
+            push(
+                errorAt("E0139", "`return` inside `finally`", span, "not allowed here")
+                    .withNote(
+                        "it would silently discard an exception that is being thrown (Specification §20.1)"
+                    )
+            );
+        }
+    }
+
+    /** lynx:core's `__Void`, which `Task<void>` holds; or -1. */
+    @Override
+    public integer voidStruct()
+    {
+        integer def = coreDef("__Void");
+        return def < 0 ? -1 : out.defs.get(def).ty;
+    }
+
+    /** Whether `def` is lynx:core's `Task`. */
+    @Override
+    public boolean isTaskDef(integer def)
+    {
+        integer task = coreDef("Task");
+        return task >= 0 && task == def;
+    }
+
+    /** The value type of a `Task<T>`: `T`, or `void` for `Task<void>`; or -1. */
+    public integer taskValue(integer ty)
+    {
+        integer task = coreDef("Task");
+        if (task < 0)
+        {
+            return -1;
+        }
+        TyKind kind = out.types.kind(ty);
+        if (kind.tag != TyTag.CLASS || kind.id != task || kind.args.size() != 1)
+        {
+            return -1;
+        }
+        integer arg = kind.args.get(0);
+        return arg == voidStruct() ? prim(PrimitiveKind.VOID) : arg;
+    }
+
+    /** Checks that an `async` function is declared to return a `Task`; returns what its body returns. */
+    @Override
+    public integer asyncReturn(integer ret, Span span)
+    {
+        if (isError(ret))
+        {
+            return ret;
+        }
+        integer value = taskValue(ret);
+        if (value >= 0)
+        {
+            return value;
+        }
+        push(
+            errorAt(
+                "E0149",
+                "an `async` function must return a `Task`, not " + show(ret),
+                span,
+                "declared `async` here"
+            )
+                .withHelp("declare it to return `Task<" + out.types.display(ret)
+                + ">`; its body returns the value")
+        );
+        return errorTy();
+    }
+
+    /** `await task`: the task's value, inside an `async` function. */
+    public integer awaitExpr(Expr operand, Span span)
+    {
+        integer ty = checkExpr(operand, -1);
+        if (!inAsync)
+        {
+            push(
+                errorAt(
+                    "E0149",
+                    "`await` is only allowed in `async` functions",
+                    span,
+                    "not inside an `async` function"
+                )
+                    .withHelp(
+                        "declare the function `async`, or block until the task finishes with `.wait()`"
+                    )
+            );
+            return errorTy();
+        }
+        if (isError(ty))
+        {
+            return ty;
+        }
+        integer value = taskValue(ty);
+        if (value >= 0)
+        {
+            return value;
+        }
+        error("E0149", operand.span, "`await` needs a `Task`, found " + show(ty), "not a task");
+        return errorTy();
+    }
+
+    /**
+     * Warns about `task.wait()` inside `async` functions, which blocks the event loop that
+     * would finish the task (Specification §21.1).
+     */
+    public void blockingWaitWarnings()
+    {
+        integer task = coreDef("Task");
+        if (task < 0)
+        {
+            return;
+        }
+        List<Span> waits = new List<Span>();
+        List<integer>? overloads = out.defs.get(task).methods.get("wait");
+        if (overloads != null)
+        {
+            for (integer f : overloads)
+            {
+                waits.add(out.functions.get(f).span);
+            }
+        }
+        List<Span> warnings = new List<Span>();
+        for (integer i = 0; i < usesAt.size(); i++)
+        {
+            Span used = usesAt.get(i);
+            boolean inside = false;
+            for (Span body : asyncBodies)
+            {
+                inside = inside
+                    || (used.file == body.file && used.start >= body.start && used.end <= body.end);
+            }
+            if (inside && waits.contains(usesOf.get(i)))
+            {
+                warnings.add(used);
+            }
+        }
+        // Sorted by file and start, without repeats.
+        for (integer i = 1; i < warnings.size(); i++)
+        {
+            Span moving = warnings.get(i);
+            integer j = i;
+            while (j > 0
+                && (warnings.get(j - 1).file > moving.file
+                || (warnings.get(j - 1).file == moving.file
+                && warnings.get(j - 1).start > moving.start)))
+            {
+                warnings.set(j, warnings.get(j - 1));
+                j--;
+            }
+            warnings.set(j, moving);
+        }
+        for (integer i = 0; i < warnings.size(); i++)
+        {
+            if (i > 0 && warnings.get(i) == warnings.get(i - 1))
+            {
+                continue;
+            }
+            push(
+                warningAt(
+                    "E0150",
+                    "`wait()` blocks inside an `async` function",
+                    warnings.get(i),
+                    "this waits for the task without letting others run"
+                )
+                    .withHelp("use `await` instead")
+            );
+        }
+    }
+}

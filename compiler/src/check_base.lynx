@@ -1,0 +1,758 @@
+// The state of the semantic checker, shared by the files that implement it, with the small
+// helpers they all use.
+//
+// The checker is one class split over several files as a chain of subclasses, one file
+// for each area (modules, generics, classes, ...), ending with `Checker` in checker.lynx.
+// Methods a file uses from a file later in the chain are declared abstract here.
+
+import { List, Map, Set } from "lynx:collections";
+import { StringBuilder } from "lynx:strings";
+import { Const, ConstLookup } from "./consts.lynx";
+import { Int128, int128Of } from "./int128.lynx";
+import { Program } from "./program.lynx";
+import { Checked, FnKind } from "./semantic.lynx";
+import { Diagnostic, Severity, Span, errorAt } from "./token.lynx";
+import { IntInfo, TyTag, isFloatPrim, primName } from "./types.lynx";
+import { Block, Expr, Ident, Modifier, ModifierUse, Modifiers, PrimitiveKind, Stmt, TypeNode } from "./ast.lynx";
+
+/**
+ * Definite assignment and reachability at one point in a function.
+ */
+export class Flow
+{
+    public boolean reachable = false;
+    /** An "unreachable code" warning was already given for this dead region. */
+    public boolean deadReported = false;
+    /** Definitely assigned on every path, by local. */
+    public List<boolean> assigned = new List<boolean>();
+    /** Assigned on at least one path (for `final` variables). */
+    public List<boolean> maybe = new List<boolean>();
+    /** Nullable locals known to be non-null on every path (Specification §7.3). */
+    public List<boolean> nonnull = new List<boolean>();
+
+    public Flow()
+    {
+    }
+
+    public Flow copy()
+    {
+        Flow flow = new Flow();
+        flow.reachable = reachable;
+        flow.deadReported = deadReported;
+        flow.assigned.addAll(assigned);
+        flow.maybe.addAll(maybe);
+        flow.nonnull.addAll(nonnull);
+        return flow;
+    }
+
+    /** The same flow, unreachable. */
+    public Flow dead()
+    {
+        Flow flow = copy();
+        flow.reachable = false;
+        return flow;
+    }
+
+    /** Code that cannot run counts every variable as assigned. */
+    public boolean isAssigned(integer local)
+    {
+        return !reachable || bit(assigned, local);
+    }
+}
+
+export Flow startFlow()
+{
+    Flow flow = new Flow();
+    flow.reachable = true;
+    return flow;
+}
+
+export boolean bit(List<boolean> bits, integer local)
+{
+    return local >= 0 && local < bits.size() && bits.get(local);
+}
+
+export void setBit(List<boolean> bits, integer local)
+{
+    while (bits.size() <= local)
+    {
+        bits.add(false);
+    }
+    bits.set(local, true);
+}
+
+export void clearBit(List<boolean> bits, integer local)
+{
+    if (local < bits.size())
+    {
+        bits.set(local, false);
+    }
+}
+
+List<boolean> combine(List<boolean> a, List<boolean> b, boolean both)
+{
+    integer length = a.size() > b.size() ? a.size() : b.size();
+    List<boolean> out = new List<boolean>();
+    for (integer i = 0; i < length; i++)
+    {
+        out.add(both ? bit(a, i) && bit(b, i) : bit(a, i) || bit(b, i));
+    }
+    return out;
+}
+
+/**
+ * The flow after either of two paths.
+ *
+ * @param a one path
+ * @param b the other
+ * @return what holds on both
+ */
+export Flow mergeFlows(Flow a, Flow b)
+{
+    if (!a.reachable)
+    {
+        return b.copy();
+    }
+    if (!b.reachable)
+    {
+        return a.copy();
+    }
+    Flow flow = new Flow();
+    flow.reachable = true;
+    flow.assigned = combine(a.assigned, b.assigned, true);
+    flow.maybe = combine(a.maybe, b.maybe, false);
+    flow.nonnull = combine(a.nonnull, b.nonnull, true);
+    return flow;
+}
+
+/**
+ * The flows that leave a loop or a switch through `break`, and that go back through
+ * `continue`.
+ */
+export class LoopContext
+{
+    public Flow? breaks = null;
+    public Flow? continues = null;
+    /** A switch statement: `break` leaves it, `continue` belongs to the loop around it. */
+    public boolean isSwitch = false;
+
+    public LoopContext()
+    {
+    }
+}
+
+/**
+ * A struct, class, interface, or enum declared in the program (or `Object`).
+ */
+export class TypeRef
+{
+    public boolean isEnum;
+    public integer id;
+
+    public TypeRef(boolean isEnum, integer id)
+    {
+        this.isEnum = isEnum;
+        this.id = id;
+    }
+
+    public boolean same(TypeRef other)
+    {
+        return isEnum == other.isEnum && id == other.id;
+    }
+}
+
+export TypeRef defRef(integer def)
+{
+    return new TypeRef(false, def);
+}
+
+export TypeRef enumRef(integer e)
+{
+    return new TypeRef(true, e);
+}
+
+/** The kinds of {@link Entity}. */
+export enum EntityKind
+{
+    TYPE,
+    FUNCTIONS,
+    VAR,
+    ANNOTATION
+}
+
+/**
+ * What a top-level name refers to: a type, a set of overloaded functions, a variable, or
+ * an annotation declaration.
+ */
+export class Entity
+{
+    public EntityKind kind;
+    public TypeRef? type = null;
+    public List<integer> functions = new List<integer>();
+    /** The global variable or annotation. */
+    public integer id = -1;
+
+    public Entity(EntityKind kind)
+    {
+        this.kind = kind;
+    }
+
+    public boolean same(Entity other)
+    {
+        if (kind != other.kind || id != other.id)
+        {
+            return false;
+        }
+        if (kind == EntityKind.TYPE)
+        {
+            return type!!.same(other.type!!);
+        }
+        if (functions.size() != other.functions.size())
+        {
+            return false;
+        }
+        for (integer i = 0; i < functions.size(); i++)
+        {
+            if (functions.get(i) != other.functions.get(i))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+export Entity typeEntity(TypeRef type)
+{
+    Entity e = new Entity(EntityKind.TYPE);
+    e.type = type;
+    return e;
+}
+
+export Entity functionsEntity(List<integer> functions)
+{
+    Entity e = new Entity(EntityKind.FUNCTIONS);
+    e.functions = functions;
+    return e;
+}
+
+export Entity varEntity(integer global)
+{
+    Entity e = new Entity(EntityKind.VAR);
+    e.id = global;
+    return e;
+}
+
+export Entity annotationEntity(integer id)
+{
+    Entity e = new Entity(EntityKind.ANNOTATION);
+    e.id = id;
+    return e;
+}
+
+/**
+ * An export: one of the module's own declarations (`own`), or a re-export of `name` from
+ * `module`.
+ */
+export class ExportRef
+{
+    public boolean own;
+    public integer module;
+    public string name;
+
+    public ExportRef(boolean own, integer module, string name)
+    {
+        this.own = own;
+        this.module = module;
+        this.name = name;
+    }
+}
+
+/** A name an import binds: an entity or a namespace module, with the import's span. */
+export class Bound
+{
+    public Entity? entity;
+    public integer module;
+    public Span span;
+
+    public Bound(Entity? entity, integer module, Span span)
+    {
+        this.entity = entity;
+        this.module = module;
+        this.span = span;
+    }
+}
+
+/**
+ * The top-level names of one module.
+ */
+export class ModuleScope
+{
+    /** Its functions (`FUNCTIONS`) and variables (`VAR`). */
+    public Map<string, Entity> names = new Map<string, Entity>();
+    /** Its structs, classes, interfaces, and enums. */
+    public Map<string, TypeRef> types = new Map<string, TypeRef>();
+    /** Its annotation declarations. */
+    public Map<string, integer> annotations = new Map<string, integer>();
+    /** What other modules can import, by name. */
+    public Map<string, ExportRef> exports = new Map<string, ExportRef>();
+    /** The declaration `import Name from "..."` gets. */
+    public string? defaultExport = null;
+    /** Names its imports bind. */
+    public Map<string, Bound> imported = new Map<string, Bound>();
+    /** `import * as Name`: the module each name stands for. */
+    public Map<string, Bound> namespaces = new Map<string, Bound>();
+
+    public ModuleScope()
+    {
+    }
+}
+
+/**
+ * The type arguments of type parameters: `params[i]` stands for `values[i]`.
+ */
+export class TypeMap
+{
+    public List<integer> params = new List<integer>();
+    public List<integer> values = new List<integer>();
+
+    public TypeMap()
+    {
+    }
+
+    public boolean isEmpty()
+    {
+        return params.isEmpty();
+    }
+
+    public integer size()
+    {
+        return params.size();
+    }
+
+    public void add(integer param, integer value)
+    {
+        params.add(param);
+        values.add(value);
+    }
+
+    /** The index of a parameter, or -1. */
+    public integer indexOf(integer param)
+    {
+        return params.indexOf(param);
+    }
+
+    /** The type of a parameter, or -1. */
+    public integer find(integer param)
+    {
+        integer i = params.indexOf(param);
+        return i < 0 ? -1 : values.get(i);
+    }
+
+    public boolean has(integer param)
+    {
+        return params.contains(param);
+    }
+
+    public TypeMap copy()
+    {
+        TypeMap map = new TypeMap();
+        map.params.addAll(params);
+        map.values.addAll(values);
+        return map;
+    }
+
+    public void addAll(TypeMap other)
+    {
+        params.addAll(other.params);
+        values.addAll(other.values);
+    }
+}
+
+/**
+ * The struct or class whose members are being checked.
+ */
+export class StructContext
+{
+    public integer id;
+    /** -1 in static methods and field initializers. */
+    public integer self = -1;
+    public boolean isConstructor = false;
+    /** In constructors: hidden locals for fields that must be assigned (-1 for none). */
+    public List<integer> pendingFields = new List<integer>();
+    /** The `this(...)` or `super(...)` call a constructor may start with. */
+    public Expr? constructorCall = null;
+
+    public StructContext(integer id)
+    {
+        this.id = id;
+    }
+
+    public StructContext copy()
+    {
+        StructContext c = new StructContext(id);
+        c.self = self;
+        c.isConstructor = isConstructor;
+        c.pendingFields.addAll(pendingFields);
+        c.constructorCall = constructorCall;
+        return c;
+    }
+}
+
+/** A field found by name: the definition that declares it, and its index there. */
+export class FieldRef
+{
+    public integer owner;
+    public integer index;
+
+    public FieldRef(integer owner, integer index)
+    {
+        this.owner = owner;
+        this.index = index;
+    }
+}
+
+/** The kinds of code whose references are recorded (init.rs). */
+export enum RefOwnerKind
+{
+    GLOBAL,
+    FUNCTION,
+    /** The field initializers of a class or struct, which its constructors run. */
+    FIELDS
+}
+
+/** What some code uses: globals and functions. */
+export class Refs
+{
+    public List<integer> globals = new List<integer>();
+    public List<integer> functions = new List<integer>();
+
+    public Refs()
+    {
+    }
+}
+
+/** A lambda body or anonymous class method being checked. */
+export class ClosureFrame
+{
+    /** `scopes.size()` when it started: locals in scopes below are the enclosing function's. */
+    public integer depth;
+    public List<integer> captures = new List<integer>();
+
+    public ClosureFrame(integer depth)
+    {
+        this.depth = depth;
+    }
+}
+
+/** A declaration marked `@Deprecated`. */
+export class Deprecation
+{
+    public string name;
+    /** The whole declaration: uses inside it are not warned about. */
+    public Span item;
+    public string message;
+    public string since;
+
+    public Deprecation(string name, Span item, string message, string since)
+    {
+        this.name = name;
+        this.item = item;
+        this.message = message;
+        this.since = since;
+    }
+}
+
+/**
+ * Returns whether modifiers include one.
+ *
+ * @param modifiers the modifiers
+ * @param modifier the one to look for
+ * @return whether it is there
+ */
+export boolean hasModifier(Modifiers modifiers, Modifier modifier)
+{
+    for (ModifierUse use : modifiers.list)
+    {
+        if (use.modifier == modifier)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * The keyword of a modifier.
+ *
+ * @param modifier the modifier
+ * @return its keyword
+ */
+export string modifierText(Modifier modifier)
+{
+    return modifier.name().toLowerCase();
+}
+
+/** Levenshtein distance, for "did you mean" suggestions. */
+export integer editDistance(string a, string b)
+{
+    character[] bs = b.chars();
+    List<integer> previous = new List<integer>();
+    for (integer j = 0; j <= bs.length(); j++)
+    {
+        previous.add(j);
+    }
+    integer i = 0;
+    for (character ca : a.chars())
+    {
+        List<integer> current = new List<integer>();
+        current.add(i + 1);
+        for (integer j = 0; j < bs.length(); j++)
+        {
+            integer substitution = previous.get(j) + (ca != bs[j] ? 1 : 0);
+            integer best = substitution;
+            if (previous.get(j + 1) + 1 < best)
+            {
+                best = previous.get(j + 1) + 1;
+            }
+            if (current.get(j) + 1 < best)
+            {
+                best = current.get(j) + 1;
+            }
+            current.add(best);
+        }
+        previous = current;
+        i++;
+    }
+    return previous.get(bs.length());
+}
+
+/**
+ * The closest candidate within a few typos of `name`, for "did you mean" help.
+ *
+ * @param name the name written
+ * @param candidates the names it could be
+ * @return the closest, or null
+ */
+export string? suggest(string name, List<string> candidates)
+{
+    string? best = null;
+    integer bestDistance = 0;
+    for (string candidate : candidates)
+    {
+        if (candidate == name)
+        {
+            continue;
+        }
+        integer distance = editDistance(candidate, name);
+        integer longest = candidate.length() > name.length() ? candidate.length() : name.length();
+        // About one typo per three characters; a swapped pair counts as two.
+        if (distance > (longest + 2) / 3)
+        {
+            continue;
+        }
+        if (best == null || distance < bestDistance
+            || (distance == bestDistance && candidate.compareTo(best) < 0))
+        {
+            best = candidate;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+
+/**
+ * The cost of an implicit conversion to `to` in overload resolution: converting to a
+ * smaller type is better.
+ */
+export integer conversionCost(PrimitiveKind to)
+{
+    PrimitiveKind[] order = [PrimitiveKind.BYTE, PrimitiveKind.UBYTE, PrimitiveKind.SHORT, PrimitiveKind.USHORT, PrimitiveKind.INTEGER, PrimitiveKind.UINTEGER, PrimitiveKind.LONG, PrimitiveKind.ULONG, PrimitiveKind.ISIZE, PrimitiveKind.USIZE, PrimitiveKind.FLOAT, PrimitiveKind.DOUBLE];
+    for (integer i = 0; i < order.length(); i++)
+    {
+        if (order[i] == to)
+        {
+            return 1 + i;
+        }
+    }
+    return 1 + order.length();
+}
+
+/**
+ * Whether an integer constant converts implicitly to `float` or `double`: when it is
+ * exactly representable (Specification §4.2).
+ */
+export boolean exactInFloat(Int128 value, PrimitiveKind p)
+{
+    long limit = 0L;
+    if (p == PrimitiveKind.FLOAT)
+    {
+        limit = 1L << 24;
+    }
+    else if (p == PrimitiveKind.DOUBLE)
+    {
+        limit = 1L << 53;
+    }
+    else
+    {
+        return false;
+    }
+    return value.compare(int128Of(-limit)) >= 0 && value.compare(int128Of(limit)) <= 0;
+}
+
+export string rangeLabel(PrimitiveKind p, IntInfo info)
+{
+    return "`" + primName(p) + "` holds " + info.min.toString() + " to " + info.max.toString();
+}
+
+/**
+ * The state of the checker and its basic operations.
+ */
+export abstract class CheckerBase implements ConstLookup
+{
+    public Program program;
+    public Checked out = new Checked();
+    /** Each module's top-level names, exports, and imports (Specification §19). */
+    public Map<integer, ModuleScope> modules = new Map<integer, ModuleScope>();
+    /** The module whose names are being looked up. */
+    public integer current;
+    /** `lynx:core`, whose exports every module sees, or -1. */
+    public integer core;
+    /** The code whose uses of variables and functions are being recorded. */
+    public RefOwnerKind refOwnerKind = RefOwnerKind.GLOBAL;
+    public integer refOwnerId = -1;
+    /** The name of each annotation declaration, by its number. */
+    public Map<integer, Span> annotationDecls = new Map<integer, Span>();
+    /** Declarations marked `@Deprecated`, by their name. */
+    public Map<Span, Deprecation> deprecated = new Map<Span, Deprecation>();
+    /** Each use of a declaration: where, and the declaration's name. */
+    public List<Span> usesAt = new List<Span>();
+    public List<Span> usesOf = new List<Span>();
+    /** `lynx:testing`, when the program imports it, or -1. */
+    public integer testing = -1;
+    /** Standard-library files, which may use library intrinsics. */
+    public List<integer> library;
+    /** What each initializer, function, and set of field initializers uses, by owner key. */
+    public Map<string, Refs> refs = new Map<string, Refs>();
+    /** Classes, interfaces, structs, enums, and annotations declared in any module. */
+    public Set<string> typeNames = new Set<string>();
+    /** Structs that contain themselves (already reported). */
+    public Set<integer> recursive = new Set<integer>();
+    public StructContext? context = null;
+    /** Methods marked `@Override`, with the annotation's span. */
+    public Map<integer, Span> overrideMarks = new Map<integer, Span>();
+    /** Constructor fields already reported as read before assignment. */
+    public Set<integer> reportedReads = new Set<integer>();
+    /** The local each `x is T name` binds. */
+    public Map<Expr, integer> isBindings = new Map<Expr, integer>();
+    /** Checking the object of `?.`, which may be null. */
+    public boolean nullSafeReceiver = false;
+    /** Inside `finally` blocks, where `return` is not allowed. */
+    public integer finallyDepth = 0;
+    /** The lambdas and anonymous class methods being checked, innermost last. */
+    public List<ClosureFrame> closureFrames = new List<ClosureFrame>();
+    /** Names of the current function's variables that a closure assigns. */
+    public Set<string> closureModified = new Set<string>();
+    /** Numbers the generated names of closure classes. */
+    public integer closureCount = 0;
+    /** Type parameters in scope: names and types. */
+    public List<string> typeScopeNames = new List<string>();
+    public List<integer> typeScopeTypes = new List<integer>();
+    /** Set by `new Box<>(...)`: the next overload resolution infers the class's type arguments. */
+    public boolean inferOwner = false;
+    /** Type parameters of a generic call that the next lambda checked may decide. */
+    public List<integer> lambdaUnknowns = new List<integer>();
+    /** Written generic types whose arguments must satisfy their bounds. */
+    public List<integer> boundCheckTypes = new List<integer>();
+    public List<Span> boundCheckSpans = new List<Span>();
+    /** Locals of the current function, one list per block scope. */
+    public List<List<integer>> scopes = new List<List<integer>>();
+    public Flow flow = new Flow();
+    public List<LoopContext> loops = new List<LoopContext>();
+    /** The current function's return type, or -1 outside functions. */
+    public integer returnType = -1;
+    /** Inside the body of an `async` function, where `await` is allowed. */
+    public boolean inAsync = false;
+    /** The bodies of `async` functions, for the `wait()` warning. */
+    public List<Span> asyncBodies = new List<Span>();
+
+    public CheckerBase(Program program)
+    {
+        this.program = program;
+        current = program.file;
+        core = program.core;
+        library = program.library;
+    }
+
+    public void push(Diagnostic diagnostic)
+    {
+        out.diagnostics.add(diagnostic);
+    }
+
+    public void error(string code, Span span, string message, string label)
+    {
+        push(errorAt(code, message, span, label));
+    }
+
+    public void unsupported(Span span, string what, string phase)
+    {
+        push(
+            errorAt(
+                "E0014",
+                what + (what.endsWith("s") ? " are" : " is") + " not supported yet",
+                span,
+                "not supported by this version of the compiler"
+            )
+                .withNote("this arrives in " + phase + " of docs/TASKS.md")
+        );
+    }
+
+    public string show(integer ty)
+    {
+        return "`" + out.types.display(ty) + "`";
+    }
+
+    public integer prim(PrimitiveKind p)
+    {
+        return out.types.prim(p);
+    }
+
+    public integer errorTy()
+    {
+        return out.types.error();
+    }
+
+    public boolean isError(integer ty)
+    {
+        return out.types.isError(ty);
+    }
+
+    public boolean isVoid(integer ty)
+    {
+        return out.types.isPrim(ty, PrimitiveKind.VOID);
+    }
+
+    public ModuleScope scope()
+    {
+        ModuleScope? found = modules.get(current);
+        if (found == null)
+        {
+            ModuleScope made = new ModuleScope();
+            modules.put(current, made);
+            return made;
+        }
+        return found;
+    }
+
+    /** Makes the module of `file` the one whose names are looked up. */
+    public void enterFile(integer file)
+    {
+        current = file;
+    }
+
+    /** The type of an already-checked expression, or -1. */
+    public integer typeOf(Expr expr)
+    {
+        return out.exprTypes.getOrDefault(expr, -1);
+    }
+}

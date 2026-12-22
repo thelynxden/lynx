@@ -1,0 +1,365 @@
+// LynxDoc: the `/** ... */` comments before declarations (Specification §3.2).
+//
+// A comment is a description in Markdown, then block tags, each at the start of a line:
+// `@param name text`, `@param <T> text`, `@return text`, `@throws Type text`,
+// `@see reference`, `@since version`, `@deprecated text`, and `@example` followed by code.
+// A leading `*` on each line is not part of the text.
+
+import { List } from "lynx:collections";
+import * as Strings from "lynx:strings";
+import { Span, spanOf } from "./token.lynx";
+import { isBlank, trimEnd, trimStart } from "./text.lynx";
+
+/** The block tags LynxDoc knows. */
+final string[] TAGS = ["param", "return", "throws", "see", "since", "deprecated", "example"];
+
+boolean isTag(string name)
+{
+    for (string tag : TAGS)
+    {
+        if (tag == name)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * A `@param`: `name` is a parameter, or `<T>` a type parameter.
+ */
+export class DocParam
+{
+    public string name;
+    public boolean isType;
+    public string text;
+    /** The tag, from `@` to the end of the name. */
+    public Span span;
+
+    public DocParam(string name, boolean isType, string text, Span span)
+    {
+        this.name = name;
+        this.isType = isType;
+        this.text = text;
+        this.span = span;
+    }
+}
+
+/**
+ * A tag's text, and where the tag is.
+ */
+export class Tagged
+{
+    public string text;
+    public Span span;
+
+    public Tagged(string text, Span span)
+    {
+        this.text = text;
+        this.span = span;
+    }
+}
+
+/**
+ * A problem with a tag: one LynxDoc does not know, or one without what it needs.
+ */
+export class DocProblem
+{
+    public Span span;
+    public string message;
+
+    public DocProblem(Span span, string message)
+    {
+        this.span = span;
+        this.message = message;
+    }
+}
+
+/**
+ * A parsed documentation comment. Spans point into the source file.
+ */
+export class Doc
+{
+    /** Markdown, with `{@link}` and `{@code}` still in it. */
+    public string description = "";
+    public List<DocParam> params = new List<DocParam>();
+    public Tagged? returns = null;
+    /** Exception types, and when they are thrown. */
+    public List<string> throwsTypes = new List<string>();
+    public List<Tagged> throwsTexts = new List<Tagged>();
+    public List<Tagged> see = new List<Tagged>();
+    public Tagged? since = null;
+    public Tagged? deprecated = null;
+    /** Code, as written (without the leading `*`s). */
+    public List<Tagged> examples = new List<Tagged>();
+    public List<DocProblem> problems = new List<DocProblem>();
+}
+
+/**
+ * One line of the comment's text: where it starts in the file, and its text without the
+ * comment's markers.
+ */
+class Line
+{
+    public integer start;
+    public string text;
+
+    public Line(integer start, string text)
+    {
+        this.start = start;
+        this.text = text;
+    }
+}
+
+/**
+ * Parses the documentation comment at `span` of a file.
+ *
+ * @param source the whole file's text
+ * @param span the comment, from `/**` to the closing `*` and `/`
+ * @return the comment's parts
+ */
+export Doc parseDoc(string source, Span span)
+{
+    string raw = source.substring(span.start, span.end);
+    integer innerStart = span.start + 3;
+    string inner = "";
+    if (raw.startsWith("/**") && raw.endsWith("*/") && raw.length() >= 5)
+    {
+        inner = raw.substring(3, raw.length() - 2);
+    }
+    // Lines without the comment's ` * ` margins.
+    List<Line> lines = new List<Line>();
+    integer offset = innerStart;
+    for (string piece : Strings.split(inner, "\n"))
+    {
+        string text = piece;
+        while (text.endsWith("\r"))
+        {
+            text = text.substring(0, text.length() - 1);
+        }
+        integer start = offset;
+        string trimmed = trimStart(text);
+        start += text.length() - trimmed.length();
+        text = trimmed;
+        if (text.startsWith("*"))
+        {
+            start++;
+            text = text.substring(1, text.length());
+            if (text.startsWith(" "))
+            {
+                start++;
+                text = text.substring(1, text.length());
+            }
+        }
+        lines.add(new Line(start, text));
+        offset += piece.length() + 1;
+    }
+    // A one-line comment, `/** Text. */`, keeps no trailing space.
+    if (!lines.isEmpty())
+    {
+        lines.last().text = trimEnd(lines.last().text);
+    }
+
+    Doc doc = new Doc();
+    List<string> description = new List<string>();
+    string? tag = null;
+    integer tagAt = 0;
+    List<string> body = new List<string>();
+    boolean inFence = false;
+    for (Line line : lines)
+    {
+        if (trimStart(line.text).startsWith("```"))
+        {
+            inFence = !inFence;
+        }
+        // A block tag starts a line, outside code fences; inside an example only a known
+        // tag ends it, so examples can contain annotations.
+        string name = "";
+        if (!inFence && line.text.startsWith("@"))
+        {
+            name = leadingWord(line.text.substring(1, line.text.length()));
+        }
+        boolean inExample = tag != null && tag == "example";
+        if (name != "" && (isTag(name) || !inExample))
+        {
+            if (tag != null)
+            {
+                finish(doc, span.file, tag, tagAt, body);
+                tag = null;
+            }
+            string rest = line.text.substring(1 + name.length(), line.text.length());
+            if (isTag(name))
+            {
+                tag = name;
+                tagAt = line.start;
+                body = new List<string>();
+                body.add(rest.startsWith(" ") ? rest.substring(1, rest.length()) : rest);
+            }
+            else
+            {
+                Span at = spanOf(span.file, line.start, line.start + 1 + name.length());
+                doc.problems.add(new DocProblem(at, "unknown documentation tag `@" + name + "`"));
+            }
+        }
+        else if (tag != null)
+        {
+            body.add(line.text);
+        }
+        else
+        {
+            description.add(line.text);
+        }
+    }
+    if (tag != null)
+    {
+        finish(doc, span.file, tag, tagAt, body);
+    }
+    doc.description = joinLines(description, 0).trim();
+    return doc;
+}
+
+/** The ASCII letters and digits at the start of a text. */
+string leadingWord(string text)
+{
+    integer end = 0;
+    for (character c : text.chars())
+    {
+        boolean alphanumeric = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+            || (c >= '0' && c <= '9');
+        if (!alphanumeric)
+        {
+            break;
+        }
+        end++;
+    }
+    return text.substring(0, end);
+}
+
+/** The lines from `from` on, joined with line breaks. */
+string joinLines(List<string> lines, integer from)
+{
+    Strings.StringBuilder out = new Strings.StringBuilder();
+    for (integer i = from; i < lines.size(); i++)
+    {
+        if (i > from)
+        {
+            out.append("\n");
+        }
+        out.append(lines.get(i));
+    }
+    return out.toString();
+}
+
+/** Records a finished block tag. */
+void finish(Doc doc, integer file, string tag, integer at, List<string> body)
+{
+    Span tagSpan = spanOf(file, at, at + 1 + tag.length());
+    string text = tag == "example" ? trimBlock(body) : joinLines(body, 0).trim();
+    // A parameter's name and an exception's type are on the tag's own line.
+    string first = body.isEmpty() ? "" : trimStart(body.get(0));
+    string word = first;
+    string wordRest = "";
+    integer space = firstWhitespace(first);
+    if (space >= 0)
+    {
+        word = first.substring(0, space);
+        wordRest = first.substring(space, first.length()).trim();
+    }
+    string afterWord = (wordRest + "\n" + joinLines(body, 1)).trim();
+    if (tag == "param")
+    {
+        if (word == "")
+        {
+            doc.problems.add(new DocProblem(tagSpan, "`@param` needs the parameter's name"));
+            return;
+        }
+        boolean isType = word.startsWith("<") && word.endsWith(">");
+        string bare = word;
+        while (bare.startsWith("<"))
+        {
+            bare = bare.substring(1, bare.length());
+        }
+        while (bare.endsWith(">"))
+        {
+            bare = bare.substring(0, bare.length() - 1);
+        }
+        Span paramSpan = spanOf(file, at, at + 1 + tag.length() + 1 + word.length());
+        doc.params.add(new DocParam(bare, isType, afterWord, paramSpan));
+    }
+    else if (tag == "throws")
+    {
+        if (word == "")
+        {
+            doc.problems.add(new DocProblem(tagSpan, "`@throws` needs an exception type"));
+            return;
+        }
+        doc.throwsTypes.add(word);
+        doc.throwsTexts.add(new Tagged(afterWord, tagSpan));
+    }
+    else
+    {
+        Tagged tagged = new Tagged(text, tagSpan);
+        if (tag == "return")
+        {
+            doc.returns = tagged;
+        }
+        else if (tag == "see")
+        {
+            doc.see.add(tagged);
+        }
+        else if (tag == "since")
+        {
+            doc.since = tagged;
+        }
+        else if (tag == "deprecated")
+        {
+            doc.deprecated = tagged;
+        }
+        else
+        {
+            doc.examples.add(tagged);
+        }
+    }
+}
+
+/** The byte offset of the first whitespace character, or -1. */
+integer firstWhitespace(string text)
+{
+    integer offset = 0;
+    for (character c : text.chars())
+    {
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u{0B}' || c == '\u{0C}')
+        {
+            return offset;
+        }
+        offset += c.toString().length();
+    }
+    return -1;
+}
+
+/** Code lines without blank lines around them, as written (a ```lynx fence is dropped). */
+string trimBlock(List<string> body)
+{
+    integer from = 0;
+    integer to = body.size();
+    while (from < to && isBlank(body.get(from)))
+    {
+        from++;
+    }
+    while (to > from && isBlank(body.get(to - 1)))
+    {
+        to--;
+    }
+    if (to - from >= 2 && trimStart(body.get(from)).startsWith("```")
+        && body.get(to - 1).trim() == "```")
+    {
+        from++;
+        to--;
+    }
+    List<string> lines = new List<string>();
+    for (integer i = from; i < to; i++)
+    {
+        lines.add(body.get(i));
+    }
+    return joinLines(lines, 0);
+}

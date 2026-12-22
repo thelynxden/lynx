@@ -88,6 +88,10 @@ Paths are strings with `/` between parts (Windows also accepts `\`).
 - `AtomicLong`: `get`, `set`, `add`, `increment`, `compareAndSet`, sequentially consistent.
 - The rules for sharing data between threads are in Specification §21.3.
 
+## `lynx:system`
+
+- `environment(name)`: the value of an environment variable, or `null` when it is not set.
+
 ## `lynx:networking`
 
 - `TcpListener.listen(host, port)`, `port()`, `accept()`, `close()`.

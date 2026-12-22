@@ -1,0 +1,574 @@
+// Interned types and the conversion rules of Specification §4.
+
+import { List, Map } from "lynx:collections";
+import { StringBuilder } from "lynx:strings";
+import { Int128, int128Of, int128OfUnsigned } from "./int128.lynx";
+import { PrimitiveKind } from "./ast.lynx";
+
+/**
+ * The kinds of type.
+ */
+export enum TyTag
+{
+    PRIMITIVE,
+    NULLABLE,
+    ARRAY,
+    /** A struct, by its index in `Checked.defs`, with its type arguments. */
+    STRUCT,
+    /** A class (a reference to one of its objects), with its type arguments. */
+    CLASS,
+    /** An interface, with its type arguments. */
+    INTERFACE,
+    /** A type parameter, by its index in `Checked.typeParams`. */
+    PARAM,
+    /** An enum, by its index in `Checked.enums`. */
+    ENUM,
+    /** The type of the `null` literal before it meets a target. */
+    NULL,
+    /**
+     * A type that failed to check. Operations on it report nothing, which stops one mistake
+     * from causing a cascade of errors.
+     */
+    ERROR
+}
+
+/**
+ * A type. Types are interned in {@link Types}, which numbers them: equal types have equal
+ * numbers, and the checker passes the numbers around.
+ */
+export class TyKind
+{
+    public TyTag tag;
+    public PrimitiveKind prim = PrimitiveKind.VOID;
+    /** The element of an array, or the type a nullable type makes nullable. */
+    public integer inner = -1;
+    /** The definition of a struct, class, interface, type parameter, or enum. */
+    public integer id = -1;
+    public string name = "";
+    public List<integer> args = new List<integer>();
+
+    public TyKind(TyTag tag)
+    {
+        this.tag = tag;
+    }
+
+    /**
+     * Returns a text that identifies the type, for interning.
+     *
+     * @return the key
+     */
+    public string key()
+    {
+        StringBuilder out = new StringBuilder();
+        out.append(tag.ordinal());
+        out.append(":");
+        out.append(prim.ordinal());
+        out.append(":");
+        out.append(inner);
+        out.append(":");
+        out.append(id);
+        for (integer arg : args)
+        {
+            out.append(",");
+            out.append(arg);
+        }
+        return out.toString();
+    }
+
+    /**
+     * Returns whether this is a struct, class, or interface.
+     *
+     * @return whether it has a definition in `Checked.defs`
+     */
+    public boolean isDef()
+    {
+        return tag == TyTag.STRUCT || tag == TyTag.CLASS || tag == TyTag.INTERFACE;
+    }
+}
+
+/**
+ * The name of a primitive type, as written.
+ *
+ * @param p the type
+ * @return its keyword
+ */
+export string primName(PrimitiveKind p)
+{
+    return p.name().toLowerCase();
+}
+
+/**
+ * The type interner.
+ */
+export class Types
+{
+    private List<TyKind> kinds = new List<TyKind>();
+    private Map<string, integer> ids = new Map<string, integer>();
+
+    public Types()
+    {
+    }
+
+    public integer intern(TyKind kind)
+    {
+        // T?? is T? (Specification §7.4).
+        if (kind.tag == TyTag.NULLABLE && kinds.get(kind.inner).tag == TyTag.NULLABLE)
+        {
+            return kind.inner;
+        }
+        string key = kind.key();
+        integer? found = ids.get(key);
+        if (found != null)
+        {
+            return found;
+        }
+        integer ty = kinds.size();
+        kinds.add(kind);
+        ids.put(key, ty);
+        return ty;
+    }
+
+    public TyKind kind(integer ty)
+    {
+        return kinds.get(ty);
+    }
+
+    public TyTag tag(integer ty)
+    {
+        return kinds.get(ty).tag;
+    }
+
+    public integer prim(PrimitiveKind p)
+    {
+        TyKind kind = new TyKind(TyTag.PRIMITIVE);
+        kind.prim = p;
+        return intern(kind);
+    }
+
+    public integer error()
+    {
+        return intern(new TyKind(TyTag.ERROR));
+    }
+
+    public integer nullType()
+    {
+        return intern(new TyKind(TyTag.NULL));
+    }
+
+    public integer array(integer element)
+    {
+        TyKind kind = new TyKind(TyTag.ARRAY);
+        kind.inner = element;
+        return intern(kind);
+    }
+
+    public integer nullable(integer inner)
+    {
+        TyKind kind = new TyKind(TyTag.NULLABLE);
+        kind.inner = inner;
+        return intern(kind);
+    }
+
+    /**
+     * Makes a struct, class, or interface type.
+     *
+     * @param tag which of the three
+     * @param id its definition
+     * @param name its name
+     * @param args its type arguments
+     * @return the type
+     */
+    public integer def(TyTag tag, integer id, string name, List<integer> args)
+    {
+        TyKind kind = new TyKind(tag);
+        kind.id = id;
+        kind.name = name;
+        kind.args = args;
+        return intern(kind);
+    }
+
+    public integer param(integer id, string name)
+    {
+        TyKind kind = new TyKind(TyTag.PARAM);
+        kind.id = id;
+        kind.name = name;
+        return intern(kind);
+    }
+
+    public integer enumType(integer id, string name)
+    {
+        TyKind kind = new TyKind(TyTag.ENUM);
+        kind.id = id;
+        kind.name = name;
+        return intern(kind);
+    }
+
+    /** The primitive a type is, or null. */
+    public PrimitiveKind? primitive(integer ty)
+    {
+        TyKind kind = kinds.get(ty);
+        if (kind.tag == TyTag.PRIMITIVE)
+        {
+            return kind.prim;
+        }
+        return null;
+    }
+
+    /** The type arguments of a struct, class, or interface type; empty for other types. */
+    public List<integer> args(integer ty)
+    {
+        TyKind kind = kinds.get(ty);
+        return kind.isDef() ? kind.args : new List<integer>();
+    }
+
+    /** The definition of a struct, class, or interface type, or -1. */
+    public integer defOf(integer ty)
+    {
+        TyKind kind = kinds.get(ty);
+        return kind.isDef() ? kind.id : -1;
+    }
+
+    /** The same struct, class, or interface type with other type arguments. */
+    public integer withArgs(integer ty, List<integer> newArgs)
+    {
+        TyKind kind = kinds.get(ty);
+        if (!kind.isDef())
+        {
+            return ty;
+        }
+        return def(kind.tag, kind.id, kind.name, newArgs);
+    }
+
+    /**
+     * Replaces type parameters.
+     *
+     * @param ty the type
+     * @param params the type parameters to replace
+     * @param values what replaces each
+     * @return the type with them replaced
+     */
+    public integer substitute(integer ty, List<integer> params, List<integer> values)
+    {
+        TyKind kind = kinds.get(ty);
+        switch (kind.tag)
+        {
+            case PARAM ->
+            {
+                for (integer i = 0; i < params.size(); i++)
+                {
+                    if (params.get(i) == kind.id)
+                    {
+                        return values.get(i);
+                    }
+                }
+                return ty;
+            }
+            case NULLABLE ->
+            {
+                return nullable(substitute(kind.inner, params, values));
+            }
+            case ARRAY ->
+            {
+                return array(substitute(kind.inner, params, values));
+            }
+            case STRUCT, CLASS, INTERFACE ->
+            {
+                if (kind.args.isEmpty())
+                {
+                    return ty;
+                }
+                List<integer> args = new List<integer>();
+                for (integer arg : kind.args)
+                {
+                    args.add(substitute(arg, params, values));
+                }
+                return withArgs(ty, args);
+            }
+            default ->
+            {
+                return ty;
+            }
+        }
+    }
+
+    /** Whether a type mentions a type parameter. */
+    public boolean hasParams(integer ty)
+    {
+        TyKind kind = kinds.get(ty);
+        switch (kind.tag)
+        {
+            case PARAM ->
+            {
+                return true;
+            }
+            case NULLABLE, ARRAY ->
+            {
+                return hasParams(kind.inner);
+            }
+            case STRUCT, CLASS, INTERFACE ->
+            {
+                for (integer arg : kind.args)
+                {
+                    if (hasParams(arg))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            default ->
+            {
+                return false;
+            }
+        }
+    }
+
+    /** How deeply type arguments nest: `Box<Box<integer>>` is 2. */
+    public integer depth(integer ty)
+    {
+        TyKind kind = kinds.get(ty);
+        switch (kind.tag)
+        {
+            case NULLABLE, ARRAY ->
+            {
+                return depth(kind.inner);
+            }
+            case STRUCT, CLASS, INTERFACE ->
+            {
+                integer deepest = 0;
+                for (integer arg : kind.args)
+                {
+                    integer d = depth(arg);
+                    if (d > deepest)
+                    {
+                        deepest = d;
+                    }
+                }
+                return 1 + deepest;
+            }
+            default ->
+            {
+                return 0;
+            }
+        }
+    }
+
+    public boolean isError(integer ty)
+    {
+        return kinds.get(ty).tag == TyTag.ERROR;
+    }
+
+    public boolean isNull(integer ty)
+    {
+        return kinds.get(ty).tag == TyTag.NULL;
+    }
+
+    public boolean isPrim(integer ty, PrimitiveKind p)
+    {
+        TyKind kind = kinds.get(ty);
+        return kind.tag == TyTag.PRIMITIVE && kind.prim == p;
+    }
+
+    public string display(integer ty)
+    {
+        TyKind kind = kinds.get(ty);
+        switch (kind.tag)
+        {
+            case PRIMITIVE ->
+            {
+                return primName(kind.prim);
+            }
+            case NULLABLE ->
+            {
+                return display(kind.inner) + "?";
+            }
+            case ARRAY ->
+            {
+                return display(kind.inner) + "[]";
+            }
+            case STRUCT, CLASS, INTERFACE ->
+            {
+                if (!kind.args.isEmpty())
+                {
+                    StringBuilder out = new StringBuilder();
+                    out.append(kind.name);
+                    out.append("<");
+                    for (integer i = 0; i < kind.args.size(); i++)
+                    {
+                        if (i > 0)
+                        {
+                            out.append(", ");
+                        }
+                        out.append(display(kind.args.get(i)));
+                    }
+                    out.append(">");
+                    return out.toString();
+                }
+                // `Task<void>` is `Task<__Void>` inside (lynx:core).
+                if (kind.tag == TyTag.CLASS && kind.name == "__Void")
+                {
+                    return "void";
+                }
+                return kind.name;
+            }
+            case PARAM, ENUM ->
+            {
+                return kind.name;
+            }
+            case NULL ->
+            {
+                return "null";
+            }
+            case ERROR ->
+            {
+                return "{error}";
+            }
+        }
+    }
+}
+
+/**
+ * Bit width and signedness of an integer type. `isize` and `usize` are 64-bit: every
+ * release target is a 64-bit platform.
+ */
+export class IntInfo
+{
+    public integer bits;
+    public boolean signed;
+    public Int128 min;
+    public Int128 max;
+
+    public IntInfo(integer bits, boolean signed)
+    {
+        this.bits = bits;
+        this.signed = signed;
+        if (bits == 64)
+        {
+            min = signed ? int128Of(-9223372036854775807L - 1L) : int128Of(0L);
+            max = signed ? int128Of(9223372036854775807L) : int128OfUnsigned(18446744073709551615uL);
+        }
+        else
+        {
+            long half = 1L << (bits - 1);
+            min = signed ? int128Of(-half) : int128Of(0L);
+            max = signed ? int128Of(half - 1L) : int128Of(half * 2L - 1L);
+        }
+    }
+
+    public boolean contains(Int128 value)
+    {
+        return value.compare(min) >= 0 && value.compare(max) <= 0;
+    }
+}
+
+/**
+ * The width and signedness of an integer type.
+ *
+ * @param p the type
+ * @return its information, or null when it is not an integer type
+ */
+export IntInfo? intInfo(PrimitiveKind p)
+{
+    return switch (p)
+    {
+        case BYTE -> new IntInfo(8, true);
+        case SHORT -> new IntInfo(16, true);
+        case INTEGER -> new IntInfo(32, true);
+        case LONG, ISIZE -> new IntInfo(64, true);
+        case UBYTE -> new IntInfo(8, false);
+        case USHORT -> new IntInfo(16, false);
+        case UINTEGER -> new IntInfo(32, false);
+        case ULONG, USIZE -> new IntInfo(64, false);
+        default -> null;
+    };
+}
+
+export boolean isIntegerPrim(PrimitiveKind p)
+{
+    return intInfo(p) != null;
+}
+
+export boolean isFloatPrim(PrimitiveKind p)
+{
+    return p == PrimitiveKind.FLOAT || p == PrimitiveKind.DOUBLE;
+}
+
+export boolean isNumericPrim(PrimitiveKind p)
+{
+    return isIntegerPrim(p) || isFloatPrim(p);
+}
+
+/**
+ * Implicit conversion between primitives: only when no information can be lost
+ * (Specification §4.2).
+ *
+ * @param from the type converted
+ * @param to the type converted to
+ * @return whether the conversion is implicit
+ */
+export boolean widens(PrimitiveKind from, PrimitiveKind to)
+{
+    if (from == to)
+    {
+        return true;
+    }
+    IntInfo? f = intInfo(from);
+    IntInfo? t = intInfo(to);
+    if (f != null && t != null)
+    {
+        return f.signed ? t.signed && t.bits > f.bits : t.bits > f.bits;
+    }
+    if (f != null)
+    {
+        return to == PrimitiveKind.DOUBLE && f.bits <= 32;
+    }
+    return from == PrimitiveKind.FLOAT && to == PrimitiveKind.DOUBLE;
+}
+
+/** Candidate types for mixed arithmetic, smallest first. */
+export final PrimitiveKind[] NUMERIC_ORDER = [PrimitiveKind.BYTE, PrimitiveKind.UBYTE, PrimitiveKind.SHORT, PrimitiveKind.USHORT, PrimitiveKind.INTEGER, PrimitiveKind.UINTEGER, PrimitiveKind.LONG, PrimitiveKind.ULONG, PrimitiveKind.ISIZE, PrimitiveKind.USIZE, PrimitiveKind.FLOAT, PrimitiveKind.DOUBLE];
+
+/**
+ * The smallest numeric type both operands widen to (Specification §8.2), if any.
+ * `integer + uinteger` is `long`; `long + ulong` has none.
+ *
+ * @param a one operand's type
+ * @param b the other's
+ * @return the common type, or null
+ */
+export PrimitiveKind? commonNumeric(PrimitiveKind a, PrimitiveKind b)
+{
+    if (widens(a, b))
+    {
+        return b;
+    }
+    if (widens(b, a))
+    {
+        return a;
+    }
+    for (PrimitiveKind candidate : NUMERIC_ORDER)
+    {
+        if (widens(a, candidate) && widens(b, candidate))
+        {
+            return candidate;
+        }
+    }
+    return null;
+}
+
+/**
+ * Explicit numeric conversion with `as` (Specification §4.2); `character` converts to and
+ * from the integer types.
+ *
+ * @param from the type converted
+ * @param to the type converted to
+ * @return whether `as` allows it
+ */
+export boolean asAllowed(PrimitiveKind from, PrimitiveKind to)
+{
+    boolean numericOrChar = isNumericPrim(from) || from == PrimitiveKind.CHARACTER;
+    return (isNumericPrim(from) && isNumericPrim(to))
+        || (from == PrimitiveKind.CHARACTER && isIntegerPrim(to))
+        || (isIntegerPrim(from) && to == PrimitiveKind.CHARACTER)
+        || (from == to && numericOrChar);
+}

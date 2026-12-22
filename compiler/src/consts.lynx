@@ -1,0 +1,363 @@
+// Compile-time evaluation of constant expressions (Specification §6.4).
+//
+// Integer constants are computed exactly in 128 bits; whether the result fits its type is
+// decided by the caller. Floating-point expressions are not folded.
+
+import { Int128, add128, and128, divide128, int128Of, int128OfUnsigned, multiply128, negate128, not128, or128, remainder128, shiftLeft128, shiftRight128, subtract128, xor128 } from "./int128.lynx";
+import { BinaryExpr, BinaryOp, Expr, LiteralExpr, LiteralKind, NameExpr, UnaryExpr, UnaryOp } from "./ast.lynx";
+
+export enum ConstTag
+{
+    INT,
+    BOOL,
+    CHAR,
+    STR
+}
+
+/**
+ * The value of a constant expression.
+ */
+export class Const
+{
+    public ConstTag tag;
+    public Int128 intValue = Int128 { hi: 0L, lo: 0uL };
+    public boolean boolValue = false;
+    public integer charValue = 0;
+    public string text = "";
+
+    public Const(ConstTag tag)
+    {
+        this.tag = tag;
+    }
+}
+
+export Const intConst(Int128 value)
+{
+    Const c = new Const(ConstTag.INT);
+    c.intValue = value;
+    return c;
+}
+
+export Const boolConst(boolean value)
+{
+    Const c = new Const(ConstTag.BOOL);
+    c.boolValue = value;
+    return c;
+}
+
+/**
+ * What can go wrong in constant arithmetic.
+ */
+export enum ConstError
+{
+    DIVISION_BY_ZERO,
+    /** The exact result does not even fit in 128 bits, or a shift is too large. */
+    OVERFLOW
+}
+
+/**
+ * The result of evaluating a constant expression: a value or an error.
+ */
+export class ConstResult
+{
+    public Const? value;
+    public ConstError error = ConstError.OVERFLOW;
+
+    public ConstResult(Const? value)
+    {
+        this.value = value;
+    }
+}
+
+ConstResult ok(Const value)
+{
+    return new ConstResult(value);
+}
+
+ConstResult failed(ConstError error)
+{
+    ConstResult result = new ConstResult(null);
+    result.error = error;
+    return result;
+}
+
+/**
+ * Gives the value of a name that refers to a constant.
+ */
+export interface ConstLookup
+{
+    /**
+     * Returns the value of a name.
+     *
+     * @param name the name expression
+     * @return its constant value, or null
+     */
+    Const? constantOf(Expr name);
+}
+
+/**
+ * Evaluates an expression if it is a constant expression.
+ *
+ * @param expr the expression
+ * @param lookup the values of names, or null when names are never constant
+ * @return its value or error, or null when it is not constant
+ */
+export ConstResult? evalConst(Expr expr, ConstLookup? lookup)
+{
+    if (expr is LiteralExpr literal)
+    {
+        switch (literal.kind)
+        {
+            case INT ->
+            {
+                return ok(intConst(int128OfUnsigned(literal.intValue)));
+            }
+            case BOOL ->
+            {
+                return ok(boolConst(literal.boolValue));
+            }
+            case CHAR ->
+            {
+                Const c = new Const(ConstTag.CHAR);
+                c.charValue = literal.charValue;
+                return ok(c);
+            }
+            case STRING ->
+            {
+                Const c = new Const(ConstTag.STR);
+                c.text = literal.text;
+                return ok(c);
+            }
+            default ->
+            {
+                return null;
+            }
+        }
+    }
+    if (expr is NameExpr name)
+    {
+        if (!name.typeArgs.isEmpty() || lookup == null)
+        {
+            return null;
+        }
+        Const? value = lookup.constantOf(expr);
+        return value == null ? null : ok(value);
+    }
+    if (expr is UnaryExpr unary)
+    {
+        ConstResult? operand = evalConst(unary.operand, lookup);
+        if (operand == null)
+        {
+            return null;
+        }
+        Const? value = operand.value;
+        if (value == null)
+        {
+            return operand;
+        }
+        if (value.tag == ConstTag.INT)
+        {
+            switch (unary.op)
+            {
+                case NEG ->
+                {
+                    return ok(intConst(negate128(value.intValue)));
+                }
+                case PLUS ->
+                {
+                    return ok(value);
+                }
+                case BIT_NOT ->
+                {
+                    return ok(intConst(not128(value.intValue)));
+                }
+                default ->
+                {
+                    return null;
+                }
+            }
+        }
+        if (value.tag == ConstTag.BOOL && unary.op == UnaryOp.NOT)
+        {
+            return ok(boolConst(!value.boolValue));
+        }
+        return null;
+    }
+    if (expr is BinaryExpr binary)
+    {
+        ConstResult? left = evalConst(binary.lhs, lookup);
+        if (left == null)
+        {
+            return null;
+        }
+        if (left.value == null)
+        {
+            return left;
+        }
+        ConstResult? right = evalConst(binary.rhs, lookup);
+        if (right == null)
+        {
+            return null;
+        }
+        if (right.value == null)
+        {
+            return right;
+        }
+        return evalBinary(binary.op, left.value!!, right.value!!);
+    }
+    return null;
+}
+
+ConstResult checked(Int128? value)
+{
+    return value == null ? failed(ConstError.OVERFLOW) : ok(intConst(value));
+}
+
+ConstResult? evalBinary(BinaryOp op, Const left, Const right)
+{
+    if (left.tag == ConstTag.INT && right.tag == ConstTag.INT)
+    {
+        Int128 a = left.intValue;
+        Int128 b = right.intValue;
+        switch (op)
+        {
+            case ADD ->
+            {
+                return checked(add128(a, b));
+            }
+            case SUB ->
+            {
+                return checked(subtract128(a, b));
+            }
+            case MUL ->
+            {
+                return checked(multiply128(a, b));
+            }
+            case DIV, REM ->
+            {
+                if (b.isZero())
+                {
+                    return failed(ConstError.DIVISION_BY_ZERO);
+                }
+                // Integer division truncates toward zero, like the generated code.
+                return checked(op == BinaryOp.DIV ? divide128(a, b) : remainder128(a, b));
+            }
+            case BIT_AND ->
+            {
+                return ok(intConst(and128(a, b)));
+            }
+            case BIT_OR ->
+            {
+                return ok(intConst(or128(a, b)));
+            }
+            case BIT_XOR ->
+            {
+                return ok(intConst(xor128(a, b)));
+            }
+            case SHL, SHR ->
+            {
+                // Larger shifts are masked at run time; never a sensible constant.
+                if (b.isNegative() || b.compare(int128Of(64L)) >= 0)
+                {
+                    return failed(ConstError.OVERFLOW);
+                }
+                integer shift = b.lo as integer;
+                return ok(
+                    intConst(op == BinaryOp.SHL ? shiftLeft128(a, shift) : shiftRight128(a, shift))
+                );
+            }
+            case EQ ->
+            {
+                return ok(boolConst(a.compare(b) == 0));
+            }
+            case NOT_EQ ->
+            {
+                return ok(boolConst(a.compare(b) != 0));
+            }
+            case LT ->
+            {
+                return ok(boolConst(a.compare(b) < 0));
+            }
+            case LT_EQ ->
+            {
+                return ok(boolConst(a.compare(b) <= 0));
+            }
+            case GT ->
+            {
+                return ok(boolConst(a.compare(b) > 0));
+            }
+            case GT_EQ ->
+            {
+                return ok(boolConst(a.compare(b) >= 0));
+            }
+            default ->
+            {
+                return null;
+            }
+        }
+    }
+    if (left.tag == ConstTag.BOOL && right.tag == ConstTag.BOOL)
+    {
+        boolean a = left.boolValue;
+        boolean b = right.boolValue;
+        switch (op)
+        {
+            case AND, BIT_AND ->
+            {
+                return ok(boolConst(a && b));
+            }
+            case OR, BIT_OR ->
+            {
+                return ok(boolConst(a || b));
+            }
+            case BIT_XOR, NOT_EQ ->
+            {
+                return ok(boolConst(a != b));
+            }
+            case EQ ->
+            {
+                return ok(boolConst(a == b));
+            }
+            default ->
+            {
+                return null;
+            }
+        }
+    }
+    if (left.tag == ConstTag.STR && right.tag == ConstTag.STR)
+    {
+        switch (op)
+        {
+            case ADD ->
+            {
+                Const c = new Const(ConstTag.STR);
+                c.text = left.text + right.text;
+                return ok(c);
+            }
+            case EQ ->
+            {
+                return ok(boolConst(left.text == right.text));
+            }
+            case NOT_EQ ->
+            {
+                return ok(boolConst(left.text != right.text));
+            }
+            default ->
+            {
+                return null;
+            }
+        }
+    }
+    if (left.tag == ConstTag.CHAR && right.tag == ConstTag.CHAR)
+    {
+        if (op == BinaryOp.EQ)
+        {
+            return ok(boolConst(left.charValue == right.charValue));
+        }
+        if (op == BinaryOp.NOT_EQ)
+        {
+            return ok(boolConst(left.charValue != right.charValue));
+        }
+    }
+    return null;
+}

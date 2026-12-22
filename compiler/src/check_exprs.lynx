@@ -1,0 +1,2178 @@
+// Expressions (Specification §8): literals, names, operators, assignments, conversions,
+// calls with overload resolution and type argument inference (§10.3, §15.4), and the
+// implicit conversions of §4.2.
+
+import { List, Map } from "lynx:collections";
+import * as Strings from "lynx:strings";
+import { TypeMap, bit, setBit, suggest } from "./check_base.lynx";
+import { joinWith, sameTypes } from "./check_classes.lynx";
+import { FunctionalMethod } from "./check_closures.lynx";
+import { DeclsChecker } from "./check_decls.lynx";
+import { OBJECT } from "./check_modules.lynx";
+import { Const, ConstError, ConstResult, ConstTag, evalConst } from "./consts.lynx";
+import { Int128, int128Of, int128OfUnsigned, negate128 } from "./int128.lynx";
+import { Program } from "./program.lynx";
+import { FnKind, FnSig, GlobalVar, Intrinsic, Local, ResKind, Resolution, intrinsicRes, primitiveMethods } from "./semantic.lynx";
+import { Diagnostic, FloatSuffix, IntSuffix, Span, errorAt, spanOf } from "./token.lynx";
+import { IntInfo, TyKind, TyTag, asAllowed, commonNumeric, intInfo, isIntegerPrim, isNumericPrim, primName, widens } from "./types.lynx";
+import { exactInFloat, conversionCost, rangeLabel } from "./check_base.lynx";
+import { ArrayExpr, AsExpr, AssignExpr, AssignOp, BinaryExpr, BinaryOp, CallExpr, ConditionalExpr, ErrorExpr, Expr, Ident, IndexExpr, IsExpr, LambdaExpr, LiteralExpr, LiteralKind, MemberExpr, NameExpr, NewArrayExpr, NewExpr, PostfixExpr, PostfixOp, PrimitiveKind, StructExpr, SuperExpr, SwitchExpr, ThisExpr, TypeNode, UnaryExpr, UnaryOp, assignOpText, binaryOpText, postfixOpText, unaryOpText } from "./ast.lynx";
+
+/** A candidate's parameter types with type arguments applied, or why it has none. */
+class Instance
+{
+    public List<integer> params = new List<integer>();
+    public TypeMap map = new TypeMap();
+    public string? error = null;
+
+    public Instance()
+    {
+    }
+}
+
+Instance failedInstance(string reason)
+{
+    Instance instance = new Instance();
+    instance.error = reason;
+    return instance;
+}
+
+/** What a partial instance knows: type arguments, and those still unknown. */
+class Partial
+{
+    public TypeMap map;
+    public List<integer> unknowns;
+
+    public Partial(TypeMap map, List<integer> unknowns)
+    {
+        this.map = map;
+        this.unknowns = unknowns;
+    }
+}
+
+final Int128 INTEGER_MIN = Int128 { hi: -1L, lo: 18446744071562067968uL };
+final Int128 INTEGER_MAX = Int128 { hi: 0L, lo: 2147483647uL };
+
+boolean fitsInteger(Int128 value)
+{
+    return value.compare(INTEGER_MIN) >= 0 && value.compare(INTEGER_MAX) <= 0;
+}
+
+/** Whether a float literal's digits give a finite value of its type. */
+boolean finiteLiteral(string text, boolean isFloat)
+{
+    double value = 0.0;
+    try
+    {
+        value = Strings.parseDouble(text);
+    }
+    catch (Strings.FormatException error)
+    {
+        return false;
+    }
+    double magnitude = value < 0.0 ? -value : value;
+    if (isFloat)
+    {
+        // Values from here up round to infinity as a `float`.
+        return magnitude < 3.4028235677973366e38;
+    }
+    return magnitude <= 1.7976931348623157e308;
+}
+
+/**
+ * The expressions of the language.
+ */
+export abstract class ExprsChecker extends DeclsChecker
+{
+    public ExprsChecker(Program program)
+    {
+        super(program);
+    }
+
+    /** Types an expression. `expected` is a hint for literals, or -1. */
+    @Override
+    public integer checkExpr(Expr expr, integer expected)
+    {
+        integer ty = exprKind(expr, expected);
+        out.exprTypes.put(expr, ty);
+        return ty;
+    }
+
+    private integer exprKind(Expr expr, integer expected)
+    {
+        Span span = expr.span;
+        if (expr is LiteralExpr literal)
+        {
+            return literalType(literal, expected);
+        }
+        if (expr is NameExpr name)
+        {
+            if (!name.typeArgs.isEmpty())
+            {
+                unsupported(span, "generic calls", "Phase 13");
+                return errorTy();
+            }
+            return nameValue(expr, name.name);
+        }
+        if (expr is ThisExpr)
+        {
+            return thisValue(expr, span);
+        }
+        if (expr is SuperExpr)
+        {
+            error(
+                "E0131",
+                span,
+                "`super` is not a value",
+                "use `super.method(...)`, `super.field`, or `this`"
+            );
+            return errorTy();
+        }
+        if (expr is UnaryExpr unary)
+        {
+            return unaryValue(unary, span, expected);
+        }
+        if (expr is PostfixExpr postfix)
+        {
+            if (postfix.op == PostfixOp.NON_NULL)
+            {
+                return nonNullAssert(postfix.operand);
+            }
+            return increment(postfix.operand, postfixOpText(postfix.op));
+        }
+        if (expr is BinaryExpr binary)
+        {
+            return binaryValue(binary, span, expected);
+        }
+        if (expr is AssignExpr assign)
+        {
+            return assignValue(assign);
+        }
+        if (expr is ConditionalExpr conditional)
+        {
+            return conditionalValue(conditional, expected);
+        }
+        if (expr is IsExpr test)
+        {
+            return isTest(test);
+        }
+        if (expr is AsExpr cast)
+        {
+            return castValue(cast);
+        }
+        if (expr is CallExpr call)
+        {
+            return callValue(call.callee, call.args, span);
+        }
+        if (expr is MemberExpr member)
+        {
+            return memberValue(expr, member.object, member.name, member.nullSafe, span);
+        }
+        if (expr is IndexExpr indexed)
+        {
+            return index(indexed.object, indexed.index, span);
+        }
+        if (expr is NewArrayExpr created2)
+        {
+            return newArray(created2);
+        }
+        if (expr is ArrayExpr array)
+        {
+            return arrayLiteral(array.elements, span, expected);
+        }
+        if (expr is NewExpr created)
+        {
+            return newValue(created, span, expected);
+        }
+        if (expr is StructExpr literal2)
+        {
+            return structLiteral(literal2, span, expected);
+        }
+        if (expr is SwitchExpr switchExpr)
+        {
+            return switchExpression(switchExpr.switchBody, span, expected);
+        }
+        if (expr is LambdaExpr written)
+        {
+            List<integer> unknowns = lambdaUnknowns;
+            lambdaUnknowns = new List<integer>();
+            return lambda(written, span, unknowns, expected);
+        }
+        return errorTy();
+    }
+
+    private integer literalType(LiteralExpr literal, integer expected)
+    {
+        Span span = literal.span;
+        switch (literal.kind)
+        {
+            case INT ->
+            {
+                return intLiteral(
+                    int128OfUnsigned(literal.intValue),
+                    literal.intSuffix,
+                    expected,
+                    span
+                );
+            }
+            case FLOAT ->
+            {
+                boolean isFloat = literal.floatSuffix == FloatSuffix.FLOAT;
+                PrimitiveKind p = isFloat ? PrimitiveKind.FLOAT : PrimitiveKind.DOUBLE;
+                if (!finiteLiteral(literal.text, isFloat))
+                {
+                    error(
+                        "E0114",
+                        span,
+                        "`" + literal.text + "` is too large for " + primName(p),
+                        "out of range"
+                    );
+                }
+                return prim(p);
+            }
+            case CHAR ->
+            {
+                return prim(PrimitiveKind.CHARACTER);
+            }
+            case STRING ->
+            {
+                return prim(PrimitiveKind.STRING);
+            }
+            case BOOL ->
+            {
+                return prim(PrimitiveKind.BOOLEAN);
+            }
+            case NULL ->
+            {
+                return out.types.nullType();
+            }
+        }
+    }
+
+    /** The type of an integer literal with the given value (negative for `-literal`). */
+    private integer intLiteral(Int128 value, IntSuffix suffix, integer expected, Span span)
+    {
+        PrimitiveKind? typed = switch (suffix)
+        {
+            case NONE -> null;
+            case LONG -> PrimitiveKind.LONG;
+            case UNSIGNED -> PrimitiveKind.UINTEGER;
+            case UNSIGNED_LONG -> PrimitiveKind.ULONG;
+        };
+        if (typed != null)
+        {
+            return fittingLiteral(value, typed, span);
+        }
+        // An unsuffixed literal takes its target's type when the value fits; for a `T?`
+        // target, `T`'s.
+        if (expected >= 0)
+        {
+            integer inner = innerOf(expected);
+            PrimitiveKind? target = out.types.primitive(inner >= 0 ? inner : expected);
+            if (target != null)
+            {
+                IntInfo? info = intInfo(target);
+                if ((info != null && info.contains(value)) || exactInFloat(value, target))
+                {
+                    return prim(target);
+                }
+            }
+        }
+        return fittingLiteral(value, PrimitiveKind.INTEGER, span);
+    }
+
+    private integer fittingLiteral(Int128 value, PrimitiveKind p, Span span)
+    {
+        IntInfo info = intInfo(p)!!;
+        if (info.contains(value))
+        {
+            return prim(p);
+        }
+        Diagnostic diagnostic = errorAt(
+            "E0114",
+            "`" + value.toString() + "` does not fit in `" + primName(p) + "`",
+            span,
+            rangeLabel(p, info)
+        );
+        if (p == PrimitiveKind.INTEGER && intInfo(PrimitiveKind.LONG)!!.contains(value))
+        {
+            diagnostic.withHelp("add `L` for a `long` literal: `" + value.toString() + "L`");
+        }
+        else if (p == PrimitiveKind.INTEGER || p == PrimitiveKind.LONG)
+        {
+            diagnostic.withHelp("add `uL` for a `ulong` literal: `" + value.toString() + "uL`");
+        }
+        push(diagnostic);
+        return errorTy();
+    }
+
+    private integer nameValue(Expr id, Ident name)
+    {
+        Resolution? resolution = lookup(name.name);
+        if (resolution == null)
+        {
+            notFound(name);
+            return errorTy();
+        }
+        out.resolutions.put(id, resolution);
+        switch (resolution.kind)
+        {
+            case LOCAL ->
+            {
+                integer local = resolution.id;
+                noteCapture(local);
+                Local info = out.locals.get(local);
+                if (!flow.isAssigned(local))
+                {
+                    push(
+                        errorAt(
+                            "E0111",
+                            "`" + name.name + "` is used before it is assigned",
+                            name.span,
+                            "may not have a value here"
+                        )
+                            .secondary(info.span, "declared here without a value")
+                    );
+                    // Report once per variable.
+                    setBit(flow.assigned, local);
+                }
+                integer inner = innerOf(info.ty);
+                return inner >= 0 && isNarrowed(local) ? inner : info.ty;
+            }
+            case GLOBAL ->
+            {
+                noteGlobal(resolution.id);
+                GlobalVar g = out.globals.get(resolution.id);
+                noteUse(name.span, g.span);
+                return g.ty;
+            }
+            case FIELD ->
+            {
+                return thisField(resolution.id, resolution.index, name.span);
+            }
+            default ->
+            {
+                push(
+                    errorAt(
+                        "E0118",
+                        "`" + name.name + "` is a function, not a value",
+                        name.span,
+                        "functions can only be called"
+                    )
+                        .withHelp("call it: `" + name.name + "(...)`")
+                );
+                return errorTy();
+            }
+        }
+    }
+
+    private integer unaryValue(UnaryExpr unary, Span span, integer expected)
+    {
+        UnaryOp op = unary.op;
+        Expr operand = unary.operand;
+        // `-` directly before an integer literal is part of the literal, so the most negative
+        // value of each type can be written: `-2147483648`, `-9223372036854775808L`.
+        if (op == UnaryOp.NEG && operand is LiteralExpr literal && literal.kind == LiteralKind.INT)
+        {
+            integer ty = intLiteral(
+                negate128(int128OfUnsigned(literal.intValue)),
+                literal.intSuffix,
+                expected,
+                span
+            );
+            out.exprTypes.put(operand, ty);
+            return ty;
+        }
+        switch (op)
+        {
+            case NEG, PLUS ->
+            {
+                // Pass the hint down: `long x = -3000000000;` types the literal as `long`.
+                integer ty = checkExpr(
+                    operand,
+                    expected >= 0 && numeric(expected) >= 0 ? expected : -1
+                );
+                if (isError(ty))
+                {
+                    return ty;
+                }
+                if (numeric(ty) < 0)
+                {
+                    operatorError(span, unaryOpText(op), oneType(ty), "expected a number");
+                    return errorTy();
+                }
+                IntInfo? info = intInfo(out.types.primitive(ty)!!);
+                if (op == UnaryOp.NEG && info != null && !info.signed)
+                {
+                    operatorError(span, "-", oneType(ty), "an unsigned value cannot be negated");
+                    return errorTy();
+                }
+                return ty;
+            }
+            case NOT ->
+            {
+                integer booleanTy = prim(PrimitiveKind.BOOLEAN);
+                integer ty = checkExpr(operand, booleanTy);
+                if (ty != booleanTy && !isError(ty))
+                {
+                    operatorError(span, "!", oneType(ty), "expected a `boolean`");
+                    return errorTy();
+                }
+                return ty;
+            }
+            case BIT_NOT ->
+            {
+                integer ty = checkExpr(operand, expected);
+                if (isError(ty) || isIntegerTy(ty))
+                {
+                    return ty;
+                }
+                operatorError(span, "~", oneType(ty), "expected an integer");
+                return errorTy();
+            }
+            case PRE_INCREMENT, PRE_DECREMENT ->
+            {
+                return increment(operand, unaryOpText(op));
+            }
+            case AWAIT ->
+            {
+                return awaitExpr(operand, span);
+            }
+        }
+    }
+
+    private List<integer> oneType(integer ty)
+    {
+        List<integer> list = new List<integer>();
+        list.add(ty);
+        return list;
+    }
+
+    private List<integer> twoTypes(integer a, integer b)
+    {
+        List<integer> list = new List<integer>();
+        list.add(a);
+        list.add(b);
+        return list;
+    }
+
+    /** Whether a type is an integer type. */
+    private boolean isIntegerTy(integer ty)
+    {
+        PrimitiveKind? p = out.types.primitive(ty);
+        return p != null && isIntegerPrim(p);
+    }
+
+    private integer increment(Expr operand, string op)
+    {
+        integer ty = assignTarget(operand, true);
+        if (ty < 0)
+        {
+            return errorTy();
+        }
+        if (!isError(ty) && !isIntegerTy(ty))
+        {
+            operatorError(
+                operand.span,
+                op,
+                oneType(ty),
+                "only integer variables can be incremented or decremented"
+            );
+            return errorTy();
+        }
+        return ty;
+    }
+
+    /** The type itself when it is a numeric primitive, or -1. */
+    @Override
+    public integer numeric(integer ty)
+    {
+        PrimitiveKind? p = out.types.primitive(ty);
+        return p != null && isNumericPrim(p) ? ty : -1;
+    }
+
+    private void operatorError(Span span, string op, List<integer> operands, string label)
+    {
+        List<string> shown = new List<string>();
+        for (integer ty : operands)
+        {
+            shown.add(show(ty));
+        }
+        push(
+            errorAt(
+                "E0104",
+                "cannot apply `" + op + "` to " + joinWith(shown, " and "),
+                span,
+                label
+            )
+        );
+    }
+
+    /**
+     * True for an unsuffixed integer literal, possibly negated: such an operand is typed
+     * after the other operand, so `b + 1` with `byte b` stays `byte`.
+     */
+    private boolean isAdaptableLiteral(Expr expr)
+    {
+        if (expr is LiteralExpr literal)
+        {
+            return literal.kind == LiteralKind.INT && literal.intSuffix == IntSuffix.NONE;
+        }
+        if (expr is UnaryExpr unary && (unary.op == UnaryOp.NEG || unary.op == UnaryOp.PLUS))
+        {
+            return isAdaptableLiteral(unary.operand);
+        }
+        return false;
+    }
+
+    private integer binaryValue(BinaryExpr binary, Span span, integer expected)
+    {
+        BinaryOp op = binary.op;
+        Expr lhs = binary.lhs;
+        Expr rhs = binary.rhs;
+        integer booleanTy = prim(PrimitiveKind.BOOLEAN);
+        if (op == BinaryOp.AND || op == BinaryOp.OR)
+        {
+            integer left = checkExpr(lhs, booleanTy);
+            var saved = flow.copy();
+            if (op == BinaryOp.AND)
+            {
+                assumeTrue(lhs);
+            }
+            assumeNotNull(lhs, op == BinaryOp.AND);
+            integer right = checkExpr(rhs, booleanTy);
+            forgetBindings(lhs, saved);
+            flow.nonnull = new List<boolean>();
+            flow.nonnull.addAll(saved.nonnull);
+            if (isError(left) || isError(right))
+            {
+                return errorTy();
+            }
+            if (left != booleanTy || right != booleanTy)
+            {
+                operatorError(
+                    span,
+                    binaryOpText(op),
+                    twoTypes(left, right),
+                    "both sides must be `boolean`"
+                );
+                return errorTy();
+            }
+            return booleanTy;
+        }
+        if (op == BinaryOp.COALESCE)
+        {
+            return coalesce(lhs, rhs, expected);
+        }
+        Expr first = lhs;
+        Expr second = rhs;
+        if (isAdaptableLiteral(lhs) && !isAdaptableLiteral(rhs))
+        {
+            first = rhs;
+            second = lhs;
+        }
+        integer firstTy = checkExpr(first, -1);
+        integer hint = numeric(firstTy) >= 0 ? firstTy : -1;
+        integer secondTy = checkExpr(second, hint);
+        integer left = first == lhs ? firstTy : secondTy;
+        integer right = first == lhs ? secondTy : firstTy;
+        integer result = binaryTypes(op, lhs, rhs, left, right, span);
+        checkConstantRange(binary, lhs, rhs, result, span);
+        return result;
+    }
+
+    private boolean constantFits(Expr expr, IntInfo info)
+    {
+        ConstResult? result = evalConst(expr, this);
+        if (result == null)
+        {
+            return false;
+        }
+        Const? value = result.value;
+        return value != null && value.tag == ConstTag.INT && info.contains(value.intValue);
+    }
+
+    /**
+     * Integer constant arithmetic is computed exactly, so it must also fit its type:
+     * `2147483647 + 1` is an error, not a silent wrap. Reported once, at the innermost
+     * expression that goes wrong.
+     */
+    private void checkConstantRange(Expr id, Expr lhs, Expr rhs, integer result, Span span)
+    {
+        PrimitiveKind? p = out.types.primitive(result);
+        if (p == null)
+        {
+            return;
+        }
+        IntInfo? info = intInfo(p);
+        if (info == null)
+        {
+            return;
+        }
+        if (!constantFits(lhs, info) || !constantFits(rhs, info))
+        {
+            return; // not constant, or the problem is inside an operand and already reported
+        }
+        Span whole = spanOf(span.file, lhs.span.start, rhs.span.end);
+        ConstResult? evaluated = evalConst(id, this);
+        if (evaluated == null)
+        {
+            return;
+        }
+        Const? value = evaluated.value;
+        if (value == null)
+        {
+            constantError(whole, evaluated.error);
+        }
+        else if (value.tag == ConstTag.INT && !info.contains(value.intValue))
+        {
+            push(
+                errorAt(
+                    "E0114",
+                    "constant expression overflows `" + primName(p) + "`: the result is "
+                        + value.intValue.toString(),
+                    whole,
+                    rangeLabel(p, info)
+                )
+            );
+        }
+    }
+
+    /** The result type of `left op right`, recording any implicit conversions of the operands. */
+    private integer binaryTypes(BinaryOp op, Expr lhs, Expr rhs, integer left, integer right, Span span)
+    {
+        if (isError(left) || isError(right))
+        {
+            return errorTy();
+        }
+        integer booleanTy = prim(PrimitiveKind.BOOLEAN);
+        integer stringTy = prim(PrimitiveKind.STRING);
+        integer voidTy = prim(PrimitiveKind.VOID);
+        PrimitiveKind? lp = out.types.primitive(left);
+        PrimitiveKind? rp = out.types.primitive(right);
+        integer nullTy = out.types.nullType();
+        if (op == BinaryOp.ADD && (left == stringTy || right == stringTy))
+        {
+            // A bare `null` concatenates as the text "null".
+            if (left == nullTy)
+            {
+                out.coercions.put(lhs, out.types.nullable(stringTy));
+            }
+            if (right == nullTy)
+            {
+                out.coercions.put(rhs, out.types.nullable(stringTy));
+            }
+            if (left == voidTy || right == voidTy)
+            {
+                operatorError(
+                    span,
+                    "+",
+                    twoTypes(left, right),
+                    "a `void` value cannot be added to a string"
+                );
+                return errorTy();
+            }
+            return stringTy; // the other operand is converted with toString()
+        }
+        integer result = -1;
+        switch (op)
+        {
+            case ADD, SUB, MUL, DIV, REM ->
+            {
+                result = common(lhs, rhs, left, right, lp, rp);
+            }
+            case BIT_AND, BIT_OR, BIT_XOR ->
+            {
+                if (left == booleanTy && right == booleanTy)
+                {
+                    result = booleanTy;
+                }
+                else if (lp != null && isIntegerPrim(lp) && rp != null && isIntegerPrim(rp))
+                {
+                    result = common(lhs, rhs, left, right, lp, rp);
+                }
+            }
+            case SHL, SHR ->
+            {
+                if (lp != null && isIntegerPrim(lp) && rp != null && isIntegerPrim(rp))
+                {
+                    result = left;
+                }
+            }
+            case LT, LT_EQ, GT, GT_EQ ->
+            {
+                if (lp == PrimitiveKind.CHARACTER && rp == PrimitiveKind.CHARACTER)
+                {
+                    result = booleanTy;
+                }
+                else if (common(lhs, rhs, left, right, lp, rp) >= 0)
+                {
+                    result = booleanTy;
+                }
+            }
+            case EQ, NOT_EQ ->
+            {
+                result = equalityType(lhs, rhs, left, right, lp, rp, nullTy, voidTy, booleanTy);
+            }
+            default ->
+            {
+                result = -1;
+            }
+        }
+        if (result >= 0)
+        {
+            return result;
+        }
+        boolean mixedSigns = lp != null && rp != null && isNumericPrim(lp) && isNumericPrim(rp)
+            && commonNumeric(lp, rp) == null;
+        string label = mixedSigns ? "no type holds every value of both sides; convert one side with `as`" : "these operand types are not supported by this operator";
+        operatorError(span, binaryOpText(op), twoTypes(left, right), label);
+        return errorTy();
+    }
+
+    private integer equalityType(Expr lhs, Expr rhs, integer left, integer right, PrimitiveKind? lp, PrimitiveKind? rp, integer nullTy, integer voidTy, integer booleanTy)
+    {
+        if (left == nullTy || right == nullTy)
+        {
+            // `x == null` works for any value; it is always false when `x` is never null.
+            integer other = left == nullTy ? right : left;
+            return other != voidTy ? booleanTy : -1;
+        }
+        if (innerOf(left) >= 0 || innerOf(right) >= 0)
+        {
+            // `T?` compares with `T` and `T?`: equal when both are null, or both hold equal
+            // values.
+            integer innerLeft = innerOf(left) >= 0 ? innerOf(left) : left;
+            integer innerRight = innerOf(right) >= 0 ? innerOf(right) : right;
+            if (innerLeft != innerRight)
+            {
+                return -1;
+            }
+            integer nullable = out.types.nullable(innerLeft);
+            if (left != nullable)
+            {
+                out.coercions.put(lhs, nullable);
+            }
+            if (right != nullable)
+            {
+                out.coercions.put(rhs, nullable);
+            }
+            return booleanTy;
+        }
+        // Structs compare field by field (Specification §13.2); enums by constant.
+        TyTag tag = out.types.tag(left);
+        boolean sameSimple = left == right
+            && (lp == PrimitiveKind.BOOLEAN || lp == PrimitiveKind.CHARACTER
+            || lp == PrimitiveKind.STRING
+            || tag == TyTag.STRUCT || tag == TyTag.ENUM || tag == TyTag.PARAM);
+        // References compare by identity when one type converts to the other.
+        boolean related = isHeap(left) && isHeap(right)
+            && (left == right || upcastDistance(left, right) >= 0
+            || upcastDistance(right, left) >= 0);
+        if (sameSimple || related)
+        {
+            return booleanTy;
+        }
+        return common(lhs, rhs, left, right, lp, rp) >= 0 ? booleanTy : -1;
+    }
+
+    /** The common numeric type of two operands, recording their conversions; or -1. */
+    private integer common(Expr lhs, Expr rhs, integer left, integer right, PrimitiveKind? lp, PrimitiveKind? rp)
+    {
+        if (lp == null || rp == null || !isNumericPrim(lp) || !isNumericPrim(rp))
+        {
+            return -1;
+        }
+        PrimitiveKind? p = commonNumeric(lp, rp);
+        if (p == null)
+        {
+            return -1;
+        }
+        integer ty = prim(p);
+        if (left != ty)
+        {
+            out.coercions.put(lhs, ty);
+        }
+        if (right != ty)
+        {
+            out.coercions.put(rhs, ty);
+        }
+        return ty;
+    }
+
+    /**
+     * Checks an assignment target and returns its type, or -1. Reports non-variables and
+     * assignments to `final` variables.
+     */
+    @Override
+    public integer assignTarget(Expr target, boolean reads)
+    {
+        Span span = target.span;
+        if (target is MemberExpr member)
+        {
+            return memberTarget(target, member.object, member.name, member.nullSafe, reads);
+        }
+        if (target is ThisExpr)
+        {
+            error("E0117", span, "cannot assign to `this`", "assign its fields instead");
+            return -1;
+        }
+        if (target is IndexExpr indexed)
+        {
+            // Elements of an array, even a `final` one, can always be assigned.
+            integer ty = index(indexed.object, indexed.index, span);
+            out.exprTypes.put(target, ty);
+            return isError(ty) ? -1 : ty;
+        }
+        if (target is ErrorExpr)
+        {
+            return -1;
+        }
+        if (!(target is NameExpr) || !(target as NameExpr).typeArgs.isEmpty())
+        {
+            error(
+                "E0117",
+                span,
+                "cannot assign to this expression",
+                "only variables can be assigned"
+            );
+            return -1;
+        }
+        Ident name = (target as NameExpr).name;
+        Resolution? resolution = lookup(name.name);
+        if (resolution == null)
+        {
+            notFound(name);
+            return -1;
+        }
+        out.resolutions.put(target, resolution);
+        integer ty = -1;
+        switch (resolution.kind)
+        {
+            case LOCAL ->
+            {
+                integer local = resolution.id;
+                Local info = out.locals.get(local);
+                if (reads && !flow.isAssigned(local))
+                {
+                    push(
+                        errorAt(
+                            "E0111",
+                            "`" + name.name + "` is used before it is assigned",
+                            name.span,
+                            "may not have a value here"
+                        )
+                            .secondary(info.span, "declared here without a value")
+                    );
+                }
+                noteCapture(local);
+                out.mutated.add(local);
+                if (info.isFinal)
+                {
+                    string? problem = null;
+                    if (info.isParam)
+                    {
+                        problem = "is a `final` parameter";
+                    }
+                    else if (capturedHere(local))
+                    {
+                        problem = "is `final`, and a lambda could run more than once";
+                    }
+                    else if (flow.reachable && bit(flow.maybe, local))
+                    {
+                        problem = "is `final` and may already be assigned";
+                    }
+                    else if (loopDepth() > info.loopDepth)
+                    {
+                        problem = "is `final` and this loop could assign it more than once";
+                    }
+                    if (problem != null)
+                    {
+                        push(
+                            errorAt(
+                                "E0112",
+                                "cannot assign to `" + name.name + "`: it " + problem,
+                                name.span,
+                                "assigned here"
+                            )
+                                .secondary(info.span, "declared `final` here")
+                        );
+                    }
+                }
+                setBit(flow.assigned, local);
+                setBit(flow.maybe, local);
+                ty = info.ty;
+            }
+            case GLOBAL ->
+            {
+                GlobalVar info = out.globals.get(resolution.id);
+                // An exported variable is read-only outside its module (Specification §19.3).
+                if (info.owner < 0 && info.span.file != current)
+                {
+                    push(
+                        errorAt(
+                            "E0112",
+                            "cannot assign to `" + name.name + "`: it is imported",
+                            name.span,
+                            "assigned here"
+                        )
+                            .secondary(info.span, "declared in another module")
+                            .withHelp("only the module that declares a variable can assign it")
+                    );
+                    return -1;
+                }
+                if (info.isFinal)
+                {
+                    push(
+                        errorAt(
+                            "E0112",
+                            "cannot assign to `" + name.name
+                                + "`: it is a `final` top-level variable",
+                            name.span,
+                            "assigned here"
+                        )
+                            .secondary(info.span, "declared `final` here")
+                    );
+                }
+                ty = info.ty;
+            }
+            case FIELD ->
+            {
+                return fieldTarget(target, null, resolution.id, resolution.index, name, reads);
+            }
+            default ->
+            {
+                error(
+                    "E0117",
+                    name.span,
+                    "cannot assign to function `" + name.name + "`",
+                    "not a variable"
+                );
+                return -1;
+            }
+        }
+        out.exprTypes.put(target, ty);
+        return ty;
+    }
+
+    private integer assignValue(AssignExpr assign)
+    {
+        AssignOp op = assign.op;
+        Expr target = assign.target;
+        Expr value = assign.value;
+        Span span = spanOf(target.span.file, target.span.start, value.span.end);
+        if (op == AssignOp.COALESCE)
+        {
+            return coalesceAssign(target, value);
+        }
+        integer targetTy = assignTarget(target, op != AssignOp.ASSIGN);
+        if (targetTy < 0)
+        {
+            checkExpr(value, -1);
+            return errorTy();
+        }
+        if (op == AssignOp.ASSIGN)
+        {
+            integer valueTy = checkExpr(value, targetTy);
+            coerce(value, targetTy, "the variable's type");
+            afterAssignment(target, !mayBeNull(valueTy));
+            return targetTy;
+        }
+        BinaryOp binaryOp = switch (op)
+        {
+            case ADD -> BinaryOp.ADD;
+            case SUB -> BinaryOp.SUB;
+            case MUL -> BinaryOp.MUL;
+            case DIV -> BinaryOp.DIV;
+            case REM -> BinaryOp.REM;
+            case BIT_AND -> BinaryOp.BIT_AND;
+            case BIT_OR -> BinaryOp.BIT_OR;
+            case BIT_XOR -> BinaryOp.BIT_XOR;
+            case SHL -> BinaryOp.SHL;
+            case SHR -> BinaryOp.SHR;
+            default -> BinaryOp.ADD;
+        };
+        integer hint = numeric(targetTy) >= 0 ? targetTy : -1;
+        integer valueTy = checkExpr(value, hint);
+        integer result = binaryTypes(binaryOp, target, value, targetTy, valueTy, span);
+        // The target itself is never converted; only the value is.
+        out.coercions.remove(target);
+        if (!isError(result) && result != targetTy)
+        {
+            PrimitiveKind? r = out.types.primitive(result);
+            PrimitiveKind? t = out.types.primitive(targetTy);
+            if (r == null || t == null || !widens(r, t))
+            {
+                push(
+                    errorAt(
+                        "E0103",
+                        "`" + assignOpText(op) + "` produces " + show(result)
+                            + ", which does not fit back into " + show(targetTy),
+                        span,
+                        "mismatched types"
+                    )
+                        .withHelp("convert the right-hand side with `as` first")
+                );
+            }
+        }
+        return targetTy;
+    }
+
+    private integer conditionalValue(ConditionalExpr conditional, integer expected)
+    {
+        Expr cond = conditional.cond;
+        Expr then = conditional.then;
+        Expr otherwise = conditional.otherwise;
+        condition(cond);
+        var saved = flow.copy();
+        assumeTrue(cond);
+        assumeNotNull(cond, true);
+        if (expected >= 0)
+        {
+            checkExpr(then, expected);
+            forgetBindings(cond, saved);
+            flow.nonnull = new List<boolean>();
+            flow.nonnull.addAll(saved.nonnull);
+            assumeNotNull(cond, false);
+            checkExpr(otherwise, expected);
+            boolean thenOk = coerce(then, expected, "the expected type");
+            boolean otherwiseOk = coerce(otherwise, expected, "the expected type");
+            return thenOk && otherwiseOk ? expected : errorTy();
+        }
+        integer thenTy = checkExpr(then, -1);
+        forgetBindings(cond, saved);
+        flow.nonnull = new List<boolean>();
+        flow.nonnull.addAll(saved.nonnull);
+        assumeNotNull(cond, false);
+        integer hint = numeric(thenTy) >= 0 ? thenTy : -1;
+        integer otherwiseTy = checkExpr(otherwise, hint);
+        if (isError(thenTy) || isError(otherwiseTy))
+        {
+            return errorTy();
+        }
+        if (thenTy == otherwiseTy)
+        {
+            return thenTy;
+        }
+        if (upcastDistance(thenTy, otherwiseTy) >= 0)
+        {
+            out.coercions.put(then, otherwiseTy);
+            return otherwiseTy;
+        }
+        if (upcastDistance(otherwiseTy, thenTy) >= 0)
+        {
+            out.coercions.put(otherwise, thenTy);
+            return thenTy;
+        }
+        PrimitiveKind? a = numeric(thenTy) >= 0 ? out.types.primitive(thenTy) : null;
+        PrimitiveKind? b = numeric(otherwiseTy) >= 0 ? out.types.primitive(otherwiseTy) : null;
+        PrimitiveKind? p = a != null && b != null ? commonNumeric(a, b) : null;
+        if (p != null)
+        {
+            integer ty = prim(p);
+            if (thenTy != ty)
+            {
+                out.coercions.put(then, ty);
+            }
+            if (otherwiseTy != ty)
+            {
+                out.coercions.put(otherwise, ty);
+            }
+            return ty;
+        }
+        push(
+            errorAt(
+                "E0103",
+                "the branches of `? :` have different types: " + show(thenTy) + " and "
+                    + show(otherwiseTy),
+                otherwise.span,
+                "mismatched types"
+            )
+        );
+        return errorTy();
+    }
+
+    private integer castValue(AsExpr cast)
+    {
+        Expr expr = cast.expr;
+        TypeNode target = cast.type;
+        integer from = checkExpr(expr, -1);
+        integer to = resolveType(target);
+        if (isError(from) || isError(to))
+        {
+            return errorTy();
+        }
+        if (mayBeNull(from))
+        {
+            push(
+                errorAt(
+                    "E0136",
+                    "cannot use `as` on " + show(from) + ", which may be null",
+                    expr.span,
+                    "may be null"
+                )
+                    .withHelp("check it with `is` or `!= null` first, or use `!!`")
+            );
+            return errorTy();
+        }
+        Span span = spanOf(expr.span.file, expr.span.start, target.span.end);
+        if (defOf(from) >= 0 || defOf(to) >= 0)
+        {
+            return typeTest(from, to, span, "`as`") ? to : errorTy();
+        }
+        PrimitiveKind? f = out.types.primitive(from);
+        PrimitiveKind? t = out.types.primitive(to);
+        if (f == null || t == null || !asAllowed(f, t))
+        {
+            push(
+                errorAt(
+                    "E0120",
+                    "cannot convert " + show(from) + " to " + show(to) + " with `as`",
+                    span,
+                    "invalid conversion"
+                )
+                    .withNote(
+                        "`as` converts between numeric types, and between `character` and integer types"
+                    )
+            );
+            return errorTy();
+        }
+        return to;
+    }
+
+    private Intrinsic? coreIntrinsic(string name)
+    {
+        if (name == "writeText")
+        {
+            return Intrinsic.PRINT;
+        }
+        if (name == "writeLine")
+        {
+            return Intrinsic.PRINTLN;
+        }
+        if (name == "printError")
+        {
+            return Intrinsic.PRINT_ERROR;
+        }
+        if (name == "uncheckedValue")
+        {
+            return Intrinsic.UNCHECKED_VALUE;
+        }
+        if (name == "typeName")
+        {
+            return Intrinsic.TYPE_NAME;
+        }
+        if (name == "stackTrace")
+        {
+            return Intrinsic.STACK_TRACE;
+        }
+        return null;
+    }
+
+    private integer callValue(Expr callee, List<Expr> args, Span span)
+    {
+        if (callee is MemberExpr member)
+        {
+            return methodCall(callee, member.object, member.name, member.nullSafe, args, span);
+        }
+        if (callee is ThisExpr)
+        {
+            return constructorCall(callee, false, args, span);
+        }
+        if (callee is SuperExpr)
+        {
+            return constructorCall(callee, true, args, span);
+        }
+        if (!(callee is NameExpr))
+        {
+            checkExpr(callee, -1);
+            error("E0118", callee.span, "this expression cannot be called", "not a function");
+            return errorTy();
+        }
+        NameExpr named = callee as NameExpr;
+        Ident name = named.name;
+        List<TypeNode> explicit = named.typeArgs;
+        Intrinsic? intrinsic = coreIntrinsic(name.name);
+        if (intrinsic != null && library.contains(name.span.file))
+        {
+            out.resolutions.put(callee, intrinsicRes(intrinsic));
+            return intrinsicCall(intrinsic, name, args, span);
+        }
+        Resolution? resolution = lookup(name.name);
+        if (resolution == null)
+        {
+            notFound(name);
+            for (Expr arg : args)
+            {
+                checkExpr(arg, -1);
+            }
+            return errorTy();
+        }
+        if (!explicit.isEmpty() && resolution.kind != ResKind.FUNCTION)
+        {
+            error(
+                "E0141",
+                name.span,
+                "`" + name.name + "` takes no type arguments",
+                "only generic functions do"
+            );
+        }
+        switch (resolution.kind)
+        {
+            case LOCAL, GLOBAL, FIELD ->
+            {
+                push(
+                    errorAt(
+                        "E0118",
+                        "`" + name.name + "` is a variable, not a function",
+                        name.span,
+                        "cannot be called"
+                    )
+                        .withNote("calling functional interfaces arrives in Phase 12")
+                );
+                return errorTy();
+            }
+            case INTRINSIC ->
+            {
+                out.resolutions.put(callee, resolution);
+                return intrinsicCall(resolution.intrinsic, name, args, span);
+            }
+            default ->
+            {
+                List<integer> overloads = new List<integer>();
+                integer receiver = -1;
+                if (out.functions.get(resolution.id).owner >= 0)
+                {
+                    integer here = context!!.id;
+                    overloads = findMethods(here, name.name);
+                    receiver = out.defs.get(here).ty;
+                }
+                else
+                {
+                    overloads = topLevel(name.name)!!.functions;
+                }
+                integer ret = overloadedCall(
+                    callee,
+                    name,
+                    overloads,
+                    args,
+                    span,
+                    receiver,
+                    explicit
+                );
+                checkChosenAccess(callee, name);
+                Resolution? chosen = out.resolutions.get(callee);
+                if (chosen != null && chosen.kind == ResKind.FUNCTION
+                    && out.functions.get(chosen.id).kind == FnKind.METHOD)
+                {
+                    implicitThis(name);
+                }
+                return ret;
+            }
+        }
+    }
+
+    @Override
+    public void unknownMethod(PrimitiveKind receiver, Ident name)
+    {
+        Diagnostic diagnostic = errorAt(
+            "E0124",
+            "`" + primName(receiver) + "` has no method `" + name.name + "`",
+            name.span,
+            "unknown method"
+        );
+        string? suggestion = suggest(name.name, primitiveMethods(receiver).names);
+        if (suggestion != null)
+        {
+            diagnostic.withHelp("did you mean `" + suggestion + "`?");
+        }
+        else if (receiver == PrimitiveKind.STRING)
+        {
+            diagnostic.withNote(
+                "string methods: length, isEmpty, trim, toUpperCase, toLowerCase, contains, startsWith, endsWith, indexOf, substring, chars, compareTo, hashCode, equals, toString"
+            );
+        }
+        push(diagnostic);
+    }
+
+    private integer intrinsicCall(Intrinsic intrinsic, Ident name, List<Expr> args, Span span)
+    {
+        if (intrinsic == Intrinsic.UNCHECKED_VALUE)
+        {
+            if (args.size() != 1)
+            {
+                error(
+                    "E0106",
+                    span,
+                    "`uncheckedValue` takes 1 argument",
+                    "wrong number of arguments"
+                );
+                checkArgs(args);
+                return errorTy();
+            }
+            integer ty = checkExpr(args.get(0), -1);
+            integer inner = innerOf(ty);
+            return inner >= 0 ? inner : ty;
+        }
+        integer count = intrinsic == Intrinsic.STACK_TRACE ? 0 : 1;
+        if (args.size() != count)
+        {
+            error(
+                "E0106",
+                span,
+                "`" + name.name + "` takes " + count + " argument, but " + args.size()
+                    + " were given",
+                "wrong number of arguments"
+            );
+        }
+        for (Expr arg : args)
+        {
+            integer ty = checkExpr(arg, -1);
+            // A bare `null` prints as "null".
+            if (out.types.isNull(ty))
+            {
+                out.coercions.put(arg, out.types.nullable(prim(PrimitiveKind.STRING)));
+            }
+            if (isVoid(ty))
+            {
+                error(
+                    "E0103",
+                    arg.span,
+                    "cannot print a `void` value",
+                    "this expression has no value"
+                );
+            }
+        }
+        if (intrinsic == Intrinsic.TYPE_NAME || intrinsic == Intrinsic.STACK_TRACE)
+        {
+            return prim(PrimitiveKind.STRING);
+        }
+        return prim(PrimitiveKind.VOID);
+    }
+
+    /** The value of an unsuffixed integer literal argument, possibly negated, or null. */
+    private Int128? literalValue(Expr arg)
+    {
+        ConstResult? result = evalConst(arg, null);
+        if (result == null)
+        {
+            return null;
+        }
+        Const? value = result.value;
+        return value != null && value.tag == ConstTag.INT ? value.intValue : null;
+    }
+
+    /** `integer` when a literal's value fits in it, else `long`. */
+    private integer literalArgType(Int128 value)
+    {
+        return fitsInteger(value) ? prim(PrimitiveKind.INTEGER) : prim(PrimitiveKind.LONG);
+    }
+
+    /**
+     * Overload resolution (Specification §10.3): an exact match beats an implicit
+     * conversion; if no single candidate is best, the call is ambiguous. Picks an overload
+     * and checks the arguments against it. `receiver` is the type whose member is called
+     * (or whose constructor runs), giving the owner's type arguments, or -1; `explicit`
+     * holds type arguments written at the call.
+     */
+    @Override
+    public integer overloadedCall(Expr callee, Ident name, List<integer> overloads, List<Expr> args, Span span, integer receiver, List<TypeNode> explicitWritten)
+    {
+        List<integer> explicit = new List<integer>();
+        for (TypeNode t : explicitWritten)
+        {
+            explicit.add(resolveType(t));
+        }
+        // `new Box<>(...)` infers the class's type arguments too.
+        boolean inferOwnerHere = inferOwner;
+        inferOwner = false;
+        // Unsuffixed integer constants are typed by the chosen parameter, so `f(5)` can
+        // call `f(byte)`; lambdas are typed by it too, and their parameter count picks it.
+        // Everything else is typed on its own first.
+        List<integer> natural = new List<integer>();
+        List<Int128?> literalValues = new List<Int128?>();
+        List<integer> lambdaParams = new List<integer>();
+        for (Expr arg : args)
+        {
+            lambdaParams.add(arg is LambdaExpr lambda ? lambda.params.size() : -1);
+        }
+        for (integer i = 0; i < args.size(); i++)
+        {
+            Expr arg = args.get(i);
+            if (lambdaParams.get(i) >= 0)
+            {
+                natural.add(-1);
+                literalValues.add(null);
+            }
+            else if (isAdaptableLiteral(arg))
+            {
+                natural.add(-1);
+                literalValues.add(literalValue(arg));
+            }
+            else
+            {
+                natural.add(checkExpr(arg, -1));
+                literalValues.add(null);
+            }
+        }
+        List<integer> candidates = new List<integer>();
+        for (integer f : overloads)
+        {
+            if (out.functions.get(f).params.size() == args.size())
+            {
+                candidates.add(f);
+            }
+        }
+        // Each candidate's parameter types with type arguments applied, or why it has none.
+        Map<integer, Instance> instances = new Map<integer, Instance>();
+        for (integer f : candidates)
+        {
+            instances.put(
+                f,
+                instantiateCandidate(f, receiver, explicit, inferOwnerHere, natural, literalValues)
+            );
+        }
+        // Type arguments that only lambdas can decide: with one candidate, check each lambda
+        // against what is known, then learn the rest from its body.
+        boolean hasLambda = false;
+        for (integer count : lambdaParams)
+        {
+            hasLambda = hasLambda || count >= 0;
+        }
+        if (candidates.size() == 1 && instances.get(candidates.get(0))!!.error != null && hasLambda)
+        {
+            integer only = candidates.get(0);
+            Partial partial = partialInstance(
+                only,
+                receiver,
+                explicit,
+                inferOwnerHere,
+                natural,
+                literalValues
+            );
+            for (integer i = 0; i < args.size(); i++)
+            {
+                if (lambdaParams.get(i) < 0)
+                {
+                    continue;
+                }
+                integer param = out.functions.get(only).params.get(i);
+                integer target = subst(param, partial.map);
+                lambdaUnknowns = new List<integer>();
+                lambdaUnknowns.addAll(partial.unknowns);
+                integer ty = checkExpr(args.get(i), target);
+                lambdaUnknowns.clear();
+                natural.set(i, ty);
+                lambdaParams.set(i, -1);
+            }
+            instances.put(
+                only,
+                instantiateCandidate(
+                    only,
+                    receiver,
+                    explicit,
+                    inferOwnerHere,
+                    natural,
+                    literalValues
+                )
+            );
+        }
+        List<integer> applicable = new List<integer>();
+        List<List<integer>> applicableCosts = new List<List<integer>>();
+        for (integer f : candidates)
+        {
+            List<integer>? cost = costs(instances.get(f)!!, natural, literalValues, lambdaParams);
+            if (cost != null)
+            {
+                applicable.add(f);
+                applicableCosts.add(cost);
+            }
+        }
+        integer chosen = -1;
+        if (applicable.isEmpty())
+        {
+            if (candidates.size() == 1)
+            {
+                chosen = candidates.get(0); // check the arguments against it for precise errors
+            }
+            else
+            {
+                noMatchingOverload(name, overloads, args, natural, span);
+                // Lambdas without a target would only add errors.
+                integer errorType = errorTy();
+                for (integer i = 0; i < args.size(); i++)
+                {
+                    if (lambdaParams.get(i) >= 0)
+                    {
+                        out.exprTypes.put(args.get(i), errorType);
+                    }
+                }
+            }
+        }
+        else
+        {
+            List<integer> best = new List<integer>();
+            for (integer k = 0; k < applicable.size(); k++)
+            {
+                List<integer> mine = applicableCosts.get(k);
+                boolean dominated = false;
+                for (List<integer> other : applicableCosts)
+                {
+                    boolean allLessOrEqual = true;
+                    boolean anyLess = false;
+                    for (integer j = 0; j < other.size() && j < mine.size(); j++)
+                    {
+                        allLessOrEqual = allLessOrEqual && other.get(j) <= mine.get(j);
+                        anyLess = anyLess || other.get(j) < mine.get(j);
+                    }
+                    if (allLessOrEqual && anyLess)
+                    {
+                        dominated = true;
+                        break;
+                    }
+                }
+                if (!dominated)
+                {
+                    best.add(applicable.get(k));
+                }
+            }
+            // A function that is not generic beats a generic one that matches as well.
+            List<integer> plain = new List<integer>();
+            for (integer f : best)
+            {
+                if (out.functions.get(f).typeParams.isEmpty())
+                {
+                    plain.add(f);
+                }
+            }
+            if (plain.size() == 1 && best.size() > 1)
+            {
+                best = plain;
+            }
+            if (best.size() == 1)
+            {
+                chosen = best.get(0);
+            }
+            else
+            {
+                Diagnostic diagnostic = errorAt(
+                    "E0107",
+                    "call to `" + name.name + "` is ambiguous",
+                    span,
+                    "more than one overload matches equally well"
+                );
+                for (integer f : best)
+                {
+                    diagnostic.secondary(
+                        out.functions.get(f).span,
+                        "could be `" + signature(f) + "`"
+                    );
+                }
+                push(diagnostic.withHelp("convert an argument with `as` to choose an overload"));
+            }
+        }
+        if (chosen < 0)
+        {
+            for (integer i = 0; i < args.size(); i++)
+            {
+                if (natural.get(i) < 0 && lambdaParams.get(i) < 0)
+                {
+                    checkExpr(args.get(i), -1);
+                }
+            }
+            return errorTy();
+        }
+        out.resolutions.put(callee, new Resolution(ResKind.FUNCTION, chosen));
+        noteFunction(chosen);
+        noteUse(name.span, out.functions.get(chosen).span);
+        Instance instance = instances.get(chosen)!!;
+        string? reason = instance.error;
+        if (reason != null)
+        {
+            push(
+                errorAt(
+                    "E0142",
+                    "cannot infer the type arguments of `" + name.name + "`",
+                    span,
+                    reason
+                )
+                    .withHelp("write them: `" + name.name + "<...>(...)`")
+            );
+            checkArgs(args);
+            return errorTy();
+        }
+        TypeMap map = instance.map;
+        if (!map.isEmpty())
+        {
+            // The owner's type arguments were checked where its type was written.
+            List<integer> own = out.functions.get(chosen).typeParams;
+            TypeMap ownArgs = new TypeMap();
+            for (integer i = 0; i < map.size(); i++)
+            {
+                if (own.contains(map.params.get(i)))
+                {
+                    ownArgs.add(map.params.get(i), map.values.get(i));
+                }
+            }
+            checkArgsBounds(ownArgs, span);
+            List<integer> values = new List<integer>();
+            values.addAll(map.values);
+            out.typeArgs.put(callee, values);
+        }
+        for (integer i = 0; i < args.size() && i < instance.params.size(); i++)
+        {
+            integer param = instance.params.get(i);
+            if (natural.get(i) < 0)
+            {
+                checkExpr(args.get(i), param);
+            }
+            coerce(args.get(i), param, "the parameter's type");
+        }
+        return subst(out.functions.get(chosen).ret, map);
+    }
+
+    /** The cost of each argument's conversion to a candidate's parameter, or null when it does not apply. */
+    private List<integer>? costs(Instance instance, List<integer> natural, List<Int128?> literalValues, List<integer> lambdaParams)
+    {
+        if (instance.error != null)
+        {
+            return null;
+        }
+        List<integer> result = new List<integer>();
+        for (integer i = 0; i < instance.params.size(); i++)
+        {
+            integer param = instance.params.get(i);
+            if (isError(param))
+            {
+                result.add(0);
+                continue;
+            }
+            PrimitiveKind? paramP = out.types.primitive(param);
+            integer count = lambdaParams.get(i);
+            if (count >= 0)
+            {
+                integer inner = innerOf(param);
+                integer target = inner >= 0 ? inner : param;
+                TyKind kind = out.types.kind(target);
+                if (kind.tag != TyTag.INTERFACE)
+                {
+                    return null;
+                }
+                FunctionalMethod functional = functionalMethod(kind.id);
+                if (functional.method < 0
+                    || out.functions.get(functional.method).params.size() != count)
+                {
+                    return null;
+                }
+                result.add(0);
+                continue;
+            }
+            integer ty = natural.get(i);
+            Int128? value = literalValues.get(i);
+            if (ty < 0 && value != null)
+            {
+                if (paramP == null)
+                {
+                    return null;
+                }
+                IntInfo? info = intInfo(paramP);
+                if (paramP == PrimitiveKind.INTEGER && info != null && info.contains(value))
+                {
+                    result.add(0);
+                }
+                else if ((info != null && info.contains(value)) || exactInFloat(value, paramP))
+                {
+                    result.add(conversionCost(paramP));
+                }
+                else
+                {
+                    return null;
+                }
+                continue;
+            }
+            if (ty < 0)
+            {
+                result.add(0); // malformed literal; reported when checked
+                continue;
+            }
+            if (ty == param || isError(ty))
+            {
+                result.add(0);
+                continue;
+            }
+            integer paramInner = innerOf(param);
+            if (paramInner >= 0)
+            {
+                integer fromInner = innerOf(ty);
+                integer from = fromInner >= 0 ? fromInner : ty;
+                if (out.types.isNull(ty) || from == paramInner || converts(from, paramInner))
+                {
+                    result.add(1);
+                    continue;
+                }
+                return null;
+            }
+            integer distance = upcastDistance(ty, param);
+            if (distance >= 0)
+            {
+                result.add(distance >= 255 ? 255 : distance + 1);
+                continue;
+            }
+            PrimitiveKind? from = out.types.primitive(ty);
+            if (from == null || paramP == null || !widens(from, paramP))
+            {
+                return null;
+            }
+            result.add(conversionCost(paramP));
+        }
+        return result;
+    }
+
+    /** The type arguments known for a candidate without its lambdas, and those still unknown. */
+    private Partial partialInstance(integer f, integer receiver, List<integer> explicit, boolean inferOwnerHere, List<integer> natural, List<Int128?> literalValues)
+    {
+        FnSig sig = out.functions.get(f);
+        TypeMap map = new TypeMap();
+        List<integer> unknowns = new List<integer>();
+        if (sig.owner >= 0 && receiver >= 0 && sig.kind != FnKind.STATIC)
+        {
+            if (inferOwnerHere)
+            {
+                unknowns.addAll(out.defs.get(sig.owner).typeParams);
+            }
+            else
+            {
+                map = ownerMap(receiver, sig.owner);
+            }
+        }
+        List<integer> own = sig.typeParams;
+        if (explicit.size() == own.size() && !explicit.isEmpty())
+        {
+            for (integer i = 0; i < own.size(); i++)
+            {
+                map.add(own.get(i), explicit.get(i));
+            }
+        }
+        else
+        {
+            unknowns.addAll(own);
+        }
+        TypeMap found = new TypeMap();
+        for (integer i = 0; i < sig.params.size(); i++)
+        {
+            integer param = subst(sig.params.get(i), map);
+            Int128? value = literalValues.get(i);
+            if (natural.get(i) >= 0)
+            {
+                unify(param, natural.get(i), unknowns, found);
+            }
+            else if (value != null)
+            {
+                unify(param, literalArgType(value), unknowns, found);
+            }
+        }
+        List<integer> remaining = new List<integer>();
+        for (integer u : unknowns)
+        {
+            if (!found.has(u))
+            {
+                remaining.add(u);
+            }
+        }
+        map.addAll(found);
+        return new Partial(map, remaining);
+    }
+
+    /**
+     * A candidate's parameter types with its type arguments: the owner's, from `receiver`
+     * (or inferred, for `new Box<>(...)`), then its own, written or inferred.
+     */
+    private Instance instantiateCandidate(integer f, integer receiver, List<integer> explicit, boolean inferOwnerHere, List<integer> natural, List<Int128?> literalValues)
+    {
+        FnSig sig = out.functions.get(f);
+        List<integer> own = sig.typeParams;
+        List<integer> params = sig.params;
+        TypeMap map = new TypeMap();
+        List<integer> unknowns = new List<integer>();
+        if (sig.owner >= 0 && receiver >= 0 && sig.kind != FnKind.STATIC)
+        {
+            if (inferOwnerHere)
+            {
+                unknowns.addAll(out.defs.get(sig.owner).typeParams);
+            }
+            else
+            {
+                map = ownerMap(receiver, sig.owner);
+            }
+        }
+        if (!explicit.isEmpty())
+        {
+            if (explicit.size() != own.size())
+            {
+                return failedInstance("`" + sig.name + "` takes " + own.size() + " type argument"
+                    + (own.size() == 1 ? "" : "s"));
+            }
+            for (integer i = 0; i < own.size(); i++)
+            {
+                map.add(own.get(i), explicit.get(i));
+            }
+        }
+        else
+        {
+            unknowns.addAll(own);
+        }
+        if (!unknowns.isEmpty())
+        {
+            TypeMap found = new TypeMap();
+            List<integer> known = new List<integer>();
+            for (integer p : params)
+            {
+                known.add(subst(p, map));
+            }
+            for (integer i = 0; i < known.size(); i++)
+            {
+                integer param = known.get(i);
+                integer arg = natural.get(i);
+                if (arg >= 0 && !unify(param, arg, unknowns, found))
+                {
+                    string shown = "the arguments disagree";
+                    if (out.types.hasParams(param))
+                    {
+                        for (integer k = 0; k < found.size(); k++)
+                        {
+                            if (unknowns.contains(found.params.get(k)))
+                            {
+                                shown = "`" + out.typeParams.get(found.params.get(k)).name
+                                    + "` could be " + show(found.values.get(k)) + " or " + show(arg);
+                                break;
+                            }
+                        }
+                    }
+                    return failedInstance(shown);
+                }
+            }
+            // An integer constant passed as `T` makes `T` an `integer` (or `long`), unless
+            // another argument already made it a number, which the constant then becomes.
+            for (integer i = 0; i < known.size(); i++)
+            {
+                integer param = known.get(i);
+                Int128? value = literalValues.get(i);
+                if (natural.get(i) >= 0 || value == null)
+                {
+                    continue;
+                }
+                integer integerTy = literalArgType(value);
+                TypeMap attempt = found.copy();
+                if (unify(param, integerTy, unknowns, attempt))
+                {
+                    // Keep a type the other arguments chose: `f(aByte, 3)` stays `byte`.
+                    for (integer k = 0; k < attempt.size(); k++)
+                    {
+                        if (!found.has(attempt.params.get(k)))
+                        {
+                            found.add(attempt.params.get(k), attempt.values.get(k));
+                        }
+                    }
+                }
+                else
+                {
+                    TyKind kind = out.types.kind(param);
+                    if (kind.tag == TyTag.PARAM)
+                    {
+                        integer knownTy = found.find(kind.id);
+                        if (knownTy >= 0)
+                        {
+                            PrimitiveKind? p = out.types.primitive(knownTy);
+                            if (p == null || !isNumericPrim(p))
+                            {
+                                return failedInstance("`" + out.typeParams.get(kind.id).name
+                                    + "` could be " + show(knownTy) + " or " + show(integerTy));
+                            }
+                        }
+                    }
+                }
+            }
+            boolean hasError = false;
+            boolean hasNull = false;
+            for (integer t : natural)
+            {
+                if (t >= 0)
+                {
+                    hasError = hasError || isError(t);
+                    hasNull = hasNull || out.types.isNull(t);
+                }
+            }
+            for (integer unknown : unknowns)
+            {
+                integer t = found.find(unknown);
+                if (t >= 0)
+                {
+                    if (isVoid(t))
+                    {
+                        return failedInstance("`void` has no values to pass");
+                    }
+                    map.add(unknown, t);
+                }
+                else if (hasError)
+                {
+                    // An argument that failed to check was reported already.
+                    map.add(unknown, errorTy());
+                }
+                else if (hasNull)
+                {
+                    // Only `null` was passed: `T` is `Object?`, like any nullable object.
+                    map.add(unknown, out.types.nullable(out.defs.get(OBJECT).ty));
+                }
+                else
+                {
+                    return failedInstance("nothing here says what `"
+                        + out.typeParams.get(unknown).name + "` is");
+                }
+            }
+        }
+        // The owner's type arguments come first, then the function's own.
+        List<integer> order = new List<integer>();
+        if (sig.owner >= 0 && sig.kind != FnKind.STATIC)
+        {
+            order.addAll(out.defs.get(sig.owner).typeParams);
+        }
+        order.addAll(own);
+        sortByOrder(map, order);
+        Instance instance = new Instance();
+        for (integer p : params)
+        {
+            instance.params.add(subst(p, map));
+        }
+        instance.map = map;
+        return instance;
+    }
+
+    /** Sorts a map's entries by where their parameters are in `order` (those not in it first), stably. */
+    private void sortByOrder(TypeMap map, List<integer> order)
+    {
+        for (integer i = 1; i < map.size(); i++)
+        {
+            integer param = map.params.get(i);
+            integer value = map.values.get(i);
+            integer key = order.indexOf(param);
+            integer j = i;
+            while (j > 0 && order.indexOf(map.params.get(j - 1)) > key)
+            {
+                map.params.set(j, map.params.get(j - 1));
+                map.values.set(j, map.values.get(j - 1));
+                j--;
+            }
+            map.params.set(j, param);
+            map.values.set(j, value);
+        }
+    }
+
+    private string signature(integer f)
+    {
+        FnSig sig = out.functions.get(f);
+        List<string> params = new List<string>();
+        for (integer p : sig.params)
+        {
+            params.add(out.types.display(p));
+        }
+        return sig.name + "(" + joinWith(params, ", ") + ")";
+    }
+
+    private void noMatchingOverload(Ident name, List<integer> overloads, List<Expr> args, List<integer> natural, Span span)
+    {
+        List<string> shown = new List<string>();
+        for (integer i = 0; i < args.size(); i++)
+        {
+            integer ty = natural.get(i);
+            if (ty >= 0)
+            {
+                shown.add(out.types.display(ty));
+            }
+            else if (args.get(i) is LambdaExpr)
+            {
+                shown.add("lambda");
+            }
+            else
+            {
+                shown.add("integer");
+            }
+        }
+        Diagnostic diagnostic = errorAt(
+            "E0106",
+            "no overload of `" + name.name + "` takes (" + joinWith(shown, ", ") + ")",
+            span,
+            "called with " + args.size() + " argument" + (args.size() == 1 ? "" : "s")
+        );
+        for (integer f : overloads)
+        {
+            diagnostic.secondary(out.functions.get(f).span, "candidate: `" + signature(f) + "`");
+        }
+        push(diagnostic);
+    }
+
+    /** The constant value of an already-checked expression, if it is one. */
+    @Override
+    public Const? constant(Expr expr)
+    {
+        ConstResult? result = evalConst(expr, this);
+        return result == null ? null : result.value;
+    }
+
+    /**
+     * Checks that the already-typed `expr` can be used where `target` is required,
+     * recording an implicit conversion if needed. Reports and returns false if not.
+     */
+    @Override
+    public boolean coerce(Expr expr, integer target, string context)
+    {
+        integer actual = typeOf(expr);
+        if (actual == target || isError(actual) || isError(target))
+        {
+            return true;
+        }
+        Span span = expr.span;
+        PrimitiveKind? from = out.types.primitive(actual);
+        PrimitiveKind? to = out.types.primitive(target);
+        // A class converts to its superclasses.
+        if (upcastDistance(actual, target) >= 0)
+        {
+            out.coercions.put(expr, target);
+            return true;
+        }
+        // `null` and every `T` convert to `T?` (Specification §7.1), as do values that
+        // convert to `T`, and `S?` when `S` converts to `T`.
+        TyKind targetKind = out.types.kind(target);
+        if (targetKind.tag == TyTag.NULLABLE)
+        {
+            integer actualInner = innerOf(actual);
+            integer source = actualInner >= 0 ? actualInner : actual;
+            if (out.types.isNull(actual) || converts(source, targetKind.inner))
+            {
+                out.coercions.put(expr, target);
+                return true;
+            }
+        }
+        if (out.types.isNull(actual))
+        {
+            push(
+                errorAt(
+                    "E0136",
+                    show(target) + " cannot be null",
+                    span,
+                    "this does not match " + context
+                )
+                    .withHelp("make the type nullable: `" + out.types.display(target) + "?`")
+            );
+            return false;
+        }
+        integer inner = innerOf(actual);
+        if (inner >= 0 && converts(inner, target))
+        {
+            push(
+                errorAt(
+                    "E0136",
+                    "expected " + show(target) + ", found " + show(actual) + ", which may be null",
+                    span,
+                    "this does not match " + context
+                )
+                    .withHelp("check it with `!= null` first, or use `??` or `!!`")
+            );
+            return false;
+        }
+        if (from != null && to != null)
+        {
+            if (widens(from, to))
+            {
+                out.coercions.put(expr, target);
+                return true;
+            }
+            // Integer constants convert to any type that holds their value (C#-style).
+            if (from == PrimitiveKind.INTEGER)
+            {
+                ConstResult? result = evalConst(expr, this);
+                if (result != null)
+                {
+                    Const? value = result.value;
+                    if (value == null)
+                    {
+                        constantError(span, result.error);
+                        return false;
+                    }
+                    if (value.tag == ConstTag.INT)
+                    {
+                        IntInfo? info = intInfo(to);
+                        if ((info != null && info.contains(value.intValue))
+                            || exactInFloat(value.intValue, to))
+                        {
+                            out.coercions.put(expr, target);
+                            return true;
+                        }
+                        if (info != null)
+                        {
+                            push(
+                                errorAt(
+                                    "E0114",
+                                    "`" + value.intValue.toString() + "` does not fit in `"
+                                        + primName(to) + "`",
+                                    span,
+                                    rangeLabel(to, info)
+                                )
+                            );
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        Diagnostic diagnostic = errorAt(
+            "E0103",
+            "expected " + show(target) + ", found " + show(actual),
+            span,
+            "this does not match " + context
+        );
+        if (from != null && to != null && asAllowed(from, to))
+        {
+            diagnostic.withHelp("convert explicitly if the value is known to fit: `... as "
+                + primName(to) + "`");
+        }
+        push(diagnostic);
+        return false;
+    }
+
+    /** The value of a name that refers to a constant. */
+    @Override
+    public Const? constantOf(Expr name)
+    {
+        Resolution? resolution = out.resolutions.get(name);
+        if (resolution == null)
+        {
+            return null;
+        }
+        if (resolution.kind == ResKind.LOCAL)
+        {
+            return out.locals.get(resolution.id).constant;
+        }
+        if (resolution.kind == ResKind.GLOBAL)
+        {
+            return out.globals.get(resolution.id).constant;
+        }
+        return null;
+    }
+
+    private void constantError(Span span, ConstError problem)
+    {
+        if (problem == ConstError.DIVISION_BY_ZERO)
+        {
+            error(
+                "E0115",
+                span,
+                "division by zero in a constant expression",
+                "this always divides by zero"
+            );
+        }
+        else
+        {
+            error("E0115", span, "constant expression overflows", "the result is too large");
+        }
+    }
+}

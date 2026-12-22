@@ -1,0 +1,22 @@
+// lynx:system: the environment the program runs in.
+
+native integer lynx_status();
+native string lynx_env_get(string name);
+
+/**
+ * Returns the value of an environment variable.
+ *
+ * @param name the variable's name, such as `PATH`
+ * @return its value, or null when it is not set
+ * @example
+ * string home = environment("HOME") ?? ".";
+ */
+export string? environment(string name)
+{
+    string value = lynx_env_get(name);
+    if (lynx_status() != 0)
+    {
+        return null;
+    }
+    return value;
+}

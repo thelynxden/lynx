@@ -1,0 +1,421 @@
+// Interfaces (Specification §12): `implements` and interface `extends`, the method table of
+// each class or struct for each interface it implements, `default` methods and their
+// conflicts, and conversions to interface types.
+
+import { List, Set } from "lynx:collections";
+import { ClassesChecker, joinWith, sameTypes, sortIntegers } from "./check_classes.lynx";
+import { OBJECT } from "./check_modules.lynx";
+import { Program } from "./program.lynx";
+import { Access, DefKind, FnKind, FnSig, TypeDef } from "./semantic.lynx";
+import { Span, errorAt } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { TypeDecl, TypeNode } from "./ast.lynx";
+
+/**
+ * Interfaces and the method tables of the types that implement them.
+ */
+export abstract class InterfacesChecker extends ClassesChecker
+{
+    public InterfacesChecker(Program program)
+    {
+        super(program);
+    }
+
+    /** Resolves `implements` of classes and structs and `extends` of interfaces. */
+    public void resolveInterfaces(List<TypeDecl> decls, List<integer> ids)
+    {
+        for (integer k = 0; k < decls.size(); k++)
+        {
+            TypeDecl decl = decls.get(k);
+            integer id = ids.get(k);
+            enterDef(id);
+            List<integer> tys = new List<integer>();
+            boolean isInterface = out.defs.get(id).kind == DefKind.INTERFACE;
+            List<TypeNode> written = isInterface ? decl.extendsTypes : decl.implementsTypes;
+            List<integer> interfaces = new List<integer>();
+            for (TypeNode ty : written)
+            {
+                integer resolved = resolveType(ty);
+                TyKind kind = out.types.kind(resolved);
+                if (kind.tag == TyTag.INTERFACE)
+                {
+                    if (!interfaces.contains(kind.id))
+                    {
+                        interfaces.add(kind.id);
+                        tys.add(resolved);
+                    }
+                    else if (!tys.contains(resolved))
+                    {
+                        error(
+                            "E0141",
+                            ty.span,
+                            show(resolved) + " is already implemented with other type arguments",
+                            "a type implements a generic interface once"
+                        );
+                    }
+                }
+                else if (kind.tag != TyTag.ERROR)
+                {
+                    string help = kind.tag == TyTag.CLASS && !isInterface ? "a class extends another class with `extends`" : "only interfaces can be implemented or extended here";
+                    push(
+                        errorAt(
+                            "E0135",
+                            show(resolved) + " is not an interface",
+                            ty.span,
+                            "not an interface"
+                        ).withHelp(help)
+                    );
+                }
+            }
+            out.defs.get(id).interfaces = interfaces;
+            out.defs.get(id).interfaceTys = tys;
+        }
+        clearTypeScope();
+        for (integer id : ids)
+        {
+            TypeDef info = out.defs.get(id);
+            if (info.kind == DefKind.INTERFACE && interfaceClosure(id).contains(id))
+            {
+                error(
+                    "E0135",
+                    info.span,
+                    "interface `" + info.name + "` extends itself",
+                    "the interface hierarchy has a cycle here"
+                );
+                info.interfaces = new List<integer>();
+                info.interfaceTys = new List<integer>();
+            }
+        }
+    }
+
+    /**
+     * Every interface `def` implements or extends, directly or through superclasses and
+     * other interfaces, nearest first. An interface is not in its own closure.
+     */
+    @Override
+    public List<integer> interfaceClosure(integer def)
+    {
+        List<integer> queue = new List<integer>();
+        integer current = def;
+        while (current >= 0)
+        {
+            queue.addAll(out.defs.get(current).interfaces);
+            current = out.defs.get(current).parent;
+        }
+        List<integer> closure = new List<integer>();
+        integer next = 0;
+        while (next < queue.size())
+        {
+            integer iface = queue.get(next);
+            next++;
+            if (!closure.contains(iface))
+            {
+                closure.add(iface);
+                queue.addAll(out.defs.get(iface).interfaces);
+            }
+        }
+        return closure;
+    }
+
+    /**
+     * The definitions whose members `def` has: its superclasses, then its interfaces (not
+     * for structs), then `Object` for interfaces.
+     */
+    @Override
+    public List<integer> ancestors(integer def)
+    {
+        List<integer> found = new List<integer>();
+        integer current = def;
+        while (current >= 0)
+        {
+            found.add(current);
+            current = out.defs.get(current).parent;
+        }
+        DefKind kind = out.defs.get(def).kind;
+        if (kind == DefKind.CLASS)
+        {
+            found.addAll(interfaceClosure(def));
+        }
+        else if (kind == DefKind.INTERFACE)
+        {
+            found.addAll(interfaceClosure(def));
+            found.add(OBJECT);
+        }
+        return found;
+    }
+
+    /** Methods of interfaces that `f` (a method elsewhere) implements or overrides. */
+    private List<integer> interfaceMethodsMatching(integer def, List<integer> interfaces, integer f)
+    {
+        FnSig sig = out.functions.get(f);
+        List<integer> found = new List<integer>();
+        for (integer i : interfaces)
+        {
+            for (integer m : out.defs.get(i).vtable)
+            {
+                if (out.functions.get(m).name == sig.name && sameTypes(paramsIn(def, m), sig.params))
+                {
+                    found.add(m);
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Whether `f`, a method of `def`, implements an interface method. */
+    @Override
+    public boolean implementsInterfaceMethod(integer def, integer f)
+    {
+        return !interfaceMethodsMatching(def, interfaceClosure(def), f).isEmpty();
+    }
+
+    /** Reports a missing or misplaced `@Override` on `f`, which overrides something exactly when `overrides` is true. */
+    @Override
+    public void checkOverrideMark(integer f, boolean overrides)
+    {
+        FnSig sig = out.functions.get(f);
+        Span? mark = overrideMarks.get(f);
+        if (mark != null && !overrides)
+        {
+            error(
+                "E0132",
+                mark,
+                "`" + sig.name + "` has `@Override` but does not override anything",
+                "no superclass or interface method has this name and these parameter types"
+            );
+        }
+        else if (mark == null && overrides)
+        {
+            push(
+                errorAt(
+                    "E0132",
+                    "`" + sig.name + "` implements an interface method without `@Override`",
+                    sig.span,
+                    "add `@Override` before this method"
+                )
+                    .withNote(
+                        "`@Override` is required on every overriding method (Specification §11.4)"
+                    )
+            );
+        }
+    }
+
+    private void staticOverride(integer f)
+    {
+        Span? mark = overrideMarks.get(f);
+        if (mark != null)
+        {
+            error(
+                "E0132",
+                mark,
+                "`@Override` is not allowed on a static method",
+                "static methods are not inherited by objects"
+            );
+        }
+    }
+
+    /** An interface's slots: its own instance methods in declaration order. */
+    public void buildInterface(integer id)
+    {
+        List<integer> parents = interfaceClosure(id);
+        List<integer> slots = new List<integer>();
+        for (integer f : ownMethodsSorted(id))
+        {
+            FnSig sig = out.functions.get(f);
+            if (sig.kind == FnKind.STATIC)
+            {
+                staticOverride(f);
+                continue;
+            }
+            boolean overrides = !interfaceMethodsMatching(id, parents, f).isEmpty();
+            checkOverrideMark(f, overrides);
+            // Each set of type arguments is a separate copy of a generic method, so it cannot
+            // be called through a method table: only `default` ones, called directly.
+            if (!sig.typeParams.isEmpty())
+            {
+                if (sig.isAbstract)
+                {
+                    error(
+                        "E0141",
+                        sig.span,
+                        "an abstract interface method cannot have type parameters",
+                        "generic methods need a body"
+                    );
+                }
+                continue;
+            }
+            sig.slot = slots.size();
+            slots.add(f);
+        }
+        out.defs.get(id).vtable = slots;
+    }
+
+    /** The method tables of a class or struct, one per interface it implements. */
+    public void buildItables(integer id)
+    {
+        List<integer> closure = interfaceClosure(id);
+        TypeDef info = out.defs.get(id);
+        if (info.kind == DefKind.STRUCT)
+        {
+            // Struct methods never override a superclass, so only interfaces need `@Override`.
+            for (integer f : ownMethodsSorted(id))
+            {
+                if (out.functions.get(f).kind == FnKind.METHOD)
+                {
+                    checkOverrideMark(f, implementsInterfaceMethod(id, f));
+                }
+                else
+                {
+                    staticOverride(f);
+                }
+            }
+        }
+        Set<string> reported = new Set<string>();
+        Set<string> seen = new Set<string>();
+        List<integer> interfaces = new List<integer>();
+        List<List<integer>> rows = new List<List<integer>>();
+        for (integer iface : closure)
+        {
+            List<integer> row = new List<integer>();
+            for (integer method : out.defs.get(iface).vtable)
+            {
+                FnSig sig = out.functions.get(method);
+                string key = sig.name + ":" + sig.params.toString();
+                // Interfaces may share a method; report its problems once.
+                boolean firstTime = seen.add(key);
+                integer found = implementation(id, method, firstTime);
+                if (found < 0 && !info.isAbstract && reported.add(key))
+                {
+                    string kindWord = info.kind == DefKind.STRUCT ? "struct" : "class";
+                    push(
+                        errorAt(
+                            "E0134",
+                            kindWord + " `" + info.name + "` does not implement `"
+                                + out.defs.get(iface).name + "." + sig.name + "`",
+                            info.span,
+                            "missing implementation"
+                        )
+                    );
+                }
+                row.add(found);
+            }
+            interfaces.add(iface);
+            rows.add(row);
+        }
+        info.itableInterfaces = interfaces;
+        info.itableMethods = rows;
+    }
+
+    /**
+     * What runs for interface method `method` on values of `def`: a method of the class (or
+     * its superclasses) or struct with the same signature, or else the most specific
+     * `default` method of its interfaces; -1 for none.
+     */
+    private integer implementation(integer def, integer method, boolean report)
+    {
+        FnSig sig = out.functions.get(method);
+        string name = sig.name;
+        integer iface = sig.owner;
+        List<integer> params = paramsIn(def, method);
+        integer ret = returnIn(def, method);
+        integer current = def;
+        while (current >= 0)
+        {
+            List<integer> candidates = new List<integer>();
+            List<integer>? named = out.defs.get(current).methods.get(name);
+            if (named != null)
+            {
+                candidates.addAll(named);
+            }
+            for (integer f : candidates)
+            {
+                List<integer> foundParams = paramsIn(def, f);
+                integer foundRet = returnIn(def, f);
+                FnSig found = out.functions.get(f);
+                if (found.kind != FnKind.METHOD || !sameTypes(foundParams, params))
+                {
+                    continue;
+                }
+                string interfaceName = out.defs.get(iface).name;
+                if (found.access != Access.PUBLIC && current == def && report)
+                {
+                    error(
+                        "E0133",
+                        found.span,
+                        "`" + name + "` must be public to implement `" + interfaceName + "." + name
+                            + "`",
+                        "interface methods are public"
+                    );
+                }
+                if (foundRet != ret && !isError(ret) && !isError(foundRet) && current == def
+                    && report)
+                {
+                    error(
+                        "E0133",
+                        found.span,
+                        "`" + name + "` must return " + show(ret) + " to implement `"
+                            + interfaceName + "." + name + "`",
+                        "different return type"
+                    );
+                }
+                return f;
+            }
+            current = out.defs.get(current).parent;
+        }
+        // No method of its own: a `default` method, from the most specific interface.
+        List<integer> defaultOwners = new List<integer>();
+        List<integer> defaults = new List<integer>();
+        for (integer i : interfaceClosure(def))
+        {
+            for (integer f : out.defs.get(i).vtable)
+            {
+                FnSig other = out.functions.get(f);
+                if (other.name == name && sameTypes(other.params, params) && !other.isAbstract)
+                {
+                    defaultOwners.add(i);
+                    defaults.add(f);
+                }
+            }
+        }
+        List<integer> specificOwners = new List<integer>();
+        List<integer> specific = new List<integer>();
+        for (integer k = 0; k < defaults.size(); k++)
+        {
+            integer i = defaultOwners.get(k);
+            boolean hidden = false;
+            for (integer j : defaultOwners)
+            {
+                if (j != i && interfaceClosure(j).contains(i))
+                {
+                    hidden = true;
+                    break;
+                }
+            }
+            if (!hidden)
+            {
+                specificOwners.add(i);
+                specific.add(defaults.get(k));
+            }
+        }
+        if (specific.size() > 1 && report)
+        {
+            List<string> names = new List<string>();
+            for (integer i : specificOwners)
+            {
+                names.add("`" + out.defs.get(i).name + "`");
+            }
+            TypeDef info = out.defs.get(def);
+            push(
+                errorAt(
+                    "E0133",
+                    "`" + info.name + "` inherits conflicting default methods `" + name + "` from "
+                        + joinWith(names, " and "),
+                    info.span,
+                    "ambiguous default method"
+                )
+                    .withHelp("override `" + name + "` in `" + info.name + "`")
+            );
+        }
+        return specific.isEmpty() ? -1 : specific.get(0);
+    }
+}

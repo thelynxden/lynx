@@ -1122,6 +1122,41 @@ double lynx_math_floor(double x) { return floor(x); }
 double lynx_math_ceil(double x) { return ceil(x); }
 double lynx_math_round(double x) { return round(x); }
 
+/* Environment variables (lynx:system). An unset variable gives "" and the status
+ * LYNX_STATUS_NOT_FOUND. */
+lynx_str lynx_env_get(lynx_str name) {
+#if defined(_WIN32)
+    int count = MultiByteToWideChar(CP_UTF8, 0, name.data, (int)name.len, NULL, 0);
+    wchar_t *wide = malloc(((size_t)count + 1) * sizeof(wchar_t));
+    if (wide == NULL) lynx_out_of_memory();
+    MultiByteToWideChar(CP_UTF8, 0, name.data, (int)name.len, wide, count);
+    wide[count] = L'\0';
+    const wchar_t *value = _wgetenv(wide);
+    free(wide);
+    if (value == NULL) {
+        status_code = LYNX_STATUS_NOT_FOUND;
+        status_text = lynx_str_lit("", 0);
+        return lynx_str_lit("", 0);
+    }
+    int utf8_len = WideCharToMultiByte(CP_UTF8, 0, value, -1, NULL, 0, NULL, NULL) - 1;
+    char *utf8 = lynx_alloc((size_t)utf8_len + 1);
+    WideCharToMultiByte(CP_UTF8, 0, value, -1, utf8, utf8_len + 1, NULL, NULL);
+    status_ok();
+    return lynx_str_lit(utf8, utf8_len);
+#else
+    char *c = c_string(name);
+    const char *value = getenv(c);
+    free(c);
+    if (value == NULL) {
+        status_code = LYNX_STATUS_NOT_FOUND;
+        status_text = lynx_str_lit("", 0);
+        return lynx_str_lit("", 0);
+    }
+    status_ok();
+    return lynx_str_copy(value, strlen(value));
+#endif
+}
+
 /* Files. */
 
 #if defined(_WIN32)

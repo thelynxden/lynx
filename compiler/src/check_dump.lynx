@@ -1,0 +1,100 @@
+// `dump-check`: a program's diagnostics on canonical lines, then `types` and the type of
+// every expression of its entry file, as `lynxc dump-check` prints them, so that the
+// checker written in Lynx can be compared with the Rust one.
+
+import { List } from "lynx:collections";
+import { StringBuilder, replace } from "lynx:strings";
+import { quote } from "./dump.lynx";
+import { Loaded, loadProgram, parentOf } from "./loader.lynx";
+import { SourceMap } from "./source.lynx";
+import { Diagnostic, Label, Severity, Span } from "./token.lynx";
+import { Checked, checkProgram, dumpTypes } from "./checker.lynx";
+
+/**
+ * Names the files of a program in diagnostics: relative to the entry's directory.
+ */
+class Namer
+{
+    private SourceMap sources;
+    private string base;
+
+    public Namer(SourceMap sources, string entry)
+    {
+        this.sources = sources;
+        base = replace(parentOf(entry), "\\", "/");
+    }
+
+    /** `file:start-end` for a span. */
+    public string name(Span span)
+    {
+        string name = replace(sources.file(span.file).name, "\\", "/");
+        string prefix = base + "/";
+        if (name.startsWith(prefix))
+        {
+            name = name.substring(prefix.length(), name.length());
+        }
+        return name + ":" + span.start + "-" + span.end;
+    }
+}
+
+/**
+ * Loads and checks a program, and prints what `lynxc dump-check` prints for it.
+ *
+ * @param entry the entry file
+ * @param stdlib the directory of the `lynx:` modules
+ * @return the text
+ * @throws IOException when the entry cannot be read
+ */
+export string dumpCheck(string entry, string stdlib)
+{
+    Loaded loaded = loadProgram(entry, stdlib);
+    Namer namer = new Namer(loaded.sources, entry);
+    List<Diagnostic> diagnostics = new List<Diagnostic>();
+    diagnostics.addAll(loaded.diagnostics);
+    diagnostics.addAll(loaded.unresolved);
+    boolean failed = false;
+    for (Diagnostic diagnostic : diagnostics)
+    {
+        failed = failed || diagnostic.isError();
+    }
+    Checked? checked = null;
+    if (!failed)
+    {
+        checked = checkProgram(loaded.program, loaded.sources, true);
+        diagnostics.addAll(checked.diagnostics);
+    }
+    StringBuilder out = new StringBuilder();
+    for (Diagnostic d : diagnostics)
+    {
+        string severity = switch (d.severity)
+        {
+            case ERROR -> "error";
+            case WARNING -> "warning";
+            case NOTE -> "note";
+        };
+        Span? span = d.primarySpan();
+        string at = span == null ? "-" : namer.name(span);
+        string code = d.code.isEmpty() ? "-" : d.code;
+        out.append(severity + " " + code + " " + at + " " + quote(d.message) + "\n");
+        for (Label label : d.labels)
+        {
+            string kind = label.primary ? "primary" : "secondary";
+            out.append("  label " + kind + " " + namer.name(label.span) + " " + quote(label.message)
+                + "\n");
+        }
+        for (string note : d.notes)
+        {
+            out.append("  note " + quote(note) + "\n");
+        }
+        for (string help : d.help)
+        {
+            out.append("  help " + quote(help) + "\n");
+        }
+    }
+    out.append("types\n");
+    if (checked != null)
+    {
+        out.append(dumpTypes(loaded.program, checked, loaded.sources));
+    }
+    return out.toString();
+}

@@ -1,0 +1,630 @@
+// Lambdas, closures, and anonymous classes (Specification §12.3, §18).
+//
+// A lambda is an anonymous class: the checker makes a class that implements the lambda's
+// functional interface with one method, whose body is the lambda's. Lambda bodies and
+// anonymous class methods are checked where they are written, inside the enclosing
+// function's scopes, so the enclosing locals they use are found and recorded as captures.
+
+import { List } from "lynx:collections";
+import { ArraysChecker } from "./check_arrays.lynx";
+import { ClosureFrame, Flow, LoopContext, StructContext, TypeMap, setBit } from "./check_base.lynx";
+import { joinWith, sameTypes } from "./check_classes.lynx";
+import { OBJECT } from "./check_modules.lynx";
+import { MemberBody } from "./check_structs.lynx";
+import { Program } from "./program.lynx";
+import { Access, DefKind, FnKind, FnSig, TypeDef } from "./semantic.lynx";
+import { Diagnostic, Span, errorAt, spanOf } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { Block, ConstructorDecl, Decl, Expr, FunctionDecl, Ident, LambdaExpr, LambdaParam, PrimitiveKind, TypeNode } from "./ast.lynx";
+
+/** What a closure body replaces while it is checked, and gets back afterwards. */
+class Saved
+{
+    public Flow flow;
+    public List<LoopContext> loops;
+    public integer returnType;
+    public StructContext? context;
+    public integer finallyDepth;
+    public boolean inAsync;
+
+    public Saved(Flow flow, List<LoopContext> loops, integer returnType, StructContext? context, integer finallyDepth, boolean inAsync)
+    {
+        this.flow = flow;
+        this.loops = loops;
+        this.returnType = returnType;
+        this.context = context;
+        this.finallyDepth = finallyDepth;
+        this.inAsync = inAsync;
+    }
+}
+
+/**
+ * The single abstract method of a functional interface, or why there is none.
+ */
+export class FunctionalMethod
+{
+    /** The method, or -1. */
+    public integer method;
+    /** The abstract methods it has instead, quoted. */
+    public List<string> abstracts;
+
+    public FunctionalMethod(integer method, List<string> abstracts)
+    {
+        this.method = method;
+        this.abstracts = abstracts;
+    }
+}
+
+/**
+ * Lambdas and anonymous classes.
+ */
+export abstract class ClosuresChecker extends ArraysChecker
+{
+    public ClosuresChecker(Program program)
+    {
+        super(program);
+    }
+
+    public abstract void memberAnnotations(List<Decl> members);
+
+    /**
+     * The single abstract method of a functional interface (§12.3), or the abstract methods
+     * it has instead. Default and static methods do not count, nor methods a more specific
+     * interface gives a default for.
+     */
+    public FunctionalMethod functionalMethod(integer iface)
+    {
+        List<integer> family = new List<integer>();
+        family.add(iface);
+        family.addAll(interfaceClosure(iface));
+        List<integer> abstracts = new List<integer>();
+        for (integer d : family)
+        {
+            for (integer f : out.defs.get(d).vtable)
+            {
+                FnSig sig = out.functions.get(f);
+                boolean hasDefault = false;
+                for (integer other : family)
+                {
+                    for (integer g : out.defs.get(other).vtable)
+                    {
+                        FnSig candidate = out.functions.get(g);
+                        if (!candidate.isAbstract && candidate.name == sig.name
+                            && sameTypes(candidate.params, sig.params))
+                        {
+                            hasDefault = true;
+                        }
+                    }
+                }
+                boolean duplicate = false;
+                for (integer g : abstracts)
+                {
+                    FnSig seen = out.functions.get(g);
+                    if (seen.name == sig.name && sameTypes(seen.params, sig.params))
+                    {
+                        duplicate = true;
+                    }
+                }
+                if (sig.isAbstract && !hasDefault && !duplicate)
+                {
+                    abstracts.add(f);
+                }
+            }
+        }
+        if (abstracts.size() == 1)
+        {
+            return new FunctionalMethod(abstracts.get(0), new List<string>());
+        }
+        List<string> names = new List<string>();
+        for (integer f : abstracts)
+        {
+            names.add("`" + out.functions.get(f).name + "`");
+        }
+        return new FunctionalMethod(-1, names);
+    }
+
+    /** A class for a lambda or anonymous class, implementing `interfaces` and extending `parent`. */
+    private integer closureClass(string label, integer parent, integer parentTy, List<integer> interfaces, Span span)
+    {
+        closureCount++;
+        integer id = out.defs.size();
+        // `#` keeps the name apart from every name a program can write.
+        string name = label + "#" + closureCount;
+        // The class is generic over the type parameters of the code around it.
+        List<integer> typeParams = new List<integer>();
+        List<integer> args = new List<integer>();
+        for (integer t : typeScopeTypes)
+        {
+            TyKind kind = out.types.kind(t);
+            if (kind.tag == TyTag.PARAM)
+            {
+                typeParams.add(kind.id);
+            }
+            args.add(t);
+        }
+        integer ty = out.types.def(TyTag.CLASS, id, name, args);
+        TypeDef info = new TypeDef(DefKind.CLASS, name, span, ty);
+        info.parent = parent;
+        info.parentTy = parentTy;
+        info.interfaceTys = interfaces;
+        for (integer i : interfaces)
+        {
+            integer d = defOf(i);
+            if (d >= 0)
+            {
+                info.interfaces.add(d);
+            }
+        }
+        info.isFinal = true;
+        info.typeParams = typeParams;
+        out.defs.add(info);
+        computeSupertypes(id);
+        return id;
+    }
+
+    /** Starts checking a closure body where it is written. */
+    private Saved enterClosure(integer returnType)
+    {
+        Saved saved = new Saved(flow.copy(), loops, this.returnType, context, finallyDepth, inAsync);
+        loops = new List<LoopContext>();
+        this.returnType = returnType;
+        finallyDepth = 0;
+        // A lambda's body is not `async`, even inside an `async` function.
+        inAsync = false;
+        // The body may run later, after the enclosing code changed its locals, so none of
+        // them stays narrowed inside it.
+        flow.reachable = true;
+        flow.deadReported = false;
+        flow.nonnull.clear();
+        closureFrames.add(new ClosureFrame(scopes.size()));
+        return saved;
+    }
+
+    private List<integer> leaveClosure(Saved saved)
+    {
+        ClosureFrame frame = closureFrames.removeAt(closureFrames.size() - 1);
+        flow = saved.flow;
+        loops = saved.loops;
+        returnType = saved.returnType;
+        context = saved.context;
+        finallyDepth = saved.finallyDepth;
+        inAsync = saved.inAsync;
+        return frame.captures;
+    }
+
+    /** Records a use of `local` by the closures being checked that it is outside of. */
+    @Override
+    public void noteCapture(integer local)
+    {
+        integer index = -1;
+        for (integer i = 0; i < scopes.size(); i++)
+        {
+            if (scopes.get(i).contains(local))
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0)
+        {
+            return;
+        }
+        for (ClosureFrame frame : closureFrames)
+        {
+            if (index < frame.depth && !frame.captures.contains(local))
+            {
+                frame.captures.add(local);
+                out.captured.add(local);
+            }
+        }
+    }
+
+    /** Whether the closure being checked captures `local`. */
+    @Override
+    public boolean capturedHere(integer local)
+    {
+        return !closureFrames.isEmpty() && closureFrames.last().captures.contains(local);
+    }
+
+    private void notFunctional(Span span, integer target, string what)
+    {
+        Diagnostic diagnostic = errorAt(
+            "E0140",
+            what + " needs a functional interface type",
+            span,
+            "no functional interface here"
+        );
+        if (target >= 0)
+        {
+            diagnostic.withNote(show(target)
+                + " is not an interface with exactly one abstract method (Specification §12.3)");
+        }
+        else
+        {
+            diagnostic.withHelp(
+                "give it a type from its context, such as `Action run = () -> ...;`"
+            );
+        }
+        push(diagnostic);
+    }
+
+    /**
+     * `(params) -> body`, typed by its target (Specification §18.1). `unknowns` are type
+     * parameters of a generic call that the lambda's target still mentions; an expression
+     * body's type can decide them.
+     */
+    public integer lambda(LambdaExpr id, Span span, List<integer> unknowns, integer expected)
+    {
+        List<LambdaParam> params = id.params;
+        // A lambda is never null, so a nullable target means its inner type.
+        integer target = -1;
+        if (expected >= 0 && !isError(expected))
+        {
+            integer inner = innerOf(expected);
+            target = inner >= 0 ? inner : expected;
+        }
+        integer iface = target >= 0 && out.types.tag(target) == TyTag.INTERFACE ? out.types
+            .kind(target)
+            .id : -1;
+        if (iface < 0)
+        {
+            if (expected >= 0 && isError(expected))
+            {
+                return errorTy();
+            }
+            notFunctional(span, target, "a lambda");
+            return errorTy();
+        }
+        FunctionalMethod functional = functionalMethod(iface);
+        if (functional.method < 0)
+        {
+            Diagnostic diagnostic = errorAt(
+                "E0140",
+                "a lambda needs a functional interface type, and " + show(target) + " has "
+                    + functional.abstracts.size() + " abstract methods",
+                span,
+                "not a functional interface"
+            );
+            if (!functional.abstracts.isEmpty())
+            {
+                diagnostic.withNote("abstract methods: " + joinWith(functional.abstracts, ", "));
+            }
+            diagnostic.withHelp("implement it with an anonymous class instead");
+            push(diagnostic);
+            return errorTy();
+        }
+        FnSig sig = out.functions.get(functional.method);
+        string methodName = sig.name;
+        // `Function<string, integer>` makes `apply(T)` an `apply(string)`.
+        integer targetTy = target;
+        TypeMap map = sig.owner >= 0 ? ownerMap(targetTy, sig.owner) : new TypeMap();
+        List<integer> methodParams = new List<integer>();
+        for (integer p : sig.params)
+        {
+            methodParams.add(subst(p, map));
+        }
+        integer ret = subst(sig.ret, map);
+        if (params.size() != methodParams.size())
+        {
+            error(
+                "E0140",
+                span,
+                "this lambda takes " + params.size() + " parameter"
+                    + (params.size() == 1 ? "" : "s") + ", but `" + methodName + "` takes "
+                    + methodParams.size(),
+                "wrong number of parameters"
+            );
+            return errorTy();
+        }
+        for (integer i = 0; i < params.size(); i++)
+        {
+            LambdaParam param = params.get(i);
+            TypeNode? written = param.type;
+            if (written != null)
+            {
+                integer ty = resolveType(written);
+                integer expectedTy = methodParams.get(i);
+                if (ty != expectedTy && !isError(ty))
+                {
+                    push(
+                        errorAt(
+                            "E0103",
+                            "parameter `" + param.name.name + "` must have type " + show(expectedTy),
+                            written.span,
+                            "`" + methodName + "` takes " + show(expectedTy) + " here"
+                        )
+                    );
+                }
+            }
+        }
+        // The body first: it can decide type arguments that the class needs.
+        Saved saved = enterClosure(ret);
+        scopes.add(new List<integer>());
+        for (integer i = 0; i < params.size(); i++)
+        {
+            integer local = declareLocal(params.get(i).name, methodParams.get(i), false, true);
+            if (local >= 0)
+            {
+                setBit(flow.assigned, local);
+                setBit(flow.maybe, local);
+            }
+        }
+        integer voidTy = prim(PrimitiveKind.VOID);
+        boolean infers = !unknowns.isEmpty() && mentions(ret, unknowns);
+        for (integer p : methodParams)
+        {
+            infers = infers && !mentions(p, unknowns);
+        }
+        Expr? bodyExpr = id.bodyExpr;
+        if (bodyExpr != null)
+        {
+            if (infers)
+            {
+                integer bodyTy = checkExpr(bodyExpr, -1);
+                TypeMap found = new TypeMap();
+                unify(ret, bodyTy, unknowns, found);
+                ret = subst(ret, found);
+                targetTy = subst(targetTy, found);
+                returnType = ret;
+                coerce(bodyExpr, ret, "the method's return type");
+            }
+            else if (ret == voidTy)
+            {
+                checkExpr(bodyExpr, -1);
+            }
+            else
+            {
+                checkExpr(bodyExpr, ret);
+                coerce(bodyExpr, ret, "the method's return type");
+            }
+        }
+        else
+        {
+            Block bodyBlock = id.bodyBlock!!;
+            block(bodyBlock);
+            if (flow.reachable && ret != voidTy && !isError(ret))
+            {
+                Span end = spanOf(
+                    bodyBlock.span.file,
+                    bodyBlock.span.end > 0 ? bodyBlock.span.end - 1 : 0,
+                    bodyBlock.span.end
+                );
+                error(
+                    "E0108",
+                    end,
+                    "this lambda does not return a value on every path",
+                    "this point can be reached without returning a " + show(ret)
+                );
+            }
+        }
+        scopes.removeAt(scopes.size() - 1);
+        List<integer> captures = leaveClosure(saved);
+        if (mentions(targetTy, unknowns))
+        {
+            push(
+                errorAt(
+                    "E0142",
+                    "cannot infer the type arguments this lambda needs",
+                    span,
+                    "its type would be " + show(targetTy)
+                )
+                    .withHelp(
+                        "write the call's type arguments, or give the lambda an expression body"
+                    )
+            );
+            return errorTy();
+        }
+        // The class: Object, implementing the interface with one method.
+        List<integer> interfaces = new List<integer>();
+        interfaces.add(targetTy);
+        integer owner = closureClass("lambda", OBJECT, out.defs.get(OBJECT).ty, interfaces, span);
+        integer fid = out.functions.size();
+        FnSig method = new FnSig(methodName, methodParams, ret, span, FnKind.METHOD);
+        method.owner = owner;
+        out.functions.add(method);
+        List<integer> overloads = new List<integer>();
+        overloads.add(fid);
+        out.defs.get(owner).methods.put(methodName, overloads);
+        // The lambda implements the method without writing `@Override`.
+        overrideMarks.put(fid, span);
+        buildVtable(owner);
+        buildItables(owner);
+        out.closures.put(id, owner);
+        out.defs.get(owner).captures = captures;
+        return targetTy;
+    }
+
+    /** Whether a type mentions one of the type parameters `params`. */
+    public boolean mentions(integer ty, List<integer> params)
+    {
+        TyKind kind = out.types.kind(ty);
+        switch (kind.tag)
+        {
+            case PARAM ->
+            {
+                return params.contains(kind.id);
+            }
+            case NULLABLE, ARRAY ->
+            {
+                return mentions(kind.inner, params);
+            }
+            case STRUCT, CLASS, INTERFACE ->
+            {
+                for (integer a : kind.args)
+                {
+                    if (mentions(a, params))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            default ->
+            {
+                return false;
+            }
+        }
+    }
+
+    /**
+     * `new T(args) { members }`: a class that extends `T`, or implements it when it is an
+     * interface (Specification §12.3).
+     */
+    @Override
+    public integer anonymousClass(Expr id, TypeNode ty, List<Expr> args, List<Decl> members, Span span)
+    {
+        integer target = resolveType(ty);
+        if (isError(target))
+        {
+            checkArgs(args);
+            return target;
+        }
+        Span typeSpan = ty.span;
+        integer objectTy = out.defs.get(OBJECT).ty;
+        TyKind kind = out.types.kind(target);
+        integer parent = OBJECT;
+        integer parentTy = objectTy;
+        List<integer> interfaces = new List<integer>();
+        if (kind.tag == TyTag.INTERFACE)
+        {
+            if (!args.isEmpty())
+            {
+                error(
+                    "E0106",
+                    span,
+                    "an anonymous class of an interface takes no arguments",
+                    "interfaces have no constructors"
+                );
+                checkArgs(args);
+            }
+            interfaces.add(target);
+        }
+        else if (kind.tag == TyTag.CLASS && !out.defs.get(kind.id).isFinal)
+        {
+            List<integer> constructors = new List<integer>();
+            constructors.addAll(out.defs.get(kind.id).constructors);
+            Ident ident = new Ident(kind.name, typeSpan);
+            overloadedCall(id, ident, constructors, args, span, target, new List<TypeNode>());
+            checkChosenAccess(id, ident);
+            parent = kind.id;
+            parentTy = target;
+        }
+        else
+        {
+            error(
+                "E0131",
+                typeSpan,
+                "cannot make an anonymous class of " + show(target),
+                "only interfaces and classes that are not `final`"
+            );
+            checkArgs(args);
+            return errorTy();
+        }
+        integer owner = closureClass(out.types.display(target), parent, parentTy, interfaces, span);
+        for (Decl member : members)
+        {
+            if (member is ConstructorDecl constructor)
+            {
+                error(
+                    "E0131",
+                    constructor.name.span,
+                    "an anonymous class cannot declare a constructor",
+                    "it has no name to give one"
+                );
+            }
+        }
+        List<MemberBody> bodies = declareMembers(members, owner);
+        memberAnnotations(members);
+        // `declareMembers` gives classes without constructors an implicit one; an anonymous
+        // class is created by its `new` instead, so that one never runs.
+        for (integer constructor : out.defs.get(owner).constructors)
+        {
+            out.functions.get(constructor).isAbstract = true;
+        }
+        out.defs.get(owner).constructors = new List<integer>();
+        buildVtable(owner);
+        buildItables(owner);
+        out.closures.put(id, owner);
+        // Field initializers run where the object is created, in the enclosing code.
+        StructContext? savedContext = context;
+        context = new StructContext(owner);
+        for (var field : out.defs.get(owner).fields)
+        {
+            Expr? init = field.init;
+            if (init != null)
+            {
+                checkExpr(init, field.ty);
+                coerce(init, field.ty, "the field's type");
+            }
+        }
+        context = savedContext;
+        List<integer> captures = new List<integer>();
+        for (MemberBody body : bodies)
+        {
+            FunctionDecl? method = body.method;
+            if (method != null)
+            {
+                for (integer local : closureMethod(method, body.id, owner))
+                {
+                    if (!captures.contains(local))
+                    {
+                        captures.add(local);
+                    }
+                }
+            }
+        }
+        // Captures of the methods are captures of the object; enclosing closures pass them on.
+        for (integer local : captures)
+        {
+            noteCapture(local);
+        }
+        out.defs.get(owner).captures = captures;
+        return target;
+    }
+
+    /** A method of an anonymous class, checked where the class is written. */
+    private List<integer> closureMethod(FunctionDecl method, integer fid, integer owner)
+    {
+        Block? body = method.body;
+        if (body == null)
+        {
+            return new List<integer>();
+        }
+        FnSig sig = out.functions.get(fid);
+        Saved saved = enterClosure(sig.ret);
+        context = new StructContext(owner);
+        scopes.add(new List<integer>());
+        if (sig.kind == FnKind.METHOD)
+        {
+            integer self = declareThis(fid, method.name.span, true);
+            context!!.self = self;
+        }
+        for (integer i = 0; i < method.params.size() && i < sig.params.size(); i++)
+        {
+            var param = method.params.get(i);
+            integer local = declareLocal(param.name, sig.params.get(i), param.isFinal, true);
+            if (local >= 0)
+            {
+                setBit(flow.assigned, local);
+                setBit(flow.maybe, local);
+            }
+        }
+        block(body);
+        if (flow.reachable && !isVoid(sig.ret) && !isError(sig.ret))
+        {
+            Span end = spanOf(
+                body.span.file,
+                body.span.end > 0 ? body.span.end - 1 : 0,
+                body.span.end
+            );
+            error(
+                "E0108",
+                end,
+                "`" + method.name.name + "` does not return a value on every path",
+                "this point can be reached without returning a " + show(sig.ret)
+            );
+        }
+        scopes.removeAt(scopes.size() - 1);
+        return leaveClosure(saved);
+    }
+}

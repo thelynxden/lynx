@@ -6,7 +6,7 @@
 
 import { List } from "lynx:collections";
 import { StringBuilder } from "lynx:strings";
-import { Diagnostic, FloatSuffix, IntSuffix, Keyword, Span, Token, TokenKind, keywordFor, spanOf } from "./token.lynx";
+import { Diagnostic, FloatSuffix, IntSuffix, Keyword, Label, Span, Token, TokenKind, errorAt, keywordFor, spanOf } from "./token.lynx";
 
 /**
  * The result of lexing one file.
@@ -37,12 +37,13 @@ export class Lexed
 /**
  * Lexes one file.
  *
+ * @param file the file's number, for spans
  * @param text the file's text
  * @return its tokens, documentation comments, and lexical errors
  */
-export Lexed lex(string text)
+export Lexed lex(integer file, string text)
 {
-    return new Lexer(text).run();
+    return new Lexer(file, text).run();
 }
 
 /**
@@ -51,7 +52,7 @@ export Lexed lex(string text)
  * @param c the character
  * @return 1 to 4
  */
-integer utf8Length(character c)
+export integer utf8Length(character c)
 {
     integer code = c as integer;
     if (code < 0x80)
@@ -147,6 +148,14 @@ string escapeDebug(character c)
     {
         return "\\t";
     }
+    if (c == '\n')
+    {
+        return "\\n";
+    }
+    if (c == '\r')
+    {
+        return "\\r";
+    }
     if (c == '\\' || c == '\'' || c == '"')
     {
         return "\\" + c;
@@ -178,9 +187,11 @@ class Lexer
      * unknown characters produces one diagnostic instead of one per character.
      */
     private integer lastUnknown = -1;
+    private integer file;
 
-    public Lexer(string text)
+    public Lexer(integer file, string text)
     {
+        this.file = file;
         this.text = text;
         chars = text.chars();
         count = chars.length();
@@ -268,7 +279,7 @@ class Lexer
 
     private Span spanFrom(integer start)
     {
-        return spanOf(offsets[start], offsets[pos]);
+        return spanOf(file, offsets[start], offsets[pos]);
     }
 
     private Token push(TokenKind kind, integer start)
@@ -278,9 +289,11 @@ class Lexer
         return token;
     }
 
-    private void error(string code, string message, Span span)
+    private Diagnostic error(string code, string message, Span span, string label)
     {
-        diagnostics.add(new Diagnostic(code, message, span));
+        Diagnostic diagnostic = errorAt(code, message, span, label);
+        diagnostics.add(diagnostic);
+        return diagnostic;
     }
 
     private void skipTrivia()
@@ -330,7 +343,13 @@ class Lexer
         }
         pos = count;
         integer at = offsets[start];
-        error("E0009", "unterminated block comment", spanOf(at, at + 2));
+        error(
+            "E0009",
+            "unterminated block comment",
+            spanOf(file, at, at + 2),
+            "this comment is never closed with `*/`"
+        )
+            .withNote("block comments do not nest");
     }
 
     private void unknown(integer start)
@@ -338,15 +357,21 @@ class Lexer
         if (lastUnknown >= 0)
         {
             Diagnostic previous = diagnostics.get(lastUnknown);
-            if (previous.span.end == offsets[start])
+            Label label = previous.labels.get(0);
+            if (label.span.end == offsets[start])
             {
-                previous.span = spanOf(previous.span.start, offsets[pos]);
+                label.span = spanOf(file, label.span.start, offsets[pos]);
                 previous.message = "unknown characters";
                 return;
             }
         }
         lastUnknown = diagnostics.size();
-        error("E0002", "unknown character", spanFrom(start));
+        error(
+            "E0002",
+            "unknown character",
+            spanFrom(start),
+            "`" + escapeDebug(chars[start]) + "` is not valid here"
+        );
     }
 
     private void ident(integer start)
@@ -436,7 +461,12 @@ class Lexer
         if (digits.isEmpty())
         {
             string base = radix == 16 ? "hexadecimal" : "binary";
-            error("E0004", base + " literal has no digits", spanFrom(start));
+            error(
+                "E0004",
+                base + " literal has no digits",
+                spanFrom(start),
+                "expected digits after the prefix"
+            );
             // Whatever followed the prefix (`0xGG`) is covered by this error; no suffix error.
             push(TokenKind.INT, start);
             return;
@@ -473,7 +503,12 @@ class Lexer
         }
         else if (suffix == "f" && radix == 10)
         {
-            error("E0004", "invalid suffix `f` on an integer literal", spanFrom(suffixStart));
+            error(
+                "E0004",
+                "invalid suffix `f` on an integer literal",
+                spanFrom(suffixStart),
+                "integer literals cannot be `float`"
+            ).withHelp("write `" + digits + ".0f` for a float");
         }
         else if (suffix != "")
         {
@@ -504,14 +539,14 @@ class Lexer
     private void checkDigitGroup(string digits, integer start)
     {
         integer at = offsets[start];
-        Span span = spanOf(at, at + digits.length());
+        Span span = spanOf(file, at, at + digits.length());
         if (digits.startsWith("_"))
         {
-            error("E0004", "number cannot start with `_`", span);
+            error("E0004", "number cannot start with `_`", span, "`_` must come between digits");
         }
         else if (digits.endsWith("_"))
         {
-            error("E0004", "number cannot end with `_`", span);
+            error("E0004", "number cannot end with `_`", span, "`_` must come between digits");
         }
     }
 
@@ -541,7 +576,8 @@ class Lexer
                     error(
                         "E0004",
                         "invalid digit `" + c + "` in a binary literal",
-                        spanOf(position, position + 1)
+                        spanOf(file, position, position + 1),
+                        "binary literals use only 0 and 1"
                     );
                     return 0uL;
                 }
@@ -559,7 +595,12 @@ class Lexer
             ulong digit = digitValue(c) as ulong;
             if (value > (max - digit) / base)
             {
-                error("E0003", "integer literal is too large", spanFrom(start));
+                error(
+                    "E0003",
+                    "integer literal is too large",
+                    spanFrom(start),
+                    "the largest integer literal is 18446744073709551615 (ulong)"
+                );
                 return 0uL;
             }
             value = value * base + digit;
@@ -573,7 +614,8 @@ class Lexer
         error(
             "E0004",
             "invalid suffix `" + suffix + "` on a number literal",
-            spanOf(at, at + suffix.length())
+            spanOf(file, at, at + suffix.length()),
+            "valid suffixes here: " + valid
         );
     }
 
@@ -588,7 +630,13 @@ class Lexer
             if (atLineEnd())
             {
                 value.append(slice(piece, pos));
-                error("E0005", "unterminated string literal", spanFrom(start));
+                error(
+                    "E0005",
+                    "unterminated string literal",
+                    spanFrom(start),
+                    "missing closing `\"`"
+                )
+                    .withNote("string literals cannot span lines");
                 break;
             }
             character c = chars[pos];
@@ -619,6 +667,8 @@ class Lexer
         pos++; // opening quote
         integer first = 0;
         integer length = 0;
+        // The characters as the help for a literal of several shows them.
+        StringBuilder written = new StringBuilder();
         boolean terminated = false;
         while (!atLineEnd())
         {
@@ -646,21 +696,32 @@ class Lexer
             {
                 first = value;
             }
+            written.append(escapeDebug(value as character));
             length++;
         }
 
         Span span = spanFrom(start);
         if (!terminated)
         {
-            error("E0006", "unterminated character literal", span);
+            error("E0006", "unterminated character literal", span, "missing closing `'`");
         }
         else if (length == 0)
         {
-            error("E0008", "empty character literal", span);
+            error(
+                "E0008",
+                "empty character literal",
+                span,
+                "a character literal holds exactly one character"
+            );
         }
         else if (length > 1)
         {
-            error("E0008", "character literal contains more than one character", span);
+            error(
+                "E0008",
+                "character literal contains more than one character",
+                span,
+                "a character literal holds exactly one character"
+            ).withHelp("use double quotes for a string: \"" + written.toString() + "\"");
         }
         push(TokenKind.CHAR, start).charValue = first;
     }
@@ -696,7 +757,13 @@ class Lexer
         };
         if (value < 0)
         {
-            error("E0007", "unknown escape sequence `\\" + escapeDebug(c) + "`", spanFrom(start));
+            error(
+                "E0007",
+                "unknown escape sequence `\\" + escapeDebug(c) + "`",
+                spanFrom(start),
+                "not a valid escape"
+            )
+                .withHelp("valid escapes: \\n \\r \\t \\0 \\\\ \\' \\\" \\u{...}");
         }
         return value;
     }
@@ -704,6 +771,7 @@ class Lexer
     /** `\u{XXXX}` with 1 to 6 hex digits naming a Unicode scalar value. */
     private integer unicodeEscape(integer start)
     {
+        string problem = "expected `{` after `\\u`, as in `\\u{1F600}`";
         if (eat('{'))
         {
             integer digitsStart = pos;
@@ -712,7 +780,15 @@ class Lexer
                 pos++;
             }
             integer digits = pos - digitsStart;
-            if (eat('}') && digits >= 1 && digits <= 6)
+            if (!eat('}'))
+            {
+                problem = "expected `}` to close the Unicode escape";
+            }
+            else if (digits < 1 || digits > 6)
+            {
+                problem = "a Unicode escape needs 1 to 6 hex digits";
+            }
+            else
             {
                 integer value = 0;
                 for (integer i = digitsStart; i < digitsStart + digits; i++)
@@ -724,9 +800,11 @@ class Lexer
                 {
                     return value;
                 }
+                problem = "`" + slice(digitsStart, digitsStart + digits)
+                    + "` is not a Unicode scalar value (surrogates and values above 10FFFF are not allowed)";
             }
         }
-        error("E0007", "invalid Unicode escape", spanFrom(start));
+        error("E0007", "invalid Unicode escape", spanFrom(start), problem);
         return -1;
     }
 

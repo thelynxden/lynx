@@ -1,0 +1,883 @@
+// Annotations (Specification §22): declarations, uses, `@Target` and `@Retention`, and
+// `@Deprecated` warnings.
+//
+// Annotations never change what a program does. The checker validates them, records what
+// each declaration carries (`Checked.applied`), and acts on the built-in ones.
+
+import { List, Map, Set } from "lynx:collections";
+import { Deprecation, Entity, EntityKind, Flow, RefOwnerKind, StructContext, startFlow, suggest } from "./check_base.lynx";
+import { joinWith } from "./check_classes.lynx";
+import { InitChecker } from "./check_init.lynx";
+import { Const, ConstResult, ConstTag, evalConst } from "./consts.lynx";
+import { Program } from "./program.lynx";
+import { AnnotationInfo, Applied, ElementInfo, EnumInfo, FnKind, FnSig, GlobalVar, ResKind, Resolution, TypeDef } from "./semantic.lynx";
+import { Diagnostic, Span, errorAt, warningAt } from "./token.lynx";
+import { TyKind, TyTag } from "./types.lynx";
+import { Annotation, AnnotationArg, AnnotationDecl, AnnotationElement, ArrayExpr, AsExpr, BinaryExpr, ConditionalExpr, ConstructorDecl, Decl, DeclItem, EnumDecl, Expr, FunctionDecl, Ident, Item, LiteralExpr, LiteralKind, MemberExpr, NameExpr, NamedType, Param, PrimitiveKind, QualifiedName, TypeDecl, TypeDeclKind, TypeNode, UnaryExpr, VarDecl } from "./ast.lynx";
+
+/** The kinds of declaration of `ElementType` (Specification §22.3). */
+export enum DeclKind
+{
+    CLASS,
+    INTERFACE,
+    STRUCT,
+    ENUM,
+    ANNOTATION,
+    FUNCTION,
+    METHOD,
+    CONSTRUCTOR,
+    FIELD,
+    PARAMETER,
+    VARIABLE
+}
+
+string describeKind(DeclKind kind)
+{
+    return switch (kind)
+    {
+        case CLASS -> "a class";
+        case INTERFACE -> "an interface";
+        case STRUCT -> "a struct";
+        case ENUM -> "an enum";
+        case ANNOTATION -> "an annotation declaration";
+        case FUNCTION -> "a function";
+        case METHOD -> "a method";
+        case CONSTRUCTOR -> "a constructor";
+        case FIELD -> "a field";
+        case PARAMETER -> "a parameter";
+        case VARIABLE -> "a variable";
+    };
+}
+
+/**
+ * Annotation declarations and uses.
+ */
+export abstract class AnnotationsChecker extends InitChecker
+{
+    public AnnotationsChecker(Program program)
+    {
+        super(program);
+    }
+
+    /** Declares an annotation's name; its elements are checked once types are known. */
+    public void declareAnnotation(AnnotationDecl decl)
+    {
+        integer id = out.annotations.size();
+        out.annotations.add(new AnnotationInfo(decl.name.name, decl.name.span));
+        scope().annotations.put(decl.name.name, id);
+        annotationDecls.put(id, decl.name.span);
+    }
+
+    private integer annotationId(AnnotationDecl decl)
+    {
+        for (integer id : annotationDecls.keys())
+        {
+            if (annotationDecls.get(id)!! == decl.name.span)
+            {
+                return id;
+            }
+        }
+        return -1;
+    }
+
+    /** The elements of every annotation declaration, then their `@Target` and `@Retention`. */
+    public void checkAnnotationDecls()
+    {
+        List<AnnotationDecl> decls = new List<AnnotationDecl>();
+        for (Item item : program.items)
+        {
+            if (item is DeclItem declItem && declItem.decl is AnnotationDecl a)
+            {
+                decls.add(a);
+            }
+        }
+        for (AnnotationDecl decl : decls)
+        {
+            integer id = annotationId(decl);
+            if (id < 0)
+            {
+                continue;
+            }
+            enterFile(decl.name.span.file);
+            clearTypeScope();
+            List<ElementInfo> elements = new List<ElementInfo>();
+            for (AnnotationElement element : decl.elements)
+            {
+                ElementInfo? earlier = null;
+                for (ElementInfo e : elements)
+                {
+                    if (e.name == element.name.name)
+                    {
+                        earlier = e;
+                        break;
+                    }
+                }
+                if (earlier != null)
+                {
+                    alreadyDeclared(element.name, earlier.span);
+                    continue;
+                }
+                integer ty = elementType(element.type);
+                Expr? defaultValue = element.defaultValue;
+                if (defaultValue != null)
+                {
+                    annotationValue(defaultValue, ty);
+                }
+                elements.add(
+                    new ElementInfo(element.name.name, ty, element.name.span, defaultValue)
+                );
+            }
+            out.annotations.get(id).elements = elements;
+        }
+        // `@Target` and `@Retention` of each declaration, which are annotations themselves.
+        for (AnnotationDecl decl : decls)
+        {
+            integer id = annotationId(decl);
+            if (id < 0)
+            {
+                continue;
+            }
+            enterFile(decl.name.span.file);
+            List<Applied> applied = applyAnnotations(
+                decl.modifiers.annotations,
+                DeclKind.ANNOTATION,
+                decl.name.span,
+                decl.span
+            );
+            for (Applied used : applied)
+            {
+                string name = out.annotations.get(used.annotationId).name;
+                if (!isCoreAnnotation(used.annotationId))
+                {
+                    continue;
+                }
+                if (name == "Target")
+                {
+                    out.annotations.get(id).targets = enumNames(decl, "Target");
+                }
+                else if (name == "Retention")
+                {
+                    List<string> policy = enumNames(decl, "Retention");
+                    if (!policy.isEmpty())
+                    {
+                        if (policy.get(0) == "RUNTIME")
+                        {
+                            error(
+                                "E0147",
+                                used.span,
+                                "`RUNTIME` retention is reserved",
+                                "use `SOURCE` or `METADATA`"
+                            );
+                        }
+                        out.annotations.get(id).retention = policy.get(0);
+                    }
+                }
+            }
+        }
+    }
+
+    /** The enum constants written in a meta-annotation's value: `[ElementType.CLASS]`. */
+    private List<string> enumNames(AnnotationDecl decl, string wanted)
+    {
+        List<string> names = new List<string>();
+        Annotation? used = null;
+        for (Annotation a : decl.modifiers.annotations)
+        {
+            if (!a.name.parts.isEmpty() && a.name.parts.last().name == wanted)
+            {
+                used = a;
+                break;
+            }
+        }
+        if (used == null)
+        {
+            return names;
+        }
+        Expr? value = used.value;
+        List<AnnotationArg>? named = used.named;
+        if (value == null && named != null)
+        {
+            for (AnnotationArg arg : named)
+            {
+                if (arg.name.name == "value")
+                {
+                    value = arg.value;
+                    break;
+                }
+            }
+        }
+        if (value == null)
+        {
+            return names;
+        }
+        List<Expr> values = new List<Expr>();
+        if (value is ArrayExpr array)
+        {
+            values.addAll(array.elements);
+        }
+        else
+        {
+            values.add(value);
+        }
+        for (Expr v : values)
+        {
+            Resolution? resolution = out.resolutions.get(v);
+            if (resolution != null && resolution.kind == ResKind.ENUM_CONSTANT)
+            {
+                names.add(out.enums.get(resolution.id).constants.get(resolution.index));
+            }
+        }
+        return names;
+    }
+
+    /** An element's type: primitives, `string`, enums, and one-dimensional arrays of them (Specification §22.2). */
+    private integer elementType(TypeNode ty)
+    {
+        // Annotation-typed elements have no way to be written as values yet.
+        if (ty is NamedType named && named.name.parts.size() == 1
+            && findAnnotationNamed(named.name.parts.get(0).name) >= 0)
+        {
+            unsupported(ty.span, "annotation-typed elements", "a later phase");
+            return errorTy();
+        }
+        integer resolved = resolveType(ty);
+        TyKind kind = out.types.kind(resolved);
+        boolean ok = kind.tag == TyTag.ARRAY ? allowedElement(kind.inner) : allowedElement(resolved);
+        if (!ok)
+        {
+            push(
+                errorAt(
+                    "E0147",
+                    show(resolved) + " cannot be the type of an annotation element",
+                    ty.span,
+                    "not allowed here"
+                )
+                    .withNote(
+                        "elements are primitives, `string`, enums, or one-dimensional arrays of these"
+                    )
+            );
+            return errorTy();
+        }
+        return resolved;
+    }
+
+    private boolean allowedElement(integer t)
+    {
+        TyKind kind = out.types.kind(t);
+        return (kind.tag == TyTag.PRIMITIVE && kind.prim != PrimitiveKind.VOID)
+            || kind.tag == TyTag.ENUM || kind.tag == TyTag.ERROR;
+    }
+
+    /** An annotation's name as the current module sees it, or -1. */
+    private integer findAnnotationNamed(string name)
+    {
+        Entity? found = topLevel(name);
+        return found != null && found.kind == EntityKind.ANNOTATION ? found.id : -1;
+    }
+
+    @Override
+    public boolean isCoreAnnotation(integer id)
+    {
+        return out.annotations.get(id).span.file == core;
+    }
+
+    /**
+     * Checks a value given to an element (or as its default): it must be a constant of the
+     * element's type. Returns its value when it is a simple constant.
+     */
+    private Const? annotationValue(Expr value, integer ty)
+    {
+        // Values are checked outside any function.
+        List<List<integer>> savedScopes = scopes;
+        scopes = new List<List<integer>>();
+        scopes.add(new List<integer>());
+        Flow savedFlow = flow;
+        flow = startFlow();
+        StructContext? savedContext = context;
+        context = null;
+        RefOwnerKind savedOwnerKind = refOwnerKind;
+        integer savedOwnerId = refOwnerId;
+        refOwnerId = -1;
+        integer found = checkExpr(value, ty);
+        coerce(value, ty, "the element's type");
+        scopes = savedScopes;
+        flow = savedFlow;
+        context = savedContext;
+        refOwnerKind = savedOwnerKind;
+        refOwnerId = savedOwnerId;
+        if (isError(found) || isError(ty))
+        {
+            return null;
+        }
+        if (!isConstantValue(value))
+        {
+            error(
+                "E0147",
+                value.span,
+                "annotation values must be constants",
+                "not a constant: use literals, constants, enum constants, or arrays of them"
+            );
+            return null;
+        }
+        return constantValueOf(value);
+    }
+
+    /** The constant value of an expression, if it has one. */
+    private Const? constantValueOf(Expr value)
+    {
+        ConstResult? result = evalConst(value, this);
+        return result == null ? null : result.value;
+    }
+
+    /** Literals, constants, enum constants, and arrays and arithmetic of them. */
+    private boolean isConstantValue(Expr expr)
+    {
+        if (expr is LiteralExpr literal)
+        {
+            return literal.kind != LiteralKind.NULL;
+        }
+        if (expr is ArrayExpr array)
+        {
+            for (Expr e : array.elements)
+            {
+                if (!isConstantValue(e))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (expr is NameExpr || expr is MemberExpr)
+        {
+            Resolution? resolution = out.resolutions.get(expr);
+            if (resolution == null)
+            {
+                return false;
+            }
+            if (resolution.kind == ResKind.ENUM_CONSTANT)
+            {
+                return true;
+            }
+            return resolution.kind == ResKind.GLOBAL
+                && out.globals.get(resolution.id).constant != null;
+        }
+        if (expr is UnaryExpr unary)
+        {
+            return isConstantValue(unary.operand);
+        }
+        if (expr is BinaryExpr binary)
+        {
+            return isConstantValue(binary.lhs) && isConstantValue(binary.rhs);
+        }
+        if (expr is ConditionalExpr conditional)
+        {
+            return isConstantValue(conditional.cond) && isConstantValue(conditional.then)
+                && isConstantValue(conditional.otherwise);
+        }
+        if (expr is AsExpr cast)
+        {
+            return isConstantValue(cast.expr);
+        }
+        return false;
+    }
+
+    /**
+     * Checks the annotations on one declaration (Specification §22.1) and records them.
+     * `decl` is the declaration's name, `item` the whole declaration.
+     */
+    public List<Applied> applyAnnotations(List<Annotation> annotations, DeclKind kind, Span decl, Span item)
+    {
+        List<Applied> applied = new List<Applied>();
+        for (Annotation written : annotations)
+        {
+            integer id = resolveAnnotation(written.name);
+            if (id < 0)
+            {
+                continue;
+            }
+            AnnotationInfo info = out.annotations.get(id);
+            string name = info.name;
+            Applied? earlier = null;
+            for (Applied a : applied)
+            {
+                if (a.annotationId == id)
+                {
+                    earlier = a;
+                    break;
+                }
+            }
+            if (earlier != null)
+            {
+                push(
+                    errorAt(
+                        "E0147",
+                        "`@" + name + "` is used twice on this declaration",
+                        written.span,
+                        "used again here"
+                    )
+                        .secondary(earlier.span, "first used here")
+                );
+                continue;
+            }
+            // `@Override` in the wrong place has its own error (E0132).
+            boolean isOverride = name == "Override" && isCoreAnnotation(id);
+            List<string>? targets = info.targets;
+            if (targets != null && !isOverride && !targets.contains(kind.name()))
+            {
+                List<string> allowed = new List<string>();
+                for (string t : targets)
+                {
+                    allowed.add("`" + t + "`");
+                }
+                push(
+                    errorAt(
+                        "E0147",
+                        "`@" + name + "` cannot be used on " + describeKind(kind),
+                        written.span,
+                        "not allowed here"
+                    )
+                        .withNote("its `@Target` allows "
+                        + (allowed.isEmpty() ? "nothing" : joinWith(allowed, ", ")))
+                );
+            }
+            Applied used = new Applied(id, written.span);
+            annotationArgs(written, id, used);
+            if (isCoreAnnotation(id) && name == "Deprecated")
+            {
+                deprecated.put(
+                    decl,
+                    new Deprecation(
+                        declarationName(decl),
+                        item,
+                        appliedText(used, "message"),
+                        appliedText(used, "since")
+                    )
+                );
+            }
+            applied.add(used);
+        }
+        if (!applied.isEmpty())
+        {
+            List<Applied>? existing = out.applied.get(decl);
+            if (existing == null)
+            {
+                List<Applied> list = new List<Applied>();
+                list.addAll(applied);
+                out.applied.put(decl, list);
+            }
+            else
+            {
+                existing.addAll(applied);
+            }
+        }
+        return applied;
+    }
+
+    private string appliedText(Applied used, string key)
+    {
+        integer i = used.names.indexOf(key);
+        if (i < 0)
+        {
+            return "";
+        }
+        Const? value = used.values.get(i);
+        return value != null && value.tag == ConstTag.STR ? value.text : "";
+    }
+
+    /** The source text of a declaration's name. */
+    private string declarationName(Span decl)
+    {
+        for (FnSig f : out.functions)
+        {
+            if (f.span == decl)
+            {
+                return f.name;
+            }
+        }
+        for (TypeDef d : out.defs)
+        {
+            if (d.span == decl)
+            {
+                return d.name;
+            }
+        }
+        for (GlobalVar g : out.globals)
+        {
+            if (g.span == decl)
+            {
+                return g.name;
+            }
+        }
+        for (EnumInfo e : out.enums)
+        {
+            if (e.span == decl)
+            {
+                return e.name;
+            }
+        }
+        for (TypeDef d : out.defs)
+        {
+            for (var f : d.fields)
+            {
+                if (f.span == decl)
+                {
+                    return f.name;
+                }
+            }
+        }
+        return "this declaration";
+    }
+
+    /** The annotation `@Name` or `@Namespace.Name` refers to, or -1 after a reported error. */
+    private integer resolveAnnotation(QualifiedName name)
+    {
+        Entity? found = null;
+        if (name.parts.size() == 1)
+        {
+            found = topLevel(name.parts.get(0).name);
+        }
+        else if (name.parts.size() == 2)
+        {
+            Ident space = name.parts.get(0);
+            integer module = namespace(space.name);
+            if (module < 0)
+            {
+                error(
+                    "E0119",
+                    space.span,
+                    "cannot find namespace `" + space.name + "`",
+                    "not imported with `import * as`"
+                );
+                return -1;
+            }
+            found = exportOf(module, name.parts.get(1).name);
+        }
+        List<string> parts = new List<string>();
+        for (Ident p : name.parts)
+        {
+            parts.add(p.name);
+        }
+        string shown = joinWith(parts, ".");
+        if (found == null)
+        {
+            error(
+                "E0119",
+                name.span,
+                "cannot find annotation `" + shown + "`",
+                "unknown annotation"
+            );
+            return -1;
+        }
+        if (found.kind != EntityKind.ANNOTATION)
+        {
+            error(
+                "E0147",
+                name.span,
+                "`" + shown + "` is not an annotation",
+                "only `annotation` declarations can be used with `@`"
+            );
+            return -1;
+        }
+        return found.id;
+    }
+
+    /**
+     * The elements an annotation use sets: each given value checked against its element,
+     * missing elements taking their defaults.
+     */
+    private void annotationArgs(Annotation written, integer id, Applied used)
+    {
+        AnnotationInfo info = out.annotations.get(id);
+        string name = info.name;
+        List<Ident?> givenNames = new List<Ident?>();
+        List<Expr> givenValues = new List<Expr>();
+        Expr? single = written.value;
+        List<AnnotationArg>? named = written.named;
+        if (single != null)
+        {
+            givenNames.add(null);
+            givenValues.add(single);
+        }
+        else if (named != null)
+        {
+            for (AnnotationArg arg : named)
+            {
+                givenNames.add(arg.name);
+                givenValues.add(arg.value);
+            }
+        }
+        boolean unknown = false;
+        for (integer i = 0; i < givenValues.size(); i++)
+        {
+            Ident? elementName = givenNames.get(i);
+            Expr value = givenValues.get(i);
+            string key = elementName == null ? "value" : elementName.name;
+            Span span = elementName == null ? value.span : elementName.span;
+            ElementInfo? element = null;
+            for (ElementInfo e : info.elements)
+            {
+                if (e.name == key)
+                {
+                    element = e;
+                    break;
+                }
+            }
+            if (element == null)
+            {
+                List<string> names = new List<string>();
+                for (ElementInfo e : info.elements)
+                {
+                    names.add(e.name);
+                }
+                Diagnostic diagnostic = elementName == null ? errorAt(
+                    "E0147",
+                    "`@" + name + "` has no element `value`",
+                    span,
+                    "a value without a name sets `value`"
+                ) : errorAt(
+                    "E0147",
+                    "`@" + name + "` has no element `" + key + "`",
+                    span,
+                    "unknown element"
+                );
+                if (names.isEmpty())
+                {
+                    diagnostic.withNote("`@" + name + "` has no elements");
+                }
+                else
+                {
+                    string? suggestion = suggest(key, names);
+                    if (suggestion != null)
+                    {
+                        diagnostic.withHelp("did you mean `" + suggestion + "`?");
+                    }
+                }
+                push(diagnostic);
+                unknown = true;
+                continue;
+            }
+            if (used.names.contains(key))
+            {
+                error("E0147", span, "element `" + key + "` is given twice", "given again here");
+                continue;
+            }
+            Const? constant = annotationValue(value, element.ty);
+            used.names.add(key);
+            used.values.add(constant);
+        }
+        List<string> missing = new List<string>();
+        for (ElementInfo e : info.elements)
+        {
+            if (used.names.contains(e.name))
+            {
+                continue;
+            }
+            Expr? defaultValue = e.defaultValue;
+            if (defaultValue != null)
+            {
+                used.names.add(e.name);
+                used.values.add(constantValueOf(defaultValue));
+            }
+            else
+            {
+                missing.add("`" + e.name + "`");
+            }
+        }
+        // After an unknown element, the missing ones are most likely what was meant.
+        if (!missing.isEmpty() && !unknown)
+        {
+            push(
+                errorAt(
+                    "E0147",
+                    "`@" + name + "` needs " + (missing.size() == 1 ? "element" : "elements") + " "
+                        + joinWith(missing, ", "),
+                    written.span,
+                    "missing a value"
+                )
+                    .withNote("elements without a `default` must be given at every use")
+            );
+        }
+    }
+
+    /** The annotations on every declaration, member, and parameter of the program. */
+    public void checkAllAnnotations()
+    {
+        for (Item item : program.items)
+        {
+            if (!(item is DeclItem))
+            {
+                continue;
+            }
+            Decl decl = (item as DeclItem).decl;
+            enterFile(decl.span.file);
+            if (decl is FunctionDecl f)
+            {
+                functionAnnotations(f, DeclKind.FUNCTION);
+            }
+            else if (decl is VarDecl v)
+            {
+                applyAnnotations(v.modifiers.annotations, DeclKind.VARIABLE, v.name.span, v.span);
+            }
+            else if (decl is TypeDecl d)
+            {
+                DeclKind kind = switch (d.kind)
+                {
+                    case CLASS -> DeclKind.CLASS;
+                    case INTERFACE -> DeclKind.INTERFACE;
+                    case STRUCT -> DeclKind.STRUCT;
+                };
+                applyAnnotations(d.modifiers.annotations, kind, d.name.span, d.span);
+                memberAnnotations(d.members);
+            }
+            else if (decl is EnumDecl e)
+            {
+                applyAnnotations(e.modifiers.annotations, DeclKind.ENUM, e.name.span, e.span);
+            }
+        }
+    }
+
+    @Override
+    public void memberAnnotations(List<Decl> members)
+    {
+        for (Decl member : members)
+        {
+            if (member is VarDecl field)
+            {
+                applyAnnotations(
+                    field.modifiers.annotations,
+                    DeclKind.FIELD,
+                    field.name.span,
+                    field.span
+                );
+            }
+            else if (member is FunctionDecl method)
+            {
+                functionAnnotations(method, DeclKind.METHOD);
+            }
+            else if (member is ConstructorDecl constructor)
+            {
+                applyAnnotations(
+                    constructor.modifiers.annotations,
+                    DeclKind.CONSTRUCTOR,
+                    constructor.name.span,
+                    constructor.span
+                );
+                for (Param param : constructor.params)
+                {
+                    applyAnnotations(
+                        param.annotations,
+                        DeclKind.PARAMETER,
+                        param.name.span,
+                        param.span
+                    );
+                }
+            }
+        }
+    }
+
+    private void functionAnnotations(FunctionDecl function, DeclKind kind)
+    {
+        List<Applied> applied = applyAnnotations(
+            function.modifiers.annotations,
+            kind,
+            function.name.span,
+            function.span
+        );
+        for (Param param : function.params)
+        {
+            applyAnnotations(param.annotations, DeclKind.PARAMETER, param.name.span, param.span);
+        }
+        // `@Test` (lynx:testing) marks a function `den test` runs (Specification §22.4).
+        for (Applied used : applied)
+        {
+            AnnotationInfo info = out.annotations.get(used.annotationId);
+            if (info.name != "Test" || testing < 0 || info.span.file != testing)
+            {
+                continue;
+            }
+            integer fid = -1;
+            for (integer i = 0; i < out.functions.size(); i++)
+            {
+                if (out.functions.get(i).span == function.name.span)
+                {
+                    fid = i;
+                    break;
+                }
+            }
+            if (fid < 0)
+            {
+                continue;
+            }
+            FnSig sig = out.functions.get(fid);
+            if (!sig.params.isEmpty() || !isVoid(sig.ret) || sig.kind == FnKind.STATIC)
+            {
+                error(
+                    "E0147",
+                    used.span,
+                    "a test must be a `void` function or method without parameters",
+                    "not a test function"
+                );
+                continue;
+            }
+            out.tests.add(fid);
+        }
+    }
+
+    /** Warns about each use of a `@Deprecated` declaration (Specification §22.4). */
+    public void deprecationWarnings()
+    {
+        List<Span> at = usesAt;
+        List<Span> of = usesOf;
+        usesAt = new List<Span>();
+        usesOf = new List<Span>();
+        Set<string> warned = new Set<string>();
+        for (integer i = 0; i < at.size(); i++)
+        {
+            Span used = at.get(i);
+            Span decl = of.get(i);
+            Deprecation? deprecation = deprecated.get(decl);
+            if (deprecation == null)
+            {
+                continue;
+            }
+            // Deprecated code may use other deprecated code without warnings.
+            boolean inside = false;
+            for (Deprecation d : deprecated.values())
+            {
+                inside = inside
+                    || (used.file == d.item.file && used.start >= d.item.start
+                    && used.end <= d.item.end);
+            }
+            string key = used.file + ":" + used.start + ":" + used.end + "/" + decl.file + ":"
+                + decl.start + ":" + decl.end;
+            if (inside || !warned.add(key))
+            {
+                continue;
+            }
+            Diagnostic diagnostic = warningAt(
+                "E0148",
+                "`" + deprecation.name + "` is deprecated",
+                used,
+                "used here"
+            )
+                .secondary(decl, "declared `@Deprecated` here");
+            if (!deprecation.message.isEmpty())
+            {
+                diagnostic.withNote(deprecation.message);
+            }
+            if (!deprecation.since.isEmpty())
+            {
+                diagnostic.withNote("deprecated since " + deprecation.since);
+            }
+            push(diagnostic);
+        }
+    }
+
+    /** Records a use of the declaration named at `decl`, for `@Deprecated` warnings. */
+    @Override
+    public void noteUse(Span used, Span declared)
+    {
+        usesAt.add(used);
+        usesOf.add(declared);
+    }
+}
