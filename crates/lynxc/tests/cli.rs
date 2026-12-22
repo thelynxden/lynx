@@ -612,3 +612,32 @@ fn explain_prints_an_explanation_without_test_annotations() {
     assert!(!text.contains("//~"), "{text}");
     assert_eq!(lynxc(&["--explain", "E9999"]).status.code(), Some(1));
 }
+
+#[test]
+fn doc_writes_html_pages_and_warns_about_documentation_mistakes() {
+    let dir = std::env::temp_dir().join(format!("lynxc_cli_{}_doc", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("main.lynx");
+    std::fs::write(
+        &source,
+        "/**\n * Doubles a number.\n * @param m wrong name\n */\nexport integer twice(integer n)\n{\n    return n * 2;\n}\n\nvoid main()\n{\n}\n",
+    )
+    .unwrap();
+    let out = dir.join("site");
+    let output = lynxc(&[
+        "doc",
+        source.to_str().unwrap(),
+        "--output",
+        out.to_str().unwrap(),
+        "--title",
+        "Doubler",
+    ]);
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    assert!(output.status.success(), "{stderr}");
+    assert!(stderr.contains("E0151"), "{stderr}");
+    let page = std::fs::read_to_string(out.join("main.html")).unwrap();
+    assert!(page.contains("Doubles a number."));
+    assert!(out.join("index.html").is_file() && out.join("style.css").is_file());
+    std::fs::remove_dir_all(&dir).ok();
+}

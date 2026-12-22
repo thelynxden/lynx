@@ -1,0 +1,129 @@
+/**
+ * A point on a plane, in whole units.
+ *
+ * Points are values: assigning one copies it. Use {@link distance} to measure how far
+ * apart two points are.
+ *
+ * @since 0.1
+ */
+export struct Point
+{
+    /** How far right of the origin. */
+    public integer x;
+    /** How far up from the origin. */
+    public integer y;
+
+    /**
+     * This point moved by an offset.
+     *
+     * @param dx how far to move right
+     * @param dy how far to move up
+     * @return the moved point; this one is unchanged
+     */
+    public Point moved(integer dx, integer dy)
+    {
+        return Point { x: x + dx, y: y + dy };
+    }
+}
+
+/** Something with an area. */
+export interface Shape
+{
+    /**
+     * The area, in square units.
+     *
+     * @return the area, never negative
+     */
+    double area();
+}
+
+/**
+ * A circle around a center point.
+ *
+ * ```lynx
+ * Circle unit = new Circle(Point { x: 0, y: 0 }, 1.0);
+ * println(unit.area());
+ * ```
+ *
+ * @see Shape
+ */
+export class Circle implements Shape
+{
+    /** The center. */
+    public Point center;
+    /** The radius; never negative. */
+    public double radius;
+    private integer cached;
+
+    /**
+     * Makes a circle.
+     *
+     * @param center its center
+     * @param radius its radius
+     * @throws InvalidStateException when the radius is negative
+     */
+    public Circle(Point center, double radius)
+    {
+        if (radius < 0.0)
+        {
+            throw new InvalidStateException("a radius cannot be negative");
+        }
+        this.center = center;
+        this.radius = radius;
+    }
+
+    /** The area: pi times the radius squared. */
+    @Override
+    public double area()
+    {
+        return 3.14159 * radius * radius;
+    }
+}
+
+/** Compass directions, in clockwise order. */
+export enum Direction
+{
+    /** Up. */
+    NORTH,
+    /** Right. */
+    EAST,
+    SOUTH,
+    WEST
+}
+
+/**
+ * The squared distance between two points, which avoids a square root.
+ *
+ * @param a one point
+ * @param b the other point
+ * @return the squared distance; `0` when the points are equal
+ * @example
+ * integer d = distance(Point { x: 0, y: 0 }, Point { x: 3, y: 4 }); // 25
+ */
+export integer distance(Point a, Point b)
+{
+    integer dx = a.x - b.x;
+    integer dy = a.y - b.y;
+    return dx * dx + dy * dy;
+}
+
+/**
+ * Rounds a number down to a grid.
+ *
+ * @deprecated Use {@link distance} for measuring instead; snapping loses precision.
+ * @param value the number
+ * @param step the grid's spacing
+ * @return the largest multiple of `step` that is not above `value`
+ */
+export integer snap(integer value, integer step)
+{
+    return value / step * step;
+}
+
+/** The origin, where both coordinates are zero. */
+export final Point ORIGIN = Point { x: 0, y: 0 };
+
+integer helper()
+{
+    return 1;
+}

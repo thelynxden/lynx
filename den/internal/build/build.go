@@ -191,6 +191,37 @@ func (b *Builder) Build() (string, bool, error) {
 	return output, false, nil
 }
 
+// Doc writes the HTML documentation of the project's modules (`lynxc doc`) into `doc`
+// in the output directory, and returns its index.html. Libraries can be documented too.
+func (b *Builder) Doc(private bool) (string, error) {
+	packages, err := b.Dependencies()
+	if err != nil {
+		return "", err
+	}
+	cfg := b.Project.Config
+	planPath, err := b.writePlan(packages, b.Project.Executable())
+	if err != nil {
+		return "", err
+	}
+	out := filepath.Join(filepath.Dir(b.Project.Executable()), "doc")
+	fmt.Fprintln(b.Stdout, style.Out.Status("Documenting", fmt.Sprintf("%s %s", cfg.Project.Name, cfg.Project.Version)))
+	args := []string{"doc", "--plan", planPath, "--output", out, "--title", cfg.Project.Name}
+	if private {
+		args = append(args, "--private")
+	}
+	// lynxc doc says where it wrote the pages; Den says it once, relative to the project.
+	stdout := b.Stdout
+	b.Stdout = io.Discard
+	err = b.lynxc(args...)
+	b.Stdout = stdout
+	if err != nil {
+		return "", err
+	}
+	index := filepath.Join(out, "index.html")
+	fmt.Fprintln(b.Stdout, style.Out.Status("Finished", b.relative(index)))
+	return index, nil
+}
+
 // BuildTests compiles a program that runs the project's `@Test` functions.
 func (b *Builder) BuildTests() (string, error) {
 	packages, err := b.prepare()

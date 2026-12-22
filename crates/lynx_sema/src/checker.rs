@@ -464,6 +464,7 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         async_bodies: Vec::new(),
     };
     checker.module(module, options);
+    checker.out.diagnostics.extend(crate::docs::check(module));
     checker
         .out
         .diagnostics
@@ -735,8 +736,10 @@ impl Checker<'_> {
 
     fn module(&mut self, module: &Module, options: Options) {
         self.declare_exports(module);
-        // Type names first, so any signature can use any struct, class, or enum.
-        self.declare_object(module.file);
+        // Type names first, so any signature can use any struct, class, or enum. `Object`
+        // belongs to lynx:core: placed in the entry file, it was a type that file declares
+        // without exporting, which an exported class there could not extend.
+        self.declare_object(module.core.unwrap_or(module.file));
         let mut structs = Vec::new();
         for item in &module.items {
             let Item::Decl { decl, .. } = item else {

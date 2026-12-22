@@ -18,6 +18,7 @@ lynx_ir = { path = "crates/lynx_ir" }
 lynx_codegen_c = { path = "crates/lynx_codegen_c" }
 lynx_codegen_llvm = { path = "crates/lynx_codegen_llvm" }
 lynx_driver = { path = "crates/lynx_driver", default-features = false }
+lynx_doc = { path = "crates/lynx_doc" }
 lynx_testkit = { path = "crates/lynx_testkit" }
 
 anstream = "1"

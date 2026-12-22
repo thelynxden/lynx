@@ -1,0 +1,55 @@
+{
+  "files": {},
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "/**\n * Adds two numbers.\n *\n * Use it for {@code integer} values.\n *\n * @param a the first\n * @param b the second\n * @return the sum\n * @throws OverflowException when the sum does not fit\n */\ninteger add(integer a, integer b)\n{\n    return a + b;\n}\n\n/** A point on a plane. */\nstruct Point\n{\n    /** Across. */\n    integer x;\n    integer y;\n}\n\nvoid main()\n{\n    Point p = Point { x: 1, y: 2 };\n    println(add(p.x, 2));\n    Point q = p;\n    p.\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 26,
+          "character": 13
+        }
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 27,
+          "character": 4
+        }
+      }
+    },
+    {
+      "id": 3,
+      "method": "textDocument/completion",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 28,
+          "character": 6
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
+class Greeter extends Object {  } vtable [Object.toString, Object.hashCode, Object.equals, Greeter.greet]
+
+fn Object.toString(%0: object) -> str [lxm0_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lxm0_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lxm0_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lxm0_6Object_new__]
+bb0:
+  return
+
+fn main() -> void [lx_main__]
+  %0: object
+  %1: str
+bb0:
+  %0 = new Greeter
+  call Greeter.new(%0)
+  %1 = call virtual #3(%0)
+  call println<string>(%1)
+  return
+
+fn Greeter.greet(%0: object) -> str [lx_7Greeter_greet__]
+  %1: str
+bb0:
+  %1 = const "hello"
+  return %1
+bb1:
+  unreachable
+
+fn Greeter.new(%0: object) -> void [lx_7Greeter_new__]
+bb0:
+  call Object.new(%0)
+  return
+
+fn println<string>(%0: str) -> void [lxm0_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return

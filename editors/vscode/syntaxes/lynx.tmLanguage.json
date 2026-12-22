@@ -31,7 +31,8 @@
           "name": "comment.block.documentation.lynx",
           "begin": "/\\*\\*",
           "end": "\\*/",
-          "captures": { "0": { "name": "punctuation.definition.comment.lynx" } }
+          "captures": { "0": { "name": "punctuation.definition.comment.lynx" } },
+          "patterns": [{ "include": "#lynxdoc" }]
         },
         {
           "name": "comment.block.lynx",
@@ -44,6 +45,38 @@
           "begin": "//",
           "end": "$",
           "beginCaptures": { "0": { "name": "punctuation.definition.comment.lynx" } }
+        }
+      ]
+    },
+    "lynxdoc": {
+      "comment": "LynxDoc tags inside /** */ comments (Specification \u00a73.2).",
+      "patterns": [
+        {
+          "match": "(@param)\\s+(<[A-Za-z_][A-Za-z0-9_]*>|[A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.class.lynxdoc" },
+            "2": { "name": "variable.parameter.lynxdoc" }
+          }
+        },
+        {
+          "match": "(@throws)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
+          "captures": {
+            "1": { "name": "storage.type.class.lynxdoc" },
+            "2": { "name": "entity.name.type.lynxdoc" }
+          }
+        },
+        {
+          "name": "storage.type.class.lynxdoc",
+          "match": "@(?:return|see|since|deprecated|example)\\b"
+        },
+        {
+          "match": "(\\{)(@(?:link|code))\\s+([^}]*)(\\})",
+          "captures": {
+            "1": { "name": "punctuation.definition.tag.lynxdoc" },
+            "2": { "name": "storage.type.class.lynxdoc" },
+            "3": { "name": "markup.inline.raw.lynxdoc" },
+            "4": { "name": "punctuation.definition.tag.lynxdoc" }
+          }
         }
       ]
     },

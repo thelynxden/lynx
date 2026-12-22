@@ -109,6 +109,7 @@ error_codes! {
     E0148: "use of a deprecated declaration",
     E0149: "invalid `async` function or `await`",
     E0150: "blocking wait inside an `async` function",
+    E0151: "invalid documentation comment",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

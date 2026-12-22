@@ -24,6 +24,7 @@ These examples demonstrate the proposed Lynx syntax and ecosystem described in [
 | `18-enums-and-switch.lynx` | Enums, switch statements and expressions |
 | `19-arrays-and-collections.lynx` | Arrays, `List`, and `Map` |
 | `20-annotations.lynx` | Using and declaring annotations |
+| `21-documentation.lynx` | LynxDoc comments, for `lynxc doc` and editors |
 
 ## Important
 

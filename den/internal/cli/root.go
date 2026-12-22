@@ -53,6 +53,7 @@ func NewRootCommand(version string) *cobra.Command {
 		updateCommand(),
 		publishCommand(),
 		metadataCommand(),
+		docCommand(version),
 	)
 	return root
 }
@@ -187,6 +188,32 @@ func buildCommand(version string) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&release, "release", false, "build with Release optimization, whatever lynx.yaml says")
+	return cmd
+}
+
+func docCommand(version string) *cobra.Command {
+	var private bool
+	cmd := &cobra.Command{
+		Use:   "doc",
+		Short: "Write HTML documentation of the project from its LynxDoc comments",
+		Long: "Write HTML documentation of the project's modules, from their /** ... */ " +
+			"comments, into doc in the build output directory. Exported declarations and " +
+			"their public members are documented; --private documents everything.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			b, err := s.builder(cmd, version, false)
+			if err != nil {
+				return err
+			}
+			_, err = b.Doc(private)
+			return err
+		},
+	}
+	cmd.Flags().BoolVar(&private, "private", false, "document what is not exported, and private members, too")
 	return cmd
 }
 

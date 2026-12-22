@@ -1,0 +1,42 @@
+[!lynxc] skip 'lynxc is not built'
+
+# den doc writes HTML pages from the LynxDoc comments of a library's exports.
+exec den new --library geometry
+cp lib.lynx geometry/src/main.lynx
+cd geometry
+exec den doc
+stdout 'Documenting geometry'
+stdout 'Finished build[/\\]doc[/\\]index.html'
+exists build/doc/index.html
+exists build/doc/style.css
+exists build/doc/main.html
+grep 'Adds two numbers' build/doc/main.html
+grep '<code>a</code>the first' build/doc/main.html
+! grep 'helper' build/doc/main.html
+
+# Documentation mistakes are warnings, and --private documents everything.
+exec den doc --private
+stderr 'E0151'
+stderr 'names no parameter'
+grep 'helper' build/doc/main.html
+-- lib.lynx --
+/**
+ * Adds two numbers.
+ *
+ * @param a the first
+ * @param b the second
+ * @return their sum
+ */
+export integer add(integer a, integer b)
+{
+    return a + b;
+}
+
+/**
+ * Not exported.
+ * @param c no such parameter
+ */
+integer helper(integer x)
+{
+    return x;
+}

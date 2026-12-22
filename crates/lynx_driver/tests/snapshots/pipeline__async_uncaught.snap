@@ -20,7 +20,7 @@ class main.frame extends Object { task: object, state: i32, l0: str, l1: i32, l2
 class Task<void> extends Object { finished: bool, outcome: object, failure: object, waiting: object[], waitingCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Task.isDone<void>, Task.isFailed<void>, Task.complete<void>, Task.complete<void>, Task.fail<void>, Task.wait<void>, Task.__result<void>, Task.__then<void>]
 class Task<long> extends Object { finished: bool, outcome: i64?, failure: object, waiting: object[], waitingCount: i32 } vtable [Object.toString, Object.hashCode, Object.equals, Task.isDone<long>, Task.isFailed<long>, Task.complete<long>, Task.complete<long>, Task.fail<long>, Task.wait<long>, Task.__result<long>, Task.__then<long>]
 
-fn Object.toString(%0: object) -> str [lx_6Object_toString__]
+fn Object.toString(%0: object) -> str [lxm0_6Object_toString__]
   %1: str
 bb0:
   %1 = object.to_string %0
@@ -28,7 +28,7 @@ bb0:
 bb1:
   unreachable
 
-fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
+fn Object.hashCode(%0: object) -> i32 [lxm0_6Object_hashCode__]
   %1: i32
 bb0:
   %1 = object.hash %0
@@ -36,7 +36,7 @@ bb0:
 bb1:
   unreachable
 
-fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+fn Object.equals(%0: object, %1: object) -> bool [lxm0_6Object_equals__NC6Object]
   %2: bool
 bb0:
   %2 = eq %0, %1
@@ -44,7 +44,7 @@ bb0:
 bb1:
   unreachable
 
-fn Object.new(%0: object) -> void [lx_6Object_new__]
+fn Object.new(%0: object) -> void [lxm0_6Object_new__]
 bb0:
   return
 

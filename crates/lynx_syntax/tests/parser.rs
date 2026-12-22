@@ -178,6 +178,42 @@ fn doc_comments_attach_to_the_next_declaration() {
     );
 }
 
+#[test]
+fn doc_comments_attach_before_export_annotations_and_enum_constants() {
+    let text = "/** Exported. */\nexport void a() {}\n/** Annotated. */\n@Deprecated\nexport void b() {}\n/** Colors. */\nexport enum Color\n{\n    /** First. */\n    RED,\n    GREEN\n}\n";
+    let parsed = parse_ok(text);
+    let slice = |span: Option<lynx_diagnostics::Span>| {
+        span.map(|span| &text[span.start as usize..span.end as usize])
+    };
+    let docs: Vec<Option<&str>> = parsed
+        .module
+        .items
+        .iter()
+        .map(|item| match item {
+            lynx_syntax::ast::Item::Decl { decl, .. } => slice(decl.modifiers().doc),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        docs,
+        [
+            Some("/** Exported. */"),
+            Some("/** Annotated. */"),
+            Some("/** Colors. */")
+        ]
+    );
+    let lynx_syntax::ast::Item::Decl {
+        decl: lynx_syntax::ast::Decl::Enum(color),
+        ..
+    } = &parsed.module.items[2]
+    else {
+        panic!("an enum");
+    };
+    let constants: Vec<Option<&str>> = color.constant_docs.iter().map(|d| slice(*d)).collect();
+    assert_eq!(constants, [Some("/** First. */"), None]);
+    assert_eq!(parsed.module.docs.len(), 4);
+}
+
 // ----- robustness -----------------------------------------------------------------------------------
 
 #[test]

@@ -110,6 +110,9 @@ pub struct Module {
     /// The file each module specifier names, by the position of its string: from imports
     /// and re-exports.
     pub links: std::collections::HashMap<(FileId, u32), FileId>,
+    /// Every documentation comment, parsed (LynxDoc), by its span: the `doc` of
+    /// [`Modifiers`] and of enum constants are keys.
+    pub docs: std::collections::HashMap<Span, crate::doc::Doc>,
 }
 
 /// One file of a program.
@@ -356,6 +359,8 @@ pub struct EnumDecl {
     pub modifiers: Modifiers,
     pub name: Ident,
     pub constants: Vec<Ident>,
+    /// The `/** ... */` comment before each constant.
+    pub constant_docs: Vec<Option<Span>>,
     pub span: Span,
 }
 

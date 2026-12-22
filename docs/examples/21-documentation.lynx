@@ -1,0 +1,51 @@
+/**
+ * A bank account that cannot go below zero.
+ *
+ * Amounts are in whole cents. See {@link deposit} and {@link Account.withdraw}.
+ *
+ * @since 0.1
+ */
+export class Account
+{
+    /** The balance, in cents; never negative. */
+    public long balance;
+
+    /**
+     * Takes money out of the account.
+     *
+     * @param cents how much, in cents
+     * @return the balance afterwards
+     * @throws InvalidStateException when the balance is too low
+     * @example
+     * Account account = new Account();
+     * deposit(account, 500L);
+     * account.withdraw(200L); // 300
+     */
+    public long withdraw(long cents)
+    {
+        if (cents > balance)
+        {
+            throw new InvalidStateException("the balance is too low");
+        }
+        balance -= cents;
+        return balance;
+    }
+}
+
+/**
+ * Puts money into an account.
+ *
+ * @param account where it goes
+ * @param cents how much, in cents; {@code 0} changes nothing
+ */
+export void deposit(Account account, long cents)
+{
+    account.balance += cents;
+}
+
+void main()
+{
+    Account account = new Account();
+    deposit(account, 500L);
+    println(account.withdraw(200L));
+}

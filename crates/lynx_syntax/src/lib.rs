@@ -6,6 +6,7 @@
 //! - [`format`] formats a file, keeping its comments, for `lynxc fmt`.
 
 pub mod ast;
+pub mod doc;
 mod format;
 mod lexer;
 mod parser;
@@ -19,7 +20,7 @@ use lynx_diagnostics::{Diagnostic, FileId, SourceMap, Span, codes};
 pub use format::{FormatError, format};
 pub use lexer::{Lexed, lex};
 pub use parser::{MAX_NESTING, Parsed, ProgramBuilder, parse, parse_with};
-pub use printer::{PrintMode, print_module};
+pub use printer::{PrintMode, print_member_signature, print_module, print_signature};
 pub use token::{FloatSuffix, IntSuffix, Keyword, StringId, Token, TokenKind};
 
 /// Adds a file's bytes to the source map, checking that they are UTF-8.

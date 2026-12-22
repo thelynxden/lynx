@@ -1,0 +1,13 @@
+// A class exported from the program's own file extends Object like any other.
+export class Greeter
+{
+    public string greet()
+    {
+        return "hello";
+    }
+}
+
+void main()
+{
+    println(new Greeter().greet());
+}

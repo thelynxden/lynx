@@ -1,0 +1,94 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/hover (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "message": "expected an identifier, found `}`: expected an identifier",
+        "range": {
+          "end": {
+            "character": 1,
+            "line": 29
+          },
+          "start": {
+            "character": 0,
+            "line": 29
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\ninteger add(integer, integer)\n```\n\n---\n\nAdds two numbers.\n\nUse it for `integer` values.\n\n**Parameters**\n- `a`: the first\n- `b`: the second\n\n**Returns**\n- the sum\n\n**Throws**\n- `OverflowException`: when the sum does not fit"
+    },
+    "range": {
+      "end": {
+        "character": 15,
+        "line": 26
+      },
+      "start": {
+        "character": 12,
+        "line": 26
+      }
+    }
+  }
+}
+--> textDocument/hover (2)
+<-- {
+  "id": 2,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\nstruct Point\n```\n\n---\n\nA point on a plane."
+    },
+    "range": {
+      "end": {
+        "character": 9,
+        "line": 27
+      },
+      "start": {
+        "character": 4,
+        "line": 27
+      }
+    }
+  }
+}
+--> textDocument/completion (3)
+<-- {
+  "id": 3,
+  "result": [
+    {
+      "detail": "integer",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Across."
+      },
+      "kind": 5,
+      "label": "x"
+    },
+    {
+      "detail": "integer",
+      "kind": 5,
+      "label": "y"
+    }
+  ]
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

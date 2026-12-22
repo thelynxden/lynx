@@ -1,0 +1,71 @@
+/**
+ * A point. Its fields have documentation too.
+ *
+ * @param <T> what it holds
+ * @param x not a parameter of a class //~ WARNING E0151 has no parameters
+ */
+class Box<T>
+{
+    /** The value. */
+    public T? value;
+
+    /**
+     * Makes a box.
+     * @param value what it holds
+     * @return a box //~ WARNING E0151 which returns nothing
+     */
+    public Box(T? value)
+    {
+        this.value = value;
+    }
+
+    /**
+     * Gives the value.
+     * @param <U> no such type parameter //~ WARNING E0151 names no type parameter
+     * @return the value
+     */
+    public T? get()
+    {
+        return value;
+    }
+}
+
+/** Colors. */
+enum Color
+{
+    /** The first. @see GREEN */
+    RED,
+    /**
+     * The second.
+     * @return nothing //~ WARNING E0151 constant `GREEN`, which returns nothing
+     */
+    GREEN
+}
+
+/**
+ * Doubles a number.
+ *
+ * @param n the number
+ * @param n again //~ WARNING E0151 documented twice
+ * @param
+ * //~^ WARNING E0151 needs the parameter's name
+ * @throws
+ * //~^ WARNING E0151 needs an exception type
+ * @throws OverflowException when the result does not fit
+ * @custom tag //~ WARNING E0151 unknown documentation tag `@custom`
+ * @example
+ * @Test
+ * integer four = twice(2);
+ * @since 0.1
+ */
+integer twice(integer n)
+{
+    return n * 2;
+}
+
+void main()
+{
+    Box<integer> box = new Box<integer>(twice(2));
+    println(box.get());
+    println(Color.RED);
+}

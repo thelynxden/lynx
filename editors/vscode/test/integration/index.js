@@ -77,6 +77,21 @@ const tests = {
     assert.match(text, /integer total/);
   },
 
+  async "hovers show LynxDoc documentation"() {
+    const document = await open("hello.lynx");
+    const text = await waitFor("a documented hover", async () =>
+      hoverText(
+        await vscode.commands.executeCommand(
+          "vscode.executeHoverProvider",
+          document.uri,
+          at(document, "sum(numbers)", 1)
+        )
+      )
+    );
+    assert.match(text, /Adds up numbers/);
+    assert.match(text, /numbers.*the numbers to add/);
+  },
+
   async "go to definition follows imports"() {
     const document = await open(path.join("app", "src", "main.lynx"));
     const locations = await waitFor("a definition", async () => {

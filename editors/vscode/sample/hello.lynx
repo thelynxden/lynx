@@ -9,6 +9,12 @@ struct Point
     integer y;
 }
 
+/**
+ * Adds up numbers. Hover over a call to see this.
+ *
+ * @param numbers the numbers to add
+ * @return their total; `0` for no numbers
+ */
 integer sum(integer[] numbers)
 {
     integer total = 0;

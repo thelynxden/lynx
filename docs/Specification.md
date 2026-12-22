@@ -55,6 +55,42 @@ Source files are UTF-8. Line endings may be LF or CRLF. Whitespace is insignific
 /** Documentation comment, attached to the next declaration. */
 ```
 
+#### LynxDoc
+
+A documentation comment (`/** ... */`) describes the declaration right after it: a function, class, interface, struct, enum, enum constant, annotation, field, method, constructor, or top-level variable. Annotations and `export` may stand between the comment and the declaration. A `*` at the start of a line, and the space after it, are not part of the comment's text.
+
+```java
+/**
+ * Takes money out of the account.
+ *
+ * The balance never goes below zero; see {@link deposit}.
+ *
+ * @param cents how much, in cents
+ * @return the balance afterwards
+ * @throws InvalidStateException when the balance is too low
+ * @example
+ * account.withdraw(200L);
+ */
+public long withdraw(long cents)
+```
+
+- **Description:** Markdown, up to the first block tag. Its first sentence (up to a `.` followed by a space) is the summary that lists show.
+- **Block tags** start a line:
+
+| Tag | Means |
+|---|---|
+| `@param name text` | A parameter. `@param <T> text` documents a type parameter. |
+| `@return text` | What a function or method returns. |
+| `@throws Type text` | An exception it throws, and when. |
+| `@see reference` | A related declaration or link. |
+| `@since version` | When it was added. |
+| `@deprecated text` | That it should not be used, and what to use instead. (The `@Deprecated` annotation, §22, is what makes uses warn.) |
+| `@example` | Code, on the lines after the tag, up to the next tag. |
+
+- **Inline tags:** `{@link Name}` links to a declaration (`{@link Account.withdraw}` to a member), and `{@code text}` is code.
+- The parameter's name after `@param` and the type after `@throws` are on the tag's own line. Lines in a fenced code block (```` ``` ````), and lines in an example that do not start a LynxDoc tag, are never tags, so examples can contain annotations.
+- The compiler warns (E0151) about a tag it does not know, a `@param` naming no parameter or documenting one twice, and `@return` on something that returns nothing. `lynxc doc` writes HTML documentation from these comments, and the language server shows them.
+
 ### 3.3 Identifiers
 
 An identifier starts with an ASCII letter or `_`, followed by ASCII letters, digits, or `_`. Identifiers are case-sensitive.

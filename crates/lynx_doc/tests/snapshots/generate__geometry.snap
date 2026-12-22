@@ -1,0 +1,172 @@
+---
+source: crates/lynx_doc/tests/generate.rs
+expression: geometry
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>shapes/geometry - Shapes</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><a class="project" href="index.html">Shapes</a><span class="what">API reference</span></header>
+<div class="layout">
+<nav class="side">
+<h2>Modules</h2>
+<ul>
+<li><a href="shapes.geometry.html" aria-current="page"><code>shapes/geometry</code></a></li>
+</ul>
+<h2>On this page</h2>
+<ul>
+<li class="group">Classes</li>
+<li><a href="#Circle"><code>Circle</code></a></li>
+<li class="group">Interfaces</li>
+<li><a href="#Shape"><code>Shape</code></a></li>
+<li class="group">Structs</li>
+<li><a href="#Point"><code>Point</code></a></li>
+<li class="group">Enums</li>
+<li><a href="#Direction"><code>Direction</code></a></li>
+<li class="group">Functions</li>
+<li><a href="#distance"><code>distance</code></a></li>
+<li><a href="#snap"><code>snap</code></a></li>
+<li class="group">Variables</li>
+<li><a href="#ORIGIN"><code>ORIGIN</code></a></li>
+</ul>
+</nav>
+<main>
+<p class="eyebrow">Module</p>
+<h1>shapes/geometry</h1>
+<h2 id="class-section">Classes</h2>
+<section class="decl" id="Circle">
+<h3><a href="#Circle">Circle</a><span class="kind">class</span></h3>
+<pre><code><span class="kw">export</span> <span class="kw">class</span> <span class="ty">Circle</span> <span class="kw">implements</span> <a href="shapes.geometry.html#Shape" class="ty">Shape</a></code></pre>
+<div class="description"><p>A circle around a center point.</p>
+<pre><code><a href="shapes.geometry.html#Circle" class="ty">Circle</a> unit = <span class="kw">new</span> <a href="shapes.geometry.html#Circle" class="ty">Circle</a>(<a href="shapes.geometry.html#Point" class="ty">Point</a> { x: <span class="num">0</span>, y: <span class="num">0</span> }, <span class="num">1.0</span>);
+println(unit.area());</code></pre></div>
+<dl class="tags">
+<dt>See</dt><dd><a href="shapes.geometry.html#Shape"><code>Shape</code></a></dd>
+</dl>
+<div class="members">
+<section class="member" id="Circle.center">
+<pre class="sig"><code><span class="kw">public</span> <a href="shapes.geometry.html#Point" class="ty">Point</a> center</code></pre>
+<div class="description"><p>The center.</p></div>
+</section>
+<section class="member" id="Circle.radius">
+<pre class="sig"><code><span class="kw">public</span> <span class="ty">double</span> radius</code></pre>
+<div class="description"><p>The radius; never negative.</p></div>
+</section>
+<section class="member" id="Circle.Circle">
+<pre class="sig"><code><span class="kw">public</span> <a href="shapes.geometry.html#Circle" class="ty">Circle</a>(<a href="shapes.geometry.html#Point" class="ty">Point</a> center, <span class="ty">double</span> radius)</code></pre>
+<div class="description"><p>Makes a circle.</p></div>
+<dl class="tags">
+<dt>Parameters</dt><dd><ul class="params"><li><code>center</code>its center</li><li><code>radius</code>its radius</li></ul></dd>
+<dt>Throws</dt><dd><ul class="params"><li><code>InvalidStateException</code> when the radius is negative</li></ul></dd>
+</dl>
+</section>
+<section class="member" id="Circle.area">
+<pre class="sig"><code><span class="ann">@</span><span class="ann">Override</span>
+<span class="kw">public</span> <span class="ty">double</span> area()</code></pre>
+<div class="description"><p>The area: pi times the radius squared.</p></div>
+</section>
+</div>
+</section>
+<h2 id="interface-section">Interfaces</h2>
+<section class="decl" id="Shape">
+<h3><a href="#Shape">Shape</a><span class="kind">interface</span></h3>
+<pre><code><span class="kw">export</span> <span class="kw">interface</span> <span class="ty">Shape</span></code></pre>
+<div class="description"><p>Something with an area.</p></div>
+<div class="members">
+<section class="member" id="Shape.area">
+<pre class="sig"><code><span class="ty">double</span> area()</code></pre>
+<div class="description"><p>The area, in square units.</p></div>
+<dl class="tags">
+<dt>Returns</dt><dd>the area, never negative</dd>
+</dl>
+</section>
+</div>
+</section>
+<h2 id="struct-section">Structs</h2>
+<section class="decl" id="Point">
+<h3><a href="#Point">Point</a><span class="kind">struct</span></h3>
+<pre><code><span class="kw">export</span> <span class="kw">struct</span> <span class="ty">Point</span></code></pre>
+<div class="description"><p>A point on a plane, in whole units.</p>
+<p>Points are values: assigning one copies it. Use <a href="shapes.geometry.html#distance"><code>distance</code></a> to measure how far
+apart two points are.</p></div>
+<dl class="tags">
+<dt>Since</dt><dd>0.1</dd>
+</dl>
+<div class="members">
+<section class="member" id="Point.x">
+<pre class="sig"><code><span class="kw">public</span> <span class="ty">integer</span> x</code></pre>
+<div class="description"><p>How far right of the origin.</p></div>
+</section>
+<section class="member" id="Point.y">
+<pre class="sig"><code><span class="kw">public</span> <span class="ty">integer</span> y</code></pre>
+<div class="description"><p>How far up from the origin.</p></div>
+</section>
+<section class="member" id="Point.moved">
+<pre class="sig"><code><span class="kw">public</span> <a href="shapes.geometry.html#Point" class="ty">Point</a> moved(<span class="ty">integer</span> dx, <span class="ty">integer</span> dy)</code></pre>
+<div class="description"><p>This point moved by an offset.</p></div>
+<dl class="tags">
+<dt>Parameters</dt><dd><ul class="params"><li><code>dx</code>how far to move right</li><li><code>dy</code>how far to move up</li></ul></dd>
+<dt>Returns</dt><dd>the moved point; this one is unchanged</dd>
+</dl>
+</section>
+</div>
+</section>
+<h2 id="enum-section">Enums</h2>
+<section class="decl" id="Direction">
+<h3><a href="#Direction">Direction</a><span class="kind">enum</span></h3>
+<pre><code><span class="kw">export</span> <span class="kw">enum</span> <span class="ty">Direction</span></code></pre>
+<div class="description"><p>Compass directions, in clockwise order.</p></div>
+<div class="members">
+<section class="member" id="Direction.NORTH">
+<pre class="sig"><code>NORTH</code></pre>
+<div class="description"><p>Up.</p></div>
+</section>
+<section class="member" id="Direction.EAST">
+<pre class="sig"><code>EAST</code></pre>
+<div class="description"><p>Right.</p></div>
+</section>
+<section class="member" id="Direction.SOUTH">
+<pre class="sig"><code>SOUTH</code></pre>
+</section>
+<section class="member" id="Direction.WEST">
+<pre class="sig"><code>WEST</code></pre>
+</section>
+</div>
+</section>
+<h2 id="function-section">Functions</h2>
+<section class="decl" id="distance">
+<h3><a href="#distance">distance</a><span class="kind">function</span></h3>
+<pre><code><span class="kw">export</span> <span class="ty">integer</span> distance(<a href="shapes.geometry.html#Point" class="ty">Point</a> a, <a href="shapes.geometry.html#Point" class="ty">Point</a> b)</code></pre>
+<div class="description"><p>The squared distance between two points, which avoids a square root.</p></div>
+<dl class="tags">
+<dt>Parameters</dt><dd><ul class="params"><li><code>a</code>one point</li><li><code>b</code>the other point</li></ul></dd>
+<dt>Returns</dt><dd>the squared distance; <code>0</code> when the points are equal</dd>
+</dl>
+<pre><code><span class="ty">integer</span> d = <a href="shapes.geometry.html#distance">distance</a>(<a href="shapes.geometry.html#Point" class="ty">Point</a> { x: <span class="num">0</span>, y: <span class="num">0</span> }, <a href="shapes.geometry.html#Point" class="ty">Point</a> { x: <span class="num">3</span>, y: <span class="num">4</span> }); <span class="com">// 25</span></code></pre>
+</section>
+<section class="decl" id="snap">
+<h3><a href="#snap">snap</a><span class="kind">function</span></h3>
+<pre><code><span class="kw">export</span> <span class="ty">integer</span> snap(<span class="ty">integer</span> value, <span class="ty">integer</span> step)</code></pre>
+<div class="notice"><strong>Deprecated.</strong> Use <a href="shapes.geometry.html#distance"><code>distance</code></a> for measuring instead; snapping loses precision.</div>
+<div class="description"><p>Rounds a number down to a grid.</p></div>
+<dl class="tags">
+<dt>Parameters</dt><dd><ul class="params"><li><code>value</code>the number</li><li><code>step</code>the grid's spacing</li></ul></dd>
+<dt>Returns</dt><dd>the largest multiple of <code>step</code> that is not above <code>value</code></dd>
+</dl>
+</section>
+<h2 id="variable-section">Variables</h2>
+<section class="decl" id="ORIGIN">
+<h3><a href="#ORIGIN">ORIGIN</a><span class="kind">variable</span></h3>
+<pre><code><span class="kw">export</span> <span class="kw">final</span> <a href="shapes.geometry.html#Point" class="ty">Point</a> ORIGIN = <a href="shapes.geometry.html#Point" class="ty">Point</a> { x: <span class="num">0</span>, y: <span class="num">0</span> }</code></pre>
+<div class="description"><p>The origin, where both coordinates are zero.</p></div>
+</section>
+<footer>Generated by <code>lynxc doc</code> test.</footer>
+</main>
+</div>
+</body>
+</html>

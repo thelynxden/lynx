@@ -38,7 +38,7 @@ class lambda#1<string> extends Object { value: str } vtable [Object.toString, Ob
 class Box<long> extends Object { value: i64 } vtable [Box.toString<long>, Object.hashCode, Object.equals, Box.get<long>, Box.set<long>]
 class Box<boolean> extends Object { value: bool } vtable [Box.toString<boolean>, Object.hashCode, Object.equals, Box.get<boolean>, Box.set<boolean>]
 
-fn Object.toString(%0: object) -> str [lx_6Object_toString__]
+fn Object.toString(%0: object) -> str [lxm0_6Object_toString__]
   %1: str
 bb0:
   %1 = object.to_string %0
@@ -46,7 +46,7 @@ bb0:
 bb1:
   unreachable
 
-fn Object.hashCode(%0: object) -> i32 [lx_6Object_hashCode__]
+fn Object.hashCode(%0: object) -> i32 [lxm0_6Object_hashCode__]
   %1: i32
 bb0:
   %1 = object.hash %0
@@ -54,7 +54,7 @@ bb0:
 bb1:
   unreachable
 
-fn Object.equals(%0: object, %1: object) -> bool [lx_6Object_equals__NC6Object]
+fn Object.equals(%0: object, %1: object) -> bool [lxm0_6Object_equals__NC6Object]
   %2: bool
 bb0:
   %2 = eq %0, %1
@@ -62,7 +62,7 @@ bb0:
 bb1:
   unreachable
 
-fn Object.new(%0: object) -> void [lx_6Object_new__]
+fn Object.new(%0: object) -> void [lxm0_6Object_new__]
 bb0:
   return
 

@@ -187,6 +187,24 @@ enum Command {
         #[arg(long)]
         dump_types: bool,
     },
+    /// Write HTML documentation of a program's modules from their LynxDoc comments
+    #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan"]))]
+    Doc {
+        /// The `.lynx` file with `main` (its directory's modules are documented)
+        file: Option<PathBuf>,
+        /// A build plan written by Den, for its entry file and packages
+        #[arg(long)]
+        plan: Option<PathBuf>,
+        /// Where to write the pages (default: `build/doc` next to the entry file)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// Document what is not exported, and private members, too
+        #[arg(long)]
+        private: bool,
+        /// The project's name, at the top of every page (default: the entry's directory)
+        #[arg(long)]
+        title: Option<String>,
+    },
     /// Format Lynx files in the house style, keeping their comments
     Fmt {
         /// Files, or directories to format every `.lynx` file in (default: the current
@@ -388,6 +406,16 @@ fn run(command: Command) -> ExitCode {
         }
         Command::Lex { file } => lex(&file),
         Command::Fmt { paths, check } => fmt(paths, check),
+        Command::Doc {
+            file,
+            plan,
+            output,
+            private,
+            title,
+        } => match input(file, plan) {
+            Ok((entry, packages, _)) => doc(&entry, &packages, output, private, title),
+            Err(code) => code,
+        },
         Command::Parse { file, dump_ast } => parse(&file, dump_ast),
         Command::ListTests { file, plan } => match input(file, plan) {
             Ok((entry, packages, _)) => list_tests(&entry, &packages),
@@ -438,6 +466,79 @@ fn load(path: &Path, format: MessageFormat) -> Result<(SourceMap, FileId), ExitC
         Err(diagnostic) => {
             report(&[*diagnostic], &sources, format);
             Err(ExitCode::from(1))
+        }
+    }
+}
+
+/// `lynxc doc`: the HTML documentation of the program's own modules (not its packages or
+/// the standard library). Documentation warnings are printed; syntax errors stop it.
+fn doc(
+    entry: &Path,
+    packages: &Packages,
+    output: Option<PathBuf>,
+    private: bool,
+    title: Option<String>,
+) -> ExitCode {
+    let entry = match std::path::absolute(entry) {
+        Ok(entry) => entry,
+        Err(error) => {
+            error!("cannot find {}: {error}", entry.display());
+            return ExitCode::from(1);
+        }
+    };
+    let loaded = match lynx_driver::load_program(&entry, packages) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            error!("cannot read {}: {error}", entry.display());
+            return ExitCode::from(1);
+        }
+    };
+    let sources = &loaded.sources;
+    if loaded.parsed.has_errors() {
+        report(&loaded.parsed.diagnostics, sources, MessageFormat::Human);
+        error!(
+            "{} has syntax errors, so it is not documented",
+            entry.display()
+        );
+        return ExitCode::from(1);
+    }
+    let module = &loaded.parsed.module;
+    let checked = lynx_sema::check_module(
+        module,
+        lynx_sema::Options {
+            require_main: false,
+        },
+    );
+    let warnings: Vec<Diagnostic> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == Some(lynx_diagnostics::codes::E0151))
+        .cloned()
+        .collect();
+    report(&warnings, sources, MessageFormat::Human);
+    let root = entry.parent().unwrap_or(Path::new(".")).to_path_buf();
+    let output = output.unwrap_or_else(|| root.join("build").join("doc"));
+    let title = title.unwrap_or_else(|| {
+        root.file_name().map_or("Lynx program".to_string(), |n| {
+            n.to_string_lossy().into_owned()
+        })
+    });
+    let options = lynx_doc::Options {
+        title,
+        private,
+        version: env!("CARGO_PKG_VERSION").to_string(),
+    };
+    match lynx_doc::generate(module, sources, &root, &output, &options) {
+        Ok(pages) => {
+            println!("Wrote {} pages to {}", pages.len(), pages[0].display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            error!(
+                "cannot write the documentation to {}: {error}",
+                output.display()
+            );
+            ExitCode::from(1)
         }
     }
 }

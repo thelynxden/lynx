@@ -1,0 +1,10 @@
+import { Point, Circle, distance } from "./shapes/geometry.lynx";
+
+/** Prints how far apart two points are. */
+void main()
+{
+    Point a = Point { x: 0, y: 0 };
+    Circle circle = new Circle(a, 2.0);
+    println(distance(a, Point { x: 3, y: 4 }));
+    println(circle.area());
+}

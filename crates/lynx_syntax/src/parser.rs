@@ -58,12 +58,16 @@ pub struct ProgramBuilder {
     diagnostics: Vec<Diagnostic>,
     links: std::collections::HashMap<(FileId, u32), FileId>,
     library: Vec<FileId>,
+    docs: std::collections::HashMap<Span, crate::doc::Doc>,
 }
 
 impl ProgramBuilder {
     /// Parses one file and returns its index among the units.
     pub fn add(&mut self, file: FileId, text: &str) -> usize {
         let lexed = lex(file, text);
+        for &span in &lexed.doc_comments {
+            self.docs.insert(span, crate::doc::parse(text, span));
+        }
         let mut parser = Parser::new(file, text, lexed);
         parser.ast = std::mem::take(&mut self.ast);
         let module = parser.module();
@@ -134,6 +138,7 @@ impl ProgramBuilder {
                 test_runner: None,
                 build_script: None,
                 links: self.links,
+                docs: self.docs,
             },
             diagnostics: self.diagnostics,
         }
@@ -634,6 +639,7 @@ impl<'a> Parser<'a> {
             test_runner: None,
             build_script: None,
             links: std::collections::HashMap::new(),
+            docs: std::collections::HashMap::new(),
         }
     }
 
@@ -716,6 +722,13 @@ impl<'a> Parser<'a> {
                 annotations.push(self.annotation());
             }
             self.leading = Some((doc, annotations));
+        }
+        // `/** ... */ export class ...`: the comment is before `export`, not the declaration.
+        if self.leading.is_none() && self.at_kw(K::Export) {
+            let doc = self.doc_comment();
+            if doc.is_some() {
+                self.leading = Some((doc, Vec::new()));
+            }
         }
         if !self.at_kw(K::Export) {
             let decl = self.declaration()?;
@@ -1145,9 +1158,11 @@ impl<'a> Parser<'a> {
         self.bump(); // enum
         let name = self.ident();
         let mut constants = Vec::new();
+        let mut constant_docs = Vec::new();
         let open = self.token().span;
         if self.expect(T::LBrace, "`{`") {
             while self.at(T::Ident) {
+                constant_docs.push(self.doc_comment());
                 constants.push(self.ident());
                 if !self.eat(T::Comma) {
                     break;
@@ -1159,6 +1174,7 @@ impl<'a> Parser<'a> {
             modifiers,
             name,
             constants,
+            constant_docs,
             span: self.span_from(start),
         }
     }

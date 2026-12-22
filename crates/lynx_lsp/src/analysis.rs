@@ -18,6 +18,8 @@ pub struct Analysis {
     /// The type checker's results; also after syntax errors, which the parser recovers from.
     pub checked: Option<Checked>,
     pub diagnostics: Vec<Diagnostic>,
+    /// The documentation comment of each declaration, by the span of its name.
+    docs: std::collections::HashMap<Span, Span>,
 }
 
 /// Checks `text`, the open file at `path`, with the modules it imports read from disk,
@@ -43,10 +45,48 @@ pub fn analyze(path: &Path, text: &str, packages: &lynx_driver::Packages) -> Ana
     Analysis {
         sources: loaded.sources,
         file: module.file,
+        docs: doc_spans(&module),
         module,
         checked,
         diagnostics,
     }
+}
+
+/// Each documented declaration's name span, with its comment's span.
+fn doc_spans(module: &Module) -> std::collections::HashMap<Span, Span> {
+    let mut out = std::collections::HashMap::new();
+    let mut add = |name: Span, doc: Option<Span>| {
+        if let Some(doc) = doc {
+            out.insert(name, doc);
+        }
+    };
+    for item in &module.items {
+        let Item::Decl { decl, .. } = item else {
+            continue;
+        };
+        match decl {
+            Decl::Function(f) => add(f.name.span, f.modifiers.doc),
+            Decl::Class(d) | Decl::Interface(d) | Decl::Struct(d) => {
+                add(d.name.span, d.modifiers.doc);
+                for member in &d.members {
+                    match member {
+                        Member::Field(f) => add(f.name.span, f.modifiers.doc),
+                        Member::Method(m) => add(m.name.span, m.modifiers.doc),
+                        Member::Constructor(c) => add(c.name.span, c.modifiers.doc),
+                    }
+                }
+            }
+            Decl::Enum(e) => {
+                add(e.name.span, e.modifiers.doc);
+                for (constant, doc) in e.constants.iter().zip(&e.constant_docs) {
+                    add(constant.span, *doc);
+                }
+            }
+            Decl::Annotation(a) => add(a.name.span, a.modifiers.doc),
+            Decl::Variable(v) => add(v.name.span, v.modifiers.doc),
+        }
+    }
+    out
 }
 
 /// A completion: what to insert, and what it is.
@@ -56,6 +96,16 @@ pub struct Completion {
     pub kind: CompletionKind,
     /// The type or signature, when known.
     pub detail: Option<String>,
+    /// Its documentation comment, as Markdown.
+    pub documentation: Option<String>,
+}
+
+/// What a hover shows: a declaration or type as Lynx code, and its documentation.
+pub struct HoverInfo {
+    pub span: Span,
+    pub code: String,
+    /// Markdown.
+    pub documentation: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -75,6 +125,13 @@ pub enum CompletionKind {
 impl Analysis {
     pub fn text(&self) -> &str {
         self.sources.file(self.file).text()
+    }
+
+    /// The documentation of the declaration whose name is at `name`, as Markdown.
+    pub fn documentation(&self, name: Span) -> Option<String> {
+        let doc = self.module.docs.get(self.docs.get(&name)?)?;
+        let markdown = doc.to_markdown();
+        (!markdown.is_empty()).then_some(markdown)
     }
 
     fn here(&self, span: Span, offset: u32) -> bool {
@@ -160,67 +217,76 @@ impl Analysis {
         }
     }
 
-    /// What to show for the name or expression at `offset`, as Lynx code.
-    pub fn hover(&self, offset: u32) -> Option<(Span, String)> {
+    /// What to show for the name or expression at `offset`: Lynx code, and the
+    /// documentation of the declaration it is or refers to.
+    pub fn hover(&self, offset: u32) -> Option<HoverInfo> {
         let checked = self.checked.as_ref()?;
         let types = &checked.types;
-        let mut best: Option<(Span, String)> = None;
-        let mut consider = |span: Span, text: String| {
+        // The span hovered, the code, and the name span of the declaration shown.
+        let mut best: Option<(Span, String, Option<Span>)> = None;
+        let mut consider = |span: Span, text: String, declared: Option<Span>| {
             if self.here(span, offset)
                 && best
                     .as_ref()
-                    .is_none_or(|(b, _)| span.end - span.start < b.end - b.start)
+                    .is_none_or(|(b, _, _)| span.end - span.start < b.end - b.start)
             {
-                best = Some((span, text));
+                best = Some((span, text, declared));
             }
         };
         // Declarations, by their names.
         for local in &checked.locals {
-            consider(
-                local.span,
-                format!("{} {}", types.display(local.ty), local.name),
-            );
+            let text = format!("{} {}", types.display(local.ty), local.name);
+            consider(local.span, text, None);
         }
         for global in &checked.globals {
-            consider(
-                global.span,
-                format!("{} {}", types.display(global.ty), global.name),
-            );
+            let text = format!("{} {}", types.display(global.ty), global.name);
+            consider(global.span, text, Some(global.span));
         }
         for (index, function) in checked.functions.iter().enumerate() {
             if !function.implicit {
-                consider(function.span, self.signature(checked, index));
+                let text = self.signature(checked, index);
+                consider(function.span, text, Some(function.span));
             }
         }
         for def in &checked.defs {
-            consider(def.span, self.describe_type(checked, def.ty));
+            consider(
+                def.span,
+                self.describe_type(checked, def.ty),
+                Some(def.span),
+            );
             for field in &def.fields {
-                consider(
-                    field.span,
-                    format!("{} {}", types.display(field.ty), field.name),
-                );
+                let text = format!("{} {}", types.display(field.ty), field.name);
+                consider(field.span, text, Some(field.span));
             }
         }
         for info in &checked.enums {
-            consider(info.span, format!("enum {}", info.name));
+            consider(info.span, format!("enum {}", info.name), Some(info.span));
         }
         // Uses of names: what they refer to.
         for (&expr, resolution) in &checked.resolutions {
             if let Some(text) = self.describe(checked, resolution) {
-                consider(self.name_span(expr), text);
+                let declared = self.resolution_span(checked, resolution);
+                consider(self.name_span(expr), text, declared);
             }
         }
         // Other expressions: their types.
         for (&expr, &ty) in &checked.expr_types {
-            consider(self.module.ast[expr].span, types.display(ty));
+            consider(self.module.ast[expr].span, types.display(ty), None);
         }
         for (&ty, &resolved) in &checked.resolved_types {
+            let text = self.describe_type(checked, resolved);
             consider(
                 self.module.ast[ty].span,
-                self.describe_type(checked, resolved),
+                text,
+                self.type_span(checked, resolved),
             );
         }
-        best
+        let (span, code, declared) = best?;
+        Some(HoverInfo {
+            span,
+            code,
+            documentation: declared.and_then(|name| self.documentation(name)),
+        })
     }
 
     /// What a resolved name is, as a declaration would say it.
@@ -321,11 +387,19 @@ impl Analysis {
         let name = &text[name_start..receiver_end as usize];
         let mut items = Vec::new();
         if let Some(info) = checked.enums.iter().find(|e| e.name == name) {
-            items.extend(info.constants.iter().map(|constant| Completion {
-                label: constant.clone(),
-                kind: CompletionKind::EnumMember,
-                detail: Some(info.name.clone()),
-            }));
+            items.extend(
+                info.constants
+                    .iter()
+                    .enumerate()
+                    .map(|(ordinal, constant)| Completion {
+                        label: constant.clone(),
+                        kind: CompletionKind::EnumMember,
+                        detail: Some(info.name.clone()),
+                        documentation: self
+                            .enum_constant_span(info.span, ordinal as u32)
+                            .and_then(|span| self.documentation(span)),
+                    }),
+            );
         }
         if let Some(def) = checked.defs.iter().find(|d| d.name == name) {
             for (field, &global) in &def.statics {
@@ -333,6 +407,7 @@ impl Analysis {
                     label: field.clone(),
                     kind: CompletionKind::Field,
                     detail: Some(checked.types.display(checked.globals[global.0 as usize].ty)),
+                    documentation: self.documentation(checked.globals[global.0 as usize].span),
                 });
             }
             for (method, overloads) in &def.methods {
@@ -344,6 +419,7 @@ impl Analysis {
                         label: method.clone(),
                         kind: CompletionKind::Method,
                         detail: Some(self.signature(checked, id.0 as usize)),
+                        documentation: self.documentation(checked.functions[id.0 as usize].span),
                     });
                 }
             }
@@ -360,6 +436,7 @@ impl Analysis {
                     label: name.to_string(),
                     kind: CompletionKind::Method,
                     detail: None,
+                    documentation: None,
                 })
                 .collect()
         };
@@ -382,6 +459,7 @@ impl Analysis {
                             label: field.name.clone(),
                             kind: CompletionKind::Field,
                             detail: Some(checked.types.display(field.ty)),
+                            documentation: self.documentation(field.span),
                         });
                     }
                     for (name, overloads) in &info.methods {
@@ -393,6 +471,8 @@ impl Analysis {
                                 label: name.clone(),
                                 kind: CompletionKind::Method,
                                 detail: Some(self.signature(checked, id.0 as usize)),
+                                documentation: self
+                                    .documentation(checked.functions[id.0 as usize].span),
                             });
                         }
                     }
@@ -412,6 +492,7 @@ impl Analysis {
                 label: keyword.as_str().to_string(),
                 kind: CompletionKind::Keyword,
                 detail: None,
+                documentation: None,
             })
             .collect();
         let Some(checked) = &self.checked else {
@@ -439,6 +520,7 @@ impl Analysis {
                         label: local.name.clone(),
                         kind: CompletionKind::Variable,
                         detail: Some(types.display(local.ty)),
+                        documentation: None,
                     });
                 }
             }
@@ -449,6 +531,7 @@ impl Analysis {
                     label: global.name.clone(),
                     kind: CompletionKind::Variable,
                     detail: Some(types.display(global.ty)),
+                    documentation: self.documentation(global.span),
                 });
             }
         }
@@ -461,6 +544,7 @@ impl Analysis {
                     label: function.name.clone(),
                     kind: CompletionKind::Function,
                     detail: Some(self.signature(checked, index)),
+                    documentation: self.documentation(function.span),
                 });
             }
         }
@@ -474,6 +558,7 @@ impl Analysis {
                         lynx_sema::DefKind::Interface => CompletionKind::Interface,
                     },
                     detail: None,
+                    documentation: None,
                 });
             }
         }
@@ -483,6 +568,7 @@ impl Analysis {
                     label: info.name.clone(),
                     kind: CompletionKind::Enum,
                     detail: None,
+                    documentation: None,
                 });
             }
         }
@@ -496,6 +582,7 @@ impl Analysis {
                             label: name.name.clone(),
                             kind: CompletionKind::Class,
                             detail: None,
+                            documentation: None,
                         });
                     }
                 }

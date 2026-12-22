@@ -6,6 +6,7 @@
 
 mod checker;
 pub mod consts;
+mod docs;
 pub mod types;
 
 use std::fmt::Write as _;

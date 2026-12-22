@@ -32,6 +32,7 @@ pub fn print_module(module: &Module, mode: PrintMode) -> String {
         flat: false,
         decided: Default::default(),
         forced: Default::default(),
+        signature_only: false,
     };
     printer.module(module);
     printer.out
@@ -53,9 +54,48 @@ pub fn format_module(module: &Module, text: &str, comments: &[Span]) -> String {
         flat: false,
         decided: Default::default(),
         forced: Default::default(),
+        signature_only: false,
     };
     printer.module(module);
     printer.out
+}
+
+/// A declaration's signature, as documentation shows it: modifiers, annotations, types,
+/// and parameters, without its body (a class without its members, an enum without its
+/// constants).
+pub fn print_signature(module: &Module, item: &Item) -> String {
+    let mut printer = signature_printer(module);
+    printer.item(item);
+    printer.out
+}
+
+/// A class member's signature, as documentation shows it.
+pub fn print_member_signature(module: &Module, member: &Member) -> String {
+    let mut printer = signature_printer(module);
+    match member {
+        Member::Field(field) => printer.var_decl(field, "", false),
+        Member::Method(method) => printer.function(method, ""),
+        Member::Constructor(constructor) => {
+            printer.modifiers(&constructor.modifiers, "");
+            printer.push(&constructor.name.name);
+            printer.params(&constructor.params);
+        }
+    }
+    printer.out
+}
+
+fn signature_printer(module: &Module) -> Printer<'_> {
+    Printer {
+        ast: &module.ast,
+        out: String::new(),
+        indent: 0,
+        mode: PrintMode::Source,
+        fmt: None,
+        flat: false,
+        decided: Default::default(),
+        forced: Default::default(),
+        signature_only: true,
+    }
 }
 
 /// What the formatter keeps from the source.
@@ -123,6 +163,8 @@ struct Printer<'a> {
     /// The members of those method chains that start a new line, and the operators of
     /// those operator chains that start one when what follows does not fit.
     forced: std::collections::HashSet<ExprId>,
+    /// Declarations without bodies, members, or `;` (documentation).
+    signature_only: bool,
 }
 
 /// Formatting breaks lines that would be longer than this.
@@ -377,6 +419,7 @@ impl Printer<'_> {
             flat: true,
             decided: Default::default(),
             forced: Default::default(),
+            signature_only: false,
         };
         scratch.expr(id, LAMBDA);
         scratch.out.lines().next().unwrap_or("").chars().count()
@@ -672,6 +715,9 @@ impl Printer<'_> {
                 self.modifiers(&e.modifiers, prefix);
                 self.push("enum ");
                 self.push(&e.name.name);
+                if self.signature_only {
+                    return;
+                }
                 self.newline();
                 self.push("{");
                 self.indent += 1;
@@ -711,7 +757,7 @@ impl Printer<'_> {
                 self.newline();
                 self.push("}");
             }
-            Decl::Variable(v) => self.var_decl(v, prefix, true),
+            Decl::Variable(v) => self.var_decl(v, prefix, !self.signature_only),
         }
     }
 
@@ -760,6 +806,9 @@ impl Printer<'_> {
         self.push(&function.name.name);
         self.type_params(&function.type_params);
         self.params(&function.params);
+        if self.signature_only {
+            return;
+        }
         match &function.body {
             Some(body) => {
                 self.newline();
@@ -782,6 +831,9 @@ impl Printer<'_> {
         if !decl.implements.is_empty() {
             self.push(" implements ");
             self.type_list(&decl.implements);
+        }
+        if self.signature_only {
+            return;
         }
         self.newline();
         self.members(&decl.members, decl.span.end - 1);

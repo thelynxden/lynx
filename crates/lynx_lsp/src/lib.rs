@@ -252,13 +252,22 @@ impl Server {
         let at = params.text_document_position_params;
         let document = self.document(&at.text_document.uri)?;
         let offset = position::offset(&document.text, at.position);
-        let (span, text) = document.analysis.hover(offset)?;
+        let hover = document.analysis.hover(offset)?;
+        let mut value = format!("```lynx\n{}\n```", hover.code);
+        if let Some(documentation) = hover.documentation {
+            value.push_str("\n\n---\n\n");
+            value.push_str(&documentation);
+        }
         Some(Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::Markdown,
-                value: format!("```lynx\n{text}\n```"),
+                value,
             }),
-            range: Some(position::range(&document.text, span.start, span.end)),
+            range: Some(position::range(
+                &document.text,
+                hover.span.start,
+                hover.span.end,
+            )),
         })
     }
 
@@ -294,6 +303,12 @@ impl Server {
                         CompletionKind::Keyword => CompletionItemKind::KEYWORD,
                     }),
                     detail: completion.detail,
+                    documentation: completion.documentation.map(|value| {
+                        lsp_types::Documentation::MarkupContent(MarkupContent {
+                            kind: MarkupKind::Markdown,
+                            value,
+                        })
+                    }),
                     ..CompletionItem::default()
                 })
                 .collect(),

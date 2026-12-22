@@ -11,6 +11,7 @@ stdout 'remove +Remove a dependency'
 stdout 'update +Move registry dependencies'
 stdout 'publish +Publish this library'
 stdout 'metadata +Print the project''s entry module and packages as JSON'
+stdout 'doc +Write HTML documentation of the project'
 
 exec den --version
 stdout '^den version 0.1.0$'
