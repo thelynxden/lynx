@@ -1,4 +1,5 @@
-# Linux packages of the Lynx toolchain (docs/TASKS.md T21.5): .deb, .rpm, .apk, and Arch.
+# Linux packages of the Lynx toolchain (docs/TASKS.md T21.5): .deb, .rpm, and Arch. No .apk:
+# lynxc is built against glibc, and Alpine's gcompat lacks symbols it uses (mallinfo2).
 # Built by build.sh, which fills in VERSION, ARCH (amd64 or arm64), and STAGE, the
 # toolchain directory `cargo xtask dist` staged.
 name: lynx
@@ -16,6 +17,13 @@ description: |-
   manager and build tool, and the standard library.
 
 contents:
+  # Owned by the package, so removing it removes them too (rpm keeps unowned directories).
+  - dst: /usr/lib/lynx
+    type: dir
+  - dst: /usr/lib/lynx/bin
+    type: dir
+  - dst: /usr/lib/lynx/lib
+    type: dir
   - src: ${STAGE}/bin/lynxc
     dst: /usr/lib/lynx/bin/lynxc
     file_info:
@@ -46,13 +54,6 @@ overrides:
   rpm:
     depends:
       - gcc
-  apk:
-    # lynxc is built against glibc; gcompat runs it on musl.
-    depends:
-      - gcc
-      - musl-dev
-      - gcompat
-      - libstdc++
   archlinux:
     depends:
       - gcc

@@ -18,7 +18,7 @@ config="$(mktemp)"
 trap 'status=$?; rm -f "$config"; exit $status' EXIT
 sed -e "s|\${STAGE}|$STAGE|g" -e "s|\${VERSION}|$VERSION|g" -e "s|\${ARCH}|$ARCH|g" \
     "$(dirname "$0")/nfpm.yaml" >"$config"
-for packager in deb rpm apk archlinux; do
+for packager in deb rpm archlinux; do
     nfpm package --config "$config" --packager "$packager" --target "$out/"
 done
 ls "$out"

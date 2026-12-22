@@ -177,7 +177,6 @@ jobs:
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, kind: deb }
           - { os: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, kind: tar.gz }
           - { os: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, kind: rpm, image: "fedora:latest" }
-          - { os: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, kind: apk, image: "alpine:latest" }
           - { os: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, kind: archlinux, image: "archlinux:latest" }
     runs-on: ${{ matrix.os }}
     steps:
@@ -210,8 +209,6 @@ jobs:
             test ! -e "$prefix/lib/lynx" && test ! -e "$prefix/bin/lynxc" ;;
           rpm)
             in_container "dnf install -y /w/$(find dist -name 'lynx-*.rpm' | head -1) && $check && dnf remove -y lynx && $gone" ;;
-          apk)
-            in_container "apk add --no-cache --allow-untrusted /w/$(find dist -name 'lynx_*.apk' | head -1) && $check && apk del lynx && $gone" ;;
           archlinux)
             in_container "pacman -Sy --noconfirm && pacman -U --noconfirm /w/$(find dist -name 'lynx-*.pkg.tar.zst' | head -1) && $check && pacman -R --noconfirm lynx && $gone" ;;
           esac

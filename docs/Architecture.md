@@ -424,14 +424,14 @@ lynx-<version>-<target>/
 |---|---|---|---|---|
 | Windows (x64, ARM64) | `.exe` setup wizard | NSIS (`makensis`) | `%ProgramFiles%\Lynx` (all users) or `%LOCALAPPDATA%\Programs\Lynx` (current user) | Adding `bin` to the system or user `Path` |
 | macOS (Apple silicon, Intel) | `.pkg` | `pkgbuild` and `productbuild` | `/usr/local/lynx` | A file in `/etc/paths.d` |
-| Linux (x64, ARM64) | `.deb`, `.rpm`, `.apk`, Arch package | nFPM | `/usr/lib/lynx` | Symbolic links in `/usr/bin` |
+| Linux (x64, ARM64) | `.deb`, `.rpm`, Arch package | nFPM | `/usr/lib/lynx` | Symbolic links in `/usr/bin` |
 | Any | `.tar.gz` / `.zip` archive | The release script | Anywhere | The user |
 
 - Every installer registers an uninstaller: Windows "Apps & features", the package manager on Linux, and an uninstall script on macOS.
 - Generated programs need a system linker and C runtime. Until Lynx ships its own linker, installers check for one and explain what to install: Build Tools for Visual Studio on Windows, Xcode Command Line Tools on macOS, and `gcc` or `clang` on Linux (declared as a package dependency).
 - Releases are built by CI on each operating system, because macOS packages can only be built on macOS: `.github/workflows/release.yml`, on a `v*` tag. It smoke-tests every installer and package manager on clean runners before it publishes. Run by hand, it is a dry run.
 - Windows binaries and installers are signed with Authenticode. macOS packages are signed and notarized. Both happen when the signing secrets are configured; `LYNX_SIGN_COMMAND` is the hook for `cargo xtask dist` and the Windows installer.
-- Linux binaries are built on Ubuntu 22.04, so the packages need glibc 2.35 or newer. The `.apk` runs the glibc build through `gcompat`.
+- Linux binaries are built on Ubuntu 22.04, so the packages need glibc 2.35 or newer. There is no Alpine `.apk` yet: Alpine needs a musl build of `lynxc` (its `gcompat` lacks glibc symbols that LLVM uses, such as `mallinfo2`).
 - Package managers: `installers/packages/manifests.sh` writes a Homebrew formula, a Scoop manifest, and winget manifests for a release. The release workflow pushes the first two to a tap and a bucket, and submits the winget manifests, when their tokens are configured.
 
 ## 11. Open architecture decisions
