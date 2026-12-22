@@ -1,0 +1,49 @@
+// Allocating and walking many short-lived binary trees, and one long-lived tree.
+class Node
+{
+    public Node? left;
+    public Node? right;
+
+    public Node(Node? left, Node? right)
+    {
+        this.left = left;
+        this.right = right;
+    }
+}
+
+Node make(integer depth)
+{
+    if (depth == 0)
+    {
+        return new Node(null, null);
+    }
+    return new Node(make(depth - 1), make(depth - 1));
+}
+
+integer check(Node node)
+{
+    Node? left = node.left;
+    Node? right = node.right;
+    if (left == null || right == null)
+    {
+        return 1;
+    }
+    return 1 + check(left) + check(right);
+}
+
+void main()
+{
+    integer maxDepth = 16;
+    long total = check(make(maxDepth + 1));
+    Node longLived = make(maxDepth);
+    for (integer depth = 4; depth <= maxDepth; depth += 2)
+    {
+        integer iterations = 1 << (maxDepth - depth + 4);
+        for (integer i = 0; i < iterations; i++)
+        {
+            total += check(make(depth));
+        }
+    }
+    total += check(longLived);
+    println(total);
+}

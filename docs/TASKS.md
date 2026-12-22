@@ -25,7 +25,7 @@ The complete work plan for the compiler (Rust), runtime (C), standard library (L
 | Example tests | `tests/examples/` | Same harness | Every file in `docs/examples` behaves as documented |
 | Fuzz tests | `fuzz/` | `cargo fuzz` (Linux CI, nightly) | The lexer and parser never panic or hang |
 | Differential tests | Run tests | Harness | The IR interpreter, C backend, and LLVM backend agree, in Debug and Release |
-| Benchmarks | `benches/` | `cargo xtask bench` | The LLVM backend's release builds are as fast as the C backend's |
+| Benchmarks | `tests/bench` | `cargo xtask bench` | The LLVM backend's release builds are as fast as the C backend's; `--compare` measures C, Rust, Go, and Java too |
 | Debugger check | Manual | lldb, gdb, or Visual Studio | Breakpoints on Lynx lines work (CODE.md §6.1) |
 | CLI tests | `den/internal/cli/testdata/script/*.txtar` | `testscript` | Den commands end to end |
 | Installer tests | CI release job | Shell / PowerShell | Install, use, and uninstall on clean machines |

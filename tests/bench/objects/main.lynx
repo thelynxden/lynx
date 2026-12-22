@@ -44,5 +44,5 @@ void main()
         Shape shape = i % 2 == 0 ? new Square(i % 10) : new Circle(i % 7);
         total += shape.area();
     }
-    println(total);
+    println(total as long);
 }

@@ -112,7 +112,7 @@ jobs:
       # `//~` annotations name lines.
       - name: Lynx formatting
         shell: bash
-        run: target/debug/lynxc fmt --check docs/examples stdlib tests/run tests/examples benches editors/vscode/sample
+        run: target/debug/lynxc fmt --check docs/examples stdlib tests/run tests/examples tests/bench editors/vscode/sample
       - name: Cross-compile
         shell: bash
         run: |
@@ -132,9 +132,34 @@ jobs:
             $lynxc build --backend llvm --release --target $target -o "hello-$target" $hello
             file hello-$target*
           done
+      # T23.1: the suite against C, Rust, Go, and Java, tracked per commit: the timings
+      # are this job's summary and an artifact named after the commit.
+      - uses: actions/setup-go@v5
+        if: runner.os == 'Linux'
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-java@v4
+        if: runner.os == 'Linux'
+        with:
+          distribution: temurin
+          java-version: 21
       - name: Benchmarks
         if: runner.os == 'Linux'
-        run: cargo xtask bench
+        shell: bash
+        run: |
+          cargo xtask bench --compare --json bench.json | tee bench.txt
+          {
+            echo "### Benchmarks (ms, fastest of 7 runs)"
+            echo '```'
+            grep -A100 '^benchmark' bench.txt | grep -v '^wrote'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: bench-${{ github.sha }}
+          path: bench.json
 
   den:
     name: Den (${{ matrix.os }})

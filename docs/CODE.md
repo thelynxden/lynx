@@ -247,7 +247,7 @@ lynx/
 | `cargo xtask test-all` | Rust tests, Den tests, then the example programs end to end |
 | `cargo xtask dist` | Release build of `lynxc` and Den, staged into `dist/lynx-<version>-<target>/`, checked, and archived (run it in a Visual Studio developer shell on Windows, for the C++ runtime DLLs) |
 | `cargo run -p lynxc -- run file.lynx` | Compile and run a program (`--release` for release mode; `--backend c`, `llvm`, or `interp`) |
-| `cargo xtask bench` | Release builds of `benches/` with the C and LLVM backends: same output, LLVM at most 25% slower |
+| `cargo xtask bench` | Release builds of `tests/bench` with the C and LLVM backends: same output, LLVM at most 25% slower. `--compare` adds the C, Rust, Go, and Java versions; `--json PATH` writes the timings |
 
 ### 6.1 Backends
 
