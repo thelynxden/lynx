@@ -17,16 +17,24 @@ native string lynx_net_data(long op);
 native long lynx_net_finish(long op);
 native void lynx_net_close(long socket);
 
-/// A network operation failed: an address that cannot be found, a refused connection, a
-/// closed socket, ...
+/**
+ * A network operation that failed, such as an address that cannot be found, a refused
+ * connection, or a closed socket.
+ */
 export class NetworkException extends Exception
 {
+    /**
+     * Creates the exception.
+     *
+     * @param message what went wrong
+     */
     public NetworkException(string message)
     {
         super(message);
     }
 }
 
+/** Throws a {@link NetworkException} when the last runtime call failed. */
 void check()
 {
     if (lynx_status() != 0)
@@ -35,7 +43,7 @@ void check()
     }
 }
 
-/// Waits for a started operation and returns its result.
+/** Waits for a started operation and returns its result. */
 async Task<long> finished(long op)
 {
     check();
@@ -45,7 +53,13 @@ async Task<long> finished(long op)
     return result;
 }
 
-/// Accepts TCP connections on a port.
+/**
+ * A socket that accepts TCP connections on a port.
+ *
+ * @example
+ * TcpListener listener = TcpListener.listen("127.0.0.1", 0);
+ * TcpStream client = await listener.accept();
+ */
 export class TcpListener implements Closeable
 {
     private long socket;
@@ -55,8 +69,14 @@ export class TcpListener implements Closeable
         this.socket = socket;
     }
 
-    /// Listens on `host` (an address such as `127.0.0.1`, or `""` for every address) and
-    /// `port`; port 0 picks a free one, which `port()` gives.
+    /**
+     * Starts listening for connections.
+     *
+     * @param host the address to listen on, such as `127.0.0.1`, or `""` for every address
+     * @param port the port; 0 picks a free one, which {@link TcpListener.port} gives
+     * @return the listener
+     * @throws NetworkException when the address cannot be found or the port cannot be used
+     */
     public static TcpListener listen(string host, integer port)
     {
         long socket = lynx_net_listen(host, port);
@@ -64,18 +84,30 @@ export class TcpListener implements Closeable
         return new TcpListener(socket);
     }
 
+    /**
+     * Returns the port the listener is on.
+     *
+     * @return the port, also when {@link TcpListener.listen} picked it
+     */
     public integer port()
     {
         return lynx_net_port(socket);
     }
 
-    /// The next connection.
+    /**
+     * Waits for the next connection.
+     *
+     * @return the connection
+     * @throws NetworkException when accepting fails, for example because the listener is
+     * closed
+     */
     public async Task<TcpStream> accept()
     {
         long accepted = await finished(lynx_net_accept(socket));
         return new TcpStream(accepted);
     }
 
+    /** Stops listening and frees the socket. */
     @Override
     public void close()
     {
@@ -83,23 +115,48 @@ export class TcpListener implements Closeable
     }
 }
 
-/// A TCP connection.
+/**
+ * A TCP connection.
+ *
+ * Data is read and written as strings of bytes; a read can end inside a character that the
+ * next read completes.
+ */
 export class TcpStream implements Closeable
 {
     private long socket;
 
+    /**
+     * Wraps a connected socket. Use {@link TcpStream.connect} or {@link TcpListener.accept}
+     * to get a connection.
+     *
+     * @param socket the runtime's socket handle
+     */
     public TcpStream(long socket)
     {
         this.socket = socket;
     }
 
+    /**
+     * Connects to a server.
+     *
+     * @param host the server's name or address
+     * @param port the server's port
+     * @return the connection
+     * @throws NetworkException when the host cannot be found or the connection fails
+     */
     public static async Task<TcpStream> connect(string host, integer port)
     {
         long socket = await finished(lynx_net_connect(host, port));
         return new TcpStream(socket);
     }
 
-    /// Up to `max` bytes, as soon as some arrive; `""` when the other side has closed.
+    /**
+     * Reads up to `max` bytes, as soon as some arrive.
+     *
+     * @param max the most bytes to read
+     * @return the bytes read; `""` when the other side has closed the connection
+     * @throws NetworkException when reading fails
+     */
     public async Task<string> read(integer max)
     {
         long op = lynx_net_receive(socket, max);
@@ -111,7 +168,12 @@ export class TcpStream implements Closeable
         return data;
     }
 
-    /// Everything until the other side closes.
+    /**
+     * Reads everything until the other side closes the connection.
+     *
+     * @return all the bytes read
+     * @throws NetworkException when reading fails
+     */
     public async Task<string> readAll()
     {
         string all = "";
@@ -126,12 +188,19 @@ export class TcpStream implements Closeable
         }
     }
 
-    /// Sends all of `data`.
+    /**
+     * Sends all of `data`.
+     *
+     * @param data the bytes to send
+     * @return a task that finishes once the data is sent
+     * @throws NetworkException when sending fails
+     */
     public async Task<void> write(string data)
     {
         await finished(lynx_net_send(socket, data));
     }
 
+    /** Closes the connection. */
     @Override
     public void close()
     {

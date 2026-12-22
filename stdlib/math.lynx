@@ -16,149 +16,345 @@ native double lynx_math_floor(double x);
 native double lynx_math_ceil(double x);
 native double lynx_math_round(double x);
 
+/**
+ * Mathematical constants and functions, as static members.
+ *
+ * Angles are in radians. The functions on `double` follow the platform's C math library,
+ * so an argument outside a function's domain, such as `sqrt(-1.0)`, gives NaN.
+ *
+ * @example
+ * double hypotenuse = Math.sqrt(Math.pow(3.0, 2.0) + Math.pow(4.0, 2.0)); // 5.0
+ */
 export class Math
 {
+    /** The ratio of a circle's circumference to its diameter, π. */
     public static final double PI = 3.141592653589793;
+    /** The base of the natural logarithm, e. */
     public static final double E = 2.718281828459045;
 
+    /**
+     * Returns the absolute value of an integer.
+     *
+     * @param x the number
+     * @return `x` without its sign
+     * @throws OverflowException when `x` is the smallest `integer`, in Debug builds
+     */
     public static integer abs(integer x)
     {
         return x < 0 ? -x : x;
     }
 
+    /**
+     * Returns the absolute value of a long.
+     *
+     * @param x the number
+     * @return `x` without its sign
+     * @throws OverflowException when `x` is the smallest `long`, in Debug builds
+     */
     public static long abs(long x)
     {
         return x < 0 ? -x : x;
     }
 
+    /**
+     * Returns the absolute value of a double.
+     *
+     * `-0.0` gives `0.0`, and NaN gives NaN.
+     *
+     * @param x the number
+     * @return `x` without its sign
+     */
     public static double abs(double x)
     {
         return x < 0.0 || (x == 0.0 && 1.0 / x < 0.0) ? -x : x;
     }
 
+    /**
+     * Returns the smaller of two integers.
+     *
+     * @param a the first number
+     * @param b the second number
+     * @return `a` or `b`, whichever is smaller
+     */
     public static integer min(integer a, integer b)
     {
         return a <= b ? a : b;
     }
 
+    /**
+     * Returns the smaller of two longs.
+     *
+     * @param a the first number
+     * @param b the second number
+     * @return `a` or `b`, whichever is smaller
+     */
     public static long min(long a, long b)
     {
         return a <= b ? a : b;
     }
 
+    /**
+     * Returns the smaller of two doubles.
+     *
+     * @param a the first number
+     * @param b the second number
+     * @return `a` when it is less than or equal to `b`, otherwise `b`
+     */
     public static double min(double a, double b)
     {
         return a <= b ? a : b;
     }
 
+    /**
+     * Returns the larger of two integers.
+     *
+     * @param a the first number
+     * @param b the second number
+     * @return `a` or `b`, whichever is larger
+     */
     public static integer max(integer a, integer b)
     {
         return a >= b ? a : b;
     }
 
+    /**
+     * Returns the larger of two longs.
+     *
+     * @param a the first number
+     * @param b the second number
+     * @return `a` or `b`, whichever is larger
+     */
     public static long max(long a, long b)
     {
         return a >= b ? a : b;
     }
 
+    /**
+     * Returns the larger of two doubles.
+     *
+     * @param a the first number
+     * @param b the second number
+     * @return `a` when it is greater than or equal to `b`, otherwise `b`
+     */
     public static double max(double a, double b)
     {
         return a >= b ? a : b;
     }
 
-    // `x`, or the nearer limit when it is outside `low..high`.
+    /**
+     * Limits an integer to a range.
+     *
+     * @param x the number
+     * @param low the smallest result
+     * @param high the largest result
+     * @return `x`, or the nearer limit when it is outside `low..high`
+     */
     public static integer clamp(integer x, integer low, integer high)
     {
         return x < low ? low : (x > high ? high : x);
     }
 
+    /**
+     * Limits a double to a range.
+     *
+     * @param x the number
+     * @param low the smallest result
+     * @param high the largest result
+     * @return `x`, or the nearer limit when it is outside `low..high`
+     */
     public static double clamp(double x, double low, double high)
     {
         return x < low ? low : (x > high ? high : x);
     }
 
+    /**
+     * Returns the square root of a number.
+     *
+     * @param x the number
+     * @return the square root of `x`; NaN when `x` is negative
+     */
     public static double sqrt(double x)
     {
         return lynx_math_sqrt(x);
     }
 
+    /**
+     * Raises a number to a power.
+     *
+     * @param x the base
+     * @param y the exponent
+     * @return `x` to the power `y`
+     */
     public static double pow(double x, double y)
     {
         return lynx_math_pow(x, y);
     }
 
+    /**
+     * Returns the sine of an angle.
+     *
+     * @param x the angle, in radians
+     * @return the sine of `x`
+     */
     public static double sin(double x)
     {
         return lynx_math_sin(x);
     }
 
+    /**
+     * Returns the cosine of an angle.
+     *
+     * @param x the angle, in radians
+     * @return the cosine of `x`
+     */
     public static double cos(double x)
     {
         return lynx_math_cos(x);
     }
 
+    /**
+     * Returns the tangent of an angle.
+     *
+     * @param x the angle, in radians
+     * @return the tangent of `x`
+     */
     public static double tan(double x)
     {
         return lynx_math_tan(x);
     }
 
+    /**
+     * Returns the arc sine of a number.
+     *
+     * @param x the sine, from -1 to 1
+     * @return the angle in radians, from -π/2 to π/2; NaN when `x` is outside -1 to 1
+     */
     public static double asin(double x)
     {
         return lynx_math_asin(x);
     }
 
+    /**
+     * Returns the arc cosine of a number.
+     *
+     * @param x the cosine, from -1 to 1
+     * @return the angle in radians, from 0 to π; NaN when `x` is outside -1 to 1
+     */
     public static double acos(double x)
     {
         return lynx_math_acos(x);
     }
 
+    /**
+     * Returns the arc tangent of a number.
+     *
+     * @param x the tangent
+     * @return the angle in radians, from -π/2 to π/2
+     */
     public static double atan(double x)
     {
         return lynx_math_atan(x);
     }
 
+    /**
+     * Returns the angle of the point (`x`, `y`) from the positive x axis.
+     *
+     * Unlike `atan(y / x)`, it uses the signs of both arguments to find the quadrant.
+     *
+     * @param y the y coordinate
+     * @param x the x coordinate
+     * @return the angle in radians, from -π to π
+     */
     public static double atan2(double y, double x)
     {
         return lynx_math_atan2(y, x);
     }
 
+    /**
+     * Raises e to a power.
+     *
+     * @param x the exponent
+     * @return e to the power `x`
+     */
     public static double exp(double x)
     {
         return lynx_math_exp(x);
     }
 
-    // The natural logarithm.
+    /**
+     * Returns the natural logarithm of a number.
+     *
+     * @param x the number
+     * @return the logarithm of `x` to base e; NaN when `x` is negative
+     */
     public static double log(double x)
     {
         return lynx_math_log(x);
     }
 
+    /**
+     * Returns the base 10 logarithm of a number.
+     *
+     * @param x the number
+     * @return the logarithm of `x` to base 10; NaN when `x` is negative
+     */
     public static double log10(double x)
     {
         return lynx_math_log10(x);
     }
 
+    /**
+     * Rounds a number down.
+     *
+     * @param x the number
+     * @return the largest whole number not greater than `x`
+     */
     public static double floor(double x)
     {
         return lynx_math_floor(x);
     }
 
+    /**
+     * Rounds a number up.
+     *
+     * @param x the number
+     * @return the smallest whole number not less than `x`
+     */
     public static double ceil(double x)
     {
         return lynx_math_ceil(x);
     }
 
-    // The nearest whole number, halves away from zero: `round(2.5)` is 3.0.
+    /**
+     * Rounds a number to the nearest whole number.
+     *
+     * Halves round away from zero: `round(2.5)` is `3.0` and `round(-2.5)` is `-3.0`.
+     *
+     * @param x the number
+     * @return the whole number nearest to `x`
+     */
     public static double round(double x)
     {
         return lynx_math_round(x);
     }
 
+    /**
+     * Checks whether a number is NaN, "not a number".
+     *
+     * @param x the number
+     * @return `true` when `x` is NaN
+     */
     public static boolean isNaN(double x)
     {
         return x != x;
     }
 
+    /**
+     * Checks whether a number is positive or negative infinity.
+     *
+     * @param x the number
+     * @return `true` when `x` is infinite
+     */
     public static boolean isInfinite(double x)
     {
         return x == 1.0 / 0.0 || x == -1.0 / 0.0;

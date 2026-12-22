@@ -8,16 +8,26 @@ import { split, tryParseInteger } from "lynx:strings";
 
 export { NetworkException } from "lynx:networking";
 
-/// A request a server received.
+/** A request that an {@link HttpServer} received. */
 export class HttpRequest
 {
+    /** The request's method, such as `GET` or `POST`, as the client sent it. */
     public string method;
-    /// The path and query, such as `/items?page=2`.
+    /** The path and query, such as `/items?page=2`. */
     public string path;
-    /// Header values by lowercase name.
+    /** The header values, by lowercase name. */
     public Map<string, string> headers;
+    /** The request's body; `""` when it has none. */
     public string body;
 
+    /**
+     * Creates a request.
+     *
+     * @param method the method, such as `GET`
+     * @param path the path and query
+     * @param headers the header values, by lowercase name
+     * @param body the body
+     */
     public HttpRequest(string method, string path, Map<string, string> headers, string body)
     {
         this.method = method;
@@ -26,34 +36,62 @@ export class HttpRequest
         this.body = body;
     }
 
-    /// A header's value, or `""`; names are not case-sensitive.
+    /**
+     * Returns a header's value.
+     *
+     * @param name the header's name, in any case
+     * @return the value, or `""` when there is no such header
+     */
     public string header(string name)
     {
         return headers.getOrDefault(name.toLowerCase(), "");
     }
 }
 
-/// A response: what a server's handler returns, and what a client receives.
+/** A response: what a server's handler returns, and what a client receives. */
 export class HttpResponse
 {
+    /** The status code, such as 200 or 404. */
     public integer status;
-    /// Header values by lowercase name.
+    /** The header values, by lowercase name. */
     public Map<string, string> headers = new Map<string, string>();
+    /** The response's body. */
     public string body;
 
+    /**
+     * Creates a response without headers.
+     *
+     * A server adds `Content-Length` and `Connection` itself.
+     *
+     * @param status the status code
+     * @param body the body
+     */
     public HttpResponse(integer status, string body)
     {
         this.status = status;
         this.body = body;
     }
 
-    /// A header's value, or `""`; names are not case-sensitive.
+    /**
+     * Returns a header's value.
+     *
+     * @param name the header's name, in any case
+     * @return the value, or `""` when there is no such header
+     */
     public string header(string name)
     {
         return headers.getOrDefault(name.toLowerCase(), "");
     }
 
-    /// Sets a header, returning the response, for `new HttpResponse(200, "").with(...)`.
+    /**
+     * Sets a header.
+     *
+     * @param name the header's name, in any case
+     * @param value its value, which replaces any earlier one
+     * @return this response, so calls can be chained
+     * @example
+     * new HttpResponse(200, "{}").with("Content-Type", "application/json");
+     */
     public HttpResponse with(string name, string value)
     {
         headers.put(name.toLowerCase(), value);
@@ -61,20 +99,55 @@ export class HttpResponse
     }
 }
 
-/// HTTP requests from a client.
+/**
+ * Sends HTTP requests as a client.
+ *
+ * Each request uses its own connection, which closes after the response. Only `http` URLs
+ * work for now.
+ *
+ * @example
+ * HttpResponse response = await Http.get("http://localhost:8080/items");
+ * println(response.status);
+ */
 export class Http
 {
+    /**
+     * Sends a `GET` request.
+     *
+     * @param url the URL, such as `http://example.com/items`
+     * @return the response
+     * @throws NetworkException when the URL is not a valid `http` URL, the connection fails,
+     * or the response is malformed
+     */
     public static Task<HttpResponse> get(string url)
     {
         return send("GET", url, "");
     }
 
+    /**
+     * Sends a `POST` request.
+     *
+     * @param url the URL, such as `http://example.com/items`
+     * @param body the request's body
+     * @return the response
+     * @throws NetworkException when the URL is not a valid `http` URL, the connection fails,
+     * or the response is malformed
+     */
     public static Task<HttpResponse> post(string url, string body)
     {
         return send("POST", url, body);
     }
 
-    /// Sends a request and waits for the whole response.
+    /**
+     * Sends a request and waits for the whole response.
+     *
+     * @param method the method, such as `GET`, `PUT`, or `DELETE`
+     * @param url the URL, such as `http://example.com/items`
+     * @param body the request's body; `""` for none
+     * @return the response
+     * @throws NetworkException when the URL is not a valid `http` URL (`https` is not
+     * supported yet), the connection fails, or the response is malformed
+     */
     public static async Task<HttpResponse> send(string method, string url, string body)
     {
         Url target = Url.parse(url);
@@ -106,7 +179,15 @@ export class Http
     }
 }
 
-/// Serves HTTP requests with a handler, each connection on its own task.
+/**
+ * Serves HTTP requests with a handler, each connection on its own task.
+ *
+ * When the handler throws, the client gets a 500 response.
+ *
+ * @example
+ * HttpServer server = HttpServer.listen("127.0.0.1", 8080,
+ *     (HttpRequest request) -> new HttpResponse(200, "Hello"));
+ */
 export class HttpServer
 {
     private TcpListener listener;
@@ -121,24 +202,42 @@ export class HttpServer
         accepting = acceptAll();
     }
 
-    /// Listens on `host` and `port` (0 picks a free one, which `port()` gives).
+    /**
+     * Starts a server.
+     *
+     * @param host the address to listen on, such as `127.0.0.1`, or `""` for every address
+     * @param port the port; 0 picks a free one, which {@link HttpServer.port} gives
+     * @param handler turns each request into its response
+     * @return the running server
+     * @throws NetworkException when the address cannot be found or the port cannot be used
+     */
     public static HttpServer listen(string host, integer port, Function<HttpRequest, HttpResponse> handler)
     {
         return new HttpServer(TcpListener.listen(host, port), handler);
     }
 
+    /**
+     * Returns the port the server is on.
+     *
+     * @return the port, also when {@link HttpServer.listen} picked it
+     */
     public integer port()
     {
         return listener.port();
     }
 
-    /// Stops accepting connections; `stopped()` finishes once the server has stopped.
+    /** Stops accepting connections. {@link HttpServer.stopped} finishes once it has stopped. */
     public void close()
     {
         closed = true;
         listener.close();
     }
 
+    /**
+     * Returns a task that finishes once the server has stopped accepting connections.
+     *
+     * @return the task
+     */
     public Task<void> stopped()
     {
         return accepting;
@@ -217,6 +316,7 @@ export class HttpServer
     }
 }
 
+/** The reason phrase for a status code, such as `Not Found`. */
 string reason(integer status)
 {
     return switch (status)
@@ -236,6 +336,7 @@ string reason(integer status)
     };
 }
 
+/** The text of a response, as it is sent. */
 string render(HttpResponse response)
 {
     string head = "HTTP/1.1 " + response.status + " " + reason(response.status)
@@ -250,7 +351,7 @@ string render(HttpResponse response)
     return head + "\r\n" + response.body;
 }
 
-/// The start of an HTTP message: its first line, headers, and what follows them.
+/** The start of an HTTP message: its first line, headers, and what follows them. */
 class Head
 {
     public string first;
@@ -264,7 +365,7 @@ class Head
         this.rest = rest;
     }
 
-    /// The head of `raw`, or `null` while its end has not arrived.
+    /** The head of `raw`, or `null` while its end has not arrived. */
     public static Head? parse(string raw)
     {
         integer end = raw.indexOf("\r\n\r\n");
@@ -286,14 +387,14 @@ class Head
         return new Head(lines[0], headers, raw.substring(end + 4, raw.length()));
     }
 
-    /// The Content-Length, or -1 without one.
+    /** The Content-Length, or -1 without one. */
     public integer length()
     {
         integer? length = tryParseInteger(headers.getOrDefault("content-length", ""));
         return length ?? -1;
     }
 
-    /// The body in `data`: Content-Length bytes of it, or all of it without one.
+    /** The body in `data`: Content-Length bytes of it, or all of it without one. */
     public string body(string data)
     {
         integer length = length();
@@ -301,13 +402,13 @@ class Head
     }
 }
 
-/// An `http://host[:port]/path` URL.
+/** An `http://host[:port]/path` URL. */
 class Url
 {
     public string host;
     public integer port;
     public string path;
-    /// `host` or `host:port`, for the Host header.
+    /** `host` or `host:port`, for the Host header. */
     public string authority;
 
     private Url(string host, integer port, string path, string authority)
