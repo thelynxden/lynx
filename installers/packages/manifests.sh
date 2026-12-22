@@ -143,6 +143,8 @@ YAML
     InstallerUrl: $base/$setup
     InstallerSha256: $(upper "$setup")
     InstallerSwitches:
+      Silent: /S
+      SilentWithProgress: /S
       Custom: $switch
 YAML
         done

@@ -30,8 +30,21 @@ $bin = Join-Path $dir 'bin'
 
 if ($Winget) {
     $wingetScope = if ($Mode -eq 'AllUsers') { 'machine' } else { 'user' }
-    & winget install --manifest $Winget --scope $wingetScope --silent --disable-interactivity --accept-package-agreements --accept-source-agreements
-    Assert-True ($LASTEXITCODE -eq 0) "winget install exited with $LASTEXITCODE"
+    $log = Join-Path ([IO.Path]::GetTempPath()) 'lynx-winget.log'
+    $install = Start-Process winget -NoNewWindow -PassThru -ArgumentList @(
+        'install', '--manifest', $Winget, '--scope', $wingetScope, '--silent', '--disable-interactivity',
+        '--accept-package-agreements', '--accept-source-agreements', '--verbose-logs', '--log', $log)
+    $null = $install.Handle # keeps the exit code readable after WaitForExit
+    $finished = $install.WaitForExit(600000)
+    if (Test-Path $log) { Select-String -Path $log -Pattern 'Installer args|installer arguments' | ForEach-Object Line }
+    if (-not $finished) {
+        # A setup that waits for a click never exits: show what winget started.
+        Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $install.Id -or $_.CommandLine -match 'lynx' } |
+            Format-List ProcessId, ParentProcessId, Name, CommandLine | Out-String | Write-Host
+        if (Test-Path $log) { Get-Content $log -Tail 60 | Write-Host }
+        throw 'smoke test failed: winget install did not finish in 10 minutes'
+    }
+    Assert-True ($install.ExitCode -eq 0) "winget install exited with $($install.ExitCode)"
 } else {
     $process = Start-Process -FilePath $Setup -ArgumentList '/S', "/$Mode" -Wait -PassThru
     Assert-True ($process.ExitCode -eq 0) "setup exited with $($process.ExitCode)"

@@ -85,11 +85,12 @@ jobs:
         with:
           go-version-file: den/go.mod
           cache: false
+      # The key ends in the CPU: keys match by prefix, and macos-15 is a prefix of macos-15-intel.
       - uses: actions/cache/restore@v4
         id: llvm-cache
         with:
           path: ~/.lynx-llvm
-          key: llvm-23.1.7-release-${{ inputs.llvm-cache }}
+          key: llvm-23.1.7-release-${{ inputs.llvm-cache }}-${{ runner.arch }}
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
         with:
@@ -103,7 +104,7 @@ jobs:
         if: steps.llvm-cache.outputs.cache-hit != 'true' && steps.llvm.outputs.cache == 'true'
         with:
           path: ~/.lynx-llvm
-          key: llvm-23.1.7-release-${{ inputs.llvm-cache }}
+          key: llvm-23.1.7-release-${{ inputs.llvm-cache }}-${{ runner.arch }}
 
       # T21.6: signing identities, when the secrets are there.
       - name: Set up Authenticode signing
