@@ -75,6 +75,7 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 21: installers and releases (Windows, macOS, and Linux installers; winget, Homebrew, and Scoop), except code signing
 - [x] Phase 22: developer tools (`lynxc fmt`, `lynxc --explain`, LynxDoc and `lynxc doc`, the `lynx-lsp` language server, and a VS Code extension)
 - [x] Phase 23: performance (a benchmark suite against C, Rust, Go, and Java; an IR optimizer; and a precise, generational garbage collector for LLVM builds)
+- [x] Phase 24: self-hosting (the compiler written in Lynx, checked against the Rust one stage by stage, passes the language suite and builds itself identically in CI)
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 

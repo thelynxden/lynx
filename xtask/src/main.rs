@@ -1,6 +1,7 @@
 //! Repository automation, run with `cargo xtask <command>`.
 
 mod bench;
+mod bootstrap;
 mod dist;
 
 use std::env;
@@ -15,6 +16,9 @@ Commands:
   bench      Run the benchmarks in tests/bench with the LLVM and C backends (T18.5);
              --compare adds their C, Rust, Go, and Java versions, --json PATH writes
              the timings, --runs N sets the runs per program (T23.1)
+  bootstrap  Build the compiler written in Lynx with the Rust compiler (stage 1), then
+             with itself (stages 2 and 3), and check the stages produce the same IR
+             and C for its own source (T24.3)
   dist       Build a release of the toolchain for this machine, staged and archived
              in dist/ (--out DIR to choose), and check it (T21.1)
 ";
@@ -24,6 +28,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("test-all") => test_all(),
         Some("bench") => bench::bench(&args[1..]),
+        Some("bootstrap") => bootstrap::bootstrap(),
         Some("dist") => dist::dist(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
             print!("{USAGE}");

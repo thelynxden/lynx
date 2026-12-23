@@ -132,6 +132,10 @@ jobs:
             $lynxc build --backend llvm --release --target $target -o "hello-$target" $hello
             file hello-$target*
           done
+      # T24.3: the compiler written in Lynx, built by the Rust compiler (stage 1), then by
+      # itself (stages 2 and 3); the stages must produce identical IR and C for its source.
+      - name: Bootstrap
+        run: cargo xtask bootstrap
       # T23.1: the suite against C, Rust, Go, and Java, tracked per commit: the timings
       # are this job's summary and an artifact named after the commit.
       - uses: actions/setup-go@v5

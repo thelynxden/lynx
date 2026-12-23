@@ -244,6 +244,11 @@ enum Command {
         /// The entry `.lynx` file
         file: PathBuf,
     },
+    /// Print the host C compiler and its environment as `NAME=VALUE` lines (`LYNX_CC`,
+    /// `LYNX_CC_FLAVOR`, then what it needs, such as MSVC's `INCLUDE`), for running the
+    /// compiler written in Lynx (T24.3)
+    #[command(hide = true)]
+    CCompiler,
     /// Print a program's optimized IR (or generated C), without building it, for comparison
     /// with what the compiler written in Lynx produces (T24.2)
     #[command(hide = true)]
@@ -439,6 +444,24 @@ fn run(command: Command) -> ExitCode {
         }
         Command::Lex { file } => lex(&file),
         Command::DumpCheck { file } => dump_check(&file),
+        Command::CCompiler => match lynx_driver::find_c_compiler() {
+            Ok(cc) => {
+                println!("LYNX_CC={}", cc.program.to_string_lossy());
+                let flavor = match cc.flavor {
+                    lynx_driver::Flavor::Gnu => "gnu",
+                    lynx_driver::Flavor::Msvc => "msvc",
+                };
+                println!("LYNX_CC_FLAVOR={flavor}");
+                for (name, value) in &cc.envs {
+                    println!("{}={}", name.to_string_lossy(), value.to_string_lossy());
+                }
+                ExitCode::SUCCESS
+            }
+            Err(message) => {
+                error!("{message}");
+                ExitCode::from(1)
+            }
+        },
         Command::DumpIr {
             file,
             release,

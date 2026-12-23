@@ -175,7 +175,7 @@ Native output
 
 ### 3.1 Modules in the compiler
 
-The compiler is being ported to Lynx (Phase 24). `compiler/src/` holds the Lynx version: the lexer and parser, the program loader and type checker, lowering and the optimizer, the C backend, and a driver that builds with the host C compiler. Each stage must produce the same output as the Rust one (the hidden `lynxc dump-syntax`, `dump-check`, `dump-ir` and `dump-ir --c`) on every test program, and the language suite passes when built with it (docs/TASKS.md T24.2).
+The compiler is being ported to Lynx (Phase 24). `compiler/src/` holds the Lynx version: the lexer and parser, the program loader and type checker, lowering and the optimizer, the C backend, and a driver that builds with the host C compiler. Each stage must produce the same output as the Rust one (the hidden `lynxc dump-syntax`, `dump-check`, `dump-ir` and `dump-ir --c`) on every test program, and the language suite passes when built with it (docs/TASKS.md T24.2). `cargo xtask bootstrap` builds it with itself and requires each stage to produce the same IR and C as the one before (T24.3).
 
 `lynxc` reads the entry file, then every module it imports, directly or not, and parses them all into one syntax tree with a list of the files. The type checker declares every module's types, functions, and variables in one program-wide numbering, but resolves names per module: each module has its own top-level names, exports, and import bindings, and sees `lynx:core`'s exports as the prelude. Lowering and the backends see one program. C symbols of modules other than the entry carry the module's number (`lxm2_helper__`), so private declarations with the same name do not collide.
 
