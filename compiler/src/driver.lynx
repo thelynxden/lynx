@@ -1,0 +1,483 @@
+// The driver for the host and the C backend (crates/lynx_driver/src/lib.rs,
+// `build_executable` and `runtime_objects_for`): it generates C for a program, compiles it
+// with the host's C compiler, and links it with the runtime and its garbage collector.
+//
+// The environment chooses the tools:
+// - `LYNX_CC`, the C compiler (default `cc`), and `LYNX_CC_FLAVOR`, `gnu` for Clang, GCC,
+//   and compatible drivers or `msvc` for `cl.exe` (default `gnu`);
+// - `LYNX_RUNTIME`, the runtime's sources (default: `runtime` beside the standard library's
+//   directory, as in the repository);
+// - `LYNX_CACHE_DIR`, where the compiled runtime is kept (default: the platform's cache
+//   directory), under a name made from a hash of its sources, the compiler, and the flags.
+
+import { List, sort } from "lynx:collections";
+import * as Files from "lynx:filesystem";
+import * as Process from "lynx:process";
+import { environment } from "lynx:system";
+import { diagnosticLines } from "./check_dump.lynx";
+import { emitC } from "./c_emit.lynx";
+import { Compiled, compileFile } from "./ir_dump.lynx";
+import { IrProgram } from "./ir.lynx";
+
+/** Collector settings, as the Rust driver's `GC_DEFINES`. */
+final string[] GC_DEFINES = ["NO_MSGBOX_ON_ERROR", "NO_EXECUTE_PERMISSION", "GC_THREADS"];
+
+/** Whether the host is Windows. */
+boolean onWindows()
+{
+    return environment("OS") == "Windows_NT";
+}
+
+/** A path without separators at its end. */
+string trimmed(string path)
+{
+    string out = path;
+    while (out.length() > 1 && (out.endsWith("/") || out.endsWith("\\")))
+    {
+        out = out.substring(0, out.length() - 1);
+    }
+    return out;
+}
+
+/** FNV-1a over characters, for cache keys. */
+class Fnv
+{
+    public ulong hash = 0xcbf29ce484222325uL;
+
+    public void text(string text)
+    {
+        for (character c : text.chars())
+        {
+            hash = (hash ^ ((c as integer) as ulong)).wrappingMul(0x100000001b3uL);
+        }
+        // Separates the parts.
+        hash = hash.wrappingMul(0x100000001b3uL);
+    }
+
+    public string hex()
+    {
+        string digits = "0123456789abcdef";
+        string out = "";
+        ulong rest = hash;
+        for (integer i = 0; i < 16; i++)
+        {
+            integer digit = (rest % 16uL) as integer;
+            out = digits.substring(digit, digit + 1) + out;
+            rest = rest / 16uL;
+        }
+        return out;
+    }
+}
+
+/** A C compiler that failed on code the Lynx compiler wrote: a bug in the compiler. */
+class CompilerFailed extends Exception
+{
+    public CompilerFailed(string message)
+    {
+        super(message);
+    }
+}
+
+/**
+ * Builds and runs programs with the C backend.
+ */
+export class Driver
+{
+    private string stdlib;
+    private boolean release;
+    private string cc;
+    private boolean msvc;
+    private string runtime;
+    private boolean windows;
+
+    /**
+     * Creates the driver.
+     *
+     * @param stdlib the directory of the `lynx:` modules
+     * @param release whether to build in release mode
+     */
+    public Driver(string stdlib, boolean release)
+    {
+        this.stdlib = stdlib;
+        this.release = release;
+        cc = environment("LYNX_CC") ?? "cc";
+        msvc = environment("LYNX_CC_FLAVOR") == "msvc";
+        windows = onWindows();
+        string? fromEnvironment = environment("LYNX_RUNTIME");
+        if (fromEnvironment != null)
+        {
+            runtime = trimmed(fromEnvironment);
+        }
+        else
+        {
+            runtime = Files.join(Files.parent(trimmed(stdlib)), "runtime");
+        }
+    }
+
+    /**
+     * Compiles a program into an executable.
+     *
+     * @param entry the entry file
+     * @param output the executable; on Windows `.exe` is added when it has no extension
+     * @return 0 when it was built, 1 for errors in the program, 2 when the C compiler failed
+     * @throws IOException when a file cannot be read or written
+     */
+    public integer build(string entry, string output)
+    {
+        string? built = buildExecutable(entry, output);
+        return built != null ? 0 : lastFailure;
+    }
+
+    /**
+     * Compiles a program, runs it, and removes the executable.
+     *
+     * @param entry the entry file
+     * @param arguments the program's arguments
+     * @return the program's exit code; 1 for errors in the program, 2 when the C compiler
+     *     failed
+     * @throws IOException when a file cannot be read or written
+     */
+    public integer run(string entry, List<string> arguments)
+    {
+        string dir = Files.tempDirectory();
+        string? built = buildExecutable(entry, Files.join(dir, "program"));
+        if (built == null)
+        {
+            removeScratch(dir, new List<string>());
+            return lastFailure;
+        }
+        integer code = Process.run(built, arguments);
+        List<string> made = new List<string>();
+        made.add(Files.fileName(built));
+        // MSVC leaves these next to the executable.
+        made.add("program.ilk");
+        made.add("program.pdb");
+        removeScratch(dir, made);
+        return code;
+    }
+
+    /** Why the last build failed: 1 for the program's errors, 2 for the C compiler's. */
+    private integer lastFailure = 0;
+
+    /** Builds the executable; null when it could not be built. */
+    private string? buildExecutable(string entry, string output)
+    {
+        Compiled compiled = compileFile(entry, stdlib, release);
+        if (!compiled.diagnostics.isEmpty())
+        {
+            string text = diagnosticLines(compiled.diagnostics, compiled.sources, entry);
+            __printError(text.substring(0, text.length() - 1));
+        }
+        IrProgram? program = compiled.program;
+        if (program == null)
+        {
+            lastFailure = 1;
+            return null;
+        }
+        string dir = Files.tempDirectory();
+        try
+        {
+            List<string> objects = runtimeObjects(Files.fileName(dir));
+            string source = Files.join(dir, "program.c");
+            Files.write(source, emitC(program));
+            string executable = output;
+            if (windows && Files.extension(output).isEmpty())
+            {
+                executable = output + ".exe";
+            }
+            string parent = Files.parent(executable);
+            if (!parent.isEmpty())
+            {
+                Files.createDirectories(parent);
+            }
+            List<string> args = new List<string>();
+            if (msvc)
+            {
+                args.add("/nologo");
+                args.add("/std:c11");
+                args.add("/w");
+                args.add("/D_CRT_SECURE_NO_WARNINGS");
+                args.add(release ? "/O2" : "/Od");
+                args.add("/I");
+                args.add(Files.join(runtime, "include"));
+                args.add("/Fe:" + executable);
+                // The object file goes into the scratch directory (named with a final
+                // separator), not into the working directory.
+                args.add("/Fo:" + dir + "\\");
+                args.add(source);
+                args.addAll(objects);
+                args.add("ws2_32.lib");
+            }
+            else
+            {
+                args.add("-std=c11");
+                args.add("-w");
+                args.add("-D_CRT_SECURE_NO_WARNINGS");
+                if (release)
+                {
+                    args.add("-O2");
+                    args.add("-DNDEBUG");
+                }
+                else
+                {
+                    args.add("-O0");
+                    args.add("-g");
+                }
+                args.add("-I");
+                args.add(Files.join(runtime, "include"));
+                args.add("-o");
+                args.add(executable);
+                args.add(source);
+                args.addAll(objects);
+                // Sockets (lynx:networking), math, and threads.
+                if (windows)
+                {
+                    args.add("-lws2_32");
+                }
+                else
+                {
+                    args.add("-lm");
+                    args.add("-pthread");
+                }
+            }
+            compile(args);
+            removeScratch(dir, scratchFiles());
+            return executable;
+        }
+        catch (CompilerFailed failure)
+        {
+            __printError("error: " + failure.message);
+            removeScratch(dir, scratchFiles());
+            lastFailure = 2;
+            return null;
+        }
+    }
+
+    /** The files a build writes into its scratch directory. */
+    private List<string> scratchFiles()
+    {
+        List<string> files = new List<string>();
+        files.add("program.c");
+        files.add("program.obj");
+        return files;
+    }
+
+    /**
+     * Removes a scratch directory this driver made: the files named that exist in it, then
+     * the directory itself, if it is then empty. Nothing else is deleted.
+     */
+    private void removeScratch(string dir, List<string> files)
+    {
+        for (string name : files)
+        {
+            string path = Files.join(dir, name);
+            if (Files.isFile(path))
+            {
+                Files.delete(path);
+            }
+        }
+        if (Files.list(dir).length() == 0)
+        {
+            Files.delete(dir);
+        }
+    }
+
+    /** Runs the C compiler; throws `CompilerFailed` when it fails. */
+    private void compile(List<string> args)
+    {
+        integer code = Process.run(cc, args);
+        if (code != 0)
+        {
+            string command = cc;
+            for (string arg : args)
+            {
+                command = command + " " + arg;
+            }
+            throw new CompilerFailed(
+                "the C compiler failed (this is a bug in the Lynx compiler)\ncommand: " + command
+            );
+        }
+    }
+
+    /** Where compiled runtimes are kept: `LYNX_CACHE_DIR`, or the platform's cache directory. */
+    private string cacheDirectory()
+    {
+        string? chosen = environment("LYNX_CACHE_DIR");
+        if (chosen != null)
+        {
+            return trimmed(chosen);
+        }
+        string? local = environment("LOCALAPPDATA");
+        if (windows && local != null)
+        {
+            return Files.join(local, "lynx");
+        }
+        string? xdg = environment("XDG_CACHE_HOME");
+        if (xdg != null)
+        {
+            return Files.join(xdg, "lynx");
+        }
+        string? home = environment("HOME");
+        if (home != null)
+        {
+            return Files.join(home, ".cache/lynx");
+        }
+        return Files.join(Files.tempDirectory(), "lynx-cache");
+    }
+
+    /** The files whose content names the cached runtime: the runtime's and the collector's. */
+    private List<string> runtimeSources()
+    {
+        List<string> files = new List<string>();
+        files.add("include/lynx.h");
+        files.add("src/lynx_runtime.c");
+        files.add("src/lynx_gc.c");
+        files.add("msvc/atomic_ops.h");
+        List<string> collector = new List<string>();
+        for (string name : Files.list(Files.join(runtime, "bdwgc")))
+        {
+            if (name.endsWith(".c") || name.endsWith(".h"))
+            {
+                collector.add("bdwgc/" + name);
+            }
+        }
+        collectHeaders("bdwgc/include", collector);
+        collector.add("bdwgc/extra/gc.c");
+        sort(collector);
+        files.addAll(collector);
+        return files;
+    }
+
+    private void collectHeaders(string relative, List<string> out)
+    {
+        for (string name : Files.list(Files.join(runtime, relative)))
+        {
+            string path = relative + "/" + name;
+            if (Files.isDirectory(Files.join(runtime, path)))
+            {
+                collectHeaders(path, out);
+            }
+            else
+            {
+                out.add(path);
+            }
+        }
+    }
+
+    /** The flags of the runtime's compilation units, without the output and source. */
+    private List<string> runtimeFlags(boolean isRuntime)
+    {
+        List<string> args = new List<string>();
+        string prefix = msvc ? "/" : "-";
+        if (msvc)
+        {
+            if (isRuntime)
+            {
+                args.add("/std:c11");
+            }
+            args.add("/nologo");
+            args.add("/c");
+            args.add("/O2");
+            args.add("/w");
+        }
+        else
+        {
+            // The collector uses platform extensions, so only the runtime is strict C11.
+            if (isRuntime)
+            {
+                args.add("-std=c11");
+            }
+            args.add("-c");
+            args.add("-O2");
+            args.add("-w");
+            if (!windows)
+            {
+                args.add("-pthread");
+            }
+        }
+        for (string define : GC_DEFINES)
+        {
+            args.add(prefix + "D" + define);
+        }
+        if (msvc)
+        {
+            // MSVC has no `__atomic` builtins: the collector's atomic operations come from
+            // runtime/msvc/atomic_ops.h.
+            args.add("/I" + Files.join(runtime, "msvc"));
+        }
+        else
+        {
+            // The collector's atomic operations from the compiler's builtins.
+            args.add("-DGC_BUILTIN_ATOMIC");
+        }
+        args.add(prefix + "D_CRT_SECURE_NO_WARNINGS");
+        args.add(prefix + "I" + Files.join(runtime, "include"));
+        args.add(prefix + "I" + Files.join(runtime, "bdwgc/include"));
+        return args;
+    }
+
+    /**
+     * The runtime and garbage collector, compiled: from the cache, or compiled now (a few
+     * seconds, once per compiler and runtime version). Builds running at the same time
+     * each compile their own copy, named by `tag`, and mark it ready only when it is
+     * complete; later builds use the first copy marked ready.
+     */
+    private List<string> runtimeObjects(string tag)
+    {
+        string extension = msvc ? "obj" : "o";
+        Fnv key = new Fnv();
+        for (string file : runtimeSources())
+        {
+            key.text(file);
+            key.text(Files.read(Files.join(runtime, file)));
+        }
+        key.text(cc);
+        key.text(msvc ? "msvc" : "gnu");
+        key.text(windows ? "windows" : "posix");
+        for (string flag : runtimeFlags(true))
+        {
+            key.text(flag);
+        }
+        string dir = Files.join(Files.join(cacheDirectory(), "runtime-c"), key.hex());
+        Files.createDirectories(dir);
+        List<string> ready = new List<string>();
+        for (string name : Files.list(dir))
+        {
+            if (name.startsWith("ready-"))
+            {
+                ready.add(name.substring(6, name.length()));
+            }
+        }
+        sort(ready);
+        string chosen = tag;
+        if (!ready.isEmpty())
+        {
+            chosen = ready.get(0);
+        }
+        List<string> objects = new List<string>();
+        objects.add(Files.join(dir, "lynx_runtime-" + chosen + "." + extension));
+        objects.add(Files.join(dir, "gc-" + chosen + "." + extension));
+        if (!ready.isEmpty())
+        {
+            return objects;
+        }
+        string[] sources = ["src/lynx_runtime.c", "bdwgc/extra/gc.c"];
+        for (integer i = 0; i < 2; i++)
+        {
+            List<string> args = runtimeFlags(i == 0);
+            if (msvc)
+            {
+                args.add("/Fo:" + objects.get(i));
+            }
+            else
+            {
+                args.add("-o");
+                args.add(objects.get(i));
+            }
+            args.add(Files.join(runtime, sources[i]));
+            compile(args);
+        }
+        Files.write(Files.join(dir, "ready-" + tag), "");
+        return objects;
+    }
+}

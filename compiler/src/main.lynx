@@ -1,20 +1,31 @@
-// The Lynx front end, written in Lynx (T24.1, T24.2).
+// The Lynx compiler, written in Lynx (T24.1, T24.2).
 //
-// `main dump-syntax <file>` prints the file's tokens, syntax tree, and syntax errors in the
-// form that `lynxc dump-syntax` prints. `main dump-check <file>` loads the program whose
-// entry is the file, checks it, and prints its diagnostics and expression types in the
-// form that `lynxc dump-check` prints. `main dump-ir <file> [--release]` also lowers it and
-// prints its optimized IR as `lynxc dump-ir` does. The two front ends can be compared on all
-// three.
+// Commands that print what the Rust `lynxc`'s hidden commands of the same names print, so
+// the two compilers can be compared:
+// - `main dump-syntax FILE`: the file's tokens, syntax tree, and syntax errors;
+// - `main dump-check FILE`: the diagnostics and expression types of the program whose entry
+//   is the file;
+// - `main dump-ir [--c] FILE [--release] [--c-to C_FILE]`: its optimized IR, or the C
+//   generated from it; `--c-to` also writes the C to a file, lowering the program once.
+//
+// And a driver for the host and the C backend (driver.lynx):
+// - `main build FILE -o OUT [--release]`: compiles the program into an executable;
+// - `main run FILE [--release] [-- ARGS...]`: compiles it and runs it with the arguments.
 //
 // The `lynx:` modules are read from the directory named by the `LYNX_STDLIB` environment
 // variable, or else from `stdlib` in the current directory.
 
+import { List } from "lynx:collections";
 import * as Files from "lynx:filesystem";
 import { environment } from "lynx:system";
 import { dumpCheck } from "./check_dump.lynx";
 import { dumpSyntax } from "./dump.lynx";
+import { Driver } from "./driver.lynx";
 import { dumpIr } from "./ir_dump.lynx";
+
+final string USAGE = "usage: main dump-syntax FILE | main dump-check FILE"
+    + " | main dump-ir [--c] FILE [--release] [--c-to C_FILE] | main build FILE -o OUT [--release]"
+    + " | main run FILE [--release] [-- ARGS...]";
 
 /**
  * The directory of the standard library's modules.
@@ -26,62 +37,135 @@ string stdlibDirectory()
     return environment("LYNX_STDLIB") ?? "stdlib";
 }
 
+/** A command line: the command, its file, its flags, and the program's own arguments. */
+class CommandLine
+{
+    public string command = "";
+    public List<string> files = new List<string>();
+    public boolean release = false;
+    public boolean c = false;
+    public string? output = null;
+    public string? cTo = null;
+    /** Everything after `--`, for `run`. */
+    public List<string> programArgs = new List<string>();
+    public boolean valid = true;
+
+    public CommandLine(string[] args)
+    {
+        if (args.length() == 0)
+        {
+            valid = false;
+            return;
+        }
+        command = args[0];
+        integer i = 1;
+        while (i < args.length())
+        {
+            string arg = args[i];
+            if (arg == "--")
+            {
+                for (integer j = i + 1; j < args.length(); j++)
+                {
+                    programArgs.add(args[j]);
+                }
+                break;
+            }
+            if (arg == "--release")
+            {
+                release = true;
+            }
+            else if (arg == "--c")
+            {
+                c = true;
+            }
+            else if (arg == "-o" && i + 1 < args.length())
+            {
+                i++;
+                output = args[i];
+            }
+            else if (arg == "--c-to" && i + 1 < args.length())
+            {
+                i++;
+                cTo = args[i];
+            }
+            else if (arg.startsWith("-"))
+            {
+                valid = false;
+            }
+            else
+            {
+                files.add(arg);
+            }
+            i++;
+        }
+        valid = valid && files.size() == 1;
+        boolean dump = command == "dump-syntax" || command == "dump-check";
+        valid = valid && (cTo == null || command == "dump-ir");
+        if (dump)
+        {
+            valid = valid && !release && !c && output == null && programArgs.isEmpty();
+        }
+        else if (command == "dump-ir")
+        {
+            valid = valid && output == null && programArgs.isEmpty();
+        }
+        else if (command == "build")
+        {
+            valid = valid && !c && output != null && programArgs.isEmpty();
+        }
+        else if (command == "run")
+        {
+            valid = valid && !c && output == null;
+        }
+        else
+        {
+            valid = false;
+        }
+    }
+}
+
 integer main(string[] args)
 {
-    boolean irCommand = args.length() >= 2 && args[0] == "dump-ir";
-    boolean release = irCommand && args.length() == 3 && args[2] == "--release";
-    boolean valid = args.length() == 2
-        && (args[0] == "dump-syntax" || args[0] == "dump-check" || irCommand);
-    if (!valid && !release)
+    CommandLine line = new CommandLine(args);
+    if (!line.valid)
     {
-        __printError(
-            "usage: main dump-syntax <file> | main dump-check <file> | main dump-ir <file> [--release]"
-        );
+        __printError(USAGE);
         return 2;
     }
-    string path = args[1];
-    if (irCommand)
+    string path = line.files.get(0);
+    try
     {
-        try
+        if (line.command == "dump-syntax")
         {
-            string? text = dumpIr(path, stdlibDirectory(), release);
+            print(dumpSyntax(Files.read(path)));
+            return 0;
+        }
+        if (line.command == "dump-check")
+        {
+            print(dumpCheck(path, stdlibDirectory()));
+            return 0;
+        }
+        if (line.command == "dump-ir")
+        {
+            string? text = dumpIr(path, stdlibDirectory(), line.release, line.c, line.cTo);
             if (text == null)
             {
                 __printError("error: " + path + " does not compile");
                 return 1;
             }
             print(text);
+            return 0;
         }
-        catch (Files.IOException error)
+        Driver driver = new Driver(stdlibDirectory(), line.release);
+        if (line.command == "build")
         {
-            __printError("error: cannot read " + path + ": " + error.message);
-            return 1;
+            return driver.build(path, line.output!!);
         }
-        return 0;
+        return driver.run(path, line.programArgs);
     }
-    if (args[0] == "dump-check")
-    {
-        try
-        {
-            print(dumpCheck(path, stdlibDirectory()));
-        }
-        catch (Files.IOException error)
-        {
-            __printError("error: cannot read " + path + ": " + error.message);
-            return 1;
-        }
-        return 0;
-    }
-    string text;
-    try
-    {
-        text = Files.read(path);
-    }
-    catch (Exception error)
+    catch (Files.IOException error)
     {
         __printError("error: cannot read " + path + ": " + error.message);
         return 1;
     }
-    print(dumpSyntax(text));
-    return 0;
 }

@@ -259,6 +259,24 @@ expression: recording
     {
       "detail": "standard library",
       "kind": 9,
+      "label": "lynx:process",
+      "textEdit": {
+        "newText": "lynx:process",
+        "range": {
+          "end": {
+            "character": 23,
+            "line": 0
+          },
+          "start": {
+            "character": 23,
+            "line": 0
+          }
+        }
+      }
+    },
+    {
+      "detail": "standard library",
+      "kind": 9,
       "label": "lynx:strings",
       "textEdit": {
         "newText": "lynx:strings",

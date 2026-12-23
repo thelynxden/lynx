@@ -288,6 +288,11 @@ impl Machine<'_> {
                 self.call(run, args)?;
                 return Ok(Value::Null);
             }
+            if f.symbol == "lynx_process_run" {
+                // What the program printed comes before what the child prints.
+                let _ = self.stdout.flush();
+                let _ = self.stderr.flush();
+            }
             return Ok(self.natives.call(&f.symbol, &args));
         }
         self.depth += 1;

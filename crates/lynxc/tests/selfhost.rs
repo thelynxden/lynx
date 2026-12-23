@@ -6,7 +6,8 @@
 //! - for every entry program of the tests and examples, `lynxc dump-check` and the Lynx
 //!   front end's `dump-check` must print the same diagnostics and expression types;
 //! - for every entry program that compiles, `lynxc dump-ir` and the Lynx front end's
-//!   `dump-ir` must print the same optimized IR, in Debug and in Release mode.
+//!   `dump-ir` must print the same optimized IR, and generate the same C, in Debug and in
+//!   Release mode.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -317,21 +318,31 @@ fn lynx_ir_matches_rust() {
     // The compiler itself is by far the largest: start it first.
     runs.sort_by_key(|(path, _)| !path.ends_with("compiler/src/main.lynx"));
     let compiled = AtomicUsize::new(0);
+    // Each side lowers a program once, printing its IR and writing its C to a file.
+    let c_files = Path::new(env!("CARGO_TARGET_TMPDIR")).join("selfhost-c");
+    std::fs::create_dir_all(&c_files).expect("a directory for the generated C");
     let compare = |(file, release): &(PathBuf, bool)| -> Option<String> {
-        let command = |program: &Path| {
+        let mode = if *release { "release" } else { "debug" };
+        let key = relative_name(&root, file).replace(['/', '.'], "_");
+        let command = |program: &Path, side: &str| {
+            let c_file = c_files.join(format!("{key}-{mode}-{side}.c"));
+            let _ = std::fs::remove_file(&c_file);
             let mut command = Command::new(program);
-            command.arg("dump-ir").arg(file).env("LYNX_STDLIB", &stdlib);
+            command
+                .arg("dump-ir")
+                .arg(file)
+                .arg("--c-to")
+                .arg(&c_file)
+                .env("LYNX_STDLIB", &stdlib);
             if *release {
                 command.arg("--release");
             }
-            command
+            (command, c_file)
         };
-        let expected = command(Path::new(env!("CARGO_BIN_EXE_lynxc"))).output();
-        let expected = expected.expect("cannot start lynxc");
-        let actual = command(front_end)
-            .output()
-            .expect("cannot start the front end");
-        let mode = if *release { "--release" } else { "debug" };
+        let (mut rust, rust_c) = command(Path::new(env!("CARGO_BIN_EXE_lynxc")), "rust");
+        let expected = rust.output().expect("cannot start lynxc");
+        let (mut lynx, lynx_c) = command(front_end, "lynx");
+        let actual = lynx.output().expect("cannot start the front end");
         let name = format!("{} ({mode})", relative_name(&root, file));
         if !expected.status.success() {
             // A program that does not compile: the Lynx front end must refuse it too.
@@ -350,18 +361,32 @@ fn lynx_ir_matches_rust() {
                 String::from_utf8_lossy(&actual.stderr)
             ));
         }
-        (expected != text).then(|| {
-            format!(
+        if expected != text {
+            return Some(format!(
                 "{name}: {}",
                 first_difference_of(&expected, &text, "dump-ir")
+            ));
+        }
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
+        let (expected_c, actual_c) = (read(&rust_c), read(&lynx_c));
+        let result = (expected_c != actual_c).then(|| {
+            format!(
+                "{name}: {}",
+                first_difference_of(&expected_c, &actual_c, "dump-ir --c")
             )
-        })
+        });
+        // Matching C is not kept: the compiler's own is several megabytes.
+        if result.is_none() {
+            let _ = std::fs::remove_file(&rust_c);
+            let _ = std::fs::remove_file(&lynx_c);
+        }
+        result
     };
     let mut failures = in_parallel(&runs, compare);
     failures.sort();
     let compiled = compiled.into_inner();
     eprintln!(
-        "compared the IR of {} programs in both modes ({} lowerings); skipped {} that do not compile and {} that need a Den build plan ({})",
+        "compared the IR and the C of {} programs in both modes ({} lowerings); skipped {} that do not compile and {} that need a Den build plan ({})",
         compiled / 2,
         compiled,
         (runs.len() - compiled) / 2,
@@ -378,6 +403,150 @@ fn lynx_ir_matches_rust() {
         "{} of {} lowerings differ:\n\n{}",
         failures.len(),
         runs.len(),
+        failures
+            .iter()
+            .take(10)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    );
+}
+
+/// The compiler written in Lynx as the language tests' compiler: `main run`, with the C
+/// compiler `lynxc` would use.
+struct LynxCompiler {
+    front_end: PathBuf,
+    root: PathBuf,
+    cc: lynx_driver::CCompiler,
+    cache: PathBuf,
+}
+
+impl lynx_testkit::Compiler for LynxCompiler {
+    fn run(
+        &self,
+        source: &Path,
+        mode: lynx_testkit::Mode,
+    ) -> Result<lynx_testkit::RunOutput, String> {
+        let dir = source.parent().unwrap_or(Path::new("."));
+        let mut command = Command::new(&self.front_end);
+        command.arg("run").arg(source);
+        if mode == lynx_testkit::Mode::Release {
+            command.arg("--release");
+        }
+        // As in lang.rs: programs run in their own directory, and a test's `stdlib/`
+        // stands in for the standard library.
+        command.current_dir(dir);
+        let stdlib = dir.join("stdlib");
+        let stdlib = if stdlib.is_dir() {
+            stdlib
+        } else {
+            self.root.join("stdlib")
+        };
+        command
+            .env("LYNX_STDLIB", stdlib)
+            .env("LYNX_RUNTIME", self.root.join("runtime"))
+            .env("LYNX_CACHE_DIR", &self.cache)
+            .env("LYNX_CC", &self.cc.program)
+            .env(
+                "LYNX_CC_FLAVOR",
+                match self.cc.flavor {
+                    lynx_driver::Flavor::Gnu => "gnu",
+                    lynx_driver::Flavor::Msvc => "msvc",
+                },
+            )
+            .envs(self.cc.envs.iter().map(|(k, v)| (k, v)));
+        let output = command
+            .output()
+            .map_err(|error| format!("cannot start the Lynx compiler: {error}"))?;
+        // Exit code 2 means the compiler failed, not the program.
+        if output.status.code() == Some(2) {
+            return Err(format!(
+                "the Lynx compiler failed:\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        Ok(lynx_testkit::RunOutput {
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            exit_code: output.status.code(),
+        })
+    }
+
+    fn check(&self, _: &Path) -> Result<Vec<lynx_testkit::Reported>, String> {
+        Err("error tests are compared through dump-check".to_string())
+    }
+}
+
+/// T24.2: the language suite passes with the compiler written in Lynx. Every run test and
+/// example is built by `main run` with the C backend and checked as crates/lynxc/tests/
+/// lang.rs checks it (headers, expected output, exit codes).
+#[test]
+fn lynx_compiler_passes_the_language_suite() {
+    let root = repo_root();
+    let cc = lynx_driver::find_c_compiler().expect("a C compiler");
+    assert!(
+        cc.args.is_empty(),
+        "the host C compiler needs no extra arguments"
+    );
+    let compiler = LynxCompiler {
+        front_end: front_end().to_path_buf(),
+        root: root.clone(),
+        cc,
+        cache: Path::new(env!("CARGO_TARGET_TMPDIR")).join("selfhost-cache"),
+    };
+    let cases = lynx_testkit::discover(&root).expect("the language tests");
+    let mut skipped: Vec<String> = Vec::new();
+    let mut programs = Vec::new();
+    for case in cases {
+        let name = relative_name(&root, &case.source);
+        if case.kind == lynx_testkit::TestKind::Error {
+            continue;
+        }
+        // A test directory, or the modules an example imports, may come with a plan.
+        if [&case.dir, &case.fixture]
+            .into_iter()
+            .flatten()
+            .any(|dir| dir.join("build-plan.json").is_file())
+        {
+            skipped.push(format!("{name} (needs a Den build plan)"));
+            continue;
+        }
+        let headers = std::fs::read_to_string(case.headers_file.as_ref().unwrap_or(&case.source))
+            .ok()
+            .and_then(|text| lynx_testkit::parse_headers(&text).ok());
+        if let Some(reason) = headers.and_then(|h| h.ignore) {
+            skipped.push(format!("{name} (ignored: {reason})"));
+            continue;
+        }
+        programs.push(case);
+    }
+    let check = |case: &lynx_testkit::TestCase| -> Option<String> {
+        lynx_testkit::run_case(case, &compiler)
+            .err()
+            .map(|problem| format!("{}: {problem}", relative_name(&root, &case.source)))
+    };
+    // The first build compiles the runtime into the cache; the others then share it.
+    let started = std::time::Instant::now();
+    let mut failures: Vec<String> = programs.first().and_then(check).into_iter().collect();
+    failures.extend(in_parallel(programs.get(1..).unwrap_or_default(), check));
+    failures.sort();
+    eprintln!(
+        "ran {} programs built by the Lynx compiler in {:.1?}; skipped {}: {}",
+        programs.len(),
+        started.elapsed(),
+        skipped.len(),
+        skipped.join(", ")
+    );
+    assert!(
+        programs.len() > 60,
+        "found only {} programs",
+        programs.len()
+    );
+    assert!(
+        failures.is_empty(),
+        "{} of {} programs fail:\n\n{}",
+        failures.len(),
+        programs.len(),
         failures
             .iter()
             .take(10)

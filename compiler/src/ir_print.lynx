@@ -170,23 +170,36 @@ void printFunction(StringBuilder out, IrProgram program, integer id, IrFunction 
 }
 
 /**
- * A float as Rust's `Debug` writes an `f64`: the shortest digits that read back the same,
- * in plain decimal for magnitudes from 1e-4 up to 1e16, else in exponent form.
+ * A finite double's shortest decimal digits: the value is `0.digits * 10^point`, or zero
+ * when `digits` is empty. `special` is the text of infinities and NaN, else "".
  */
-export string rustFloat(double value)
+class Decimal
 {
+    public boolean negative = false;
+    public string digits = "";
+    public integer point = 0;
+    public string special = "";
+}
+
+/** The shortest digits that read back as `value`, from Lynx's own `toString()`. */
+Decimal decimalOf(double value)
+{
+    Decimal out = new Decimal();
     string text = value.toString();
     if (text == "NaN")
     {
-        return "NaN";
+        out.special = "NaN";
+        return out;
     }
     if (text == "Infinity")
     {
-        return "inf";
+        out.special = "inf";
+        return out;
     }
     if (text == "-Infinity")
     {
-        return "-inf";
+        out.special = "-inf";
+        return out;
     }
     boolean negative = text.startsWith("-");
     if (negative)
@@ -225,8 +238,47 @@ export string rustFloat(double value)
     {
         end--;
     }
-    digits = digits.substring(start, end);
-    string sign = negative ? "-" : "";
+    out.negative = negative;
+    out.digits = digits.substring(start, end);
+    out.point = point;
+    return out;
+}
+
+/**
+ * A float as Rust's `LowerExp` (`{:e}`) writes an `f64`: the shortest digits that read back
+ * the same, as `d.ddde<exponent>`, such as `1e-1` or `-1.5e0`.
+ */
+export string rustExp(double value)
+{
+    Decimal d = decimalOf(value);
+    if (!d.special.isEmpty())
+    {
+        return d.special;
+    }
+    string sign = d.negative ? "-" : "";
+    if (d.digits.isEmpty())
+    {
+        return sign + "0e0";
+    }
+    string rest = d.digits.substring(1, d.digits.length());
+    return sign + d.digits.substring(0, 1) + (rest.isEmpty() ? "" : "." + rest) + "e"
+        + (d.point - 1);
+}
+
+/**
+ * A float as Rust's `Debug` writes an `f64`: the shortest digits that read back the same,
+ * in plain decimal for magnitudes from 1e-4 up to 1e16, else in exponent form.
+ */
+export string rustFloat(double value)
+{
+    Decimal d = decimalOf(value);
+    if (!d.special.isEmpty())
+    {
+        return d.special;
+    }
+    string digits = d.digits;
+    integer point = d.point;
+    string sign = d.negative ? "-" : "";
     if (digits.isEmpty())
     {
         return sign + "0.0";

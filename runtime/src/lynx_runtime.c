@@ -65,7 +65,9 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <pthread.h>
+#include <spawn.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #if defined(__APPLE__)
 #include <sys/event.h>
@@ -1410,6 +1412,131 @@ lynx_str lynx_fs_temp_directory(void) {
         if (status_code != LYNX_STATUS_EXISTS) return lynx_str_lit("", 0);
     }
     return lynx_str_lit("", 0);
+}
+
+/* Running programs (lynx:process). The child shares standard input, output, and error;
+ * the result is its exit code, or -1 with a status when it cannot be started. */
+
+#if defined(_WIN32)
+/* Appends `arg` to a command line, quoted the way the Microsoft C runtime splits it:
+ * backslashes are literal except before a quote, where they are doubled. */
+static size_t append_argument(char *out, size_t at, lynx_str arg) {
+    bool plain = arg.len > 0;
+    for (int64_t i = 0; i < arg.len && plain; i++) {
+        char c = arg.data[i];
+        plain = c != ' ' && c != '\t' && c != '\n' && c != '\v' && c != '"';
+    }
+    if (plain) {
+        memcpy(out + at, arg.data, (size_t)arg.len);
+        return at + (size_t)arg.len;
+    }
+    out[at++] = '"';
+    size_t backslashes = 0;
+    for (int64_t i = 0; i < arg.len; i++) {
+        char c = arg.data[i];
+        if (c == '\\') {
+            backslashes++;
+            continue;
+        }
+        size_t repeat = c == '"' ? backslashes * 2 + 1 : backslashes;
+        for (size_t k = 0; k < repeat; k++) out[at++] = '\\';
+        backslashes = 0;
+        out[at++] = c;
+    }
+    for (size_t k = 0; k < backslashes * 2; k++) out[at++] = '\\';
+    out[at++] = '"';
+    return at;
+}
+
+/* A standard handle the child can inherit, or NULL. The caller closes it. */
+static HANDLE inheritable(DWORD which) {
+    HANDLE handle = GetStdHandle(which);
+    HANDLE copy = NULL;
+    if (handle == NULL || handle == INVALID_HANDLE_VALUE) return NULL;
+    if (!DuplicateHandle(GetCurrentProcess(), handle, GetCurrentProcess(), &copy, 0, TRUE,
+                         DUPLICATE_SAME_ACCESS)) {
+        return NULL;
+    }
+    return copy;
+}
+#else
+extern char **environ;
+#endif
+
+int32_t lynx_process_run(lynx_str program, lynx_array *arguments) {
+    const lynx_str *args = (const lynx_str *)LYNX_ARRAY_DATA(arguments);
+    int32_t count = arguments->length;
+    /* What the program printed comes before what the child prints. */
+    fflush(stdout);
+    fflush(stderr);
+#if defined(_WIN32)
+    /* Each byte can become two, plus quotes and a space per argument. */
+    size_t size = (size_t)program.len * 2 + 3;
+    for (int32_t i = 0; i < count; i++) size += (size_t)args[i].len * 2 + 3;
+    char *line = malloc(size + 1);
+    if (line == NULL) lynx_out_of_memory();
+    size_t len = append_argument(line, 0, program);
+    for (int32_t i = 0; i < count; i++) {
+        line[len++] = ' ';
+        len = append_argument(line, len, args[i]);
+    }
+    wchar_t *wide = wide_path(lynx_str_lit(line, (int64_t)len));
+    free(line);
+    STARTUPINFOW startup;
+    memset(&startup, 0, sizeof startup);
+    startup.cb = sizeof startup;
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = inheritable(STD_INPUT_HANDLE);
+    startup.hStdOutput = inheritable(STD_OUTPUT_HANDLE);
+    startup.hStdError = inheritable(STD_ERROR_HANDLE);
+    PROCESS_INFORMATION child;
+    BOOL started = CreateProcessW(NULL, wide, NULL, NULL, TRUE, 0, NULL, NULL, &startup, &child);
+    DWORD error = started ? 0 : GetLastError();
+    free(wide);
+    HANDLE handles[3] = {startup.hStdInput, startup.hStdOutput, startup.hStdError};
+    for (int i = 0; i < 3; i++) {
+        if (handles[i] != NULL) CloseHandle(handles[i]);
+    }
+    if (!started) {
+        status_errno(error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? ENOENT
+                     : error == ERROR_ACCESS_DENIED                               ? EACCES
+                                                                                  : EIO);
+        return -1;
+    }
+    WaitForSingleObject(child.hProcess, INFINITE);
+    DWORD code = 0;
+    GetExitCodeProcess(child.hProcess, &code);
+    CloseHandle(child.hProcess);
+    CloseHandle(child.hThread);
+    status_ok();
+    return (int32_t)code;
+#else
+    char **argv = malloc(((size_t)count + 2) * sizeof(char *));
+    if (argv == NULL) lynx_out_of_memory();
+    argv[0] = c_string(program);
+    for (int32_t i = 0; i < count; i++) argv[i + 1] = c_string(args[i]);
+    argv[count + 1] = NULL;
+    pid_t child;
+    int error = posix_spawnp(&child, argv[0], NULL, NULL, argv, environ);
+    for (int32_t i = 0; i <= count; i++) free(argv[i]);
+    free(argv);
+    if (error != 0) {
+        status_errno(error);
+        return -1;
+    }
+    int result;
+    while (waitpid(child, &result, 0) == -1) {
+        if (errno != EINTR) {
+            status_errno(errno);
+            return -1;
+        }
+    }
+    status_ok();
+    if (WIFEXITED(result)) return WEXITSTATUS(result);
+    /* Killed by a signal: the shell's convention. */
+    if (WIFSIGNALED(result)) return 128 + WTERMSIG(result);
+    return -1;
+#endif
 }
 
 /* Open files: a handle is the index plus one. Reading and writing files are separate. */

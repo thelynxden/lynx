@@ -1,0 +1,39 @@
+// `run` of lynx:process starts a program, shares this program's standard output with it,
+// and returns its exit code. The shell differs: `cmd` on Windows, `sh` elsewhere.
+
+import { List } from "lynx:collections";
+import { FileNotFoundException } from "lynx:filesystem";
+import { run } from "lynx:process";
+import { environment } from "lynx:system";
+
+/** Runs a shell command line: `cmd /c LINE` on Windows, `sh -c LINE` elsewhere. */
+integer shell(string line)
+{
+    List<string> arguments = new List<string>();
+    string? windowsShell = environment("ComSpec");
+    if (windowsShell != null)
+    {
+        arguments.add("/c");
+        arguments.add(line);
+        return run(windowsShell, arguments);
+    }
+    arguments.add("-c");
+    arguments.add(line);
+    return run("sh", arguments);
+}
+
+void main()
+{
+    println("before the child");
+    println(shell("echo from the child"));
+    println("after the child");
+    println(shell("exit 3"));
+    try
+    {
+        run("lynx-test-program-that-does-not-exist", new List<string>());
+    }
+    catch (FileNotFoundException error)
+    {
+        println(error.message);
+    }
+}

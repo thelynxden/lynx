@@ -1,50 +1,100 @@
-// `dump-ir`: a program's optimized IR, as `lynxc dump-ir` prints it, so that the lowering
-// written in Lynx can be compared with the Rust one.
+// The whole front end, as `lynx_driver::front_end` runs it: load, check, lower, prune, and
+// optimize. `dump-ir` prints the result as IR text (`lynxc dump-ir`) or as C
+// (`lynxc dump-ir --c`), so that both can be compared with the Rust compiler's.
 
 import { List } from "lynx:collections";
+import * as Files from "lynx:filesystem";
+import { emitC } from "./c_emit.lynx";
 import { Checked, checkProgram } from "./checker.lynx";
 import { IrProgram } from "./ir.lynx";
 import { printProgram } from "./ir_print.lynx";
 import { Loaded, loadProgram } from "./loader.lynx";
 import { Lowered, lowerProgram } from "./lower.lynx";
+import { SourceMap } from "./source.lynx";
 import { Diagnostic } from "./token.lynx";
 
+/** A program run through the front end: its IR, or the errors that stopped it. */
+export class Compiled
+{
+    /** The optimized IR; null when the program does not compile. */
+    public IrProgram? program = null;
+    /** Every diagnostic, warnings included, in the order the stages found them. */
+    public List<Diagnostic> diagnostics = new List<Diagnostic>();
+    public SourceMap sources;
+
+    public Compiled(SourceMap sources)
+    {
+        this.sources = sources;
+    }
+}
+
+boolean anyError(List<Diagnostic> diagnostics)
+{
+    for (Diagnostic diagnostic : diagnostics)
+    {
+        if (diagnostic.isError())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 /**
- * Loads, checks, and lowers a program, and prints its IR.
+ * Loads, checks, and lowers a program.
  *
  * @param entry the entry file
  * @param stdlib the directory of the `lynx:` modules
  * @param release whether to lower in release mode, where integer overflow wraps
- * @return the IR's text, or null when the program does not compile
+ * @return the program, or the diagnostics that stopped it
  * @throws IOException when the entry cannot be read
  */
-export string? dumpIr(string entry, string stdlib, boolean release)
+export Compiled compileFile(string entry, string stdlib, boolean release)
 {
     Loaded loaded = loadProgram(entry, stdlib);
-    for (Diagnostic diagnostic : loaded.diagnostics)
+    Compiled out = new Compiled(loaded.sources);
+    out.diagnostics.addAll(loaded.diagnostics);
+    if (anyError(loaded.diagnostics))
     {
-        if (diagnostic.isError())
-        {
-            return null;
-        }
+        out.diagnostics.addAll(loaded.unresolved);
+        return out;
     }
     Checked checked = checkProgram(loaded.program, loaded.sources, true);
-    if (!loaded.unresolved.isEmpty())
+    boolean failed = anyError(checked.diagnostics) || !loaded.unresolved.isEmpty();
+    out.diagnostics.addAll(loaded.unresolved);
+    out.diagnostics.addAll(checked.diagnostics);
+    if (failed)
     {
-        return null;
-    }
-    for (Diagnostic diagnostic : checked.diagnostics)
-    {
-        if (diagnostic.isError())
-        {
-            return null;
-        }
+        return out;
     }
     Lowered lowered = lowerProgram(loaded.program, checked, !release);
-    IrProgram? program = lowered.program;
+    out.diagnostics.addAll(lowered.diagnostics);
+    out.program = lowered.program;
+    return out;
+}
+
+/**
+ * Loads, checks, and lowers a program, and prints its IR or its C.
+ *
+ * @param entry the entry file
+ * @param stdlib the directory of the `lynx:` modules
+ * @param release whether to lower in release mode, where integer overflow wraps
+ * @param c whether to print the C the C backend generates instead of the IR
+ * @param cTo a file to write the C to as well, or null
+ * @return the text, or null when the program does not compile
+ * @throws IOException when the entry cannot be read, or `cTo` cannot be written
+ */
+export string? dumpIr(string entry, string stdlib, boolean release, boolean c, string? cTo)
+{
+    IrProgram? program = compileFile(entry, stdlib, release).program;
     if (program == null)
     {
         return null;
     }
-    return printProgram(program);
+    string? generated = c || cTo != null ? emitC(program) : null;
+    if (cTo != null)
+    {
+        Files.write(cTo, generated!!);
+    }
+    return c ? generated!! : printProgram(program);
 }

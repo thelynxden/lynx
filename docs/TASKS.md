@@ -363,7 +363,11 @@ A first installer can be produced as soon as Phase 5 and T17.1 to T17.7 work.
 
 - [x] **T24.1** Port the lexer and parser to Lynx and check them against the Rust versions on every test file. *Test:* differential tests between the two implementations.
   - `compiler/src/` (token, lexer, ast, parser, dump, main). `lynxc dump-syntax` (`crates/lynx_syntax/src/dump.rs`) prints a file's tokens, syntax tree with byte spans, and syntax errors in a canonical form. The Lynx front end prints the same form, and `crates/lynxc/tests/selfhost.rs` requires the two to match for every Lynx file in the repository.
-- [ ] **T24.2** Port the rest of the compiler to Lynx. *Test:* the full suite passes with the Lynx-written compiler.
+- [x] **T24.2** Port the rest of the compiler to Lynx. *Test:* the full suite passes with the Lynx-written compiler.
+  - Ported in three stages, each checked against the Rust compiler by a hidden `lynxc` command: the program loader and type checker (`dump-check`: diagnostics and the type of every expression), lowering, pruning, async lowering and the optimizer (`dump-ir`, debug and release), and the C backend (`dump-ir --c`). `crates/lynxc/tests/selfhost.rs` requires identical output on every test and example program, including the compiler itself.
+  - `compiler/src/main.lynx build` and `run` compile with the C backend for the host. The C compiler comes from `LYNX_CC` and `LYNX_CC_FLAVOR` (`gnu` or `msvc`), the runtime sources from `LYNX_RUNTIME`, and the compiled runtime is cached under `LYNX_CACHE_DIR`. `lynx_compiler_passes_the_language_suite` builds and runs every `tests/run` and example program with it, checked exactly as `lang.rs` checks `lynxc`. Programs that need a Den build plan are skipped; the error tests are covered by the `dump-check` comparison.
+  - The Lynx compiler has only the C backend and does not read Den build plans, render diagnostics for people, or check that files are valid UTF-8.
+  - The port needed `lynx:system` (environment variables) and `lynx:process` (running programs), and found six bugs in the Rust compiler, each fixed with a test: subclasses declared before their superclass, `?.` on values that cannot be null, a panic after E0143, default methods of generic interfaces, and ambiguous calls of their implementations.
 - [ ] **T24.3** Bootstrap chain in CI: the Rust compiler builds compiler stage 1 from Lynx source, stage 1 builds stage 2, and stages 1 and 2 produce identical output. *Test:* CI bootstrap job.
 
 ## Phase 25 — Annotation processors

@@ -10,7 +10,7 @@ This document lists what Lynx is written in, the tools each part needs, and how 
 | Component | Written in | Why |
 |---|---|---|
 | `lynxc`, the compiler | Rust | Enums and exhaustive `match` model syntax trees and IR directly. Fast native binary. `inkwell` gives a direct path to LLVM. |
-| `compiler/`, the compiler in Lynx | Lynx | Self-hosting (Phase 24): the lexer and parser so far, checked against the Rust ones on every Lynx file in the repository. |
+| `compiler/`, the compiler in Lynx | Lynx | Self-hosting (Phase 24): the whole compiler with the C backend, checked against the Rust one stage by stage and by the language suite. |
 | Runtime (startup, GC glue, exceptions) | C | Linked into every Lynx program, so it must compile with every platform's C compiler and match the C backend's output. |
 | Garbage collectors | C: the runtime's own (`runtime/src/lynx_gc.c`) for LLVM builds, Boehm GC (vendored) for C backend builds | The runtime's own is precise and generational, using the layouts and write barriers the LLVM backend emits (Architecture §6). Boehm is a proven conservative collector that needs nothing from generated C. |
 | Standard library | Lynx | The language's own libraries, built on a few runtime functions. |

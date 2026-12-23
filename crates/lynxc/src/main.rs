@@ -244,8 +244,8 @@ enum Command {
         /// The entry `.lynx` file
         file: PathBuf,
     },
-    /// Print a program's optimized IR, without building it, for comparison with the IR the
-    /// compiler written in Lynx produces (T24.2)
+    /// Print a program's optimized IR (or generated C), without building it, for comparison
+    /// with what the compiler written in Lynx produces (T24.2)
     #[command(hide = true)]
     DumpIr {
         /// The entry `.lynx` file
@@ -253,6 +253,12 @@ enum Command {
         /// Lower in release mode (integer overflow wraps)
         #[arg(long)]
         release: bool,
+        /// Print the C the C backend generates instead of the IR
+        #[arg(long)]
+        c: bool,
+        /// Also write the generated C to this file, lowering the program only once
+        #[arg(long, value_name = "FILE")]
+        c_to: Option<PathBuf>,
     },
 }
 
@@ -433,12 +439,27 @@ fn run(command: Command) -> ExitCode {
         }
         Command::Lex { file } => lex(&file),
         Command::DumpCheck { file } => dump_check(&file),
-        Command::DumpIr { file, release } => {
+        Command::DumpIr {
+            file,
+            release,
+            c,
+            c_to,
+        } => {
             let mode = if release { Mode::Release } else { Mode::Debug };
             match lynx_driver::front_end(&file, mode) {
                 Ok(compiled) => match compiled.program {
                     Some(program) => {
-                        print!("{}", lynx_ir::print_program(&program));
+                        if let Some(to) = &c_to
+                            && let Err(error) = std::fs::write(to, lynx_codegen_c::emit(&program))
+                        {
+                            error!("cannot write {}: {error}", to.display());
+                            return ExitCode::from(1);
+                        }
+                        if c {
+                            print!("{}", lynx_codegen_c::emit(&program));
+                        } else {
+                            print!("{}", lynx_ir::print_program(&program));
+                        }
                         ExitCode::SUCCESS
                     }
                     None => {

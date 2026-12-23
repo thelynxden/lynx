@@ -1,0 +1,52 @@
+// lynx:process: running other programs.
+
+import { List } from "lynx:collections";
+import { FileNotFoundException, IOException, PermissionException } from "lynx:filesystem";
+
+native integer lynx_status();
+native string lynx_status_message();
+native integer lynx_process_run(string program, string[] arguments);
+
+/**
+ * Runs a program and waits for it to finish.
+ *
+ * The program shares this program's standard input, output, and error. A program named
+ * without a directory is looked up in the directories of `PATH`. Each argument reaches the
+ * program as it is, spaces and quotes included: no shell is involved.
+ *
+ * @param program the program, such as `cc` or `./tools/format`
+ * @param arguments its arguments
+ * @return its exit code: 0 when it succeeded; on Linux and macOS, 128 plus the signal's
+ *     number when a signal ended it
+ * @throws FileNotFoundException when the program does not exist
+ * @throws PermissionException when running it is not permitted
+ * @throws IOException when it cannot be started for another reason
+ * @example
+ * List<string> arguments = new List<string>();
+ * arguments.add("--version");
+ * integer code = run("git", arguments);
+ */
+export integer run(string program, List<string> arguments)
+{
+    string[] values = new string[arguments.size()];
+    for (integer i = 0; i < arguments.size(); i++)
+    {
+        values[i] = arguments.get(i);
+    }
+    integer code = lynx_process_run(program, values);
+    integer status = lynx_status();
+    if (status == 0)
+    {
+        return code;
+    }
+    string what = "cannot run `" + program + "`";
+    if (status == 1)
+    {
+        throw new FileNotFoundException(what + ": it does not exist");
+    }
+    if (status == 2)
+    {
+        throw new PermissionException(what + ": permission denied");
+    }
+    throw new IOException(what + ": " + lynx_status_message());
+}

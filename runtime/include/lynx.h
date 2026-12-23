@@ -388,6 +388,9 @@ void lynx_fs_create_directory(lynx_str path);
 void lynx_fs_delete(lynx_str path);
 lynx_array *lynx_fs_list(lynx_str path);
 lynx_str lynx_fs_temp_directory(void);
+/* Runs a program with the arguments, sharing standard input, output, and error, and returns
+ * its exit code; -1 with a status when it cannot be started (lynx:process). */
+int32_t lynx_process_run(lynx_str program, lynx_array *arguments);
 int32_t lynx_fs_open(lynx_str path, int32_t mode);
 lynx_str lynx_fs_read_line(int32_t handle);
 lynx_str lynx_fs_read_rest(int32_t handle);

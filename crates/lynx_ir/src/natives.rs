@@ -84,6 +84,7 @@ const SUPPORTED: &[&str] = &[
     "lynx_fs_delete",
     "lynx_fs_list",
     "lynx_fs_temp_directory",
+    "lynx_process_run",
     "lynx_fs_open",
     "lynx_fs_read_line",
     "lynx_fs_read_rest",
@@ -549,6 +550,26 @@ impl Natives {
                 let values = names.iter().map(|n| string(n)).collect();
                 Value::Array(Rc::new(RefCell::new(values)))
             }
+            "lynx_process_run" => {
+                let Value::Array(arguments) = &args[1] else {
+                    unreachable!("validated: a string array")
+                };
+                let arguments: Vec<Rc<str>> = arguments.borrow().iter().map(text).collect();
+                // Standard input, output, and error are the interpreter's own.
+                match std::process::Command::new(&*text(&args[0]))
+                    .args(arguments.iter().map(|a| &**a))
+                    .status()
+                {
+                    Ok(status) => {
+                        self.ok();
+                        Value::Int(i128::from(exit_code(status)))
+                    }
+                    Err(error) => {
+                        self.fail(&error);
+                        Value::Int(-1)
+                    }
+                }
+            }
             "lynx_fs_temp_directory" => {
                 let base = std::env::temp_dir();
                 loop {
@@ -824,4 +845,20 @@ impl Natives {
             other => unreachable!("lynxc checks that the interpreter has `{other}`"),
         }
     }
+}
+
+/// A child's exit code, as the C runtime reports it: on Unix, 128 plus the signal that
+/// killed it.
+fn exit_code(status: std::process::ExitStatus) -> i32 {
+    if let Some(code) = status.code() {
+        return code;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(signal) = status.signal() {
+            return 128 + signal;
+        }
+    }
+    -1
 }

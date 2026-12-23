@@ -109,6 +109,7 @@ The standard library is written in Lynx, on top of a small set of compiler intri
 | `lynx:threading` | Threads and synchronization |
 | `lynx:async` | Executor control and `Task` combinators |
 | `lynx:system` | The environment the program runs in: environment variables |
+| `lynx:process` | Running other programs |
 | `lynx:testing` | `@Test` and assertions, used by `den test` |
 
 The modules live in `stdlib/` as Lynx source (StandardLibrary.md). `lynx:core` is built into `lynxc`; the others are found in `lib/stdlib` of the toolchain (Specification §19.2). Two things are open only to these modules:
@@ -174,7 +175,7 @@ Native output
 
 ### 3.1 Modules in the compiler
 
-The compiler is being ported to Lynx (Phase 24). `compiler/src/` holds the Lynx version: so far the lexer and parser, which must produce the same tokens, syntax tree, and syntax errors as the Rust ones (`lynxc dump-syntax`) on every Lynx file in the repository.
+The compiler is being ported to Lynx (Phase 24). `compiler/src/` holds the Lynx version: the lexer and parser, the program loader and type checker, lowering and the optimizer, the C backend, and a driver that builds with the host C compiler. Each stage must produce the same output as the Rust one (the hidden `lynxc dump-syntax`, `dump-check`, `dump-ir` and `dump-ir --c`) on every test program, and the language suite passes when built with it (docs/TASKS.md T24.2).
 
 `lynxc` reads the entry file, then every module it imports, directly or not, and parses them all into one syntax tree with a list of the files. The type checker declares every module's types, functions, and variables in one program-wide numbering, but resolves names per module: each module has its own top-level names, exports, and import bindings, and sees `lynx:core`'s exports as the prelude. Lowering and the backends see one program. C symbols of modules other than the entry carry the module's number (`lxm2_helper__`), so private declarations with the same name do not collide.
 
