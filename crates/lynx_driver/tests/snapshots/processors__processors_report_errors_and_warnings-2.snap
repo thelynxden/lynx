@@ -1,0 +1,14 @@
+---
+source: crates/lynx_driver/tests/processors.rs
+expression: project.rendered(&compiled)
+---
+Note: `Maker` printed: seen Point
+[E0153] Warning: slow
+   ╭─[ main.lynx:4:8 ]
+   │
+ 4 │ struct Point
+   │        ──┬──  
+   │          ╰──── reported for this declaration
+   │ 
+   │ Note: from the annotation processor `Maker`
+───╯

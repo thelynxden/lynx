@@ -1,0 +1,33 @@
+import { AnnotationProcessor, FieldDeclaration, ProcessingContext, Processor, TypeDeclaration } from "lynx:compiler";
+
+@Processor("Checker")
+export annotation Checked
+{
+}
+
+@Target([ElementType.FIELD])
+export annotation Positive
+{
+}
+
+class Checker implements AnnotationProcessor
+{
+    @Override
+    public void process(ProcessingContext context)
+    {
+        for (TypeDeclaration type : context.annotatedTypes("Checked"))
+        {
+            for (FieldDeclaration field : type.fields())
+            {
+                if (field.findAnnotation("Positive") != null && field.type().name() != "integer")
+                {
+                    context.error(field, "`@Positive` is for integers, not `" + field.type() + "`");
+                }
+                if (field.access() == "private")
+                {
+                    context.warning(field, "`" + field.name() + "` is not checked");
+                }
+            }
+        }
+    }
+}

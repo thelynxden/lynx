@@ -1,9 +1,9 @@
 # Lynx — Annotation Processors
 
-**Status:** Proposal (draft 0.1), not implemented  
+**Status:** Implemented (Phase 25), except where a section says otherwise  
 **Language:** [Specification.md](Specification.md) §22 · **Design:** [Architecture.md](Architecture.md) · **Work plan:** [TASKS.md](TASKS.md) Phase 25
 
-Annotations are metadata: on their own they never change what a program does (Specification §22.5). This document designs the one way they can lead to new code: **annotation processors**, Lynx code that runs at compile time, reads the declarations that carry an annotation, and generates new declarations next to them. Runtime reflection and decorators remain out of scope (§9).
+Annotations are metadata: on their own they never change what a program does (Specification §22.5). This document describes the one way they can lead to new code: **annotation processors**, Lynx code that runs at compile time, reads the declarations that carry an annotation, and generates new declarations next to them. Runtime reflection and decorators remain out of scope (§9).
 
 ## 1. Goals
 
@@ -39,13 +39,12 @@ A processor is a class implementing `AnnotationProcessor` from the new module `l
 ```java
 // json.lynx
 import { AnnotationProcessor, Processor, ProcessingContext, TypeDeclaration,
-         FieldDeclaration, SourceBuilder } from "lynx:compiler";
+         FieldDeclaration, SourceBuilder, quote } from "lynx:compiler";
 
 @Target([ElementType.STRUCT, ElementType.CLASS])
 @Processor("JsonProcessor")
 export annotation Json
 {
-    boolean pretty() default false;
 }
 
 class JsonProcessor implements AnnotationProcessor
@@ -53,30 +52,30 @@ class JsonProcessor implements AnnotationProcessor
     @Override
     public void process(ProcessingContext context)
     {
-        for (TypeDeclaration type : context.annotated("Json"))
+        for (TypeDeclaration type : context.annotatedTypes("Json"))
         {
             SourceBuilder out = new SourceBuilder();
             string exported = type.isExported() ? "export " : "";
-            out.line(exported + "class " + type.name() + "Json");
-            out.open();
-            out.line("public static string toJson(" + type.name() + " value)");
-            out.open();
+            out.line(exported + "class " + type.name() + "Json").open();
+            out.line("public static string toJson(" + type.name() + " value)").open();
             out.line("string text = \"{\";");
             for (FieldDeclaration field : type.fields())
             {
-                out.line("text = text + \"\\\"" + field.name() + "\\\": \" + value." + field.name() + ";");
+                string key = quote("\"" + field.name() + "\": ");
+                out.line("text = text + " + key + " + value." + field.name() + ";");
             }
-            out.line("return text + \"}\";");
-            out.close();
-            out.close();
+            out.line("return text + \"}\";").close().close();
             context.emit(type, out.toString());
         }
     }
 }
 ```
 
-- `@Processor` takes a string because annotation values are constants (§22.1) and a class is not one. The name must be a class in the annotation's own module that implements `AnnotationProcessor`, with a constructor without parameters.
+[Example 22](examples/22-annotation-processors.lynx) is a complete version.
+
+- `@Processor` takes a string because annotation values are constants (§22.1) and a class is not one. The name must be a class in the annotation's own module that implements `AnnotationProcessor`, with a public constructor without parameters. It cannot be abstract or generic. Anything else is E0147.
 - One processor may serve several annotations, each naming it with `@Processor`.
+- Put the annotation and its processor in a module of their own. A module that uses generated code cannot also declare the processor that generates it (§5.3).
 
 ### 3.2 Using it
 
@@ -116,47 +115,23 @@ class PlayerJson
 
 Processors see a read-only **declaration model**: the program's outline, without function bodies.
 
-```java
-export interface AnnotationProcessor
-{
-    void process(ProcessingContext context);
-}
+| Declaration | What it offers |
+|---|---|
+| `AnnotationProcessor` | `process(context)`. A new processor is created for each round, so its fields do not last. |
+| `@Processor("Name")` | On an annotation: the class that processes it. |
+| `ProcessingContext` | `annotated(name)`, `annotatedTypes(name)`, `annotatedFunctions(name)`: declarations with an annotation of this processor that it was not given in an earlier round. `emit(declaration, source)`, `error(declaration, message)`, `warning(declaration, message)`, `declarationOf(type)`. |
+| `Declaration` | `name()`, `kind()`, `module()`, `documentation()`, `isExported()`, `owner()`, `annotations()`, `findAnnotation(name)`. |
+| `TypeDeclaration` | Classes, interfaces, structs, enums, and annotations: `typeParameters()`, `superclass()`, `interfaces()`, `fields()`, `methods()`, `constructors()`, `constants()`. |
+| `FieldDeclaration` | Fields and top-level variables: `type()`, `access()`, `isFinal()`, `isStatic()`, `hasInitializer()`. |
+| `FunctionDeclaration` | Functions, methods, and constructors: `parameters()`, `returnType()`, `typeParameters()`, `access()`, `isStatic()`, `isAbstract()`, `isAsync()`. |
+| `ParameterDeclaration` | `type()`. |
+| `AnnotationUse`, `AnnotationValue` | `name()`, `module()`, `value(element)`; `kind()`, `asString()`, `asLong()`, `asDouble()`, `asBoolean()`, `elements()`. Defaults are filled in. |
+| `TypeRef` | `text()` such as `Map<string, Player?>`, `name()`, `isNullable()`, `isArray()`, `element()`, `arguments()`, `isResolved()`. |
+| `SourceBuilder`, `quote(text)` | Lines with indentation (`line`, `open`, `close`), and text as a Lynx string literal. |
 
-@Target([ElementType.ANNOTATION])
-@Retention(RetentionPolicy.SOURCE)
-export annotation Processor
-{
-    string value();   // a class in this module implementing AnnotationProcessor
-}
+`declarationOf` finds declarations of the program and its packages. It returns null for built-in types and for the standard library's, which are not in the model: they are large and always the same.
 
-export class ProcessingContext
-{
-    // Declarations that carry the annotation `name` (one handled by this processor) and
-    // were not given to it in an earlier round, in source order.
-    public Declaration[] annotated(string name);
-    // Adds Lynx source to the module of `next`: new top-level declarations, and imports.
-    public void emit(Declaration next, string source);
-    public void error(Declaration at, string message);
-    public void warning(Declaration at, string message);
-    // Any declaration of the program, by a type's reference to it.
-    public Declaration? declarationOf(TypeRef type);
-}
-
-export class Declaration                  // name, kind, module, annotations, isExported, ...
-export class TypeDeclaration extends Declaration    // type parameters, parent, interfaces,
-                                                    // fields, methods, constructors, constants
-export class FieldDeclaration extends Declaration   // type, access, isFinal, isStatic, hasInitializer
-export class FunctionDeclaration extends Declaration // parameters, return type, access, isStatic
-export class ParameterDeclaration extends Declaration
-export class AnnotationUse                // the annotation's name and module, and each value
-export class AnnotationValue              // integer, double, boolean, character, string,
-                                          // enum constant (by name), or an array of these
-export class TypeRef                      // text such as "Map<string, Player?>", nullability,
-                                          // array element, type arguments, and isResolved()
-export class SourceBuilder                // lines with indentation: line, open, close
-```
-
-The exact members are fixed by task T25.3; the model's JSON form (§6.2) is versioned in `schemas/processor-model.schema.json`, so the Lynx classes and the compiler cannot drift apart.
+The model's JSON form (§6.2) is versioned in [`schemas/processor-model.schema.json`](../schemas/processor-model.schema.json), so the Lynx classes and the compiler cannot drift apart.
 
 ## 5. Rules
 
@@ -173,23 +148,24 @@ The exact members are fixed by task T25.3; the model's JSON form (§6.2) is vers
 1. Check the program's outline: every module's declarations and signatures, without bodies. A type in a signature that does not exist yet (because a processor will generate it) is not an error here; the model shows it as unresolved.
 2. For each processor with newly annotated declarations, run it once with all of them.
 3. Add the emitted units and go back to 1. Annotations on generated declarations are processed in the next round.
-4. Stop when a round emits nothing. Ten rounds without stopping is an error (E0149).
+4. Stop when a round emits nothing. More than ten rounds are an error (E0152).
 5. Check and lower the complete program, generated code included, as usual.
 
 ### 5.3 Hermetic execution
 
-- Processors run in the IR interpreter inside `lynxc`, which has no `native` functions (Phase 4). They cannot reach files, sockets, the clock, random numbers, or environment variables. `lynx:compiler` adds none.
-- Each run has a step budget and an allocation limit (defaults: 10⁸ IR instructions, 512 MiB), adjustable in the build plan. Exceeding one, or an uncaught exception, is E0149 with the processor's stack trace.
-- A processor's module, and everything it imports, is compiled as a separate *processor program* before any processing. That program cannot use code that processors generate. A processor that would need its own output is an error.
+- Processors run in the IR interpreter inside `lynxc`, in a sandbox. Of the runtime's `native` functions it allows only a fixed list whose results depend on nothing but their arguments, such as mathematics and number parsing. A processor that reaches for files, sockets, other processes, the clock, or environment variables stops with E0152. New runtime functions stay out until they are added to the list.
+- Each round has a step budget and an allocation limit (100 000 000 IR instructions and 512 MiB in total, counting what is no longer used), adjustable in the build plan (`processors.steps` and `processors.memory`). Exceeding one, or an uncaught exception, is E0152 with the processor's stack trace. A `catch` does not hide a limit.
+- What a processor prints is shown as a note, to help debug it.
+- A processor's module, and everything it imports, is compiled as a separate *processor program* before any processing. That program cannot use code that processors generate. A processor whose module uses generated code is an error (E0152).
 
 ### 5.4 Diagnostics
 
-- `context.error(at, message)` reports E0150 at the declaration `at`, with a note naming the processor. Any error stops the build after the round.
-- Errors in generated code point into the generated unit, shown as a virtual file `main.lynx (generated by JsonProcessor)`, with a note naming the annotated declaration. `lynxc expand` shows the same text, so line numbers match.
+- `context.error(at, message)` reports E0153 at the declaration `at`, with a note naming the processor; `warning` does the same as a warning. Any error stops the build after the round.
+- Errors in generated code point into the generated unit, shown as a virtual file `main.lynx (generated by JsonProcessor for Player)`, and at the annotated declaration. `lynxc expand` shows the same text, so line numbers match.
 
 ### 5.5 Keeping processors out of programs
 
-The processor class lives in an ordinary module, which is part of the program because the annotation's module is imported. Nothing reachable from `main` uses it, so pruning removes it from the executable (Architecture §3). The functions behind `lynx:compiler` exist only in the processor program; using `lynx:compiler` from code reachable from `main` is a compile error.
+The processor class lives in an ordinary module, which is part of the program because the annotation's module is imported. Nothing reachable from `main` uses it, so pruning removes it from the executable (Architecture §3). The functions behind `lynx:compiler` exist only in the processor program; using `lynx:compiler` from code reachable from `main` is a compile error (E0152).
 
 ## 6. Implementation in `lynxc`
 
@@ -205,9 +181,10 @@ load modules ──► outline check ──► find @Processor annotations
                          full check ──► lower ──► backend
 ```
 
-- **Outline check:** the checker already declares types, signatures, and members before bodies (Phase 14). A new mode stops there, records unresolved signature types instead of reporting them, and produces the model.
+- **Outline check:** the checker already declares types, signatures, and members before bodies (Phase 14). `check_outline` (`crates/lynx_sema`) stops there, records unresolved signature types instead of reporting them, and gives what the model is built from (`crates/lynx_driver/src/model.rs`).
+- **Rounds:** `crates/lynx_driver/src/processors.rs`, as part of loading a program, so every command and the language server see the generated code.
 - **Processor program:** the modules that declare processors, and their imports, are checked and lowered as a separate program, once per build. Its entry point is generated: it decodes the model, constructs each processor, calls `process`, and encodes the output.
-- **Generated units** are parsed into the same syntax tree as the program (the `ProgramBuilder` of Phase 14), marked with the module they belong to, so name resolution treats them as part of it.
+- **Generated units** are parsed into the same syntax tree as the program (the `ProgramBuilder` of Phase 14), marked with the module they belong to (`Module::generated`), so name resolution treats them as part of it.
 
 ### 6.2 The interface between the compiler and processors
 
@@ -218,34 +195,41 @@ The model goes to the processor program as one JSON string, and its output comes
   "version": 1,
   "round": 1,
   "declarations": [ { "id": 7, "kind": "struct", "name": "Player", "module": "main.lynx", "...": "..." } ],
-  "requests": [ { "processor": "JsonProcessor", "module": "json.lynx", "annotation": "Json", "declarations": [7] } ]
+  "requests": [ { "processor": 0, "annotation": "Json", "declarations": [7] } ]
 }
 ```
 
 ```json
 { "units": [ { "declaration": 7, "processor": "JsonProcessor", "source": "class PlayerJson { ... }" } ],
-  "diagnostics": [ { "severity": "error", "declaration": 7, "message": "..." } ] }
+  "diagnostics": [ { "severity": "error", "declaration": 7, "processor": "JsonProcessor", "message": "..." } ] }
 ```
+
+The model holds the annotated declarations and, following their signatures, the declarations of the program that these name.
 
 The JSON boundary keeps the processor program an ordinary Lynx program, needs no reflection, and makes output cacheable. `lynx:compiler` decodes and encodes it with `lynx:json` (Phase 16).
 
 ### 6.3 Caching
 
-Since processors are deterministic, a round's output is cached under the hash of the processor program's IR and the model's JSON (in `LYNX_CACHE_DIR`, Architecture §5). An unchanged program reruns no processors. Later, per-module caching can rerun only the processors whose annotated declarations changed.
+Since processors are deterministic, a round's output is cached under the hash of the processor program's sources, the model's JSON, the limits, and the compiler itself (in `processors/` of `LYNX_CACHE_DIR`). An unchanged program reruns no processors, and neither does a change inside a function body. `LYNX_PROCESSOR_LOG=1` prints for each round whether processors ran. Later, per-module caching can rerun only the processors whose annotated declarations changed.
 
 ### 6.4 Tools
 
 - `lynxc expand <file>` (and `--plan`) prints each generated unit with its header comment.
 - `lynxc build --emit-generated <dir>` writes them as files, for reading and debugging.
-- The language server (T22.4) shows generated units read-only, and goes to them from uses.
+- The language server runs processors too. It shows errors in generated code at the annotated declaration, and "go to definition" on a generated name goes there. Showing the generated units themselves in the editor is not implemented yet.
 - Den needs no changes: processors arrive with ordinary dependencies.
+
+### 6.5 The compiler written in Lynx
+
+`compiler/` (Phase 24) does not run processors. Its comparison tests leave out programs that use them.
 
 ## 7. Errors
 
 | Code | When |
 |---|---|
-| E0149 | A processor failed: an exception, a limit, ten rounds without finishing, or a processor that depends on generated code |
-| E0150 | A processor reported an error with `context.error` |
+| E0147 | `@Processor` does not name a class that the compiler can use |
+| E0152 | A processor failed: an exception, a limit, something outside the sandbox, more than ten rounds, or a processor that does not compile without generated code; or a program runs `lynx:compiler` itself |
+| E0153 | A processor reported an error or warning with `context.error` or `context.warning` |
 | (usual codes) | Problems in generated code, located in the generated unit |
 
 ## 8. Open questions
@@ -266,9 +250,3 @@ Since processors are deterministic, a round's output is cached under the hash of
 | Processors compiled to executables by Den, like build scripts (Architecture §8.2) | Needs a C compiler in every build, starts slower than the interpreter for small programs, and could do I/O. Heavy processors could move to compiled code later without changing their API. |
 | Changing annotated declarations (Lombok) | Source would no longer show what the declaration contains, and tools would need the processor to understand the code. |
 | Token macros (Rust procedural macros) | More powerful, but they need a stable token API and hygiene rules. The declaration model covers the use cases in §2 with much less surface. |
-
-## 10. Specification changes when implemented
-
-- §22.5: annotations still never change what existing code does; processors may add declarations, described in a new §22.6 with the rules of §5.
-- §26: remove "annotation processors" from the open decisions; keep reflection and `RUNTIME` retention.
-- Architecture §3: add the processing rounds to the pipeline, and §2.3: add `lynx:compiler` to the standard library table.

@@ -376,16 +376,20 @@ A first installer can be produced as soon as Phase 5 and T17.1 to T17.7 work.
 
 Compile-time code generation from annotations, designed in [AnnotationProcessors.md](AnnotationProcessors.md). Can start once Phase 16 is complete (it needs `lynx:json`, `lynx:collections`, and for-each over `Iterable`).
 
-- [ ] **T25.1** Outline checking: a checker mode that checks every module's declarations and signatures without bodies, recording types that do not exist yet as unresolved instead of reporting them. *Test:* unit tests, including a signature that names a type generated later.
-- [ ] **T25.2** The declaration model and its versioned JSON form, `schemas/processor-model.schema.json` (§6.2). *Test:* snapshot of the model of a sample program, validated against the schema.
-- [ ] **T25.3** `lynx:compiler`: `AnnotationProcessor`, `@Processor`, the model classes, `ProcessingContext`, and `SourceBuilder`, decoding and encoding with `lynx:json`. *Test:* library tests.
-- [ ] **T25.4** Interpreter limits: a step budget and an allocation limit, with E0149 and a stack trace when exceeded. *Test:* run tests of an endless loop and of unbounded allocation in a processor.
-- [ ] **T25.5** Processing: find `@Processor` annotations, build and lower the processor program, run rounds, and add generated units to their modules with shared names and imports; the ten-round limit. *Test:* run tests with a builder processor and a processor whose output is processed in a second round; error tests for name clashes and for a round limit.
-- [ ] **T25.6** Diagnostics: `context.error` and `warning` (E0150), errors located in generated units with a note naming the annotated declaration. *Test:* error tests in multi-file fixtures.
-- [ ] **T25.7** Keeping processors out of programs: `lynx:compiler` is an error in code reachable from `main`, and processor classes are pruned. *Test:* error test; IR snapshot of a program that uses a processor.
-- [ ] **T25.8** `lynxc expand` and `lynxc build --emit-generated <dir>`. *Test:* CLI test comparing the expanded text.
-- [ ] **T25.9** Caching of processor output by the hash of the processor program and the model. *Test:* a second build reruns no processor (counted in a debug log).
-- [ ] **T25.10** Example 21, a `@Json` processor for a struct, and the specification changes of §10. *Test:* example test.
+- [x] **T25.1** Outline checking: a checker mode that checks every module's declarations and signatures without bodies, recording types that do not exist yet as unresolved instead of reporting them. *Test:* unit tests, including a signature that names a type generated later.
+  - `lynx_sema::check_outline`; `Checked::unresolved_types` holds the types that were not found.
+- [x] **T25.2** The declaration model and its versioned JSON form, `schemas/processor-model.schema.json` (§6.2). *Test:* snapshot of the model of a sample program, validated against the schema.
+- [x] **T25.3** `lynx:compiler`: `AnnotationProcessor`, `@Processor`, the model classes, `ProcessingContext`, and `SourceBuilder`, decoding and encoding with `lynx:json`. *Test:* library tests.
+- [x] **T25.4** Interpreter limits: a step budget and an allocation limit, with E0152 and a stack trace when exceeded. *Test:* run tests of an endless loop and of unbounded allocation in a processor.
+  - The interpreter has had runtime functions since Phase 16, so it is not hermetic by itself: `interp::run_sandboxed` allows only the functions in `natives::sandboxed`.
+- [x] **T25.5** Processing: find `@Processor` annotations, build and lower the processor program, run rounds, and add generated units to their modules with shared names and imports; the ten-round limit. *Test:* run tests with a builder processor and a processor whose output is processed in a second round; error tests for name clashes and for a round limit.
+  - `crates/lynx_driver/src/processors.rs`, called by `load_program`, so every command and the language server use it. Tests: `crates/lynx_driver/tests/processors.rs` and `tests/run/processors`.
+- [x] **T25.6** Diagnostics: `context.error` and `warning` (E0153), errors located in generated units with a note naming the annotated declaration. *Test:* error tests in multi-file fixtures.
+- [x] **T25.7** Keeping processors out of programs: `lynx:compiler` is an error in code reachable from `main`, and processor classes are pruned. *Test:* error test; IR snapshot of a program that uses a processor.
+- [x] **T25.8** `lynxc expand` and `lynxc build --emit-generated <dir>`. *Test:* CLI test comparing the expanded text.
+- [x] **T25.9** Caching of processor output by the hash of the processor program and the model. *Test:* a second build reruns no processor (counted in a debug log).
+  - Keyed by the processor modules' sources instead of their IR, so a cached build does not check or lower them. `LYNX_PROCESSOR_LOG=1` is the log.
+- [x] **T25.10** Example 22, a `@Json` processor for a struct, and the specification: §22.6, and §22.5 and §26 without the proposal. *Test:* example test.
 
 ## Phase 26 — Memory as fast as C and Rust
 

@@ -75,6 +75,15 @@ Paths are strings with `/` between parts (Windows also accepts `\`).
 - `assertEquals`, `assertNotEquals`, `assertTrue`, `assertFalse`, `assertNull`, `assertThrows` (returns the exception), and `fail`, which throw `AssertionException`. A failed `assertEquals` reports both values: `expected: 5, actual: 4`.
 - `TestRunner`: `run(name, test)` reports `PASS` or `FAIL` for each test, and `finish()` prints a summary and returns the exit code. `den test` will generate a program that uses it (T17.8).
 
+## `lynx:compiler`
+
+For annotation processors (Specification §22.6), which run while a program compiles. A program cannot use this module at run time.
+
+- `AnnotationProcessor` (`process(context)`) and `@Processor("ClassName")`, which links an annotation to its processor.
+- `ProcessingContext`: `annotated`, `annotatedTypes`, and `annotatedFunctions` give the declarations with an annotation; `emit(declaration, source)` adds code to a declaration's module; `error` and `warning` report a problem at a declaration; `declarationOf(type)` finds the declaration a type names.
+- The declarations: `Declaration` and its subclasses `TypeDeclaration`, `FieldDeclaration`, `FunctionDeclaration`, and `ParameterDeclaration`, with `TypeRef` for types and `AnnotationUse` and `AnnotationValue` for annotations.
+- `SourceBuilder` builds indented source: `line(code)`, `open()`, and `close()` return the builder. `quote(text)` gives text as a string literal.
+
 ## `lynx:async`
 
 - `delay(milliseconds)`: a `Task<void>` that finishes after that long.

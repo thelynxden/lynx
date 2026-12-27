@@ -1,0 +1,55 @@
+// An annotation and its processor, used by 22-annotation-processors.lynx.
+import { AnnotationProcessor, FieldDeclaration, ProcessingContext, Processor, SourceBuilder, TypeDeclaration, quote } from "lynx:compiler";
+
+@Target([ElementType.STRUCT])
+@Processor("JsonProcessor")
+export annotation Json
+{
+}
+
+// Runs inside the compiler, not in the program: it reads declarations and writes source.
+class JsonProcessor implements AnnotationProcessor
+{
+    @Override
+    public void process(ProcessingContext context)
+    {
+        for (TypeDeclaration type : context.annotatedTypes("Json"))
+        {
+            SourceBuilder out = new SourceBuilder();
+            out.line("class " + type.name() + "Json").open();
+            out.line("public static string toJson(" + type.name() + " value)").open();
+            out.line("string text = \"{\";");
+            string separator = "";
+            for (FieldDeclaration field : type.fields())
+            {
+                string? code = valueOf(context, field);
+                if (code == null)
+                {
+                    context.error(field, "`@Json` cannot write a `" + field.type() + "`");
+                    continue;
+                }
+                out.line("text = text + " + quote(separator + "\"" + field.name() + "\": ") + " + "
+                    + code + ";");
+                separator = ", ";
+            }
+            out.line("return text + \"}\";").close().close();
+            context.emit(type, out.toString());
+        }
+    }
+
+    // Source for an expression that writes a field as JSON.
+    private string? valueOf(ProcessingContext context, FieldDeclaration field)
+    {
+        string value = "value." + field.name();
+        if (context.declarationOf(field.type())?.findAnnotation("Json") != null)
+        {
+            return field.type() + "Json.toJson(" + value + ")";
+        }
+        return switch (field.type().text())
+        {
+            case "string" -> "\"\\\"\" + " + value + " + \"\\\"\"";
+            case "integer", "long", "boolean" -> value;
+            default -> null;
+        };
+    }
+}

@@ -124,6 +124,9 @@ enum Command {
         /// backend; link it with the runtime built with `LYNX_UNWIND`)
         #[arg(long, value_name = "PATH")]
         emit_obj: Option<PathBuf>,
+        /// Also write the code annotation processors generate to files in this directory
+        #[arg(long, value_name = "DIR", conflicts_with_all = ["test", "build_script"])]
+        emit_generated: Option<PathBuf>,
         /// Print the IR (for debugging the compiler)
         #[arg(long)]
         dump_ir: bool,
@@ -186,6 +189,15 @@ enum Command {
         /// Print the type of every expression (for debugging the type checker)
         #[arg(long)]
         dump_types: bool,
+    },
+    /// Print the code that annotation processors generate for a program
+    #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan"]))]
+    Expand {
+        /// The `.lynx` file with `main`
+        file: Option<PathBuf>,
+        /// A build plan written by Den, for its entry file and packages
+        #[arg(long)]
+        plan: Option<PathBuf>,
     },
     /// Write HTML documentation of a program's modules from their LynxDoc comments
     #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan", "stdlib"]))]
@@ -355,6 +367,7 @@ fn run(command: Command) -> ExitCode {
             emit_c,
             emit_llvm,
             emit_obj,
+            emit_generated,
             dump_ir,
             test,
             build_script,
@@ -419,6 +432,7 @@ fn run(command: Command) -> ExitCode {
                     c: emit_c.as_deref(),
                     llvm: emit_llvm.as_deref(),
                     obj: emit_obj.as_deref(),
+                    generated: emit_generated.as_deref(),
                     ir: dump_ir,
                 },
                 message_format,
@@ -528,6 +542,10 @@ fn run(command: Command) -> ExitCode {
             Ok((entry, packages, _)) => doc(&entry, &packages, output, private, title),
             Err(code) => code,
         },
+        Command::Expand { file, plan } => match input(file, plan) {
+            Ok((entry, packages, _)) => expand(&entry, &packages),
+            Err(code) => code,
+        },
         Command::Parse { file, dump_ast } => parse(&file, dump_ast),
         Command::ListTests { file, plan } => match input(file, plan) {
             Ok((entry, packages, _)) => list_tests(&entry, &packages),
@@ -608,10 +626,7 @@ fn doc(
     let sources = &loaded.sources;
     if loaded.parsed.has_errors() {
         report(&loaded.parsed.diagnostics, sources, MessageFormat::Human);
-        error!(
-            "{} has syntax errors, so it is not documented",
-            entry.display()
-        );
+        error!("{} has errors, so it is not documented", entry.display());
         return ExitCode::from(1);
     }
     let module = &loaded.parsed.module;
@@ -865,11 +880,44 @@ fn parse(path: &Path, dump_ast: bool) -> ExitCode {
     exit_code(&parsed.diagnostics)
 }
 
+/// `lynxc expand`: everything annotation processors generated, also when the program does
+/// not compile with it.
+fn expand(path: &Path, packages: &Packages) -> ExitCode {
+    let loaded = match lynx_driver::load_program(path, packages) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            error!("cannot read {}: {error}", path.display());
+            return ExitCode::from(1);
+        }
+    };
+    let texts: Vec<String> = loaded.generated().into_iter().map(|g| g.text).collect();
+    print!("{}", texts.join("\n"));
+    let mut diagnostics = loaded.parsed.diagnostics;
+    diagnostics.extend(loaded.unresolved);
+    report(&diagnostics, &loaded.sources, MessageFormat::Human);
+    exit_code(&diagnostics)
+}
+
+/// `lynxc build --emit-generated`: each generated unit as a file in `dir`.
+fn write_generated(generated: &[lynx_driver::GeneratedSource], dir: &Path) -> Result<(), ExitCode> {
+    let failed = |path: &Path, error: std::io::Error| {
+        error!("cannot write {}: {error}", path.display());
+        ExitCode::from(1)
+    };
+    std::fs::create_dir_all(dir).map_err(|error| failed(dir, error))?;
+    for unit in generated {
+        let path = dir.join(&unit.file_name);
+        std::fs::write(&path, &unit.text).map_err(|error| failed(&path, error))?;
+    }
+    Ok(())
+}
+
 /// The front end, with diagnostics printed. `None` when the program has errors.
 fn compile(
     path: &Path,
     packages: &Packages,
     mode: Mode,
+    generated: Option<&Path>,
     format: MessageFormat,
 ) -> Result<(Program, SourceMap), ExitCode> {
     let compiled = match lynx_driver::front_end_with(path, mode, packages) {
@@ -880,6 +928,10 @@ fn compile(
         }
     };
     report(&compiled.diagnostics, &compiled.sources, format);
+    // Also when the program has errors: they may be in the generated code.
+    if let Some(dir) = generated {
+        write_generated(&compiled.generated, dir)?;
+    }
     match compiled.program {
         Some(program) => Ok((program, compiled.sources)),
         None => Err(ExitCode::from(1)),
@@ -897,6 +949,7 @@ struct Emit<'a> {
     c: Option<&'a Path>,
     llvm: Option<&'a Path>,
     obj: Option<&'a Path>,
+    generated: Option<&'a Path>,
     ir: bool,
 }
 
@@ -909,7 +962,7 @@ fn build(
     emit: Emit,
     format: MessageFormat,
 ) -> ExitCode {
-    let (program, sources) = match compile(entry, packages, mode, format) {
+    let (program, sources) = match compile(entry, packages, mode, emit.generated, format) {
         Ok(compiled) => compiled,
         Err(code) => return code,
     };
@@ -1042,7 +1095,7 @@ fn run_program(
     format: MessageFormat,
     args: &[String],
 ) -> ExitCode {
-    let (program, sources) = match compile(path, packages, mode, format) {
+    let (program, sources) = match compile(path, packages, mode, None, format) {
         Ok(compiled) => compiled,
         Err(code) => return code,
     };
@@ -1112,6 +1165,7 @@ fn check(path: &Path, packages: &Packages, format: MessageFormat, dump_types: bo
         sources,
         parsed,
         unresolved,
+        ..
     } = match lynx_driver::load_program(path, packages) {
         Ok(loaded) => loaded,
         Err(error) => {
@@ -1149,6 +1203,7 @@ fn dump_check(path: &Path) -> ExitCode {
         sources,
         parsed,
         unresolved,
+        ..
     } = match lynx_driver::load_program(path, &Packages::default()) {
         Ok(loaded) => loaded,
         Err(error) => {

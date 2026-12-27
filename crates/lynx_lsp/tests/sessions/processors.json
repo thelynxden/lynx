@@ -1,0 +1,86 @@
+{
+  "files": {
+    "json.lynx": "// An annotation whose processor writes a type's fields as JSON.\nimport { AnnotationProcessor, FieldDeclaration, ProcessingContext, Processor, SourceBuilder, TypeDeclaration, quote } from \"lynx:compiler\";\n\n@Target([ElementType.STRUCT, ElementType.CLASS])\n@Processor(\"JsonProcessor\")\nexport annotation Json\n{\n    boolean spaces() default false;\n}\n\nclass JsonProcessor implements AnnotationProcessor\n{\n    @Override\n    public void process(ProcessingContext context)\n    {\n        for (TypeDeclaration type : context.annotatedTypes(\"Json\"))\n        {\n            string separator = type.findAnnotation(\"Json\")?.value(\"spaces\")?.asBoolean() ?? false ? \", \" : \",\";\n            SourceBuilder out = new SourceBuilder();\n            out.line((type.isExported() ? \"export \" : \"\") + \"class \" + type.name() + \"Json\").open();\n            out.line(\"public static string toJson(\" + type.name() + \" value)\").open();\n            out.line(\"string text = \\\"{\\\";\");\n            string before = \"\";\n            for (FieldDeclaration field : type.fields())\n            {\n                string key = quote(before + \"\\\"\" + field.name() + \"\\\":\");\n                string value = \"value.\" + field.name();\n                if (field.type().name() == \"string\")\n                {\n                    value = \"\\\"\\\\\\\"\\\" + \" + value + \" + \\\"\\\\\\\"\\\"\";\n                }\n                else if (context.declarationOf(field.type())?.findAnnotation(\"Json\") != null)\n                {\n                    value = field.type().name() + \"Json.toJson(\" + value + \")\";\n                }\n                out.line(\"text = text + \" + key + \" + \" + value + \";\");\n                before = separator;\n            }\n            out.line(\"return text + \\\"}\\\";\").close().close();\n            context.emit(type, out.toString());\n        }\n    }\n}\n",
+    "broken/json.lynx": "// An annotation whose processor writes a type's fields as JSON.\nimport { AnnotationProcessor, FieldDeclaration, ProcessingContext, Processor, SourceBuilder, TypeDeclaration, quote } from \"lynx:compiler\";\n\n@Target([ElementType.STRUCT, ElementType.CLASS])\n@Processor(\"JsonProcessor\")\nexport annotation Json\n{\n    boolean spaces() default false;\n}\n\nclass JsonProcessor implements AnnotationProcessor\n{\n    @Override\n    public void process(ProcessingContext context)\n    {\n        for (TypeDeclaration type : context.annotatedTypes(\"Json\"))\n        {\n            string separator = type.findAnnotation(\"Json\")?.value(\"spaces\")?.asBoolean() ?? false ? \", \" : \",\";\n            SourceBuilder out = new SourceBuilder();\n            out.line((type.isExported() ? \"export \" : \"\") + \"class \" + type.name() + \"Json\").open();\n            out.line(\"public static string toJson(\" + type.name() + \" value)\").open();\n            out.line(\"string text = \\\"{\\\";\");\n            string before = \"\";\n            for (FieldDeclaration field : type.fields())\n            {\n                string key = quote(before + \"\\\"\" + field.name() + \"\\\":\");\n                string value = \"value.\" + field.name();\n                if (field.type().name() == \"string\")\n                {\n                    value = \"\\\"\\\\\\\"\\\" + \" + value + \" + \\\"\\\\\\\"\\\"\";\n                }\n                else if (context.declarationOf(field.type())?.findAnnotation(\"Json\") != null)\n                {\n                    value = field.type().name() + \"Json.toJson(\" + value + \")\";\n                }\n                out.line(\"text = text + \" + key + \" + \" + value + \";\");\n                before = separator;\n            }\n            out.line(\"return 1;\").close().close();\n            context.emit(type, out.toString());\n        }\n    }\n}\n"
+  },
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "import { Json } from \"./json.lynx\";\n\n@Json\nstruct Point\n{\n    integer x;\n}\n\nvoid main()\n{\n    println(PointJson.toJson(Point { x: 1 }));\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/hover",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 10,
+          "character": 24
+        }
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 10,
+          "character": 24
+        }
+      }
+    },
+    {
+      "id": 3,
+      "method": "textDocument/references",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 3,
+          "character": 8
+        },
+        "context": {
+          "includeDeclaration": true
+        }
+      }
+    },
+    {
+      "id": 4,
+      "method": "textDocument/rename",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "position": {
+          "line": 3,
+          "character": 8
+        },
+        "newName": "Place"
+      }
+    },
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/broken/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "import { Json } from \"./json.lynx\";\n\n@Json\nstruct Point\n{\n    integer x;\n}\n\nvoid main()\n{\n    println(PointJson.toJson(Point { x: 1 }));\n}\n"
+        }
+      }
+    }
+  ]
+}

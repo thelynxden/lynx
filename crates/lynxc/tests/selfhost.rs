@@ -171,13 +171,35 @@ fn lynx_files_in(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// Whether a file of the program in `dir` uses annotation processors, which the compiler
+/// written in Lynx does not run (docs/AnnotationProcessors.md §6.5).
+fn has_processors(dir: &Path) -> bool {
+    lynx_files_in(dir).iter().any(|file| uses_processors(file))
+}
+
+fn uses_processors(file: &Path) -> bool {
+    let has = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
+    let text = has(file);
+    // An example has the processor in a file beside it.
+    text.contains("\"lynx:compiler\"")
+        || text
+            .split("from \"./")
+            .skip(1)
+            .filter_map(|rest| rest.split_once('"'))
+            .any(|(name, _)| has(&file.with_file_name(name)).contains("\"lynx:compiler\""))
+}
+
 /// The entry programs of the tests and examples, as crates/lynx_testkit finds them, and the
-/// test directories left out because they need a Den build plan.
+/// test directories left out because they need a Den build plan or annotation processors.
 fn entry_programs(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let mut entries = Vec::new();
     let mut skipped = Vec::new();
     for dir in ["tests/run", "tests/errors", "docs/examples"] {
-        entries.extend(lynx_files_in(&root.join(dir)));
+        entries.extend(
+            lynx_files_in(&root.join(dir))
+                .into_iter()
+                .filter(|file| !uses_processors(file)),
+        );
     }
     // Directories with a `main.lynx`: tests made of several files.
     for dir in ["tests/run", "tests/examples", "tests/errors", "tests/bench"] {
@@ -191,7 +213,7 @@ fn entry_programs(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
             .collect();
         dirs.sort();
         for test in dirs {
-            if test.join("build-plan.json").is_file() {
+            if test.join("build-plan.json").is_file() || has_processors(&test) {
                 skipped.push(test);
             } else {
                 entries.push(test.join("main.lynx"));
@@ -272,7 +294,7 @@ fn lynx_checker_matches_rust() {
     let mut failures = in_parallel(&entries, compare);
     failures.sort();
     eprintln!(
-        "compared {} entry programs; skipped {} that need a Den build plan ({}) and {} that are not UTF-8",
+        "compared {} entry programs; skipped {} that need a Den build plan or processors ({}) and {} that are not UTF-8",
         entries.len(),
         plans.len(),
         plans
@@ -386,7 +408,7 @@ fn lynx_ir_matches_rust() {
     failures.sort();
     let compiled = compiled.into_inner();
     eprintln!(
-        "compared the IR and the C of {} programs in both modes ({} lowerings); skipped {} that do not compile and {} that need a Den build plan ({})",
+        "compared the IR and the C of {} programs in both modes ({} lowerings); skipped {} that do not compile and {} that need a Den build plan or processors ({})",
         compiled / 2,
         compiled,
         (runs.len() - compiled) / 2,
@@ -500,6 +522,11 @@ fn lynx_compiler_passes_the_language_suite() {
     for case in cases {
         let name = relative_name(&root, &case.source);
         if case.kind == lynx_testkit::TestKind::Error {
+            continue;
+        }
+        let dirs = [&case.dir, &case.fixture];
+        if uses_processors(&case.source) || dirs.into_iter().flatten().any(|d| has_processors(d)) {
+            skipped.push(format!("{name} (uses annotation processors)"));
             continue;
         }
         // A test directory, or the modules an example imports, may come with a plan.

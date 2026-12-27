@@ -1,0 +1,1096 @@
+// lynx:compiler: annotation processors, which generate code while a program compiles
+// (Specification §22.6). Programs cannot use this module at run time.
+
+import { List, Map } from "lynx:collections";
+import { JsonArray, JsonBoolean, JsonNumber, JsonObject, JsonString, JsonValue, parse } from "lynx:json";
+import { StringBuilder, parseDouble, parseLong, repeat, split } from "lynx:strings";
+
+/**
+ * Generates code for the declarations that carry an annotation.
+ *
+ * The compiler creates a new processor for each round, so its class needs a constructor
+ * without parameters, and what it stores in fields is gone in the next round.
+ */
+export interface AnnotationProcessor
+{
+    /**
+     * Looks at the annotated declarations and generates code for them.
+     *
+     * @param context the declarations of this round, and where the generated code goes
+     */
+    void process(ProcessingContext context);
+}
+
+/**
+ * Names the processor of an annotation.
+ *
+ * @example
+ * // @Processor("JsonProcessor")
+ * // export annotation Json
+ * // {
+ * // }
+ */
+@Target([ElementType.ANNOTATION])
+@Retention(RetentionPolicy.SOURCE)
+export annotation Processor
+{
+    /** A class in the annotation's own module that implements {@link AnnotationProcessor}. */
+    string value();
+}
+
+/**
+ * A type as it is written in a declaration.
+ */
+export class TypeRef
+{
+    private JsonObject json;
+
+    /** Created by the compiler. */
+    public TypeRef(JsonObject json)
+    {
+        this.json = json;
+    }
+
+    /**
+     * Returns the type as Lynx source, such as `Map<string, Player?>`.
+     *
+     * @return the type, which generated code in the same module can use as it is
+     */
+    public string text()
+    {
+        return textOf(json, "text");
+    }
+
+    /**
+     * Returns the type's name without type arguments, `?`, or `[]`.
+     *
+     * @return the name, such as `Map`
+     */
+    public string name()
+    {
+        return textOf(json, "name");
+    }
+
+    /**
+     * Returns whether the type is written with `?`.
+     *
+     * @return whether a value can be null
+     */
+    public boolean isNullable()
+    {
+        return flagOf(json, "nullable");
+    }
+
+    /**
+     * Returns whether the type is an array.
+     *
+     * @return whether {@link TypeRef.element} is not null
+     */
+    public boolean isArray()
+    {
+        return json.has("element");
+    }
+
+    /**
+     * Returns the type of an array's elements.
+     *
+     * @return the element type, or null when this is not an array
+     */
+    public TypeRef? element()
+    {
+        return typeOf(json, "element");
+    }
+
+    /**
+     * Returns the type arguments.
+     *
+     * @return the arguments in order; empty when there are none
+     */
+    public List<TypeRef> arguments()
+    {
+        return typesOf(json, "arguments");
+    }
+
+    /**
+     * Returns whether the compiler knows the type.
+     *
+     * A type is unknown when no declaration has its name yet, for example because a
+     * processor generates it in a later round.
+     *
+     * @return whether the type and all its parts are known
+     */
+    public boolean isResolved()
+    {
+        return flagOf(json, "resolved");
+    }
+
+    /** The number of the declaration it names; -1 when there is none in the model. */
+    public integer __declaration()
+    {
+        return json.has("declaration") ? numberOf(json, "declaration") : -1;
+    }
+
+    /**
+     * Returns the type as Lynx source, like {@link TypeRef.text}.
+     *
+     * @return the type
+     */
+    @Override
+    public string toString()
+    {
+        return text();
+    }
+}
+
+/**
+ * The value of an annotation's element.
+ */
+export class AnnotationValue
+{
+    private JsonObject json;
+
+    /** Created by the compiler. */
+    public AnnotationValue(JsonObject json)
+    {
+        this.json = json;
+    }
+
+    /**
+     * Returns what kind of value it is.
+     *
+     * @return a primitive type's name, `string`, `enum`, or `array`
+     */
+    public string kind()
+    {
+        return textOf(json, "kind");
+    }
+
+    /**
+     * Returns the value as text: a string's characters, a number's digits, or an enum
+     * constant's name.
+     *
+     * @return the text; empty for an array
+     */
+    public string asString()
+    {
+        return textOf(json, "text");
+    }
+
+    /**
+     * Returns the value of an element of an integer type.
+     *
+     * @return the number
+     * @throws FormatException when the value is not a whole number
+     */
+    public long asLong()
+    {
+        return parseLong(asString());
+    }
+
+    /**
+     * Returns the value of an element of a number type.
+     *
+     * @return the number
+     * @throws FormatException when the value is not a number
+     */
+    public double asDouble()
+    {
+        return parseDouble(asString());
+    }
+
+    /**
+     * Returns the value of a `boolean` element.
+     *
+     * @return whether it is `true`
+     */
+    public boolean asBoolean()
+    {
+        return asString() == "true";
+    }
+
+    /**
+     * Returns the values of an array element.
+     *
+     * @return the values in order; empty when this is not an array
+     */
+    public List<AnnotationValue> elements()
+    {
+        List<AnnotationValue> values = new List<AnnotationValue>();
+        for (JsonObject item : objectsOf(json, "elements"))
+        {
+            values.add(new AnnotationValue(item));
+        }
+        return values;
+    }
+}
+
+/**
+ * One annotation on a declaration.
+ */
+export class AnnotationUse
+{
+    private JsonObject json;
+
+    /** Created by the compiler. */
+    public AnnotationUse(JsonObject json)
+    {
+        this.json = json;
+    }
+
+    /**
+     * Returns the annotation's name.
+     *
+     * @return the name it is declared with, also when an import renames it
+     */
+    public string name()
+    {
+        return textOf(json, "name");
+    }
+
+    /**
+     * Returns the module that declares the annotation.
+     *
+     * @return its path, or its specifier for a standard library module
+     */
+    public string module()
+    {
+        return textOf(json, "module");
+    }
+
+    /**
+     * Returns the value of an element, given or by default.
+     *
+     * @param element the element's name
+     * @return the value, or null when the annotation has no such element
+     */
+    public AnnotationValue? value(string element)
+    {
+        for (JsonObject item : objectsOf(json, "values"))
+        {
+            if (textOf(item, "name") == element)
+            {
+                return new AnnotationValue(item);
+            }
+        }
+        return null;
+    }
+}
+
+/**
+ * A declaration of the program, without its body.
+ */
+export class Declaration
+{
+    /** What the compiler said about it. */
+    protected JsonObject json;
+    private Declaration? parent;
+
+    /** Created by the compiler. */
+    public Declaration(JsonObject json, Declaration? parent)
+    {
+        this.json = json;
+        this.parent = parent;
+    }
+
+    /**
+     * Returns the declared name.
+     *
+     * @return the name; a constructor's is its class's
+     */
+    public string name()
+    {
+        return textOf(json, "name");
+    }
+
+    /**
+     * Returns what is declared.
+     *
+     * @return `class`, `interface`, `struct`, `enum`, `annotation`, `function`, `method`,
+     *         `constructor`, `field`, `variable`, or `parameter`
+     */
+    public string kind()
+    {
+        return textOf(json, "kind");
+    }
+
+    /**
+     * Returns the module it is declared in.
+     *
+     * @return the module's path, relative to the program's entry file
+     */
+    public string module()
+    {
+        return textOf(json, "module");
+    }
+
+    /**
+     * Returns the text of its documentation comment.
+     *
+     * @return the comment as Markdown; empty when it has none
+     */
+    public string documentation()
+    {
+        return textOf(json, "documentation");
+    }
+
+    /**
+     * Returns whether other modules can import it.
+     *
+     * @return whether it is a top-level declaration with `export`
+     */
+    public boolean isExported()
+    {
+        return flagOf(json, "exported");
+    }
+
+    /**
+     * Returns the declaration it is a part of.
+     *
+     * @return the type of a member, or the function of a parameter; null for top-level
+     *         declarations
+     */
+    public Declaration? owner()
+    {
+        return parent;
+    }
+
+    /**
+     * Returns its annotations.
+     *
+     * @return the annotations in source order
+     */
+    public List<AnnotationUse> annotations()
+    {
+        List<AnnotationUse> uses = new List<AnnotationUse>();
+        for (JsonObject item : objectsOf(json, "annotations"))
+        {
+            uses.add(new AnnotationUse(item));
+        }
+        return uses;
+    }
+
+    /**
+     * Returns its annotation with a name.
+     *
+     * @param name the annotation's name, without `@`
+     * @return the annotation, or null when the declaration does not have it
+     */
+    public AnnotationUse? findAnnotation(string name)
+    {
+        for (AnnotationUse used : annotations())
+        {
+            if (used.name() == name)
+            {
+                return used;
+            }
+        }
+        return null;
+    }
+
+    /** Its number in the model. */
+    public integer __id()
+    {
+        return numberOf(json, "id");
+    }
+}
+
+/**
+ * A parameter of a function, method, or constructor.
+ */
+export class ParameterDeclaration extends Declaration
+{
+    /** Created by the compiler. */
+    public ParameterDeclaration(JsonObject json, Declaration? parent)
+    {
+        super(json, parent);
+    }
+
+    /**
+     * Returns the parameter's type.
+     *
+     * @return the type
+     */
+    public TypeRef type()
+    {
+        return requiredType(json, "type");
+    }
+}
+
+/**
+ * A field of a class or struct, or a top-level variable.
+ */
+export class FieldDeclaration extends Declaration
+{
+    /** Created by the compiler. */
+    public FieldDeclaration(JsonObject json, Declaration? parent)
+    {
+        super(json, parent);
+    }
+
+    /**
+     * Returns the field's type.
+     *
+     * @return the type
+     */
+    public TypeRef type()
+    {
+        return requiredType(json, "type");
+    }
+
+    /**
+     * Returns who can use the field.
+     *
+     * @return `public`, `protected`, or `private`
+     */
+    public string access()
+    {
+        return textOf(json, "access");
+    }
+
+    /**
+     * Returns whether the field is `final`.
+     *
+     * @return whether it cannot be assigned again
+     */
+    public boolean isFinal()
+    {
+        return flagOf(json, "final");
+    }
+
+    /**
+     * Returns whether the field is `static`.
+     *
+     * @return whether it belongs to the type and not to each value
+     */
+    public boolean isStatic()
+    {
+        return flagOf(json, "static");
+    }
+
+    /**
+     * Returns whether the field has an initializer.
+     *
+     * @return whether it is declared with `= value`
+     */
+    public boolean hasInitializer()
+    {
+        return flagOf(json, "initializer");
+    }
+}
+
+/**
+ * A function, method, or constructor.
+ */
+export class FunctionDeclaration extends Declaration
+{
+    /** Created by the compiler. */
+    public FunctionDeclaration(JsonObject json, Declaration? parent)
+    {
+        super(json, parent);
+    }
+
+    /**
+     * Returns the parameters.
+     *
+     * @return the parameters in order
+     */
+    public List<ParameterDeclaration> parameters()
+    {
+        List<ParameterDeclaration> list = new List<ParameterDeclaration>();
+        for (JsonObject item : objectsOf(json, "parameters"))
+        {
+            list.add(new ParameterDeclaration(item, this));
+        }
+        return list;
+    }
+
+    /**
+     * Returns the type of the result.
+     *
+     * @return the return type; a constructor's is its class
+     */
+    public TypeRef returnType()
+    {
+        return requiredType(json, "type");
+    }
+
+    /**
+     * Returns the names of the type parameters.
+     *
+     * @return the names, such as `T`; empty when it is not generic
+     */
+    public List<string> typeParameters()
+    {
+        return textsOf(json, "typeParameters");
+    }
+
+    /**
+     * Returns who can use it.
+     *
+     * @return `public`, `protected`, or `private`; top-level functions are `public`
+     */
+    public string access()
+    {
+        return textOf(json, "access");
+    }
+
+    /**
+     * Returns whether it is a `static` method.
+     *
+     * @return whether it is called on the type
+     */
+    public boolean isStatic()
+    {
+        return flagOf(json, "static");
+    }
+
+    /**
+     * Returns whether it is a method without a body, for other classes to implement.
+     *
+     * @return whether it is abstract
+     */
+    public boolean isAbstract()
+    {
+        return flagOf(json, "abstract");
+    }
+
+    /**
+     * Returns whether it is `async`.
+     *
+     * @return whether it returns a task that runs its body
+     */
+    public boolean isAsync()
+    {
+        return flagOf(json, "async");
+    }
+}
+
+/**
+ * A class, interface, struct, enum, or annotation.
+ */
+export class TypeDeclaration extends Declaration
+{
+    /** Created by the compiler. */
+    public TypeDeclaration(JsonObject json, Declaration? parent)
+    {
+        super(json, parent);
+    }
+
+    /**
+     * Returns the names of the type parameters.
+     *
+     * @return the names, such as `T`; empty when it is not generic
+     */
+    public List<string> typeParameters()
+    {
+        return textsOf(json, "typeParameters");
+    }
+
+    /**
+     * Returns the class it extends.
+     *
+     * @return the superclass, or null when it is not written
+     */
+    public TypeRef? superclass()
+    {
+        return typeOf(json, "superclass");
+    }
+
+    /**
+     * Returns the interfaces it implements, or that an interface extends.
+     *
+     * @return the interfaces as they are written
+     */
+    public List<TypeRef> interfaces()
+    {
+        return typesOf(json, "interfaces");
+    }
+
+    /**
+     * Returns the fields it declares, without inherited ones.
+     *
+     * @return the fields in source order, `static` ones too
+     */
+    public List<FieldDeclaration> fields()
+    {
+        List<FieldDeclaration> list = new List<FieldDeclaration>();
+        for (JsonObject item : objectsOf(json, "fields"))
+        {
+            list.add(new FieldDeclaration(item, this));
+        }
+        return list;
+    }
+
+    /**
+     * Returns the methods it declares, without inherited ones. An annotation's are its
+     * elements.
+     *
+     * @return the methods in source order, `static` ones too
+     */
+    public List<FunctionDeclaration> methods()
+    {
+        return functions("methods");
+    }
+
+    /**
+     * Returns the constructors it declares.
+     *
+     * @return the constructors in source order
+     */
+    public List<FunctionDeclaration> constructors()
+    {
+        return functions("constructors");
+    }
+
+    /**
+     * Returns the names of an enum's constants.
+     *
+     * @return the names in order; empty when this is not an enum
+     */
+    public List<string> constants()
+    {
+        return textsOf(json, "constants");
+    }
+
+    private List<FunctionDeclaration> functions(string member)
+    {
+        List<FunctionDeclaration> list = new List<FunctionDeclaration>();
+        for (JsonObject item : objectsOf(json, member))
+        {
+            list.add(new FunctionDeclaration(item, this));
+        }
+        return list;
+    }
+}
+
+/**
+ * What a processor is asked to do in one round, and where its results go.
+ */
+export class ProcessingContext
+{
+    private string processor;
+    private Map<integer, Declaration> known;
+    private List<JsonObject> requests;
+    private JsonArray units;
+    private JsonArray diagnostics;
+
+    /** Created by the compiler. */
+    public ProcessingContext(string processor, Map<integer, Declaration> known, List<JsonObject> requests, JsonArray units, JsonArray diagnostics)
+    {
+        this.processor = processor;
+        this.known = known;
+        this.requests = requests;
+        this.units = units;
+        this.diagnostics = diagnostics;
+    }
+
+    /**
+     * Returns the declarations with an annotation of this processor that it was not given
+     * in an earlier round.
+     *
+     * @param name the annotation's name, without `@`
+     * @return the declarations in source order
+     */
+    public List<Declaration> annotated(string name)
+    {
+        List<Declaration> found = new List<Declaration>();
+        for (JsonObject request : requests)
+        {
+            JsonValue? ids = request.get("declarations");
+            if (textOf(request, "annotation") == name && ids is JsonArray list)
+            {
+                for (JsonValue id : list)
+                {
+                    Declaration? declaration = known.get(
+                        id is JsonNumber n ? n.value as integer : -1
+                    );
+                    if (declaration != null)
+                    {
+                        found.add(declaration);
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Returns the classes, interfaces, structs, enums, and annotations among
+     * {@link ProcessingContext.annotated}.
+     *
+     * @param name the annotation's name, without `@`
+     * @return the types in source order
+     */
+    public List<TypeDeclaration> annotatedTypes(string name)
+    {
+        List<TypeDeclaration> found = new List<TypeDeclaration>();
+        for (Declaration declaration : annotated(name))
+        {
+            if (declaration is TypeDeclaration type)
+            {
+                found.add(type);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Returns the functions, methods, and constructors among
+     * {@link ProcessingContext.annotated}.
+     *
+     * @param name the annotation's name, without `@`
+     * @return the functions in source order
+     */
+    public List<FunctionDeclaration> annotatedFunctions(string name)
+    {
+        List<FunctionDeclaration> found = new List<FunctionDeclaration>();
+        for (Declaration declaration : annotated(name))
+        {
+            if (declaration is FunctionDeclaration function)
+            {
+                found.add(function);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Adds Lynx source to the module of a declaration.
+     *
+     * The source holds top-level declarations and the imports they need. It sees every
+     * name of the module, and the module sees what it declares.
+     *
+     * @param next a declaration this processor was given, whose module gets the code
+     * @param source the code
+     */
+    public void emit(Declaration next, string source)
+    {
+        units.add(
+            new JsonObject()
+                .put("declaration", new JsonNumber(next.__id()))
+                .put("processor", new JsonString(processor))
+                .put("source", new JsonString(source))
+        );
+    }
+
+    /**
+     * Reports an error, which stops the build after this round.
+     *
+     * @param at the declaration the error is about
+     * @param message what is wrong, in one sentence
+     */
+    public void error(Declaration at, string message)
+    {
+        report("error", at, message);
+    }
+
+    /**
+     * Reports a warning.
+     *
+     * @param at the declaration the warning is about
+     * @param message what may be wrong, in one sentence
+     */
+    public void warning(Declaration at, string message)
+    {
+        report("warning", at, message);
+    }
+
+    /**
+     * Returns the declaration a type names.
+     *
+     * @param type a type of a declaration
+     * @return its declaration, or null for built-in types, arrays, type parameters, and
+     *         types that are not resolved
+     */
+    public TypeDeclaration? declarationOf(TypeRef type)
+    {
+        Declaration? found = known.get(type.__declaration());
+        if (found is TypeDeclaration declared)
+        {
+            return declared;
+        }
+        return null;
+    }
+
+    private void report(string severity, Declaration at, string message)
+    {
+        diagnostics.add(
+            new JsonObject()
+                .put("severity", new JsonString(severity))
+                .put("declaration", new JsonNumber(at.__id()))
+                .put("processor", new JsonString(processor))
+                .put("message", new JsonString(message))
+        );
+    }
+}
+
+/**
+ * Builds source text line by line, with indentation.
+ *
+ * @example
+ * SourceBuilder out = new SourceBuilder();
+ * out.line("void hello()").open().line("println(\"Hello\");").close();
+ */
+export class SourceBuilder
+{
+    private StringBuilder text = new StringBuilder();
+    private integer depth = 0;
+
+    /**
+     * Creates an empty builder.
+     */
+    public SourceBuilder()
+    {
+    }
+
+    /**
+     * Adds a line at the current indentation.
+     *
+     * @param code the line; line breaks in it start new lines at the same indentation
+     * @return this builder
+     */
+    public SourceBuilder line(string code)
+    {
+        for (string part : split(code, "\n"))
+        {
+            text.appendLine(part.isEmpty() ? "" : repeat("    ", depth) + part);
+        }
+        return this;
+    }
+
+    /**
+     * Adds an empty line.
+     *
+     * @return this builder
+     */
+    public SourceBuilder line()
+    {
+        text.appendLine("");
+        return this;
+    }
+
+    /**
+     * Adds a line with `{` and indents the lines after it.
+     *
+     * @return this builder
+     */
+    public SourceBuilder open()
+    {
+        line("{");
+        depth++;
+        return this;
+    }
+
+    /**
+     * Ends the indentation of the last {@link SourceBuilder.open} and adds a line with `}`.
+     *
+     * @return this builder
+     * @throws InvalidStateException when nothing is open
+     */
+    public SourceBuilder close()
+    {
+        if (depth == 0)
+        {
+            throw new InvalidStateException("close() without open()");
+        }
+        depth--;
+        line("}");
+        return this;
+    }
+
+    /**
+     * Returns the source built so far.
+     *
+     * @return the text
+     */
+    @Override
+    public string toString()
+    {
+        return text.toString();
+    }
+}
+
+/**
+ * Returns text as a Lynx string literal, with quotes and escapes.
+ *
+ * @param text any text
+ * @return source for a `string` expression with this value
+ */
+export string quote(string text)
+{
+    StringBuilder out = new StringBuilder();
+    out.append("\"");
+    for (character c : text.chars())
+    {
+        string escaped = switch (c)
+        {
+            case '"' -> "\\\"";
+            case '\\' -> "\\\\";
+            case '\n' -> "\\n";
+            case '\r' -> "\\r";
+            case '\t' -> "\\t";
+            default -> "" + c;
+        };
+        out.append(escaped);
+    }
+    out.append("\"");
+    return out.toString();
+}
+
+/** One round of processing: the compiler's side of the module (docs/AnnotationProcessors.md §6.2). */
+export class __Round
+{
+    private JsonObject input;
+    private Map<integer, Declaration> known = new Map<integer, Declaration>();
+    private JsonArray units = new JsonArray();
+    private JsonArray diagnostics = new JsonArray();
+
+    public __Round(string model)
+    {
+        JsonValue parsed = parse(model);
+        input = parsed is JsonObject object ? object : new JsonObject();
+        for (JsonObject item : objectsOf(input, "declarations"))
+        {
+            remember(declare(item));
+        }
+    }
+
+    /** Whether the processor with this number has something to do. */
+    public boolean wants(integer processor)
+    {
+        return !requestsOf(processor).isEmpty();
+    }
+
+    public void process(integer number, string name, AnnotationProcessor processor)
+    {
+        processor.process(
+            new ProcessingContext(name, known, requestsOf(number), units, diagnostics)
+        );
+    }
+
+    /** The result, as one line of JSON. */
+    public string output()
+    {
+        return new JsonObject().put("units", units).put("diagnostics", diagnostics).toString();
+    }
+
+    private List<JsonObject> requestsOf(integer processor)
+    {
+        return objectsOf(input, "requests").filter(r -> numberOf(r, "processor") == processor);
+    }
+
+    private Declaration declare(JsonObject item)
+    {
+        return switch (textOf(item, "kind"))
+        {
+            case "function" -> new FunctionDeclaration(item, null);
+            case "variable" -> new FieldDeclaration(item, null);
+            default -> new TypeDeclaration(item, null);
+        };
+    }
+
+    private void remember(Declaration declaration)
+    {
+        known.put(declaration.__id(), declaration);
+        if (declaration is TypeDeclaration type)
+        {
+            for (FieldDeclaration field : type.fields())
+            {
+                remember(field);
+            }
+            for (FunctionDeclaration method : type.methods())
+            {
+                remember(method);
+            }
+            for (FunctionDeclaration constructor : type.constructors())
+            {
+                remember(constructor);
+            }
+        }
+        if (declaration is FunctionDeclaration function)
+        {
+            for (ParameterDeclaration parameter : function.parameters())
+            {
+                remember(parameter);
+            }
+        }
+    }
+}
+
+string textOf(JsonObject json, string name)
+{
+    JsonValue? value = json.get(name);
+    return value is JsonString text ? text.value : "";
+}
+
+boolean flagOf(JsonObject json, string name)
+{
+    JsonValue? value = json.get(name);
+    return value is JsonBoolean flag ? flag.value : false;
+}
+
+integer numberOf(JsonObject json, string name)
+{
+    JsonValue? value = json.get(name);
+    return value is JsonNumber number ? number.value as integer : -1;
+}
+
+List<JsonObject> objectsOf(JsonObject json, string name)
+{
+    List<JsonObject> found = new List<JsonObject>();
+    JsonValue? value = json.get(name);
+    if (value is JsonArray list)
+    {
+        for (JsonValue item : list)
+        {
+            if (item is JsonObject object)
+            {
+                found.add(object);
+            }
+        }
+    }
+    return found;
+}
+
+List<string> textsOf(JsonObject json, string name)
+{
+    List<string> found = new List<string>();
+    JsonValue? value = json.get(name);
+    if (value is JsonArray list)
+    {
+        for (JsonValue item : list)
+        {
+            if (item is JsonString text)
+            {
+                found.add(text.value);
+            }
+        }
+    }
+    return found;
+}
+
+TypeRef? typeOf(JsonObject json, string name)
+{
+    JsonValue? value = json.get(name);
+    if (value is JsonObject object)
+    {
+        return new TypeRef(object);
+    }
+    return null;
+}
+
+TypeRef requiredType(JsonObject json, string name)
+{
+    JsonValue? value = json.get(name);
+    return new TypeRef(value is JsonObject object ? object : new JsonObject());
+}
+
+List<TypeRef> typesOf(JsonObject json, string name)
+{
+    List<TypeRef> found = new List<TypeRef>();
+    for (JsonObject item : objectsOf(json, name))
+    {
+        found.add(new TypeRef(item));
+    }
+    return found;
+}

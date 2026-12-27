@@ -1,0 +1,139 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+--> textDocument/hover (1)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+<-- {
+  "id": 1,
+  "result": {
+    "contents": {
+      "kind": "markdown",
+      "value": "```lynx\nstring PointJson.toJson(Point)\n```"
+    },
+    "range": {
+      "end": {
+        "character": 28,
+        "line": 10
+      },
+      "start": {
+        "character": 22,
+        "line": 10
+      }
+    }
+  }
+}
+--> textDocument/definition (2)
+<-- {
+  "id": 2,
+  "result": {
+    "range": {
+      "end": {
+        "character": 12,
+        "line": 3
+      },
+      "start": {
+        "character": 7,
+        "line": 3
+      }
+    },
+    "uri": "${ROOT}/main.lynx"
+  }
+}
+--> textDocument/references (3)
+<-- {
+  "id": 3,
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 12,
+          "line": 3
+        },
+        "start": {
+          "character": 7,
+          "line": 3
+        }
+      },
+      "uri": "${ROOT}/main.lynx"
+    }
+  ]
+}
+--> textDocument/rename (4)
+<-- {
+  "id": 4,
+  "result": {
+    "changes": {
+      "${ROOT}/main.lynx": [
+        {
+          "newText": "Place",
+          "range": {
+            "end": {
+              "character": 12,
+              "line": 3
+            },
+            "start": {
+              "character": 7,
+              "line": 3
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+--> textDocument/didOpen
+--> shutdown (999)
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0103",
+        "message": "expected `string`, found `integer`: this does not match the function's return type\nnote: `lynxc expand` prints the generated code",
+        "range": {
+          "end": {
+            "character": 12,
+            "line": 3
+          },
+          "start": {
+            "character": 7,
+            "line": 3
+          }
+        },
+        "relatedInformation": [
+          {
+            "location": {
+              "range": {
+                "end": {
+                  "character": 12,
+                  "line": 3
+                },
+                "start": {
+                  "character": 7,
+                  "line": 3
+                }
+              },
+              "uri": "${ROOT}/broken/main.lynx"
+            },
+            "message": "`JsonProcessor` generated this code for this declaration"
+          }
+        ],
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/broken/main.lynx"
+  }
+}
+<-- {
+  "id": 999,
+  "result": null
+}

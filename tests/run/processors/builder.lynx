@@ -1,0 +1,76 @@
+// `@Builder` generates a class with one setter for each parameter of the constructor, and
+// asks for JSON of the builder's settings, which the next round generates.
+import { AnnotationProcessor, FunctionDeclaration, ParameterDeclaration, ProcessingContext, Processor, SourceBuilder, TypeDeclaration } from "lynx:compiler";
+import { List } from "lynx:collections";
+
+@Target([ElementType.CLASS])
+@Processor("BuilderProcessor")
+export annotation Builder
+{
+    string suffix() default "Builder";
+}
+
+/** Marks a function to list in `commandNames`, with another name for it. */
+@Target([ElementType.FUNCTION])
+@Processor("BuilderProcessor")
+export annotation Command
+{
+    string value();
+}
+
+class BuilderProcessor implements AnnotationProcessor
+{
+    @Override
+    public void process(ProcessingContext context)
+    {
+        for (TypeDeclaration type : context.annotatedTypes("Builder"))
+        {
+            if (type.constructors().size() != 1)
+            {
+                context.error(type, "`@Builder` needs a class with one constructor");
+                continue;
+            }
+            context.emit(type, build(type));
+        }
+        List<FunctionDeclaration> commands = context.annotatedFunctions("Command");
+        if (commands.isEmpty())
+        {
+            return;
+        }
+        string names = "";
+        for (FunctionDeclaration command : commands)
+        {
+            string name = command.findAnnotation("Command")?.value("value")?.asString()
+                ?? command.name();
+            names = names + (names.isEmpty() ? "" : " ") + name + ":" + command.parameters().size();
+        }
+        context.emit(commands.get(0), "final string COMMANDS = \"" + names + "\";");
+    }
+
+    private string build(TypeDeclaration type)
+    {
+        string name = type.name()
+            + (type.findAnnotation("Builder")?.value("suffix")?.asString() ?? "");
+        FunctionDeclaration constructor = type.constructors().get(0);
+        SourceBuilder out = new SourceBuilder();
+        out.line("import { Json } from \"../json.lynx\";").line();
+        out.line("@Json").line((type.isExported() ? "export " : "") + "class " + name).open();
+        string arguments = "";
+        for (ParameterDeclaration parameter : constructor.parameters())
+        {
+            out.line("public " + parameter.type() + "? " + parameter.name() + " = null;");
+            arguments = arguments + (arguments.isEmpty() ? "" : ", ") + parameter.name() + "!!";
+        }
+        for (ParameterDeclaration parameter : constructor.parameters())
+        {
+            out.line()
+                .line("public " + name + " with" + parameter.name() + "(" + parameter.type()
+                + " value)")
+                .open();
+            out.line(parameter.name() + " = value;").line("return this;").close();
+        }
+        out.line().line("public " + type.name() + " build()").open();
+        out.line("return new " + type.name() + "(" + arguments + ");").close().close();
+        return out.toString();
+    }
+}

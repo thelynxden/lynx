@@ -106,9 +106,31 @@ pub struct Module {
     /// The file each module specifier names, by the position of its string: from imports
     /// and re-exports.
     pub links: std::collections::HashMap<(FileId, u32), FileId>,
+    /// Units that annotation processors generated (Specification §22.6): each is part of
+    /// the module of another file.
+    pub generated: std::collections::HashMap<FileId, Generated>,
     /// Every documentation comment, parsed (LynxDoc), by its span: the `doc` of
     /// [`Modifiers`] and of enum constants are keys.
     pub docs: std::collections::HashMap<Span, crate::doc::Doc>,
+}
+
+impl Module {
+    /// The file of the module that `file` belongs to: itself, unless it was generated.
+    pub fn home(&self, file: FileId) -> FileId {
+        self.generated.get(&file).map_or(file, |g| g.module)
+    }
+}
+
+/// Where a generated unit comes from.
+#[derive(Clone, Debug)]
+pub struct Generated {
+    /// The file of the module it is part of.
+    pub module: FileId,
+    /// The class of the annotation processor.
+    pub processor: String,
+    /// The declaration it was generated for: its name, and where that is.
+    pub declaration: String,
+    pub span: Span,
 }
 
 /// One file of a program.

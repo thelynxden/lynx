@@ -1,0 +1,20 @@
+import { Builder } from "../builder.lynx";
+
+@Builder
+export class Team
+{
+    public string name;
+    public integer size;
+
+    public Team(string name, integer size)
+    {
+        this.name = name;
+        this.size = size;
+    }
+}
+
+/** Uses generated code in the module that declares the annotated class. */
+export string describe(TeamBuilder builder)
+{
+    return "builder " + TeamBuilderJson.toJson(builder);
+}

@@ -315,7 +315,19 @@ fn build_plans_match_the_schema() {
         "relative to the plan's directory"
     );
 
+    assert_eq!(plan.packages.1, lynx_driver::ProcessorLimits::default());
+    let limited = serde_json::json!({"version": 1, "entry": "a.lynx", "output": "a", "mode": "debug", "processors": {"steps": 5}});
+    assert_valid(&validator, &limited);
+    std::fs::write(&path, limited.to_string()).unwrap();
+    let limits = lynx_driver::BuildPlan::load(&path).unwrap().packages.1;
+    assert_eq!(limits.steps, 5);
+    assert_eq!(
+        limits.memory,
+        lynx_driver::ProcessorLimits::default().memory
+    );
+
     let bad_documents = [
+        serde_json::json!({"version": 1, "entry": "a.lynx", "output": "a", "mode": "debug", "processors": {"time": 5}}),
         serde_json::json!({"version": 1, "entry": "a.lynx", "output": "a", "mode": "fast"}),
         serde_json::json!({"version": 1, "entry": "a.lynx", "mode": "debug"}),
         serde_json::json!({"version": 1, "entry": "a.lynx", "output": "a", "mode": "debug", "extra": true}),

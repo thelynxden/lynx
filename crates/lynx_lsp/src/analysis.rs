@@ -140,6 +140,15 @@ impl Analysis {
         (!markdown.is_empty()).then_some(markdown)
     }
 
+    /// Where an editor shows something: generated code is in no file, so its place is the
+    /// declaration it was generated for.
+    pub(crate) fn origin(&self, mut span: Span) -> Span {
+        while let Some(from) = self.module.generated.get(&span.file) {
+            span = from.span;
+        }
+        span
+    }
+
     pub(crate) fn here(&self, span: Span, offset: u32) -> bool {
         span.file == self.file && span.start <= offset && offset <= span.end
     }

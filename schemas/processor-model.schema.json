@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/thelynxden/lynx/blob/main/schemas/processor-model.schema.json",
+  "title": "Lynx declaration model",
+  "description": "What `lynxc` gives annotation processors in one round (docs/AnnotationProcessors.md §6.2), and `lynx:compiler` decodes. Flags are written only when true.",
+  "type": "object",
+  "required": ["version", "round", "declarations", "requests"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "description": "Format version. Increased on any incompatible change.", "const": 1 },
+    "round": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "declarations": {
+      "description": "The top-level declarations that were annotated, or hold an annotated one, and those of the program that their signatures name.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/declaration" }
+    },
+    "requests": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["processor", "annotation", "declarations"],
+        "additionalProperties": false,
+        "properties": {
+          "processor": { "description": "The processor's number, in the order the program declares them.", "type": "integer", "minimum": 0 },
+          "annotation": { "type": "string" },
+          "declarations": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "description": "A declaration's `id` in this model.", "type": "integer", "minimum": 0 },
+    "access": { "enum": ["public", "protected", "private"] },
+    "names": { "type": "array", "items": { "type": "string" } },
+    "declarations": { "type": "array", "items": { "$ref": "#/$defs/declaration" } },
+    "declaration": {
+      "type": "object",
+      "required": ["id", "kind", "name", "module"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": {
+          "enum": ["class", "interface", "struct", "enum", "annotation", "function", "method", "constructor", "field", "variable", "parameter"]
+        },
+        "name": { "type": "string", "minLength": 1 },
+        "module": { "description": "The module's path relative to the entry file, `package/path`, or `lynx:name`.", "type": "string", "minLength": 1 },
+        "documentation": { "description": "The LynxDoc comment as Markdown.", "type": "string" },
+        "exported": { "const": true },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "module", "values"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "module": { "type": "string" },
+              "values": { "type": "array", "items": { "allOf": [{ "$ref": "#/$defs/value" }, { "required": ["name"] }] } }
+            }
+          }
+        },
+        "type": { "description": "Of a field, variable, or parameter, or what a function returns.", "$ref": "#/$defs/type" },
+        "access": { "$ref": "#/$defs/access" },
+        "final": { "const": true },
+        "static": { "const": true },
+        "initializer": { "const": true },
+        "abstract": { "const": true },
+        "async": { "const": true },
+        "typeParameters": { "$ref": "#/$defs/names" },
+        "parameters": { "$ref": "#/$defs/declarations" },
+        "superclass": { "$ref": "#/$defs/type" },
+        "interfaces": { "type": "array", "items": { "$ref": "#/$defs/type" } },
+        "fields": { "$ref": "#/$defs/declarations" },
+        "methods": { "$ref": "#/$defs/declarations" },
+        "constructors": { "$ref": "#/$defs/declarations" },
+        "constants": { "$ref": "#/$defs/names" }
+      }
+    },
+    "type": {
+      "type": "object",
+      "required": ["text", "name", "resolved"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "description": "As written, such as `Map<string, Player?>`.", "type": "string" },
+        "name": { "type": "string" },
+        "nullable": { "const": true },
+        "resolved": { "description": "False when a name in it is not declared (yet).", "type": "boolean" },
+        "element": { "description": "Of an array.", "$ref": "#/$defs/type" },
+        "arguments": { "type": "array", "items": { "$ref": "#/$defs/type" } },
+        "declaration": { "$ref": "#/$defs/id" }
+      }
+    },
+    "value": {
+      "description": "An annotation element's value. Numbers are text, because JSON readers lose large ones.",
+      "type": "object",
+      "required": ["kind"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "kind": { "type": "string" },
+        "text": { "type": "string" },
+        "elements": { "type": "array", "items": { "$ref": "#/$defs/value" } }
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+// `@Json` comes with an annotation processor (22-json-processor.lynx), which generates a
+// class for each struct that carries it. `lynxc expand` prints what it generates:
+//
+//     lynxc expand 22-annotation-processors.lynx
+import { Json } from "./22-json-processor.lynx";
+
+@Json
+struct Item
+{
+    string name;
+    integer count;
+}
+
+@Json
+struct Order
+{
+    integer id;
+    Item item;
+    boolean paid;
+}
+
+void main()
+{
+    Order order = Order { id: 7, item: Item { name: "tea", count: 2 }, paid: true };
+
+    // Neither class is written anywhere: the processor made them while compiling.
+    println(ItemJson.toJson(order.item));
+    println(OrderJson.toJson(order));
+}

@@ -1,0 +1,29 @@
+---
+source: crates/lynx_driver/tests/processors.rs
+expression: project.ir()
+---
+struct Point { x: i32 }
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
+
+fn main() -> void [lx_main__]
+  %0: str
+bb0:
+  %0 = call made()
+  call println<string>(%0)
+  return
+
+fn made() -> str [lxm7_made__]
+  %0: str
+bb0:
+  %0 = const "made"
+  return %0
+bb1:
+  unreachable
+
+fn println<string>(%0: str) -> void [lxm0_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return

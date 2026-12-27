@@ -1,12 +1,16 @@
 //! The compilation pipeline: source file to IR, and IR to a native executable through the
 //! C backend (docs/TASKS.md Phase 5) or the LLVM backend (Phase 18).
 
+mod model;
+mod processors;
+
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use lynx_diagnostics::{Diagnostic, SourceMap};
+use lynx_diagnostics::{Diagnostic, FileId, SourceMap};
 use lynx_ir::ir::Program;
 use serde::Deserialize;
 
@@ -56,6 +60,8 @@ pub struct Compiled {
     pub sources: SourceMap,
     pub diagnostics: Vec<Diagnostic>,
     pub program: Option<Program>,
+    /// What annotation processors generated.
+    pub generated: Vec<GeneratedSource>,
 }
 
 /// `lynx:core`, the part of the core library written in Lynx (stdlib/core.lynx).
@@ -75,7 +81,31 @@ pub fn parse_program(
 /// and an entry module, as Den's build plan gives them.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(transparent)]
-pub struct Packages(pub std::collections::BTreeMap<String, Package>);
+pub struct Packages(
+    pub std::collections::BTreeMap<String, Package>,
+    /// What the project's annotation processors, which often come from packages, may use.
+    #[serde(skip)]
+    pub ProcessorLimits,
+);
+
+/// What an annotation processor may use in one round (docs/AnnotationProcessors.md §5.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ProcessorLimits {
+    /// IR instructions.
+    pub steps: u64,
+    /// Bytes of memory allocated in total.
+    pub memory: u64,
+}
+
+impl Default for ProcessorLimits {
+    fn default() -> Self {
+        ProcessorLimits {
+            steps: 100_000_000,
+            memory: 512 << 20,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -92,6 +122,54 @@ pub struct Loaded {
     pub parsed: lynx_syntax::Parsed,
     /// Imports that name no module. The rest of the program can still be checked.
     pub unresolved: Vec<Diagnostic>,
+    /// `lynx:compiler`, when the program imports it: only annotation processors may run it.
+    pub compiler: Option<FileId>,
+}
+
+/// The source of one unit that an annotation processor generated.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GeneratedSource {
+    /// A file name for it: the module, the declaration, and the processor.
+    pub file_name: String,
+    /// The code, after a comment that says where it comes from.
+    pub text: String,
+}
+
+impl Loaded {
+    /// What annotation processors generated, in the order it was added to the program.
+    pub fn generated(&self) -> Vec<GeneratedSource> {
+        generated_sources(&self.sources, &self.parsed.module)
+    }
+}
+
+fn generated_sources(
+    sources: &SourceMap,
+    module: &lynx_syntax::ast::Module,
+) -> Vec<GeneratedSource> {
+    let mut files: Vec<GeneratedSource> = Vec::new();
+    for unit in &module.units {
+        let Some(from) = module.generated.get(&unit.file) else {
+            continue;
+        };
+        let stem = Path::new(sources.file(from.module).name())
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let base = format!("{stem}.{}.{}", from.declaration, from.processor);
+        // Modules in different directories can share a name, and a processor can emit
+        // several times for one declaration.
+        let mut file_name = format!("{base}.lynx");
+        let mut number = 2;
+        while files.iter().any(|f| f.file_name == file_name) {
+            file_name = format!("{base}.{number}.lynx");
+            number += 1;
+        }
+        files.push(GeneratedSource {
+            file_name,
+            text: sources.file(unit.file).text().to_string(),
+        });
+    }
+    files
 }
 
 /// The directory of the `lynx:` modules (Specification §19.2): `LYNX_STDLIB` if set, else
@@ -120,8 +198,9 @@ pub fn stdlib_dir() -> PathBuf {
 }
 
 /// Reads the entry file and every module it imports, directly or not (docs/TASKS.md
-/// T14.1). Returns an error only when the entry cannot be read; other problems, such as a
-/// missing module, are diagnostics.
+/// T14.1), and runs the program's annotation processors (Phase 25). Returns an error only
+/// when the entry cannot be read; other problems, such as a missing module, are
+/// diagnostics.
 pub fn load_program(entry: &Path, packages: &Packages) -> std::io::Result<Loaded> {
     let bytes = std::fs::read(entry)?;
     Ok(load_program_from(entry, bytes, packages))
@@ -130,100 +209,218 @@ pub fn load_program(entry: &Path, packages: &Packages) -> std::io::Result<Loaded
 /// Like `load_program`, with the entry's content given instead of read: `entry` names it
 /// and places it for relative imports.
 pub fn load_program_from(entry: &Path, bytes: Vec<u8>, packages: &Packages) -> Loaded {
-    let mut sources = SourceMap::new();
-    let mut builder = lynx_syntax::ProgramBuilder::default();
-    let mut diagnostics = Vec::new();
-    // `lynx:core` comes first: every module sees it.
-    let core = sources.add("lynx:core", CORE);
-    builder.add(core, CORE);
-    builder.library(core);
-    let entry_file = match lynx_syntax::add_source(&mut sources, entry.display().to_string(), bytes)
-    {
-        Ok(file) => file,
-        Err(diagnostic) => {
-            diagnostics.push(*diagnostic);
-            let parsed = lynx_syntax::Parsed {
-                module: builder.finish(core, Some(core)).module,
-                diagnostics,
-            };
-            return Loaded {
-                sources,
-                parsed,
-                unresolved: Vec::new(),
-            };
-        }
+    let mut loader = match Loader::start(entry, bytes, packages, Overlay::default()) {
+        Ok(loader) => loader,
+        Err(loaded) => return *loaded,
     };
-    let stdlib = stdlib_dir();
-    // Files by their canonical path, so each module is read once however it is named.
-    let mut loaded: std::collections::HashMap<PathBuf, lynx_diagnostics::FileId> =
-        std::collections::HashMap::new();
-    loaded.insert(canonical(entry), entry_file);
-    let mut paths: std::collections::HashMap<lynx_diagnostics::FileId, PathBuf> =
-        std::collections::HashMap::new();
-    paths.insert(entry_file, entry.to_path_buf());
-    let mut queue = vec![entry_file];
-    while let Some(file) = queue.pop() {
-        let unit = builder.add(file, sources.file(file).text());
-        let unit = builder.unit(unit);
-        let mut specifiers: Vec<lynx_syntax::ast::StringLit> =
-            unit.imports.iter().map(|i| i.source.clone()).collect();
-        specifiers.extend(builder.items()[unit.items.clone()].iter().filter_map(
-            |item| match item {
-                lynx_syntax::ast::Item::ReExport { source, .. } => Some(source.clone()),
-                _ => None,
-            },
-        ));
-        let from = paths.get(&file).cloned();
-        for specifier in specifiers {
-            let target = match resolve(&specifier, from.as_deref(), packages, &stdlib) {
-                Ok(Target::Core) => core,
-                Ok(Target::File(path)) => {
-                    let key = canonical(&path);
-                    match loaded.get(&key) {
-                        Some(&file) => file,
-                        None => match std::fs::read(&path) {
-                            Ok(bytes) => {
-                                let name = path.display().to_string();
-                                let file = match lynx_syntax::add_source(&mut sources, name, bytes)
-                                {
-                                    Ok(file) => file,
-                                    Err(diagnostic) => {
-                                        diagnostics.push(*diagnostic);
-                                        continue;
-                                    }
-                                };
-                                loaded.insert(key, file);
-                                paths.insert(file, path);
-                                queue.push(file);
-                                file
-                            }
-                            Err(error) => {
-                                diagnostics.push(unresolved(
-                                    &specifier,
-                                    format!("cannot read `{}`: {error}", path.display()),
-                                    None,
-                                ));
-                                continue;
-                            }
-                        },
-                    }
-                }
-                Err(diagnostic) => {
-                    diagnostics.push(*diagnostic);
-                    continue;
-                }
-            };
-            if specifier.value.starts_with("lynx:") {
-                builder.library(target);
+    let mut parsed = loader.finish();
+    if !parsed.has_errors() && loader.compiler_module().is_some() {
+        parsed = processors::expand(&mut loader, parsed);
+    }
+    loader.into_loaded(parsed)
+}
+
+/// The declaration model that a program's annotation processors get in the first round
+/// (`schemas/processor-model.schema.json`), or `None` when nothing is to be processed.
+pub fn processor_model(
+    entry: &Path,
+    packages: &Packages,
+) -> std::io::Result<Result<Option<String>, Vec<Diagnostic>>> {
+    let bytes = std::fs::read(entry)?;
+    let mut loader = match Loader::start(entry, bytes, packages, Overlay::default()) {
+        Ok(loader) => loader,
+        Err(loaded) => return Ok(Err(loaded.parsed.diagnostics)),
+    };
+    let parsed = loader.finish();
+    if parsed.has_errors() {
+        return Ok(Err(parsed.diagnostics));
+    }
+    Ok(if loader.compiler_module().is_some() {
+        processors::first_model(&loader, &parsed.module)
+    } else {
+        Ok(None)
+    })
+}
+
+/// Content that replaces files on disk, by canonical path, and module specifiers with a
+/// meaning of their own.
+#[derive(Default)]
+struct Overlay {
+    texts: HashMap<PathBuf, String>,
+    specifiers: HashMap<String, PathBuf>,
+}
+
+/// Reads a program's modules, following their imports. It stays usable after `finish`, to
+/// add the units annotation processors generate.
+struct Loader<'a> {
+    sources: SourceMap,
+    builder: lynx_syntax::ProgramBuilder,
+    /// Imports that name no module.
+    unresolved: Vec<Diagnostic>,
+    /// Files by their canonical path, so each module is read once however it is named.
+    loaded: HashMap<PathBuf, FileId>,
+    /// Where each file's relative imports start.
+    paths: HashMap<FileId, PathBuf>,
+    entry: FileId,
+    core: FileId,
+    packages: &'a Packages,
+    stdlib: PathBuf,
+    overlay: Overlay,
+}
+
+impl<'a> Loader<'a> {
+    /// Loads the entry and its imports. An entry that is not UTF-8 is a finished program
+    /// with that error.
+    fn start(
+        entry: &Path,
+        bytes: Vec<u8>,
+        packages: &'a Packages,
+        overlay: Overlay,
+    ) -> Result<Loader<'a>, Box<Loaded>> {
+        let mut sources = SourceMap::new();
+        let mut builder = lynx_syntax::ProgramBuilder::default();
+        // `lynx:core` comes first: every module sees it.
+        let core = sources.add("lynx:core", CORE);
+        builder.add(core, CORE);
+        builder.library(core);
+        let name = entry.display().to_string();
+        let entry_file = match lynx_syntax::add_source(&mut sources, name, bytes) {
+            Ok(file) => file,
+            Err(diagnostic) => {
+                return Err(Box::new(Loaded {
+                    sources,
+                    parsed: lynx_syntax::Parsed {
+                        module: builder.finish(core, Some(core)).module,
+                        diagnostics: vec![*diagnostic],
+                    },
+                    unresolved: Vec::new(),
+                    compiler: None,
+                }));
             }
-            builder.link(specifier.span, target);
+        };
+        let mut loader = Loader {
+            sources,
+            builder,
+            unresolved: Vec::new(),
+            loaded: HashMap::from([(canonical(entry), entry_file)]),
+            paths: HashMap::from([(entry_file, entry.to_path_buf())]),
+            entry: entry_file,
+            core,
+            packages,
+            stdlib: stdlib_dir(),
+            overlay,
+        };
+        loader.add(entry_file);
+        Ok(loader)
+    }
+
+    /// Parses a file and every module it imports that is not loaded yet.
+    fn add(&mut self, file: FileId) {
+        let mut queue = vec![file];
+        while let Some(file) = queue.pop() {
+            let unit = self.builder.add(file, self.sources.file(file).text());
+            let unit = self.builder.unit(unit);
+            let mut specifiers: Vec<lynx_syntax::ast::StringLit> =
+                unit.imports.iter().map(|i| i.source.clone()).collect();
+            specifiers.extend(
+                self.builder.items()[unit.items.clone()]
+                    .iter()
+                    .filter_map(|item| match item {
+                        lynx_syntax::ast::Item::ReExport { source, .. } => Some(source.clone()),
+                        _ => None,
+                    }),
+            );
+            for specifier in specifiers {
+                let Some(target) = self.target(file, &specifier, &mut queue) else {
+                    continue;
+                };
+                if specifier.value.starts_with("lynx:") {
+                    self.builder.library(target);
+                }
+                self.builder.link(specifier.span, target);
+            }
         }
     }
-    let parsed = builder.finish(entry_file, Some(core));
-    Loaded {
-        sources,
-        parsed,
-        unresolved: diagnostics,
+
+    /// The file a specifier in `file` names, read and queued when it is new.
+    fn target(
+        &mut self,
+        file: FileId,
+        specifier: &lynx_syntax::ast::StringLit,
+        queue: &mut Vec<FileId>,
+    ) -> Option<FileId> {
+        let given = self.overlay.specifiers.get(&specifier.value);
+        let path = match given {
+            Some(path) => path.clone(),
+            None => {
+                let from = self.paths.get(&file).map(PathBuf::as_path);
+                match resolve(specifier, from, self.packages, &self.stdlib) {
+                    Ok(Target::Core) => return Some(self.core),
+                    Ok(Target::File(path)) => path,
+                    Err(diagnostic) => {
+                        self.unresolved.push(*diagnostic);
+                        return None;
+                    }
+                }
+            }
+        };
+        let key = canonical(&path);
+        if let Some(&file) = self.loaded.get(&key) {
+            return Some(file);
+        }
+        let bytes = match self.overlay.texts.get(&key) {
+            Some(text) => Ok(text.clone().into_bytes()),
+            None => std::fs::read(&path),
+        };
+        let bytes = match bytes {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                self.unresolved.push(unresolved(
+                    specifier,
+                    format!("cannot read `{}`: {error}", path.display()),
+                    None,
+                ));
+                return None;
+            }
+        };
+        let name = path.display().to_string();
+        match lynx_syntax::add_source(&mut self.sources, name, bytes) {
+            Ok(file) => {
+                self.loaded.insert(key, file);
+                self.paths.insert(file, path);
+                queue.push(file);
+                Some(file)
+            }
+            Err(diagnostic) => {
+                self.unresolved.push(*diagnostic);
+                None
+            }
+        }
+    }
+
+    /// The program loaded so far. Give its module to `resume` to add more to it.
+    fn finish(&mut self) -> lynx_syntax::Parsed {
+        std::mem::take(&mut self.builder).finish(self.entry, Some(self.core))
+    }
+
+    fn resume(&mut self, module: lynx_syntax::ast::Module) {
+        self.builder = lynx_syntax::ProgramBuilder::resume(module);
+    }
+
+    /// `lynx:compiler`, when the program imports it.
+    fn compiler_module(&self) -> Option<FileId> {
+        self.loaded
+            .get(&canonical(&self.stdlib.join("compiler.lynx")))
+            .copied()
+    }
+
+    fn into_loaded(self, parsed: lynx_syntax::Parsed) -> Loaded {
+        Loaded {
+            compiler: self.compiler_module(),
+            sources: self.sources,
+            parsed,
+            unresolved: self.unresolved,
+        }
     }
 }
 
@@ -249,6 +446,7 @@ pub fn find_tests(
         sources,
         parsed,
         unresolved,
+        ..
     } = load_program(entry, packages)?;
     let mut diagnostics = parsed.diagnostics;
     diagnostics.extend(unresolved);
@@ -272,8 +470,11 @@ pub fn find_tests(
         if parsed.module.library.contains(&sig.span.file) {
             continue;
         }
-        let file = sources.file(sig.span.file);
-        let name = Path::new(file.name());
+        // A generated test is found, and imported, through the module it is part of.
+        let from = parsed.module.generated.get(&sig.span.file);
+        let span = from.map_or(sig.span, |from| from.span);
+        let home = parsed.module.home(sig.span.file);
+        let name = Path::new(sources.file(home).name());
         let Ok(relative) = name.strip_prefix(root) else {
             continue; // a package's tests
         };
@@ -281,7 +482,7 @@ pub fn find_tests(
             name: sig.name.clone(),
             owner: sig.owner.map(|o| checked.defs[o.0 as usize].name.clone()),
             file: relative.to_string_lossy().replace('\\', "/"),
-            line: file.line_col(sig.span.start).line as usize,
+            line: sources.file(span.file).line_col(span.start).line as usize,
         });
     }
     Ok((sources, diagnostics, Some(tests)))
@@ -495,19 +696,27 @@ pub fn front_end_with(path: &Path, mode: Mode, packages: &Packages) -> std::io::
 }
 
 fn finish_front_end(loaded: Loaded, mode: Mode) -> Compiled {
+    let generated = loaded.generated();
+    let (sources, diagnostics, program) = check_and_lower(loaded, mode);
+    Compiled {
+        sources,
+        diagnostics,
+        program,
+        generated,
+    }
+}
+
+fn check_and_lower(loaded: Loaded, mode: Mode) -> (SourceMap, Vec<Diagnostic>, Option<Program>) {
     let Loaded {
         sources,
         parsed,
         unresolved,
+        compiler,
     } = loaded;
     let mut diagnostics = parsed.diagnostics;
     if diagnostics.iter().any(Diagnostic::is_error) {
         diagnostics.extend(unresolved);
-        return Compiled {
-            sources,
-            diagnostics,
-            program: None,
-        };
+        return (sources, diagnostics, None);
     }
     let checked =
         lynx_sema::check_module(&parsed.module, lynx_sema::Options { require_main: true });
@@ -515,11 +724,7 @@ fn finish_front_end(loaded: Loaded, mode: Mode) -> Compiled {
     diagnostics.extend(unresolved);
     diagnostics.extend(checked.diagnostics.iter().cloned());
     if failed {
-        return Compiled {
-            sources,
-            diagnostics,
-            program: None,
-        };
+        return (sources, diagnostics, None);
     }
     let options = lynx_ir::LowerOptions {
         overflow_checks: mode == Mode::Debug,
@@ -528,24 +733,23 @@ fn finish_front_end(loaded: Loaded, mode: Mode) -> Compiled {
         Ok(program) => program,
         Err(errors) => {
             diagnostics.extend(errors);
-            return Compiled {
-                sources,
-                diagnostics,
-                program: None,
-            };
+            return (sources, diagnostics, None);
         }
     };
+    if let Some(compiler) = compiler {
+        let used = processors::used_at_run_time(&program, compiler);
+        if !used.is_empty() {
+            diagnostics.extend(used);
+            return (sources, diagnostics, None);
+        }
+    }
     let problems = lynx_ir::validate(&program);
     assert!(
         problems.is_empty(),
         "internal compiler error: invalid IR\n{}",
         problems.join("\n")
     );
-    Compiled {
-        sources,
-        diagnostics,
-        program: Some(program),
-    }
+    (sources, diagnostics, Some(program))
 }
 
 /// The build plan Den writes for `lynxc build --plan` (schemas/build-plan.schema.json).
@@ -559,6 +763,9 @@ pub struct BuildPlan {
     /// The project's dependencies, by the name programs import them with.
     #[serde(default)]
     pub packages: Packages,
+    /// Limits on annotation processors, which `load` moves to `packages`.
+    #[serde(default)]
+    pub processors: ProcessorLimits,
 }
 
 pub const BUILD_PLAN_VERSION: u32 = 1;
@@ -580,6 +787,7 @@ impl BuildPlan {
         let base = path.parent().unwrap_or(Path::new("."));
         plan.entry = base.join(&plan.entry);
         plan.output = base.join(&plan.output);
+        plan.packages.1 = plan.processors;
         for package in plan.packages.0.values_mut() {
             package.root = base.join(&package.root);
         }

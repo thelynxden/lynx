@@ -1382,7 +1382,43 @@ export annotation Override
 
 Annotations never change what a program does on their own. The compiler acts on the built-in annotations; user-defined annotations are metadata for tools such as Den, test runners, and linters.
 
-**Open:** reflection and `RUNTIME` retention, repeatable annotations, and annotations on enum constants and import declarations. Annotation processors (compile-time code generation, which adds declarations but never changes existing ones) are proposed in [AnnotationProcessors.md](AnnotationProcessors.md).
+An annotation can name an annotation processor (§22.6), which adds declarations to the program. It never changes what existing code does.
+
+**Open:** reflection and `RUNTIME` retention, repeatable annotations, and annotations on enum constants and import declarations.
+
+### 22.6 Annotation processors
+
+An annotation processor is Lynx code that runs while a program compiles. It reads the declarations that carry an annotation and generates new ones. [AnnotationProcessors.md](AnnotationProcessors.md) describes the design, and `lynx:compiler` ([StandardLibrary.md](StandardLibrary.md)) is what processors are written with.
+
+```java
+// json.lynx
+@Processor("JsonProcessor")
+export annotation Json
+{
+}
+
+class JsonProcessor implements AnnotationProcessor
+{
+    @Override
+    public void process(ProcessingContext context)
+    {
+        for (TypeDeclaration type : context.annotatedTypes("Json"))
+        {
+            context.emit(type, "class " + type.name() + "Json\n{\n}");
+        }
+    }
+}
+```
+
+- `@Processor` on an annotation declaration names a class of the same module that implements `AnnotationProcessor` and has a public constructor without parameters.
+- Processors see declarations: names, types, signatures, documentation, and annotations with their values. They do not see function bodies.
+- Generated source becomes part of the module of the declaration it was generated for. It shares the module's names, private ones too, and may import more. It holds top-level declarations, which follow every rule of the language, including `export`. A name that already exists is an error, as anywhere.
+- Existing declarations are never changed or removed. `main` cannot be generated.
+- Processing runs in rounds: annotated declarations that one round generates are processed in the next. More than ten rounds are an error.
+- A processor's output depends only on the declarations it is given. It cannot use files, the network, other processes, the clock, or the environment, and the steps and memory it may use are limited.
+- Processors are compiled before anything is generated, so their modules cannot use generated code.
+- Processors are not part of the program. A program that runs something from `lynx:compiler` itself is an error.
+- `lynxc expand` prints the generated code.
 
 ## 23. Native interop
 
@@ -1515,4 +1551,4 @@ These must be designed before the specification is stable:
 - Whether constructors may call overridable methods, which can observe a subclass's fields before they are initialized (§11.3). A class-typed field read that way has no value yet.
 - Threads, the data-race memory model, task cancellation, and structured concurrency.
 - Weak references and finalization.
-- Reflection and `RUNTIME` annotation retention. (Annotation processors are proposed in [AnnotationProcessors.md](AnnotationProcessors.md).)
+- Reflection and `RUNTIME` annotation retention.

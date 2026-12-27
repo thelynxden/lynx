@@ -111,6 +111,7 @@ The standard library is written in Lynx, on top of a small set of compiler intri
 | `lynx:system` | The environment the program runs in: environment variables |
 | `lynx:process` | Running other programs |
 | `lynx:testing` | `@Test` and assertions, used by `den test` |
+| `lynx:compiler` | Annotation processors: only while a program compiles |
 
 The modules live in `stdlib/` as Lynx source (StandardLibrary.md). `lynx:core` is built into `lynxc`; the others are found in `lib/stdlib` of the toolchain (Specification §19.2). Two things are open only to these modules:
 
@@ -135,7 +136,7 @@ Library APIs are designed for predictable costs: no hidden allocations, no hidde
 4. **Build configuration:** Den loads `lynx.yaml`, or compiles and runs `lynx.build.lynx` (§8).
 5. **Build information:** The build produces `LynxBuildInformation`.
 6. **Source discovery:** The compiler receives source roots, entry point, target, and options.
-7. **Front end:** Lexing, parsing, name resolution, type checking, and null checking.
+7. **Front end:** Lexing, parsing, name resolution, type checking, and null checking. When the program has annotation processors, rounds of processing come between parsing and checking: `lynxc` checks the declarations, runs the processors in the interpreter, and parses what they generate into the program ([AnnotationProcessors.md](AnnotationProcessors.md) §6).
 8. **Lowering:** The checked AST becomes Lynx IR. Generics are instantiated; closures, `async` functions, and exceptions are lowered.
 9. **Optimization:** Lynx-specific optimizations run on the whole program's IR (`crates/lynx_ir/src/opt.rs`), and `--dump-ir` shows what they proved:
    - **Devirtualization:** a virtual or interface call that only one method can answer, given every class in the program, becomes a direct call. This covers `final` methods and methods no subclass overrides.
@@ -161,6 +162,7 @@ Den
   v
 lynxc
   |-- lexer / parser                       -> AST
+  |-- annotation processors, in rounds     -> more AST
   |-- resolution / type and null checking  -> typed AST
   |-- lowering                             -> Lynx IR
   |-- Lynx IR optimizations

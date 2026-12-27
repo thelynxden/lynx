@@ -1,0 +1,50 @@
+// Annotation processors (Specification §22.6): generated code in the program's modules.
+import { Json } from "./json.lynx";
+import { Command } from "./builder.lynx";
+import { Team, TeamBuilder, describe } from "./models/team.lynx";
+
+@Json(spaces = true)
+struct Point
+{
+    integer x;
+    integer y;
+}
+
+@Json
+class Player
+{
+    public string name;
+    public Point at;
+
+    public Player(string name, Point at)
+    {
+        this.name = name;
+        this.at = at;
+    }
+}
+
+@Command("start")
+void begin(integer level)
+{
+}
+
+@Command("stop")
+void end()
+{
+}
+
+// Runs after the generated variable it uses.
+string banner = "[" + COMMANDS + "]";
+
+void main()
+{
+    println(PlayerJson.toJson(new Player("Ada", Point { x: 3, y: 4 })));
+    println(banner);
+
+    // `TeamBuilder` is generated and exported by another module, and its JSON by the next
+    // round.
+    TeamBuilder builder = new TeamBuilder().withname("Lynx").withsize(2);
+    println(describe(builder));
+    Team team = builder.build();
+    println(team.name + " " + team.size);
+}

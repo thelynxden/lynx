@@ -110,6 +110,8 @@ error_codes! {
     E0149: "invalid `async` function or `await`",
     E0150: "blocking wait inside an `async` function",
     E0151: "invalid documentation comment",
+    E0152: "annotation processor failed",
+    E0153: "reported by an annotation processor",
 }
 
 /// Looks up a code by its text, such as `"E0001"`.

@@ -1,0 +1,43 @@
+// An annotation whose processor writes a type's fields as JSON.
+import { AnnotationProcessor, FieldDeclaration, ProcessingContext, Processor, SourceBuilder, TypeDeclaration, quote } from "lynx:compiler";
+
+@Target([ElementType.STRUCT, ElementType.CLASS])
+@Processor("JsonProcessor")
+export annotation Json
+{
+    boolean spaces() default false;
+}
+
+class JsonProcessor implements AnnotationProcessor
+{
+    @Override
+    public void process(ProcessingContext context)
+    {
+        for (TypeDeclaration type : context.annotatedTypes("Json"))
+        {
+            string separator = type.findAnnotation("Json")?.value("spaces")?.asBoolean() ?? false ? ", " : ",";
+            SourceBuilder out = new SourceBuilder();
+            out.line((type.isExported() ? "export " : "") + "class " + type.name() + "Json").open();
+            out.line("public static string toJson(" + type.name() + " value)").open();
+            out.line("string text = \"{\";");
+            string before = "";
+            for (FieldDeclaration field : type.fields())
+            {
+                string key = quote(before + "\"" + field.name() + "\":");
+                string value = "value." + field.name();
+                if (field.type().name() == "string")
+                {
+                    value = "\"\\\"\" + " + value + " + \"\\\"\"";
+                }
+                else if (context.declarationOf(field.type())?.findAnnotation("Json") != null)
+                {
+                    value = field.type().name() + "Json.toJson(" + value + ")";
+                }
+                out.line("text = text + " + key + " + " + value + ";");
+                before = separator;
+            }
+            out.line("return text + \"}\";").close().close();
+            context.emit(type, out.toString());
+        }
+    }
+}

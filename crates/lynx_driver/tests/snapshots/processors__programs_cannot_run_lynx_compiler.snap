@@ -1,0 +1,13 @@
+---
+source: crates/lynx_driver/tests/processors.rs
+expression: project.errors()
+---
+[E0152] Error: `SourceBuilder.new` of `lynx:compiler` is only for annotation processors
+   ╭─[ main.lynx:5:5 ]
+   │
+ 5 │     SourceBuilder out = new SourceBuilder();
+   │     ────────────────────┬───────────────────  
+   │                         ╰───────────────────── used here
+   │ 
+   │ Note: the program would run it, but it exists only while a program compiles
+───╯

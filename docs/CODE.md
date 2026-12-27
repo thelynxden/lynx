@@ -192,7 +192,7 @@ Den reads `lynx.yaml`, so the compiler needs no YAML library.
 ```text
 lynx/
 ├── Cargo.toml                   # Rust workspace
-├── schemas/                     # JSON Schemas: build plan, diagnostics (Architecture §2.2)
+├── schemas/                     # JSON Schemas: build plan, diagnostics (Architecture §2.2), processor model
 ├── fuzz/                        # cargo fuzz targets for lexer and parser
 ├── crates/
 │   ├── lynx_diagnostics/        # spans, source maps, diagnostics, error codes

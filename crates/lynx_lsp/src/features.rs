@@ -754,12 +754,8 @@ impl Analysis {
         out.sort_by_key(|s| (s.file, s.start));
         out.dedup();
         // Only spans that are the name itself (a `new T<A>()` spans its type arguments).
-        out.retain(|s| {
-            let text = self.sources.file(s.file).text();
-            let name = &text[target.start as usize..target.end as usize];
-            s.file != target.file && text[s.start as usize..s.end as usize] == *name
-                || s.file == target.file && text.get(s.start as usize..s.end as usize) == Some(name)
-        });
+        let name = self.sources.file(target.file).slice(target);
+        out.retain(|&s| self.sources.file(s.file).slice(s) == name);
         out
     }
 

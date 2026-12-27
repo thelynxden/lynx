@@ -27,7 +27,7 @@ use crate::types::{
     IntInfo, Ty, TyKind, Types, as_allowed, common_numeric, int_info, is_float, is_integer,
     is_numeric, widens,
 };
-pub use annotations::{AnnotationInfo, Applied, ElementInfo};
+pub use annotations::{AnnotationInfo, Applied, ElementInfo, ElementValue};
 use generics::TypeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -398,6 +398,9 @@ pub struct Checked {
     pub mutated: HashSet<LocalId>,
     /// The type each written type (`TypeId`) resolved to.
     pub resolved_types: HashMap<TypeId, Ty>,
+    /// Written types whose name was not found: in an outline, those that an annotation
+    /// processor may still generate.
+    pub unresolved_types: HashSet<TypeId>,
     /// Top-level and static variables in the order their initializers run
     /// (Specification §19.6).
     pub init_order: Vec<GlobalId>,
@@ -421,11 +424,54 @@ impl Checked {
 }
 
 pub fn check_module(module: &Module, options: Options) -> Checked {
+    check(module, options, false)
+}
+
+/// Checks a program's outline for annotation processors (docs/AnnotationProcessors.md
+/// §6.1): declarations, signatures, constants, and annotations, but no bodies. Its
+/// diagnostics are not final, because a processor may generate what is missing.
+pub fn check_outline(module: &Module) -> Checked {
+    check(
+        module,
+        Options {
+            require_main: false,
+        },
+        true,
+    )
+}
+
+/// Adds to a diagnostic about generated code which declaration the code comes from.
+pub fn explain_generated(module: &Module, diagnostic: &mut Diagnostic) {
+    let from = diagnostic
+        .primary_span()
+        .and_then(|span| module.generated.get(&span.file));
+    if let Some(from) = from {
+        diagnostic.labels.push(lynx_diagnostics::Label {
+            span: from.span,
+            message: format!(
+                "`{}` generated this code for this declaration",
+                from.processor
+            ),
+            primary: false,
+        });
+        diagnostic
+            .notes
+            .push("`lynxc expand` prints the generated code".to_string());
+    }
+}
+
+fn check(module: &Module, options: Options, outline: bool) -> Checked {
     let mut checker = Checker {
         ast: &module.ast,
         out: Checked::default(),
         modules: HashMap::new(),
         current: module.file,
+        homes: module
+            .generated
+            .iter()
+            .map(|(&file, from)| (file, from.module))
+            .collect(),
+        outline,
         core: module.core,
         build_script: module.build_script,
         ref_owner: None,
@@ -464,7 +510,14 @@ pub fn check_module(module: &Module, options: Options) -> Checked {
         async_bodies: Vec::new(),
     };
     checker.module(module, options);
-    checker.out.diagnostics.extend(crate::docs::check(module));
+    if !outline {
+        checker.out.diagnostics.extend(crate::docs::check(module));
+    }
+    if !module.generated.is_empty() {
+        for diagnostic in &mut checker.out.diagnostics {
+            explain_generated(module, diagnostic);
+        }
+    }
     checker
         .out
         .diagnostics
@@ -622,6 +675,10 @@ struct Checker<'a> {
     modules: HashMap<lynx_diagnostics::FileId, modules::ModuleScope>,
     /// The module whose names are being looked up.
     current: lynx_diagnostics::FileId,
+    /// The module each generated file is part of.
+    homes: HashMap<lynx_diagnostics::FileId, lynx_diagnostics::FileId>,
+    /// Checking declarations only (`check_outline`).
+    outline: bool,
     /// `lynx:core`, whose exports every module sees (Specification §5.3).
     core: Option<lynx_diagnostics::FileId>,
     /// A build file and lynx:build, whose exports it sees like the prelude.
@@ -859,6 +916,9 @@ impl Checker<'_> {
         // Annotations, now that constants have their values (Specification §22).
         self.check_annotation_decls(module);
         self.check_all_annotations(module);
+        if self.outline {
+            return;
+        }
         for (function, id) in functions {
             self.check_function(function, id);
         }
@@ -1220,6 +1280,9 @@ impl Checker<'_> {
     fn resolve_type(&mut self, id: TypeId) -> Ty {
         let ty = self.resolve_type_uncached(id);
         self.out.resolved_types.insert(id, ty);
+        if self.is_error(ty) && matches!(self.ast[id].kind, TypeKind::Named { .. }) {
+            self.out.unresolved_types.insert(id);
+        }
         ty
     }
 
@@ -2493,7 +2556,7 @@ impl Checker<'_> {
                 let info = &self.out.globals[global.0 as usize];
                 let (ty, is_final, declared) = (info.ty, info.is_final, info.span);
                 // An exported variable is read-only outside its module (Specification §19.3).
-                if info.owner.is_none() && declared.file != self.current {
+                if info.owner.is_none() && self.home(declared.file) != self.current {
                     self.push(
                         Diagnostic::error(format!(
                             "cannot assign to `{}`: it is imported",

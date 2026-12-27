@@ -97,6 +97,28 @@ pub fn supported(symbol: &str) -> bool {
     SUPPORTED.contains(&symbol)
 }
 
+/// Whether a sandboxed program (`interp::run_sandboxed`) may call it: only functions whose
+/// result depends on nothing but their arguments and the program itself. New runtime
+/// functions stay out until they are listed here.
+pub(crate) fn sandboxed(symbol: &str) -> bool {
+    symbol.starts_with("lynx_math_")
+        || symbol.starts_with("lynx_atomic_")
+        || symbol.starts_with("lynx_mutex_")
+        || matches!(
+            symbol,
+            "lynx_status"
+                | "lynx_status_message"
+                | "lynx_str_join"
+                | "lynx_parse_long"
+                | "lynx_parse_double"
+                | "lynx_format_fixed"
+                | "lynx_thread_loop"
+                | "lynx_thread_set_loop"
+                | "lynx_thread_start"
+                | "lynx_thread_join"
+        )
+}
+
 enum Handle {
     Read(BufReader<fs::File>),
     Write(fs::File),

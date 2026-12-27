@@ -1,0 +1,13 @@
+---
+source: crates/lynx_driver/tests/processors.rs
+expression: project.errors()
+---
+[E0153] Error: no struct can be made
+   ╭─[ main.lynx:4:8 ]
+   │
+ 4 │ struct Point
+   │        ──┬──  
+   │          ╰──── reported for this declaration
+   │ 
+   │ Note: from the annotation processor `Maker`
+───╯

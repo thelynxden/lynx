@@ -58,6 +58,8 @@ enum Trap {
     /// A thrown exception object, unwinding to the nearest handler.
     Exception(Value),
     StackOverflow,
+    /// A sandboxed program went past a limit or asked for something it may not have.
+    Denied(String),
 }
 
 impl Trap {
@@ -75,9 +77,22 @@ impl Trap {
             Trap::Null => "Uncaught NullException: the value is null".to_string(),
             Trap::Exception(_) => "Uncaught exception".to_string(),
             Trap::StackOverflow => "Fatal error: stack overflow".to_string(),
+            Trap::Denied(message) => message.clone(),
         }
     }
 }
+
+/// What a sandboxed program may use in total.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// IR instructions.
+    pub steps: u64,
+    /// Bytes of objects, arrays, and strings, counting what is no longer used too.
+    pub memory: u64,
+}
+
+/// The size of an array element, or of an object's field, that `Limits::memory` counts.
+const SLOT: u64 = 16;
 
 /// Deepest call nesting before the interpreter reports a stack overflow.
 const MAX_CALL_DEPTH: u32 = 20_000;
@@ -89,6 +104,29 @@ pub fn run(
     args: &[String],
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
+) -> i32 {
+    execute(program, args, stdout, stderr, None)
+}
+
+/// Like `run`, but the program is cut off from the machine it runs on, for annotation
+/// processors (docs/AnnotationProcessors.md §5.3): no files, network, processes, clock,
+/// or environment, and no more than `limits`. Its output depends only on `args`.
+pub fn run_sandboxed(
+    program: &Program,
+    args: &[String],
+    limits: Limits,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> i32 {
+    execute(program, args, stdout, stderr, Some(limits))
+}
+
+fn execute(
+    program: &Program,
+    args: &[String],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    limits: Option<Limits>,
 ) -> i32 {
     let mut machine = Machine {
         program,
@@ -108,6 +146,11 @@ pub fn run(
         natives: crate::natives::Natives::default(),
         frames: Vec::new(),
         caught: None,
+        limits,
+        left: limits.unwrap_or(Limits {
+            steps: 0,
+            memory: 0,
+        }),
     };
     let result: Result<i32, Trap> = (|| {
         if let Some(init) = program.init {
@@ -165,6 +208,9 @@ struct Machine<'a> {
     next_hash: i32,
     /// Open files and the status of the runtime functions.
     natives: crate::natives::Natives,
+    /// Set for a sandboxed program, with what is left of each limit.
+    limits: Option<Limits>,
+    left: Limits,
 }
 
 fn default_value(program: &Program, ty: Type) -> Value {
@@ -253,6 +299,35 @@ fn fits(value: i128, bits: u32, signed: bool) -> bool {
 }
 
 impl Machine<'_> {
+    /// Counts one instruction of a sandboxed program.
+    fn step(&mut self) -> Result<(), Trap> {
+        let Some(limits) = self.limits else {
+            return Ok(());
+        };
+        if self.left.steps == 0 {
+            return Err(self.denied(&format!("it ran more than {} instructions", limits.steps)));
+        }
+        self.left.steps -= 1;
+        Ok(())
+    }
+
+    /// Counts memory a sandboxed program is about to use.
+    fn allocate(&mut self, bytes: u64) -> Result<(), Trap> {
+        let Some(limits) = self.limits else {
+            return Ok(());
+        };
+        if self.left.memory < bytes {
+            return Err(self.denied(&format!("it used more than {} bytes", limits.memory)));
+        }
+        self.left.memory -= bytes;
+        Ok(())
+    }
+
+    /// Stops the program for good: a sandboxed program cannot catch this.
+    fn denied(&self, why: &str) -> Trap {
+        Trap::Denied(format!("{why}{}", self.stack_trace()))
+    }
+
     /// Whether objects of `class` are a `test`: the class or a subclass of it, or a class
     /// implementing the interface.
     fn instance_of(&self, class: ClassId, test: TypeTest) -> bool {
@@ -280,6 +355,11 @@ impl Machine<'_> {
         }
         let f = &self.program.functions[func.0 as usize];
         if f.native {
+            if self.limits.is_some() && !crate::natives::sandboxed(&f.symbol) {
+                return Err(self.denied(
+                    "it tried to use files, the network, another process, the clock, or the environment",
+                ));
+            }
             // The interpreter has one thread: a new thread runs to the end at once
             // (lynx:threading), so programs whose output does not depend on timing agree.
             if f.symbol == "lynx_thread_start"
@@ -293,7 +373,11 @@ impl Machine<'_> {
                 let _ = self.stdout.flush();
                 let _ = self.stderr.flush();
             }
-            return Ok(self.natives.call(&f.symbol, &args));
+            let result = self.natives.call(&f.symbol, &args);
+            if let Value::Str(text) = &result {
+                self.allocate(text.len() as u64)?;
+            }
+            return Ok(result);
         }
         self.depth += 1;
         self.frames.push(func);
@@ -308,7 +392,7 @@ impl Machine<'_> {
     fn exception_for(&mut self, trap: Trap) -> Result<Value, Trap> {
         let (kind, message) = match trap {
             Trap::Exception(value) => return Ok(value),
-            Trap::StackOverflow => return Err(trap),
+            Trap::StackOverflow | Trap::Denied(_) => return Err(trap),
             Trap::DivisionByZero => (0, "division by zero".to_string()),
             Trap::Overflow => (1, "integer overflow".to_string()),
             Trap::IndexOutOfBounds(ref message) => (2, message.clone()),
@@ -365,7 +449,10 @@ impl Machine<'_> {
         loop {
             let current = &f.blocks[block];
             let mut thrown = None;
+            // Also for a block without instructions, so that no loop is free.
+            self.step()?;
             for inst in &current.insts {
+                self.step()?;
                 let outcome = match inst {
                     Inst::TryEnter { handler } => {
                         handlers.push(*handler);
@@ -464,12 +551,14 @@ impl Machine<'_> {
             }
             Inst::ToString { dst, src } => {
                 let text = to_string(&get(locals, *src), f.local_type(*src));
+                self.allocate(text.len() as u64)?;
                 locals[dst.0 as usize] = Value::Str(Rc::from(text));
             }
             Inst::Concat { dst, lhs, rhs } => {
                 let (Value::Str(a), Value::Str(b)) = (get(locals, *lhs), get(locals, *rhs)) else {
                     unreachable!("validated: concat of strings")
                 };
+                self.allocate((a.len() + b.len()) as u64)?;
                 locals[dst.0 as usize] = Value::Str(Rc::from(format!("{a}{b}")));
             }
             Inst::StrOp { dst, op, args } => {
@@ -477,6 +566,9 @@ impl Machine<'_> {
                     *op,
                     &args.iter().map(|&a| get(locals, a)).collect::<Vec<_>>(),
                 )?;
+                if let Value::Str(text) = &result {
+                    self.allocate(text.len() as u64)?;
+                }
                 locals[dst.0 as usize] = result;
             }
             Inst::Print {
@@ -484,6 +576,11 @@ impl Machine<'_> {
                 newline,
                 error,
             } => {
+                if let Some(src) = src
+                    && let Value::Str(text) = &locals[src.0 as usize]
+                {
+                    self.allocate(text.len() as u64 + 1)?;
+                }
                 if *error {
                     // Standard output first, so the two streams appear in order.
                     let _ = self.stdout.flush();
@@ -529,6 +626,7 @@ impl Machine<'_> {
             }
             Inst::Await { .. } => unreachable!("validated: the async lowering removes `await`"),
             Inst::Struct { dst, fields } => {
+                self.allocate(SLOT * fields.len() as u64)?;
                 let values = fields.iter().map(|&f| get(locals, f)).collect();
                 locals[dst.0 as usize] = Value::Struct(Rc::new(values));
             }
@@ -547,6 +645,8 @@ impl Machine<'_> {
                 Rc::make_mut(fields)[*field as usize] = value;
             }
             Inst::New { dst, class } => {
+                let size = self.program.classes[class.0 as usize].fields.len() as u64;
+                self.allocate(SLOT * (size + 1))?;
                 let fields = self.program.classes[class.0 as usize]
                     .fields
                     .iter()
@@ -625,6 +725,7 @@ impl Machine<'_> {
                 let Value::Str(text) = get(locals, *src) else {
                     unreachable!("validated: a string")
                 };
+                self.allocate(SLOT * text.len() as u64)?;
                 let chars = text.chars().map(Value::Char).collect();
                 locals[dst.0 as usize] = Value::Array(Rc::new(RefCell::new(chars)));
             }
@@ -664,6 +765,7 @@ impl Machine<'_> {
                 let Type::Array(id) = f.local_type(*dst) else {
                     unreachable!("validated: array")
                 };
+                self.allocate((len as u64).saturating_mul(SLOT))?;
                 let element = default_value(self.program, self.program.element(id));
                 locals[dst.0 as usize] =
                     Value::Array(Rc::new(RefCell::new(vec![element; len as usize])));

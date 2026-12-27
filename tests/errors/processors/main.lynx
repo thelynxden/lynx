@@ -1,0 +1,16 @@
+// What annotation processors report, at the declarations they report it for (E0153).
+import { Checked, Positive } from "./rules.lynx";
+
+@Checked
+class Order
+{
+    @Positive
+    public integer count;
+    @Positive
+    public string? customer; //~ ERROR E0153 is for integers, not `string?`
+    private long total; //~ WARNING E0153 `total` is not checked
+}
+
+void main()
+{
+}

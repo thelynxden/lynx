@@ -33,6 +33,23 @@
         "release"
       ]
     },
+    "processors": {
+      "description": "What annotation processors may use in one round (docs/AnnotationProcessors.md §5.3).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "description": "IR instructions (default 100000000).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "memory": {
+          "description": "Bytes of memory allocated in total (default 536870912).",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "packages": {
       "description": "The project's dependencies, by the name programs import them with (Specification §19.2).",
       "type": "object",

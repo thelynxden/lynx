@@ -52,9 +52,14 @@ impl Checker<'_> {
         self.modules.entry(self.current).or_default()
     }
 
+    /// The file of the module that `file` belongs to: itself, unless it was generated.
+    pub(super) fn home(&self, file: FileId) -> FileId {
+        self.homes.get(&file).copied().unwrap_or(file)
+    }
+
     /// Makes the module of `file` the one whose names are looked up.
     pub(super) fn enter_file(&mut self, file: FileId) {
-        self.current = file;
+        self.current = self.home(file);
     }
 
     /// A module's own declaration called `name`.
@@ -555,7 +560,8 @@ impl Checker<'_> {
     /// (Specification §19.3).
     pub(super) fn check_exposed_types(&mut self, module: &Module) {
         for unit in &module.units {
-            if Some(unit.file) == self.core {
+            // A generated unit's exports are its module's.
+            if Some(unit.file) == self.core || self.homes.contains_key(&unit.file) {
                 continue;
             }
             self.enter_file(unit.file);
@@ -641,7 +647,7 @@ impl Checker<'_> {
             | TyKind::Class { id, args, .. }
             | TyKind::Interface { id, args, .. } => {
                 let info = &self.out.defs[*id as usize];
-                if info.span.file == module
+                if self.home(info.span.file) == module
                     && !exported(self, &info.name)
                     && !info.name.contains('#')
                 {
@@ -651,7 +657,8 @@ impl Checker<'_> {
             }
             TyKind::Enum { id, .. } => {
                 let info = &self.out.enums[*id as usize];
-                (info.span.file == module && !exported(self, &info.name)).then(|| info.name.clone())
+                (self.home(info.span.file) == module && !exported(self, &info.name))
+                    .then(|| info.name.clone())
             }
             _ => None,
         }
@@ -675,7 +682,14 @@ impl Checker<'_> {
             if !seen.insert(file) {
                 return;
             }
-            if let Some(unit) = module.units.iter().find(|u| u.file == file) {
+            // A module's generated units come with it: after its own file, in order.
+            let generated = |u: &&Unit| module.home(u.file) == file && u.file != file;
+            for unit in module
+                .units
+                .iter()
+                .filter(|u| u.file == file)
+                .chain(module.units.iter().filter(generated))
+            {
                 let mut targets: Vec<FileId> = unit
                     .imports
                     .iter()
@@ -692,11 +706,12 @@ impl Checker<'_> {
                 }
             }
             order.push(file);
+            order.extend(module.units.iter().filter(generated).map(|u| u.file));
         }
         visit(module.file, module, &mut seen, &mut order);
         // Modules nothing reaches (none, normally) still come last.
         for unit in &module.units {
-            if !seen.contains(&unit.file) {
+            if !seen.contains(&self.home(unit.file)) {
                 order.push(unit.file);
             }
         }

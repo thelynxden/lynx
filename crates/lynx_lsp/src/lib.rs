@@ -282,10 +282,11 @@ impl Server {
             .diagnostics
             .iter()
             .filter_map(|diagnostic| {
-                let primary = diagnostic
+                let (primary, at) = diagnostic
                     .labels
                     .iter()
-                    .find(|label| label.primary && label.span.file == analysis.file)?;
+                    .map(|label| (label, analysis.origin(label.span)))
+                    .find(|(label, at)| label.primary && at.file == analysis.file)?;
                 let mut message = diagnostic.message.clone();
                 if !primary.message.is_empty() {
                     message = format!("{message}: {}", primary.message);
@@ -308,7 +309,7 @@ impl Server {
                     })
                     .collect();
                 Some(Diagnostic {
-                    range: position::range(text, primary.span.start, primary.span.end),
+                    range: position::range(text, at.start, at.end),
                     severity: Some(match diagnostic.severity {
                         lynx_diagnostics::Severity::Error => DiagnosticSeverity::ERROR,
                         lynx_diagnostics::Severity::Warning => DiagnosticSeverity::WARNING,
@@ -354,7 +355,11 @@ impl Server {
         let document = self.document(&at.text_document.uri)?;
         let offset = position::offset(&document.text, at.position);
         let target = document.analysis.definition(offset)?;
-        location(at.text_document.uri.as_str(), &document.analysis, target)
+        location(
+            at.text_document.uri.as_str(),
+            &document.analysis,
+            document.analysis.origin(target),
+        )
     }
 
     /// What the standard library exports.
@@ -493,7 +498,11 @@ impl Server {
         let document = self.document(&at.text_document.uri)?;
         let offset = position::offset(&document.text, at.position);
         let target = document.analysis.type_definition(offset)?;
-        location(at.text_document.uri.as_str(), &document.analysis, target)
+        location(
+            at.text_document.uri.as_str(),
+            &document.analysis,
+            document.analysis.origin(target),
+        )
     }
 
     /// The declaration at a position, and every name that refers to it.

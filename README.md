@@ -81,6 +81,7 @@ The language design is written down, and the compiler is being built one tested 
 - [x] Phase 22: developer tools (`lynxc fmt`, `lynxc --explain`, LynxDoc and `lynxc doc`, the `lynx-lsp` language server, and a VS Code extension)
 - [x] Phase 23: performance (a benchmark suite against C, Rust, Go, and Java; an IR optimizer; and a precise, generational garbage collector for LLVM builds)
 - [x] Phase 24: self-hosting (the compiler written in Lynx, checked against the Rust one stage by stage, passes the language suite and builds itself identically in CI)
+- [x] Phase 25: annotation processors (code generation at compile time, written in Lynx, in rounds, sandboxed and cached; `lynxc expand`)
 
 The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.md).
 
@@ -91,6 +92,7 @@ The full plan, with every task and its tests, is in [docs/TASKS.md](docs/TASKS.m
 | [Specification](docs/Specification.md) | The language: types, null safety, classes, structs, generics, modules, exceptions, async, annotations |
 | [Grammar](docs/Grammar.md) | The full grammar and how its ambiguities are resolved |
 | [Architecture](docs/Architecture.md) | Compiler pipeline, runtime, garbage collection, Den, storage, installers |
+| [Annotation processors](docs/AnnotationProcessors.md) | Generating code at compile time |
 | [Registry](docs/Registry.md) | The package registry protocol |
 | [Code and tooling](docs/CODE.md) | What each part is written in, and how to set up a development machine |
 | [Tasks](docs/TASKS.md) | The work plan and testing strategy |

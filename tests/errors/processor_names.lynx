@@ -1,0 +1,37 @@
+// `@Processor` names a class of its module that can process annotations (E0147).
+import { AnnotationProcessor, ProcessingContext, Processor } from "lynx:compiler";
+
+@Processor("Nowhere") //~ ERROR E0147 there is no class `Nowhere`
+annotation A
+{
+}
+
+@Processor("Plain") //~ ERROR E0147 does not implement `AnnotationProcessor`
+annotation B
+{
+}
+
+class Plain
+{
+}
+
+@Processor("Configured") //~ ERROR E0147 the compiler cannot create a `Configured`
+annotation C
+{
+}
+
+class Configured implements AnnotationProcessor
+{
+    public Configured(integer size)
+    {
+    }
+
+    @Override
+    public void process(ProcessingContext context)
+    {
+    }
+}
+
+void main()
+{
+}

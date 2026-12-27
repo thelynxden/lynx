@@ -1,0 +1,521 @@
+---
+source: crates/lynx_driver/tests/processors.rs
+expression: "serde_json::to_string_pretty(&model).unwrap()"
+---
+{
+  "declarations": [
+    {
+      "annotations": [
+        {
+          "module": "make.lynx",
+          "name": "Make",
+          "values": []
+        }
+      ],
+      "constructors": [
+        {
+          "access": "public",
+          "id": 6,
+          "kind": "constructor",
+          "module": "main.lynx",
+          "name": "Player",
+          "parameters": [
+            {
+              "id": 7,
+              "kind": "parameter",
+              "module": "main.lynx",
+              "name": "items",
+              "type": {
+                "element": {
+                  "arguments": [
+                    {
+                      "name": "T",
+                      "nullable": true,
+                      "resolved": true,
+                      "text": "T?"
+                    }
+                  ],
+                  "name": "List",
+                  "resolved": true,
+                  "text": "List<T?>"
+                },
+                "name": "List",
+                "resolved": true,
+                "text": "List<T?>[]"
+              }
+            },
+            {
+              "id": 8,
+              "kind": "parameter",
+              "module": "main.lynx",
+              "name": "shape",
+              "type": {
+                "declaration": 22,
+                "name": "Shapes.Circle",
+                "resolved": true,
+                "text": "Shapes.Circle"
+              }
+            },
+            {
+              "id": 9,
+              "kind": "parameter",
+              "module": "main.lynx",
+              "name": "helper",
+              "type": {
+                "name": "PlayerHelper",
+                "resolved": false,
+                "text": "PlayerHelper"
+              }
+            }
+          ],
+          "type": {
+            "declaration": 0,
+            "name": "Player",
+            "resolved": true,
+            "text": "Player<T>"
+          }
+        }
+      ],
+      "documentation": "A player.\n\n**Since**\n- 1.0",
+      "exported": true,
+      "fields": [
+        {
+          "access": "public",
+          "final": true,
+          "id": 1,
+          "initializer": true,
+          "kind": "field",
+          "module": "main.lynx",
+          "name": "LIMIT",
+          "static": true,
+          "type": {
+            "name": "integer",
+            "resolved": true,
+            "text": "integer"
+          }
+        },
+        {
+          "access": "private",
+          "annotations": [
+            {
+              "module": "main.lynx",
+              "name": "Range",
+              "values": [
+                {
+                  "kind": "double",
+                  "name": "min",
+                  "text": "-0.5"
+                },
+                {
+                  "kind": "long",
+                  "name": "max",
+                  "text": "42"
+                },
+                {
+                  "elements": [
+                    {
+                      "kind": "enum",
+                      "text": "LOW"
+                    },
+                    {
+                      "kind": "enum",
+                      "text": "HIGH"
+                    }
+                  ],
+                  "kind": "array",
+                  "name": "levels"
+                },
+                {
+                  "kind": "character",
+                  "name": "mark",
+                  "text": "x"
+                },
+                {
+                  "kind": "string",
+                  "name": "text",
+                  "text": "a\n\"b\""
+                },
+                {
+                  "kind": "boolean",
+                  "name": "on",
+                  "text": "true"
+                }
+              ]
+            }
+          ],
+          "id": 2,
+          "initializer": true,
+          "kind": "field",
+          "module": "main.lynx",
+          "name": "name",
+          "type": {
+            "name": "string",
+            "nullable": true,
+            "resolved": true,
+            "text": "string?"
+          }
+        },
+        {
+          "access": "protected",
+          "id": 3,
+          "kind": "field",
+          "module": "main.lynx",
+          "name": "items",
+          "type": {
+            "element": {
+              "arguments": [
+                {
+                  "name": "T",
+                  "nullable": true,
+                  "resolved": true,
+                  "text": "T?"
+                }
+              ],
+              "name": "List",
+              "resolved": true,
+              "text": "List<T?>"
+            },
+            "name": "List",
+            "resolved": true,
+            "text": "List<T?>[]"
+          }
+        },
+        {
+          "access": "public",
+          "id": 4,
+          "kind": "field",
+          "module": "main.lynx",
+          "name": "shape",
+          "type": {
+            "declaration": 22,
+            "name": "Shapes.Circle",
+            "resolved": true,
+            "text": "Shapes.Circle"
+          }
+        },
+        {
+          "access": "public",
+          "id": 5,
+          "kind": "field",
+          "module": "main.lynx",
+          "name": "helper",
+          "type": {
+            "name": "PlayerHelper",
+            "resolved": false,
+            "text": "PlayerHelper"
+          }
+        }
+      ],
+      "id": 0,
+      "interfaces": [
+        {
+          "declaration": 17,
+          "name": "Named",
+          "resolved": true,
+          "text": "Named"
+        },
+        {
+          "name": "Closeable",
+          "resolved": true,
+          "text": "Closeable"
+        }
+      ],
+      "kind": "class",
+      "methods": [
+        {
+          "access": "public",
+          "annotations": [
+            {
+              "module": "lynx:core",
+              "name": "Override",
+              "values": []
+            }
+          ],
+          "id": 10,
+          "kind": "method",
+          "module": "main.lynx",
+          "name": "getName",
+          "parameters": [],
+          "type": {
+            "name": "string",
+            "resolved": true,
+            "text": "string"
+          },
+          "typeParameters": []
+        },
+        {
+          "access": "public",
+          "annotations": [
+            {
+              "module": "lynx:core",
+              "name": "Override",
+              "values": []
+            }
+          ],
+          "id": 11,
+          "kind": "method",
+          "module": "main.lynx",
+          "name": "close",
+          "parameters": [],
+          "type": {
+            "name": "void",
+            "resolved": true,
+            "text": "void"
+          },
+          "typeParameters": []
+        },
+        {
+          "access": "public",
+          "async": true,
+          "id": 12,
+          "kind": "method",
+          "module": "main.lynx",
+          "name": "load",
+          "parameters": [
+            {
+              "id": 13,
+              "kind": "parameter",
+              "module": "main.lynx",
+              "name": "value",
+              "type": {
+                "name": "U",
+                "resolved": true,
+                "text": "U"
+              }
+            },
+            {
+              "annotations": [
+                {
+                  "module": "main.lynx",
+                  "name": "Range",
+                  "values": [
+                    {
+                      "kind": "double",
+                      "name": "min",
+                      "text": "-0.5"
+                    },
+                    {
+                      "kind": "long",
+                      "name": "max",
+                      "text": "1"
+                    },
+                    {
+                      "elements": [
+                        {
+                          "kind": "enum",
+                          "text": "LOW"
+                        },
+                        {
+                          "kind": "enum",
+                          "text": "HIGH"
+                        }
+                      ],
+                      "kind": "array",
+                      "name": "levels"
+                    },
+                    {
+                      "kind": "character",
+                      "name": "mark",
+                      "text": "x"
+                    },
+                    {
+                      "kind": "string",
+                      "name": "text",
+                      "text": "a\n\"b\""
+                    },
+                    {
+                      "kind": "boolean",
+                      "name": "on",
+                      "text": "true"
+                    }
+                  ]
+                }
+              ],
+              "id": 14,
+              "kind": "parameter",
+              "module": "main.lynx",
+              "name": "count",
+              "type": {
+                "name": "integer",
+                "resolved": true,
+                "text": "integer"
+              }
+            }
+          ],
+          "static": true,
+          "type": {
+            "arguments": [
+              {
+                "name": "U",
+                "resolved": true,
+                "text": "U"
+              }
+            ],
+            "name": "Task",
+            "resolved": true,
+            "text": "Task<U>"
+          },
+          "typeParameters": [
+            "U"
+          ]
+        }
+      ],
+      "module": "main.lynx",
+      "name": "Player",
+      "superclass": {
+        "declaration": 15,
+        "name": "Base",
+        "resolved": true,
+        "text": "Base"
+      },
+      "typeParameters": [
+        "T"
+      ]
+    },
+    {
+      "constructors": [],
+      "fields": [],
+      "id": 15,
+      "interfaces": [],
+      "kind": "class",
+      "methods": [
+        {
+          "abstract": true,
+          "access": "public",
+          "id": 16,
+          "kind": "method",
+          "module": "main.lynx",
+          "name": "getName",
+          "parameters": [],
+          "type": {
+            "name": "string",
+            "resolved": true,
+            "text": "string"
+          },
+          "typeParameters": []
+        }
+      ],
+      "module": "main.lynx",
+      "name": "Base",
+      "typeParameters": []
+    },
+    {
+      "constructors": [],
+      "fields": [],
+      "id": 17,
+      "interfaces": [],
+      "kind": "interface",
+      "methods": [
+        {
+          "abstract": true,
+          "access": "public",
+          "id": 18,
+          "kind": "method",
+          "module": "main.lynx",
+          "name": "getName",
+          "parameters": [],
+          "type": {
+            "name": "string",
+            "resolved": true,
+            "text": "string"
+          },
+          "typeParameters": []
+        }
+      ],
+      "module": "main.lynx",
+      "name": "Named",
+      "typeParameters": []
+    },
+    {
+      "access": "public",
+      "annotations": [
+        {
+          "module": "make.lynx",
+          "name": "Make",
+          "values": []
+        }
+      ],
+      "id": 19,
+      "initializer": true,
+      "kind": "variable",
+      "module": "main.lynx",
+      "name": "total",
+      "type": {
+        "name": "double",
+        "resolved": true,
+        "text": "double"
+      }
+    },
+    {
+      "access": "public",
+      "annotations": [
+        {
+          "module": "make.lynx",
+          "name": "Make",
+          "values": []
+        }
+      ],
+      "id": 20,
+      "kind": "function",
+      "module": "main.lynx",
+      "name": "twice",
+      "parameters": [
+        {
+          "id": 21,
+          "kind": "parameter",
+          "module": "main.lynx",
+          "name": "x",
+          "type": {
+            "name": "integer",
+            "resolved": true,
+            "text": "integer"
+          }
+        }
+      ],
+      "type": {
+        "name": "integer",
+        "resolved": true,
+        "text": "integer"
+      },
+      "typeParameters": []
+    },
+    {
+      "constructors": [],
+      "exported": true,
+      "fields": [
+        {
+          "access": "public",
+          "id": 23,
+          "kind": "field",
+          "module": "lib/shapes.lynx",
+          "name": "radius",
+          "type": {
+            "name": "double",
+            "resolved": true,
+            "text": "double"
+          }
+        }
+      ],
+      "id": 22,
+      "interfaces": [],
+      "kind": "struct",
+      "methods": [],
+      "module": "lib/shapes.lynx",
+      "name": "Circle",
+      "typeParameters": []
+    }
+  ],
+  "requests": [
+    {
+      "annotation": "Make",
+      "declarations": [
+        0,
+        19,
+        20
+      ],
+      "processor": 0
+    }
+  ],
+  "round": 1,
+  "version": 1
+}

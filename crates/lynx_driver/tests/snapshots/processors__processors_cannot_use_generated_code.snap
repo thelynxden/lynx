@@ -1,0 +1,29 @@
+---
+source: crates/lynx_driver/tests/processors.rs
+expression: project.errors()
+---
+[E0152] Error: the annotation processor `Maker` does not compile
+   ╭─[ make.lynx:3:1 ]
+   │
+ 3 │ @Processor("Maker")
+   │ ─────────┬─────────  
+   │          ╰─────────── named here
+   │ 
+   │ Help: put the processor and its annotation in a module of their own
+   │ 
+   │ Note: processors are compiled before any code is generated, so their modules, and what these import, cannot use generated code
+───╯
+[E0119] Error: cannot find type `Made`
+    ╭─[ make.lynx:23:12 ]
+    │
+ 23 │     public Made made = new Made();
+    │            ──┬─  
+    │              ╰─── unknown type
+────╯
+[E0119] Error: cannot find type `Made`
+    ╭─[ make.lynx:23:28 ]
+    │
+ 23 │     public Made made = new Made();
+    │                            ──┬─  
+    │                              ╰─── unknown type
+────╯

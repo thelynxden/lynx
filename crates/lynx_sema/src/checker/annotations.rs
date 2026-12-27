@@ -34,6 +34,21 @@ pub struct Applied {
     pub span: Span,
     /// Each element given or defaulted, with its value when it is a simple constant.
     pub values: Vec<(String, Option<Const>)>,
+    /// The same elements with their full values, for annotation processors: only in an
+    /// outline (`check_outline`).
+    pub elements: Vec<(String, Option<ElementValue>)>,
+}
+
+/// The value of an annotation element.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ElementValue {
+    /// A primitive or string, with the element's type.
+    Constant(P, Const),
+    /// `float` and `double`.
+    Float(f64),
+    /// An enum's name and the constant's.
+    Enum(String, String),
+    Array(Vec<ElementValue>),
 }
 
 /// A declaration marked `@Deprecated`.
@@ -404,10 +419,16 @@ impl Checker<'_> {
                 }
             }
             let values = self.annotation_args(annotation, id);
+            let elements = if self.outline {
+                self.element_values(annotation, id)
+            } else {
+                Vec::new()
+            };
             let used = Applied {
                 annotation: id,
                 span: annotation.span,
                 values,
+                elements,
             };
             if self.is_core_annotation(id) && name == "Deprecated" {
                 let text = |key: &str| match used.values.iter().find(|(n, _)| n == key) {
@@ -619,6 +640,111 @@ impl Checker<'_> {
             );
         }
         values
+    }
+
+    /// The full value of every element of an annotation use, in the order the annotation
+    /// declares them. Call it after `annotation_args`, which resolves the values.
+    fn element_values(&self, used: &Annotation, id: u32) -> Vec<(String, Option<ElementValue>)> {
+        let given = |name: &str| match &used.args {
+            AnnotationArgs::None => None,
+            AnnotationArgs::Value(value) => (name == "value").then_some(*value),
+            AnnotationArgs::Named(list) => list
+                .iter()
+                .find(|(n, _)| n.name == name)
+                .map(|&(_, value)| value),
+        };
+        self.out.annotations[id as usize]
+            .elements
+            .iter()
+            .map(|element| {
+                let value = given(&element.name).or(element.default);
+                let value = value.and_then(|v| self.element_value(v, element.ty));
+                (element.name.clone(), value)
+            })
+            .collect()
+    }
+
+    fn element_value(&self, value: ExprId, ty: Ty) -> Option<ElementValue> {
+        match self.out.types.kind(ty) {
+            TyKind::Array(element) => match &self.ast[value].kind {
+                ExprKind::Array(values) => values
+                    .iter()
+                    .map(|&v| self.element_value(v, *element))
+                    .collect::<Option<Vec<_>>>()
+                    .map(ElementValue::Array),
+                _ => None,
+            },
+            TyKind::Enum { .. } => match self.out.resolutions.get(&value)? {
+                Resolution::EnumConstant(e, ordinal) => {
+                    let info = &self.out.enums[e.0 as usize];
+                    Some(ElementValue::Enum(
+                        info.name.clone(),
+                        info.constants.get(*ordinal as usize)?.clone(),
+                    ))
+                }
+                _ => None,
+            },
+            TyKind::Primitive(P::Float) => Some(ElementValue::Float(f64::from(
+                self.float_value(value, 0)? as f32,
+            ))),
+            TyKind::Primitive(P::Double) => Some(ElementValue::Float(self.float_value(value, 0)?)),
+            TyKind::Primitive(p) => {
+                let constant = consts::eval(self.ast, value, &|e| self.lookup_constant(e))?.ok()?;
+                Some(ElementValue::Constant(*p, constant))
+            }
+            _ => None,
+        }
+    }
+
+    /// The value of a constant `float` or `double` expression, which `consts` leaves to
+    /// run time. `depth` stops at constants defined by each other.
+    fn float_value(&self, value: ExprId, depth: u32) -> Option<f64> {
+        if depth > 64 {
+            return None;
+        }
+        let of = |e: ExprId| self.float_value(e, depth + 1);
+        match &self.ast[value].kind {
+            ExprKind::Literal(Literal::Float { text, .. }) => text.parse().ok(),
+            ExprKind::Unary { op, operand } => match op {
+                UnaryOp::Neg => Some(-of(*operand)?),
+                UnaryOp::Plus => of(*operand),
+                _ => None,
+            },
+            ExprKind::Binary { op, lhs, rhs } => {
+                // Between integers, `/` is integer division.
+                if let Some(Ok(Const::Int(v))) =
+                    consts::eval(self.ast, value, &|e| self.lookup_constant(e))
+                {
+                    return Some(v as f64);
+                }
+                let (a, b) = (of(*lhs)?, of(*rhs)?);
+                match op {
+                    BinaryOp::Add => Some(a + b),
+                    BinaryOp::Sub => Some(a - b),
+                    BinaryOp::Mul => Some(a * b),
+                    BinaryOp::Div => Some(a / b),
+                    BinaryOp::Rem => Some(a % b),
+                    _ => None,
+                }
+            }
+            ExprKind::Name { .. } | ExprKind::Member { .. } => {
+                match self.out.resolutions.get(&value)? {
+                    Resolution::Global(g) => {
+                        let global = &self.out.globals[g.0 as usize];
+                        match &global.constant {
+                            Some(Const::Int(v)) => Some(*v as f64),
+                            _ if global.is_final => of(global.init?),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                }
+            }
+            _ => match consts::eval(self.ast, value, &|e| self.lookup_constant(e))?.ok()? {
+                Const::Int(v) => Some(v as f64),
+                _ => None,
+            },
+        }
     }
 
     /// The annotations on every declaration, member, and parameter of the program.

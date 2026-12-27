@@ -1,0 +1,19 @@
+---
+source: crates/lynx_driver/tests/processors.rs
+expression: project.errors()
+---
+[E0152] Error: the annotation processor `Maker` failed: IndexOutOfBoundsException: index 3 is out of range for an array of length 0
+   ╭─[ main.lynx:4:8 ]
+   │
+ 4 │ struct Point
+   │        ──┬──  
+   │          ╰──── while processing `@Make` declarations
+   │
+   ├─[ make.lynx:3:1 ]
+   │
+ 3 │ @Processor("Maker")
+   │ ─────────┬─────────  
+   │          ╰─────────── the processor is named here
+   │ 
+   │ Note: at Maker.process
+───╯

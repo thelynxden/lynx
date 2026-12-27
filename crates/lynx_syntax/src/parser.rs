@@ -59,9 +59,30 @@ pub struct ProgramBuilder {
     links: std::collections::HashMap<(FileId, u32), FileId>,
     library: Vec<FileId>,
     docs: std::collections::HashMap<Span, crate::doc::Doc>,
+    generated: std::collections::HashMap<FileId, Generated>,
 }
 
 impl ProgramBuilder {
+    /// Takes a finished program apart again, to add generated units to it. What `finish`
+    /// does not know (`test_runner`, `build_script`) is the caller's to keep.
+    pub fn resume(module: Module) -> ProgramBuilder {
+        ProgramBuilder {
+            ast: module.ast,
+            items: module.items,
+            units: module.units,
+            diagnostics: Vec::new(),
+            links: module.links,
+            library: module.library,
+            docs: module.docs,
+            generated: module.generated,
+        }
+    }
+
+    /// Records that a file was generated, as part of another file's module.
+    pub fn generated(&mut self, file: FileId, from: Generated) {
+        self.generated.insert(file, from);
+    }
+
     /// Parses one file and returns its index among the units.
     pub fn add(&mut self, file: FileId, text: &str) -> usize {
         let lexed = lex(file, text);
@@ -138,6 +159,7 @@ impl ProgramBuilder {
                 test_runner: None,
                 build_script: None,
                 links: self.links,
+                generated: self.generated,
                 docs: self.docs,
             },
             diagnostics: self.diagnostics,
@@ -629,6 +651,7 @@ impl<'a> Parser<'a> {
             test_runner: None,
             build_script: None,
             links: std::collections::HashMap::new(),
+            generated: std::collections::HashMap::new(),
             docs: std::collections::HashMap::new(),
         }
     }
