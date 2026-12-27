@@ -387,6 +387,30 @@ Compile-time code generation from annotations, designed in [AnnotationProcessors
 - [ ] **T25.9** Caching of processor output by the hash of the processor program and the model. *Test:* a second build reruns no processor (counted in a debug log).
 - [ ] **T25.10** Example 21, a `@Json` processor for a struct, and the specification changes of §10. *Test:* example test.
 
+## Phase 26 — Memory as fast as C and Rust
+
+The goal: on Linux CI, every benchmark in `tests/bench` within 1.1 times the slower of C and Rust, and `binarytrees` faster than both. Builds on Phase 23. It does not depend on Phase 25's code, only comes after it.
+
+Where it stands, as the median of five CI runs in December 2026, before freed large regions were reused:
+
+| Benchmark | Lynx | C | Rust | Java | What costs the time |
+|---|---|---|---|---|---|
+| `binarytrees` | 169 ms | 131 ms | 141 ms | 89 ms | Allocation and marking. Pauses are about a third of the run. Java's copying young generation shows that a collector can beat `malloc` here. |
+| `collections` | 65 ms | 7.5 ms | 7.6 ms | 106 ms | Not the collector, which pauses for 2 ms. A growing `integer[]` written by hand in Lynx takes as long as C's list (24 and 26 ms on one Windows machine); the same work through `List<integer>` takes 69 ms. |
+| `objects` | 60 ms | 49 ms | 67 ms | 77 ms | Not measured yet: its shapes already live on the stack. |
+
+- [ ] **T26.1** Measure first: `cargo xtask bench --profile` splits each Lynx run into allocation, marking, sweeping, and the program's own code, and reports peak memory beside C, Rust, Go, and Java. Add benchmarks for a long-lived heap with many old-to-young stores, for several threads allocating at once, and for `Map`. *Test:* the parts add up to the total within 5%; CI keeps the numbers per commit.
+- [ ] **T26.2** `List` as fast as an array: an intrinsic array copy (`memmove`, with one write barrier for the whole array) for `grow`, `insert`, and `removeAt`; `add` inlined with growing kept out of line; and fields such as `items` and `count` kept in registers across a loop when nothing in it can change them. *Test:* IR snapshots; `collections` within 1.25 times the same program written with an array.
+- [ ] **T26.3** Compact element storage: `List<integer>` and the other lists of non-null elements store plain elements, not `T?` with a presence flag. *Test:* `collections` uses at most 1.1 times C's peak memory; the language tests pass on both backends.
+- [ ] **T26.4** Allocation inlined into compiled code: the size class is chosen at compile time, the fast path is a few instructions without a call, and fields the constructor always sets are not zeroed first. *Test:* IR snapshots; the allocation part of `binarytrees` at least halves.
+- [ ] **T26.5** Sweep when memory is needed instead of during the pause: after marking, each block is swept by the thread that next allocates from it. *Test:* the suite as `@llvm-gc`; the sweeping part of a pause is gone from `LYNX_GC_STATS`.
+- [ ] **T26.6** Precise stacks: LLVM stack maps for compiled frames, with safepoint polls at loop back edges and calls, and handles for the runtime's own C frames. Conservative scanning stays available with `LYNX_GC_CONSERVATIVE=1`, to compare. *Test:* the suite as `@llvm-gc` with collections at every safepoint; polls cost at most 2% on `sieve` and `mandelbrot`.
+- [ ] **T26.7** A moving young generation (needs T26.6): each thread allocates by advancing a pointer in its own nursery, and a minor collection copies the survivors into the old blocks, so dead objects cost nothing. Settles what happens to pointers into objects (substrings) and objects passed to `native` functions, which must not move. *Test:* a verify mode that fills the old nursery with a pattern after each collection; `binarytrees` faster than C and Rust.
+- [ ] **T26.8** Marking on several threads, with work stealing, for full collections of large heaps. *Test:* the suite as `@llvm-gc` with four markers; a full collection of a 1 GiB heap at least 2.5 times as fast with four threads as with one.
+- [ ] **T26.9** Short pauses: old objects are marked while the program runs, so only the roots are scanned in a pause. *Test:* the longest pause with a 1 GiB heap stays under 2 ms; `binarytrees` loses at most 5%.
+- [ ] **T26.10** Escape analysis that follows objects into calls and fields, so more of them live on the stack or are replaced by their fields. *Test:* IR snapshots; `objects` allocates nothing on the heap and is within 1.1 times C.
+- [ ] **T26.11** Hold the gain: CI fails when a benchmark's ratio to C, as the median of the last five runs, gets more than 10% worse. One run is not enough, because shared machines vary: `sieve` alone ranged from 97 to 136 ms. Update the numbers on lynxlang.dev. *Test:* a change that slows `List.add` down on purpose fails the check.
+
 ## Design decisions to make along the way
 
 Each must be settled, and the specification updated, before the task that needs it:
@@ -400,3 +424,4 @@ Each must be settled, and the specification updated, before the task that needs 
 | Mutating struct methods | §13.3 | Optional: `lynx:collections` (T16.3) is built from classes and did not need them |
 | Enums with data and pattern matching | §14 | Optional; after Phase 16 |
 | String interpolation | §3.5 | Optional; any time after Phase 6 |
+| Moving objects: substrings and `native` arguments (Phase 26) | §9, §23 | T26.7 |
