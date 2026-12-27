@@ -182,8 +182,9 @@ func (i *Installation) install(file, version, dir string) error {
 		// apt's own user cannot read the file in this user's directory, and says so.
 		return i.asRoot("dpkg", "-i", file)
 	case RPM:
-		// Also installs an older version.
-		return i.asRoot("rpm", "-U", "--oldpackage", "--replacepkgs", file)
+		// Also installs an older version. Newer versions of rpm refuse packages without a
+		// signature, which these do not have yet; the file's hash was checked instead.
+		return i.asRoot("rpm", "-U", "--oldpackage", "--replacepkgs", "--nosignature", file)
 	case Arch:
 		return i.asRoot("pacman", "-U", "--noconfirm", file)
 	}

@@ -26,9 +26,9 @@ function setting(name, fallback) {
 /** What the language server is told: the settings that lynx-lsp's `Settings` has. */
 function serverSettings() {
   const settings = vscode.workspace.getConfiguration("lynx");
-  return Object.fromEntries(
-    ["referenceFiles", "codeLens", "typeHints", "parameterHints"].map((name) => [name, settings.get(name)])
-  );
+  const chosen = ["referenceFiles", "codeLens", "typeHints", "parameterHints"].map((name) => [name, settings.get(name)]);
+  // Completing a call shows its parameters: the server names VS Code's command for that.
+  return { ...Object.fromEntries(chosen), triggerParameterHints: true };
 }
 
 async function startLanguageServer() {

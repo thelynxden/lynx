@@ -416,6 +416,54 @@ Where it stands, as the median of five CI runs in December 2026, before freed la
 - [ ] **T26.10** Escape analysis that follows objects into calls and fields, so more of them live on the stack or are replaced by their fields. *Test:* IR snapshots; `objects` allocates nothing on the heap and is within 1.1 times C.
 - [ ] **T26.11** Hold the gain: CI fails when a benchmark's ratio to C, as the median of the last five runs, gets more than 10% worse. One run is not enough, because shared machines vary: `sieve` alone ranged from 97 to 136 ms. Update the numbers on lynxlang.dev. *Test:* a change that slows `List.add` down on purpose fails the check.
 
+## Phase 27 — Low-level code
+
+Pointers, the address-of operator, and memory that the program allocates and frees itself, for C libraries, hot code, and data layouts that the garbage collector gets in the way of. Safe Lynx stays exactly as it is: all of this is off until the build file turns it on.
+
+```yaml
+Build:
+  AllowUnsafeOperations: true
+```
+
+```java
+import * as Memory from "lynx:memory";
+
+unsafe void fill(integer* start, usize count, integer value)
+{
+    for (usize i = 0; i < count; i++)
+    {
+        *(start + i) = value;     // or start[i]
+    }
+}
+
+void main()
+{
+    integer total = 5;
+    unsafe
+    {
+        integer* at = &total;     // the address of `total`
+        *at += 1;                 // 6
+
+        integer* block = Memory.allocate<integer>(16);
+        fill(block, 16, *at);
+        Memory.free(block);
+    }
+}
+```
+
+The syntax above is a proposal; T27.1 settles it. Two things are needed for unsafe code, on purpose: the build option says that a project has it, and `unsafe` says where, so that a reader can find every place that can corrupt memory. The option covers the project's own code only: a package that uses unsafe code has the option in its own build file, and Den tells the user when adding one.
+
+- [ ] **T27.1** Settle the design, and write it in the specification (a new chapter, with §9, §23, and §24.1): pointer types and `Pointer<void>`-like untyped ones, null pointers and `?`, what `&` can be applied to (locals, struct fields, array elements, and not objects), pointer arithmetic, conversions with `as`, what `unsafe` allows, and which mistakes are undefined behavior. `&` is also the bitwise operator, and `a * b;` can be read as a declaration, so the grammar says how both are told apart. *Test:* Grammar.md parses every example in the chapter.
+- [ ] **T27.2** `Build.AllowUnsafeOperations` in `lynx.yaml`, with its JSON schema, and `allowUnsafeOperations(boolean)` in `lynx.build.lynx`; Den passes it to `lynxc` in the build plan, per package; `lynxc --allow-unsafe` for single files. *Test:* unsafe code without the option is an error that names the option and the file to put it in; a dependency's option does not turn it on for the project, or the other way round.
+- [ ] **T27.3** `unsafe` blocks and functions, pointer types, `&`, and `*` in the lexer, parser, printer, and type checker, with error codes and their explanations. Calling an `unsafe` function takes an `unsafe` block. *Test:* parser snapshots, formatter tests, and compile-fail tests for each rule.
+- [ ] **T27.4** Reading, writing, indexing, and pointer arithmetic in the IR and in both backends, with struct layouts as in C. A local whose address is taken stays in memory, and the optimizer does not assume that it knows its value. *Test:* the same programs print the same with the C and LLVM backends, in debug and release builds, and under AddressSanitizer.
+- [ ] **T27.5** `lynx:memory`: `allocate<T>(count)`, `allocateZeroed`, `reallocate`, `free`, `copy`, `move`, `set`, `compare`, `sizeOf<T>()`, `alignOf<T>()`, and `stackAllocate<T>(count)`. Only types without references into the collected heap can be stored in such memory, which the compiler checks. *Test:* each function; storing a `string` or an object in it is an error.
+- [ ] **T27.6** Pointers and the garbage collector: `pin (array) { ... }` keeps an array where it is while a pointer into it is used. The collector does not move objects today, but T26.7 will, so pinning comes first. *Test:* the suite as `@llvm-gc`, with pointers into pinned arrays across collections.
+- [ ] **T27.7** Pointers in `native` signatures: buffers, out parameters, C strings with conversions both ways, structs by pointer, function pointers for callbacks from C, and linking a library from the build file. *Test:* a program that uses a small C library (`qsort` with a Lynx callback, and SQLite) on Windows, macOS, and Linux.
+- [ ] **T27.8** Finding mistakes: debug builds check null and misaligned pointers, fill freed memory with a pattern, and report blocks that were never freed or were freed twice, with the place that allocated them. Release builds check nothing. *Test:* a program with each mistake stops with a message that names the line.
+- [ ] **T27.9** Tools: the language server completes `unsafe`, shows pointer types, and marks unsafe code; a quick fix turns the option on; the docs get a "Low-level code" guide; and den.lynxlang.dev shows which packages use unsafe code. *Test:* recorded sessions, and a registry test.
+- [ ] **T27.10** The compiler written in Lynx (`compiler/src`) accepts the same code. *Test:* the bootstrap agrees, and the differential tests cover the new syntax.
+
 ## Design decisions to make along the way
 
 Each must be settled, and the specification updated, before the task that needs it:
@@ -430,3 +478,4 @@ Each must be settled, and the specification updated, before the task that needs 
 | Enums with data and pattern matching | §14 | Optional; after Phase 16 |
 | String interpolation | §3.5 | Optional; any time after Phase 6 |
 | Moving objects: substrings and `native` arguments (Phase 26) | §9, §23 | T26.7 |
+| Unsafe code: pointer syntax, what `&` applies to, and what is undefined behavior (Phase 27) | §9, §23 | T27.3 |

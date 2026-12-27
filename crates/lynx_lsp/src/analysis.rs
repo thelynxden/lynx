@@ -6,8 +6,7 @@ use std::path::Path;
 
 use lynx_diagnostics::{Diagnostic, FileId, SourceMap, Span};
 use lynx_sema::types::TyKind;
-use lynx_sema::{BuiltinMethod, Checked, FnKind, Resolution};
-use lynx_syntax::Keyword;
+use lynx_sema::{Checked, FnKind, Resolution};
 use lynx_syntax::ast::{Decl, ExprKind, Item, Member, Module};
 
 pub struct Analysis {
@@ -18,6 +17,10 @@ pub struct Analysis {
     /// The type checker's results; also after syntax errors, which the parser recovers from.
     pub checked: Option<Checked>,
     pub diagnostics: Vec<Diagnostic>,
+    /// It has syntax errors.
+    pub broken: bool,
+    /// It has annotation processors, which only run without syntax errors.
+    pub processors: bool,
     /// The documentation comment of each declaration, by the span of its name.
     pub(crate) docs: std::collections::HashMap<Span, Span>,
     pub(crate) uses: std::cell::OnceCell<Vec<(Span, Span)>>,
@@ -40,6 +43,7 @@ pub fn analyze_with(
     let mut diagnostics = loaded.parsed.diagnostics;
     let parsed_cleanly = !diagnostics.iter().any(Diagnostic::is_error);
     diagnostics.extend(loaded.unresolved);
+    let processors = loaded.compiler.is_some();
     let module = loaded.parsed.module;
     let options = lynx_sema::Options {
         require_main: false,
@@ -61,6 +65,8 @@ pub fn analyze_with(
         module,
         checked,
         diagnostics,
+        broken: !parsed_cleanly,
+        processors,
     }
 }
 
@@ -102,7 +108,7 @@ fn doc_spans(module: &Module) -> std::collections::HashMap<Span, Span> {
 }
 
 /// A completion: what to insert, and what it is.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Completion {
     pub label: String,
     pub kind: CompletionKind,
@@ -114,6 +120,18 @@ pub struct Completion {
     pub replace: Option<(u32, u32)>,
     /// An import to add with it: the offset to insert at, and the text (auto-import).
     pub import: Option<(u32, String)>,
+    /// What to insert, when not the label.
+    pub insert: Option<String>,
+    /// It is called: insert parentheses, with the cursor in them when it takes arguments.
+    pub call: Option<bool>,
+    /// The type of the value, or of what a call returns.
+    pub ty: Option<lynx_sema::types::Ty>,
+    /// Whether that type is the one wanted here.
+    pub fits: bool,
+    /// How near its declaration is: 0 is a local variable.
+    pub rank: u8,
+    /// How many more functions have the name.
+    pub overloads: u32,
 }
 
 /// What a hover shows: a declaration or type as Lynx code, and its documentation.
@@ -124,8 +142,9 @@ pub struct HoverInfo {
     pub documentation: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CompletionKind {
+    #[default]
     Variable,
     Function,
     Field,
@@ -138,6 +157,7 @@ pub enum CompletionKind {
     Keyword,
     Module,
     File,
+    TypeParameter,
 }
 
 impl Analysis {
@@ -380,303 +400,5 @@ impl Analysis {
                 params.join(", ")
             ),
         }
-    }
-
-    /// Completions at `offset`: members after a `.`, else the names in scope and keywords.
-    /// Whether the word at `offset` follows a `.`: a member, not a name in scope.
-    pub fn in_member_access(&self, offset: u32) -> bool {
-        let text = self.text();
-        let offset = (offset as usize).min(text.len());
-        let word_start = crate::features::word_start(&text[..offset]);
-        text[..word_start].trim_end().ends_with('.')
-    }
-
-    pub fn completions(&self, offset: u32) -> Vec<Completion> {
-        let text = self.text();
-        let offset = (offset as usize).min(text.len());
-        let word_start = crate::features::word_start(&text[..offset]);
-        let before = text[..word_start].trim_end();
-        let mut items = match before.strip_suffix('.') {
-            Some(receiver) => self.member_completions(receiver.trim_end().len() as u32),
-            None => self.scope_completions(word_start as u32),
-        };
-        items.sort();
-        items.dedup_by(|a, b| a.label == b.label);
-        items
-    }
-
-    fn member_completions(&self, receiver_end: u32) -> Vec<Completion> {
-        let Some(checked) = &self.checked else {
-            return Vec::new();
-        };
-        // The outermost expression that ends right before the dot.
-        let receiver = checked
-            .expr_types
-            .iter()
-            .filter(|(expr, _)| {
-                let span = self.module.ast[**expr].span;
-                span.file == self.file && span.end == receiver_end
-            })
-            .min_by_key(|(expr, _)| self.module.ast[**expr].span.start);
-        if let Some((_, &ty)) = receiver {
-            return self.members(checked, ty);
-        }
-        // `Name.` where the name is a type: its static members, or an enum's constants.
-        let text = self.text();
-        let name_start = crate::features::word_start(&text[..receiver_end as usize]);
-        let name = &text[name_start..receiver_end as usize];
-        let mut items = Vec::new();
-        if let Some(info) = checked.enums.iter().find(|e| e.name == name) {
-            items.extend(
-                info.constants
-                    .iter()
-                    .enumerate()
-                    .map(|(ordinal, constant)| Completion {
-                        label: constant.clone(),
-                        kind: CompletionKind::EnumMember,
-                        detail: Some(info.name.clone()),
-                        documentation: self
-                            .enum_constant_span(info.span, ordinal as u32)
-                            .and_then(|span| self.documentation(span)),
-                        replace: None,
-                        import: None,
-                    }),
-            );
-        }
-        if let Some(def) = checked.defs.iter().find(|d| d.name == name) {
-            for (field, &global) in &def.statics {
-                items.push(Completion {
-                    label: field.clone(),
-                    kind: CompletionKind::Field,
-                    detail: Some(checked.types.display(checked.globals[global.0 as usize].ty)),
-                    documentation: self.documentation(checked.globals[global.0 as usize].span),
-                    replace: None,
-                    import: None,
-                });
-            }
-            for (method, overloads) in &def.methods {
-                if let Some(&id) = overloads
-                    .iter()
-                    .find(|id| checked.functions[id.0 as usize].kind == FnKind::Static)
-                {
-                    items.push(Completion {
-                        label: method.clone(),
-                        kind: CompletionKind::Method,
-                        detail: Some(self.signature(checked, id.0 as usize)),
-                        documentation: self.documentation(checked.functions[id.0 as usize].span),
-                        replace: None,
-                        import: None,
-                    });
-                }
-            }
-        }
-        items
-    }
-
-    /// The fields and methods of a value of type `ty`.
-    fn members(&self, checked: &Checked, ty: lynx_sema::types::Ty) -> Vec<Completion> {
-        let builtin = |names: &[(&'static str, BuiltinMethod)]| {
-            names
-                .iter()
-                .map(|(name, _)| Completion {
-                    label: name.to_string(),
-                    kind: CompletionKind::Method,
-                    detail: None,
-                    documentation: None,
-                    replace: None,
-                    import: None,
-                })
-                .collect()
-        };
-        match checked.types.kind(ty) {
-            TyKind::Primitive(p) => builtin(BuiltinMethod::of(*p)),
-            TyKind::Enum { .. } => builtin(&BuiltinMethod::ENUM),
-            TyKind::Nullable(inner) => self.members(checked, *inner),
-            TyKind::Class { id, .. } | TyKind::Struct { id, .. } | TyKind::Interface { id, .. } => {
-                let mut items = Vec::new();
-                let mut pending = vec![*id as usize];
-                let mut seen = Vec::new();
-                while let Some(def) = pending.pop() {
-                    if seen.contains(&def) {
-                        continue;
-                    }
-                    seen.push(def);
-                    let info = &checked.defs[def];
-                    for field in &info.fields {
-                        items.push(Completion {
-                            label: field.name.clone(),
-                            kind: CompletionKind::Field,
-                            detail: Some(checked.types.display(field.ty)),
-                            documentation: self.documentation(field.span),
-                            replace: None,
-                            import: None,
-                        });
-                    }
-                    for (name, overloads) in &info.methods {
-                        if let Some(&id) = overloads
-                            .iter()
-                            .find(|id| checked.functions[id.0 as usize].kind != FnKind::Static)
-                        {
-                            items.push(Completion {
-                                label: name.clone(),
-                                kind: CompletionKind::Method,
-                                detail: Some(self.signature(checked, id.0 as usize)),
-                                documentation: self
-                                    .documentation(checked.functions[id.0 as usize].span),
-                                replace: None,
-                                import: None,
-                            });
-                        }
-                    }
-                    pending.extend(info.parent.map(|p| p.0 as usize));
-                    pending.extend(info.interfaces.iter().map(|i| i.0 as usize));
-                }
-                items
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    fn scope_completions(&self, offset: u32) -> Vec<Completion> {
-        let mut items: Vec<Completion> = Keyword::ALL
-            .iter()
-            .map(|keyword| Completion {
-                label: keyword.as_str().to_string(),
-                kind: CompletionKind::Keyword,
-                detail: None,
-                documentation: None,
-                replace: None,
-                import: None,
-            })
-            .collect();
-        let Some(checked) = &self.checked else {
-            return items;
-        };
-        let types = &checked.types;
-        // What this file declares, and what every program sees from lynx:core, without
-        // the core library's internals (`__eventLoop`, the `lynx_*` natives).
-        let core = self.module.core;
-        let visible = |span: Span, name: &str| {
-            span.file == self.file
-                || (Some(span.file) == core
-                    && !name.starts_with("__")
-                    && !name.starts_with("lynx_"))
-        };
-        // Locals of the function around `offset`, declared before it.
-        if let Some(body) = self.enclosing_function(offset) {
-            for local in &checked.locals {
-                if local.span.file == self.file
-                    && body.start <= local.span.start
-                    && local.span.end <= offset
-                    && local.name != "this"
-                {
-                    items.push(Completion {
-                        label: local.name.clone(),
-                        kind: CompletionKind::Variable,
-                        detail: Some(types.display(local.ty)),
-                        documentation: None,
-                        replace: None,
-                        import: None,
-                    });
-                }
-            }
-        }
-        for global in &checked.globals {
-            if global.owner.is_none() && visible(global.span, &global.name) {
-                items.push(Completion {
-                    label: global.name.clone(),
-                    kind: CompletionKind::Variable,
-                    detail: Some(types.display(global.ty)),
-                    documentation: self.documentation(global.span),
-                    replace: None,
-                    import: None,
-                });
-            }
-        }
-        for (index, function) in checked.functions.iter().enumerate() {
-            if function.kind == FnKind::Function
-                && !function.implicit
-                && visible(function.span, &function.name)
-            {
-                items.push(Completion {
-                    label: function.name.clone(),
-                    kind: CompletionKind::Function,
-                    detail: Some(self.signature(checked, index)),
-                    documentation: self.documentation(function.span),
-                    replace: None,
-                    import: None,
-                });
-            }
-        }
-        for def in &checked.defs {
-            if visible(def.span, &def.name) && !def.name.contains('$') {
-                items.push(Completion {
-                    label: def.name.clone(),
-                    kind: match def.kind {
-                        lynx_sema::DefKind::Struct => CompletionKind::Struct,
-                        lynx_sema::DefKind::Class => CompletionKind::Class,
-                        lynx_sema::DefKind::Interface => CompletionKind::Interface,
-                    },
-                    detail: None,
-                    documentation: None,
-                    replace: None,
-                    import: None,
-                });
-            }
-        }
-        for info in &checked.enums {
-            if visible(info.span, &info.name) {
-                items.push(Completion {
-                    label: info.name.clone(),
-                    kind: CompletionKind::Enum,
-                    detail: None,
-                    documentation: None,
-                    replace: None,
-                    import: None,
-                });
-            }
-        }
-        // Names imported into this file.
-        for import in &self.module.imports {
-            if let lynx_syntax::ast::ImportKind::Named(specs) = &import.kind {
-                for spec in specs {
-                    let name = spec.alias.as_ref().unwrap_or(&spec.name);
-                    if !items.iter().any(|item| item.label == name.name) {
-                        items.push(Completion {
-                            label: name.name.clone(),
-                            kind: CompletionKind::Class,
-                            detail: None,
-                            documentation: None,
-                            replace: None,
-                            import: None,
-                        });
-                    }
-                }
-            }
-        }
-        items
-    }
-
-    /// The span of the function, method, or constructor of this file around `offset`.
-    fn enclosing_function(&self, offset: u32) -> Option<Span> {
-        let inside =
-            |span: Span| span.file == self.file && span.start <= offset && offset <= span.end;
-        for item in &self.module.items {
-            let Item::Decl { decl, .. } = item else {
-                continue;
-            };
-            match decl {
-                Decl::Function(function) if inside(function.span) => return Some(function.span),
-                Decl::Class(d) | Decl::Struct(d) | Decl::Interface(d) if inside(d.span) => {
-                    return d
-                        .members
-                        .iter()
-                        .map(Member::span)
-                        .find(|span| inside(*span));
-                }
-                _ => {}
-            }
-        }
-        None
     }
 }

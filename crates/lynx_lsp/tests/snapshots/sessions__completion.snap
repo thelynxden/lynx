@@ -34,38 +34,50 @@ expression: recording
 --> textDocument/completion (1)
 <-- {
   "id": 1,
-  "result": [
-    {
-      "detail": "boolean Object.equals(Object?)",
-      "kind": 2,
-      "label": "equals"
-    },
-    {
-      "detail": "integer Object.hashCode()",
-      "kind": 2,
-      "label": "hashCode"
-    },
-    {
-      "detail": "integer Point.sum()",
-      "kind": 2,
-      "label": "sum"
-    },
-    {
-      "detail": "string Object.toString()",
-      "kind": 2,
-      "label": "toString"
-    },
-    {
-      "detail": "integer",
-      "kind": 5,
-      "label": "x"
-    },
-    {
-      "detail": "integer",
-      "kind": 5,
-      "label": "y"
-    }
-  ]
+  "result": {
+    "isIncomplete": false,
+    "items": [
+      {
+        "detail": "integer sum()",
+        "insertText": "sum()",
+        "kind": 2,
+        "label": "sum",
+        "sortText": "012sum"
+      },
+      {
+        "detail": "integer x",
+        "kind": 5,
+        "label": "x",
+        "sortText": "012x"
+      },
+      {
+        "detail": "integer y",
+        "kind": 5,
+        "label": "y",
+        "sortText": "012y"
+      },
+      {
+        "detail": "boolean equals(Object?)",
+        "kind": 2,
+        "label": "equals",
+        "sortText": "013equals"
+      },
+      {
+        "detail": "integer hashCode()",
+        "insertText": "hashCode()",
+        "kind": 2,
+        "label": "hashCode",
+        "sortText": "013hashCode"
+      },
+      {
+        "detail": "string toString()",
+        "insertText": "toString()",
+        "kind": 2,
+        "label": "toString",
+        "sortText": "013toString"
+      }
+    ]
+  }
 }
 --> textDocument/didChange
 <-- {
@@ -99,20 +111,38 @@ expression: recording
 --> textDocument/completion (2)
 <-- {
   "id": 2,
-  "result": [
-    {
-      "kind": 2,
-      "label": "toLowerCase"
-    },
-    {
-      "kind": 2,
-      "label": "toString"
-    },
-    {
-      "kind": 2,
-      "label": "toUpperCase"
-    }
-  ]
+  "result": {
+    "isIncomplete": false,
+    "items": [
+      {
+        "detail": "integer compareTo(string other)",
+        "kind": 2,
+        "label": "compareTo",
+        "sortText": "012compareTo"
+      },
+      {
+        "detail": "string toLowerCase()",
+        "insertText": "toLowerCase()",
+        "kind": 2,
+        "label": "toLowerCase",
+        "sortText": "012toLowerCase"
+      },
+      {
+        "detail": "string toString()",
+        "insertText": "toString()",
+        "kind": 2,
+        "label": "toString",
+        "sortText": "012toString"
+      },
+      {
+        "detail": "string toUpperCase()",
+        "insertText": "toUpperCase()",
+        "kind": 2,
+        "label": "toUpperCase",
+        "sortText": "012toUpperCase"
+      }
+    ]
+  }
 }
 --> textDocument/didChange
 <-- {
@@ -146,18 +176,34 @@ expression: recording
 --> textDocument/completion (3)
 <-- {
   "id": 3,
-  "result": [
-    {
-      "detail": "Color",
-      "kind": 20,
-      "label": "GREEN"
-    },
-    {
-      "detail": "Color",
-      "kind": 20,
-      "label": "RED"
-    }
-  ]
+  "result": {
+    "isIncomplete": false,
+    "items": [
+      {
+        "detail": "Color",
+        "kind": 20,
+        "label": "GREEN",
+        "sortText": "010GREEN"
+      },
+      {
+        "detail": "Color",
+        "kind": 20,
+        "label": "RED",
+        "sortText": "010RED"
+      },
+      {
+        "detail": "Color[] values()",
+        "documentation": {
+          "kind": "markdown",
+          "value": "Every constant, in order."
+        },
+        "insertText": "values()",
+        "kind": 2,
+        "label": "values",
+        "sortText": "012values"
+      }
+    ]
+  }
 }
 --> textDocument/didChange
 <-- {
@@ -191,376 +237,301 @@ expression: recording
 --> textDocument/completion (4)
 <-- {
   "id": 4,
-  "result": [
-    {
-      "kind": 8,
-      "label": "Action"
-    },
-    {
-      "kind": 7,
-      "label": "ArithmeticException"
-    },
-    {
-      "kind": 7,
-      "label": "CastException"
-    },
-    {
-      "kind": 8,
-      "label": "Closeable"
-    },
-    {
-      "kind": 13,
-      "label": "Color"
-    },
-    {
-      "kind": 8,
-      "label": "Comparable"
-    },
-    {
-      "kind": 8,
-      "label": "Consumer"
-    },
-    {
-      "kind": 13,
-      "label": "ElementType"
-    },
-    {
-      "kind": 7,
-      "label": "Exception"
-    },
-    {
-      "kind": 8,
-      "label": "Function"
-    },
-    {
-      "kind": 7,
-      "label": "IndexOutOfBoundsException"
-    },
-    {
-      "kind": 7,
-      "label": "InvalidStateException"
-    },
-    {
-      "kind": 8,
-      "label": "Iterable"
-    },
-    {
-      "kind": 8,
-      "label": "Iterator"
-    },
-    {
-      "kind": 7,
-      "label": "NullException"
-    },
-    {
-      "kind": 7,
-      "label": "Object"
-    },
-    {
-      "kind": 7,
-      "label": "OverflowException"
-    },
-    {
-      "kind": 7,
-      "label": "Point"
-    },
-    {
-      "kind": 8,
-      "label": "Predicate"
-    },
-    {
-      "kind": 13,
-      "label": "RetentionPolicy"
-    },
-    {
-      "kind": 8,
-      "label": "Supplier"
-    },
-    {
-      "kind": 7,
-      "label": "Task"
-    },
-    {
-      "kind": 14,
-      "label": "abstract"
-    },
-    {
-      "kind": 14,
-      "label": "annotation"
-    },
-    {
-      "kind": 14,
-      "label": "as"
-    },
-    {
-      "kind": 14,
-      "label": "async"
-    },
-    {
-      "kind": 14,
-      "label": "await"
-    },
-    {
-      "kind": 14,
-      "label": "boolean"
-    },
-    {
-      "kind": 14,
-      "label": "break"
-    },
-    {
-      "kind": 14,
-      "label": "byte"
-    },
-    {
-      "kind": 14,
-      "label": "case"
-    },
-    {
-      "kind": 14,
-      "label": "catch"
-    },
-    {
-      "kind": 14,
-      "label": "character"
-    },
-    {
-      "kind": 14,
-      "label": "class"
-    },
-    {
-      "kind": 14,
-      "label": "continue"
-    },
-    {
-      "kind": 14,
-      "label": "default"
-    },
-    {
-      "kind": 14,
-      "label": "do"
-    },
-    {
-      "kind": 14,
-      "label": "double"
-    },
-    {
-      "kind": 14,
-      "label": "else"
-    },
-    {
-      "kind": 14,
-      "label": "enum"
-    },
-    {
-      "kind": 14,
-      "label": "export"
-    },
-    {
-      "kind": 14,
-      "label": "extends"
-    },
-    {
-      "kind": 14,
-      "label": "false"
-    },
-    {
-      "kind": 14,
-      "label": "final"
-    },
-    {
-      "kind": 14,
-      "label": "finally"
-    },
-    {
-      "kind": 14,
-      "label": "float"
-    },
-    {
-      "kind": 14,
-      "label": "for"
-    },
-    {
-      "kind": 14,
-      "label": "if"
-    },
-    {
-      "kind": 14,
-      "label": "implements"
-    },
-    {
-      "kind": 14,
-      "label": "import"
-    },
-    {
-      "kind": 14,
-      "label": "integer"
-    },
-    {
-      "kind": 14,
-      "label": "interface"
-    },
-    {
-      "kind": 14,
-      "label": "is"
-    },
-    {
-      "kind": 14,
-      "label": "isize"
-    },
-    {
-      "detail": "integer",
-      "kind": 6,
-      "label": "limit"
-    },
-    {
-      "kind": 14,
-      "label": "long"
-    },
-    {
-      "detail": "void main()",
-      "kind": 3,
-      "label": "main"
-    },
-    {
-      "detail": "string",
-      "kind": 6,
-      "label": "name"
-    },
-    {
-      "kind": 14,
-      "label": "native"
-    },
-    {
-      "kind": 14,
-      "label": "new"
-    },
-    {
-      "kind": 14,
-      "label": "null"
-    },
-    {
-      "detail": "Point",
-      "kind": 6,
-      "label": "p"
-    },
-    {
-      "detail": "void print(T)",
-      "documentation": {
-        "kind": "markdown",
-        "value": "Prints a value's text to standard output, without a line break.\n\nThe text is the value's `toString()`, or `null` for a null value.\n\n**Parameters**\n- `<T>`: the value's type\n- `value`: what to print"
+  "result": {
+    "isIncomplete": true,
+    "items": [
+      {
+        "detail": "integer total",
+        "kind": 6,
+        "label": "total",
+        "sortText": "000total"
       },
-      "kind": 3,
-      "label": "print"
-    },
-    {
-      "detail": "void println()",
-      "documentation": {
-        "kind": "markdown",
-        "value": "Prints a line break to standard output."
+      {
+        "detail": "integer limit",
+        "kind": 6,
+        "label": "limit",
+        "sortText": "002limit"
       },
-      "kind": 3,
-      "label": "println"
-    },
-    {
-      "kind": 14,
-      "label": "private"
-    },
-    {
-      "kind": 14,
-      "label": "protected"
-    },
-    {
-      "kind": 14,
-      "label": "public"
-    },
-    {
-      "kind": 14,
-      "label": "return"
-    },
-    {
-      "kind": 14,
-      "label": "short"
-    },
-    {
-      "kind": 14,
-      "label": "static"
-    },
-    {
-      "kind": 14,
-      "label": "string"
-    },
-    {
-      "kind": 14,
-      "label": "struct"
-    },
-    {
-      "kind": 14,
-      "label": "super"
-    },
-    {
-      "kind": 14,
-      "label": "switch"
-    },
-    {
-      "kind": 14,
-      "label": "this"
-    },
-    {
-      "kind": 14,
-      "label": "throw"
-    },
-    {
-      "detail": "integer",
-      "kind": 6,
-      "label": "total"
-    },
-    {
-      "kind": 14,
-      "label": "true"
-    },
-    {
-      "kind": 14,
-      "label": "try"
-    },
-    {
-      "detail": "integer twice(integer)",
-      "kind": 3,
-      "label": "twice"
-    },
-    {
-      "kind": 14,
-      "label": "ubyte"
-    },
-    {
-      "kind": 14,
-      "label": "uinteger"
-    },
-    {
-      "kind": 14,
-      "label": "ulong"
-    },
-    {
-      "kind": 14,
-      "label": "ushort"
-    },
-    {
-      "kind": 14,
-      "label": "usize"
-    },
-    {
-      "kind": 14,
-      "label": "var"
-    },
-    {
-      "kind": 14,
-      "label": "void"
-    },
-    {
-      "kind": 14,
-      "label": "while"
-    }
-  ]
+      {
+        "detail": "integer twice(integer n)",
+        "kind": 3,
+        "label": "twice",
+        "sortText": "002twice"
+      },
+      {
+        "detail": "string name",
+        "kind": 6,
+        "label": "name",
+        "sortText": "010name"
+      },
+      {
+        "detail": "Point p",
+        "kind": 6,
+        "label": "p",
+        "sortText": "010p"
+      },
+      {
+        "detail": "enum Color",
+        "kind": 13,
+        "label": "Color",
+        "sortText": "012Color"
+      },
+      {
+        "detail": "class Point",
+        "kind": 7,
+        "label": "Point",
+        "sortText": "012Point"
+      },
+      {
+        "detail": "void main()",
+        "insertText": "main()",
+        "kind": 3,
+        "label": "main",
+        "sortText": "012main"
+      },
+      {
+        "detail": "interface Action",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A function without parameters or a result, such as a lambda `() -> { ... }`."
+        },
+        "kind": 8,
+        "label": "Action",
+        "sortText": "015Action"
+      },
+      {
+        "detail": "class ArithmeticException",
+        "documentation": {
+          "kind": "markdown",
+          "value": "An arithmetic error. The runtime throws it for integer division by zero.\n\n`OverflowException` extends it, so catching `ArithmeticException` catches overflow\ntoo."
+        },
+        "kind": 7,
+        "label": "ArithmeticException",
+        "sortText": "015ArithmeticException"
+      },
+      {
+        "detail": "class CastException",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A value that is not of the type it is cast to. The runtime throws it for `as`."
+        },
+        "kind": 7,
+        "label": "CastException",
+        "sortText": "015CastException"
+      },
+      {
+        "detail": "interface Closeable",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A resource that try-with-resources closes (Specification §20.5).\n\nResources are closed in reverse order of declaration when the block exits, however it\nexits."
+        },
+        "kind": 8,
+        "label": "Closeable",
+        "sortText": "015Closeable"
+      },
+      {
+        "detail": "interface Comparable<T>",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A value with an order.\n\nNumbers, characters, and strings have `compareTo` too, so they satisfy\n`T extends Comparable<T>`.\n\n**Parameters**\n- `<T>`: the type of the values it compares with"
+        },
+        "kind": 8,
+        "label": "Comparable",
+        "sortText": "015Comparable"
+      },
+      {
+        "detail": "interface Consumer<T>",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A function that takes a value and returns nothing.\n\n**Parameters**\n- `<T>`: the value's type"
+        },
+        "kind": 8,
+        "label": "Consumer",
+        "sortText": "015Consumer"
+      },
+      {
+        "detail": "enum ElementType",
+        "documentation": {
+          "kind": "markdown",
+          "value": "The kinds of declaration an annotation can be used on.\n\n`Target` lists them for an annotation declaration (Specification §22.3)."
+        },
+        "kind": 13,
+        "label": "ElementType",
+        "sortText": "015ElementType"
+      },
+      {
+        "detail": "class Exception",
+        "documentation": {
+          "kind": "markdown",
+          "value": "The root of every exception (Specification §20.2).\n\nAll exceptions are unchecked: functions do not declare what they throw. Each exception\nremembers the functions that were running when it was created; see\n`Exception.getStackTrace`."
+        },
+        "kind": 7,
+        "label": "Exception",
+        "sortText": "015Exception"
+      },
+      {
+        "detail": "interface Function<T, R>",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A function from one value to another.\n\n**Parameters**\n- `<T>`: the parameter's type\n- `<R>`: the result's type"
+        },
+        "kind": 8,
+        "label": "Function",
+        "sortText": "015Function"
+      },
+      {
+        "detail": "class IndexOutOfBoundsException",
+        "documentation": {
+          "kind": "markdown",
+          "value": "An index or length outside the allowed range.\n\nThe runtime throws it for array indexes, negative array lengths, and `substring`."
+        },
+        "kind": 7,
+        "label": "IndexOutOfBoundsException",
+        "sortText": "015IndexOutOfBoundsException"
+      },
+      {
+        "detail": "class InvalidStateException",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A call that the object's current state does not allow, such as finishing a finished task."
+        },
+        "kind": 7,
+        "label": "InvalidStateException",
+        "sortText": "015InvalidStateException"
+      },
+      {
+        "detail": "interface Iterable<T>",
+        "documentation": {
+          "kind": "markdown",
+          "value": "Values a for-each loop can go through (Specification §16.2).\n\n**Parameters**\n- `<T>`: the elements' type"
+        },
+        "kind": 8,
+        "label": "Iterable",
+        "sortText": "015Iterable"
+      },
+      {
+        "detail": "interface Iterator<T>",
+        "documentation": {
+          "kind": "markdown",
+          "value": "One pass over the elements of an `Iterable`.\n\n**Parameters**\n- `<T>`: the elements' type"
+        },
+        "kind": 8,
+        "label": "Iterator",
+        "sortText": "015Iterator"
+      },
+      {
+        "detail": "class NullException",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A null value where one is not allowed. The runtime throws it for `!!` and switches on null."
+        },
+        "kind": 7,
+        "label": "NullException",
+        "sortText": "015NullException"
+      },
+      {
+        "detail": "class Object",
+        "kind": 7,
+        "label": "Object",
+        "sortText": "015Object"
+      },
+      {
+        "detail": "class OverflowException",
+        "documentation": {
+          "kind": "markdown",
+          "value": "An integer result that does not fit its type. The runtime throws it in debug builds."
+        },
+        "kind": 7,
+        "label": "OverflowException",
+        "sortText": "015OverflowException"
+      },
+      {
+        "detail": "interface Predicate<T>",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A condition on a value.\n\n**Parameters**\n- `<T>`: the value's type"
+        },
+        "kind": 8,
+        "label": "Predicate",
+        "sortText": "015Predicate"
+      },
+      {
+        "detail": "enum RetentionPolicy",
+        "documentation": {
+          "kind": "markdown",
+          "value": "How long an annotation is kept.\n\n`Retention` sets it for an annotation declaration (Specification §22.3)."
+        },
+        "kind": 13,
+        "label": "RetentionPolicy",
+        "sortText": "015RetentionPolicy"
+      },
+      {
+        "detail": "interface Supplier<T>",
+        "documentation": {
+          "kind": "markdown",
+          "value": "A function that produces values.\n\n**Parameters**\n- `<T>`: the values' type"
+        },
+        "kind": 8,
+        "label": "Supplier",
+        "sortText": "015Supplier"
+      },
+      {
+        "detail": "class Task<T>",
+        "documentation": {
+          "kind": "markdown",
+          "value": "The result of an asynchronous operation (Specification §21.1).\n\nAn `async` function's task finishes when the function returns or throws. Other tasks\nfinish when their owner calls `Task.complete` or `Task.fail`. Code waiting for\na task with `await` resumes on the event loop after it finishes. A task belongs to the\nthread that made it.\n\n**Parameters**\n- `<T>`: the value's type; `void` for a task without one\n\n```lynx\nTask<integer> answer = new Task<integer>();\nanswer.complete(42);\nprintln(answer.wait()); // 42\n```"
+        },
+        "kind": 7,
+        "label": "Task",
+        "sortText": "015Task"
+      },
+      {
+        "detail": "void print(T value) (+1 overload)",
+        "documentation": {
+          "kind": "markdown",
+          "value": "Prints a value's text to standard output, without a line break.\n\nThe text is the value's `toString()`, or `null` for a null value.\n\n**Parameters**\n- `<T>`: the value's type\n- `value`: what to print"
+        },
+        "kind": 3,
+        "label": "print",
+        "sortText": "015print"
+      },
+      {
+        "detail": "void println(T value) (+2 overloads)",
+        "documentation": {
+          "kind": "markdown",
+          "value": "Prints a value's text to standard output, then a line break.\n\nThe text is the value's `toString()`, or `null` for a null value.\n\n**Parameters**\n- `<T>`: the value's type\n- `value`: what to print"
+        },
+        "kind": 3,
+        "label": "println",
+        "sortText": "015println"
+      },
+      {
+        "kind": 14,
+        "label": "false",
+        "sortText": "018false"
+      },
+      {
+        "kind": 14,
+        "label": "new",
+        "sortText": "018new"
+      },
+      {
+        "kind": 14,
+        "label": "null",
+        "sortText": "018null"
+      },
+      {
+        "kind": 14,
+        "label": "switch",
+        "sortText": "018switch"
+      },
+      {
+        "kind": 14,
+        "label": "true",
+        "sortText": "018true"
+      }
+    ]
+  }
 }
 --> shutdown (999)
 <-- {

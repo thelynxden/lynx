@@ -74,22 +74,47 @@ expression: recording
 --> textDocument/completion (3)
 <-- {
   "id": 3,
-  "result": [
-    {
-      "detail": "integer",
-      "documentation": {
-        "kind": "markdown",
-        "value": "Across."
+  "result": {
+    "isIncomplete": false,
+    "items": [
+      {
+        "detail": "integer x",
+        "documentation": {
+          "kind": "markdown",
+          "value": "Across."
+        },
+        "kind": 5,
+        "label": "x",
+        "sortText": "012x"
       },
-      "kind": 5,
-      "label": "x"
-    },
-    {
-      "detail": "integer",
-      "kind": 5,
-      "label": "y"
-    }
-  ]
+      {
+        "detail": "integer y",
+        "kind": 5,
+        "label": "y",
+        "sortText": "012y"
+      },
+      {
+        "detail": "boolean equals(Point other)",
+        "kind": 2,
+        "label": "equals",
+        "sortText": "014equals"
+      },
+      {
+        "detail": "integer hashCode()",
+        "insertText": "hashCode()",
+        "kind": 2,
+        "label": "hashCode",
+        "sortText": "014hashCode"
+      },
+      {
+        "detail": "string toString()",
+        "insertText": "toString()",
+        "kind": 2,
+        "label": "toString",
+        "sortText": "014toString"
+      }
+    ]
+  }
 }
 --> shutdown (999)
 <-- {

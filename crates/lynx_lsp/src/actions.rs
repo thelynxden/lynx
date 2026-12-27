@@ -5,10 +5,10 @@ use std::collections::HashSet;
 use lynx_diagnostics::Span;
 use lynx_sema::types::TyKind;
 use lynx_sema::{Checked, DefKind};
+use lynx_syntax::TokenKind;
 use lynx_syntax::ast::{
     Decl, ExprKind, Import, ImportKind, Item, Member, Modifiers, StmtKind, Switch,
 };
-use lynx_syntax::{Keyword, TokenKind};
 
 use crate::analysis::{Analysis, Completion, CompletionKind};
 
@@ -50,7 +50,8 @@ impl Analysis {
             "E0100" | "E0119" => self.spelling(at, start, end, self.names_in_scope(start)),
             "E0124" | "E0126" => {
                 let names = self
-                    .completions(start)
+                    .complete(start)
+                    .0
                     .into_iter()
                     .filter(|c| c.kind != CompletionKind::Keyword)
                     .map(|c| c.label)
@@ -90,7 +91,8 @@ impl Analysis {
     }
 
     fn names_in_scope(&self, offset: u32) -> Vec<String> {
-        self.completions(offset)
+        self.complete(offset)
+            .0
             .into_iter()
             .filter(|c| c.kind != CompletionKind::Keyword)
             .map(|c| c.label)
@@ -572,7 +574,7 @@ impl Analysis {
     // Completions that depend on where the cursor is.
 
     /// What fits at special places: annotations after `@`, documentation tags in a comment,
-    /// fields in a struct literal, and a namespace import's names. `None` elsewhere.
+    /// and fields in a struct literal. `None` elsewhere.
     pub fn special_completions(&self, offset: u32) -> Option<Vec<Completion>> {
         let text = self.text();
         let offset = (offset as usize).min(text.len());
@@ -584,11 +586,16 @@ impl Analysis {
             documentation: None,
             replace: None,
             import: None,
+            ..Completion::default()
         };
         let comment = lynx_syntax::lex(self.file, text)
             .comments
             .into_iter()
-            .find(|c| (c.start as usize) < offset && offset < c.end as usize);
+            .find(|c| {
+                // A `//` comment goes on at its end.
+                let line = text[c.start as usize..].starts_with("//");
+                (c.start as usize) < offset && offset < c.end as usize + usize::from(line)
+            });
         if let Some(comment) = comment {
             let doc = text[comment.start as usize..].starts_with("/**");
             if doc && text[..word].ends_with('@') {
@@ -640,29 +647,6 @@ impl Analysis {
                 }
             }
             return Some(out);
-        }
-        if let Some(receiver) = text[..word].trim_end().strip_suffix('.') {
-            let start = crate::features::word_start(receiver);
-            let name = &receiver[start..];
-            let import = self
-                .own_unit()?
-                .imports
-                .iter()
-                .find(|i| matches!(&i.kind, ImportKind::Namespace(n) if n.name == name))?;
-            let target = self.link(&import.source)?;
-            return Some(
-                self.exports_of(target, 0)
-                    .into_iter()
-                    .map(|(name, kind, span)| Completion {
-                        detail: self.declaration_text(checked, span),
-                        documentation: self.documentation(span),
-                        label: name,
-                        kind,
-                        replace: None,
-                        import: None,
-                    })
-                    .collect(),
-            );
         }
         self.literal_fields(checked, word)
     }
@@ -736,8 +720,10 @@ impl Analysis {
                         }
                     )),
                     documentation: self.documentation(f.span),
+                    insert: Some(format!("{}: ", f.name)),
                     replace: None,
                     import: None,
+                    ..Completion::default()
                 })
                 .collect(),
         )
@@ -791,21 +777,6 @@ impl Analysis {
             .collect()
     }
 
-    /// The names a completion of keywords should leave out: those that cannot start
-    /// anything here. At the top of a file, only declarations can start.
-    pub fn at_top_level(&self, offset: u32) -> bool {
-        let tokens = lynx_syntax::lex(self.file, &self.text()[..offset as usize]).tokens;
-        let mut depth = 0i32;
-        for token in &tokens {
-            match token.kind {
-                TokenKind::LBrace => depth += 1,
-                TokenKind::RBrace => depth -= 1,
-                _ => {}
-            }
-        }
-        depth <= 0
-    }
-
     /// Module strings of this file's imports and re-exports, with the files they name.
     pub fn module_links(&self) -> Vec<(Span, lynx_diagnostics::FileId)> {
         let Some(unit) = self.own_unit() else {
@@ -832,35 +803,6 @@ impl Analysis {
             })
             .collect()
     }
-}
-
-/// Keywords that can start something at the top of a file.
-pub fn starts_declaration(keyword: &str) -> bool {
-    use Keyword as K;
-    Keyword::from_ident(keyword).is_some_and(|k| {
-        !matches!(
-            k,
-            K::If
-                | K::Else
-                | K::While
-                | K::Do
-                | K::For
-                | K::Switch
-                | K::Case
-                | K::Return
-                | K::Break
-                | K::Continue
-                | K::Try
-                | K::Catch
-                | K::Finally
-                | K::Throw
-                | K::New
-                | K::This
-                | K::Super
-                | K::Await
-                | K::Var
-        )
-    })
 }
 
 /// The order of imports: the standard library, packages, then the project's own files.

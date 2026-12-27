@@ -13,6 +13,7 @@
 
 pub mod actions;
 pub mod analysis;
+pub mod complete;
 pub mod edits;
 pub mod features;
 pub mod position;
@@ -40,6 +41,7 @@ use lsp_types::{
 };
 
 use analysis::{Analysis, Completion, CompletionKind, analyze_with};
+use complete::Place;
 use features::StdlibExport;
 use lynx_diagnostics::{FileId, Span};
 use program::{Callable, Project};
@@ -138,6 +140,28 @@ pub struct Settings {
     pub code_lens: bool,
     pub type_hints: bool,
     pub parameter_hints: bool,
+    /// Completing a call shows its parameters, with VS Code's command for that.
+    pub trigger_parameter_hints: bool,
+}
+
+/// `text` with a name at `offset`, if there is none, and a `;` if nothing follows it.
+fn finished(text: &str, offset: usize) -> String {
+    let (before, after) = text.split_at(offset);
+    let name = if features::word_start(before) == offset {
+        "x"
+    } else {
+        ""
+    };
+    let ends = after.lines().next().is_none_or(|l| l.trim().is_empty());
+    format!("{before}{name}{}{after}", if ends { ";" } else { "" })
+}
+
+/// Whether a completion is an annotation, which only fits after `@`.
+fn is_annotation(completion: &Completion) -> bool {
+    completion
+        .detail
+        .as_ref()
+        .is_some_and(|detail| detail.starts_with("annotation "))
 }
 
 impl Default for Settings {
@@ -147,6 +171,7 @@ impl Default for Settings {
             code_lens: false,
             type_hints: true,
             parameter_hints: true,
+            trigger_parameter_hints: false,
         }
     }
 }
@@ -281,6 +306,8 @@ struct Server {
     /// Documents whose text changed since they were checked.
     changed: Vec<String>,
     settings: Settings,
+    /// Whether the client can insert text with places for the cursor in it.
+    snippets: bool,
     /// The folders the editor has open.
     folders: Vec<PathBuf>,
     packages: PackageSource,
@@ -347,6 +374,14 @@ impl Server {
             documents: HashMap::new(),
             changed: Vec::new(),
             settings,
+            snippets: params
+                .capabilities
+                .text_document
+                .as_ref()
+                .and_then(|t| t.completion.as_ref())
+                .and_then(|c| c.completion_item.as_ref())
+                .and_then(|i| i.snippet_support)
+                .unwrap_or(false),
             folders,
             packages,
             projects: HashMap::new(),
@@ -965,7 +1000,7 @@ impl Server {
         out
     }
 
-    fn completion(&mut self, params: CompletionParams) -> Option<Vec<CompletionItem>> {
+    fn completion(&mut self, params: CompletionParams) -> Option<lsp_types::CompletionList> {
         let at = params.text_document_position;
         let uri = at.text_document.uri.as_str().to_string();
         let path = self
@@ -974,59 +1009,71 @@ impl Server {
             .filter(|d| d.editable())?
             .path
             .clone();
-        let packages: Vec<String> = self.packages_for(&path).0.into_keys().collect();
+        let known = self.packages_for(&path);
+        let packages: Vec<String> = known.0.keys().cloned().collect();
         let importable = self.importable(&uri);
         let document = self.documents.get(&uri)?;
-        let analysis = &document.analysis;
         let offset = position::offset(&document.text, at.position);
+        // `value.` is a syntax error until its name is typed, and annotation processors do
+        // not run then: what they generate is found in the code as it will probably be.
+        let finished = (document.analysis.broken && document.analysis.processors)
+            .then(|| {
+                let text = finished(&document.text, offset as usize);
+                analyze_with(&path, &text, &known, self.open_texts(Some(&path)))
+            })
+            .filter(|analysis| !analysis.broken);
+        let analysis = finished.as_ref().unwrap_or(&document.analysis);
         let mut whole_methods = Vec::new();
-        let completions = if let Some(items) =
-            analysis.module_completions(offset, &importable, &packages)
-        {
-            items
-        } else if let Some(items) = analysis.import_completions(offset) {
-            items
-        } else if let Some(mut items) = analysis.special_completions(offset) {
-            // `@Test` comes with its import.
-            let word = offset as usize - analysis.prefix_at(offset).len();
-            if document.text[..word].ends_with('@') && !analysis.in_comment(offset) {
-                let visible: HashSet<String> = items.iter().map(|i| i.label.clone()).collect();
-                items.extend(
-                    analysis
-                        .auto_import_completions(&importable, &visible)
-                        .into_iter()
-                        .filter(|c| c.detail.as_ref().is_some_and(|d| d.contains("annotation "))),
-                );
-            }
-            items
-        } else if analysis.in_member_access(offset) {
-            analysis.completions(offset)
-        } else {
-            let mut items = analysis.completions(offset);
-            if analysis.at_top_level(offset) {
-                items.retain(|item| {
-                    item.kind != CompletionKind::Keyword || actions::starts_declaration(&item.label)
-                });
-            }
-            whole_methods = analysis.override_completions(offset);
-            // Imports once a name is started.
-            if !analysis.prefix_at(offset).is_empty() {
-                let visible: HashSet<String> = items.iter().map(|i| i.label.clone()).collect();
-                items.extend(analysis.auto_import_completions(&importable, &visible));
-            }
-            items
-        };
+        let prefix = analysis.prefix_at(offset);
+        let mut incomplete = false;
+        let completions =
+            if let Some(items) = analysis.module_completions(offset, &importable, &packages) {
+                items
+            } else if let Some(items) = analysis.import_completions(offset) {
+                items
+            } else if let Some(mut items) = analysis.special_completions(offset) {
+                // `@Test` comes with its import.
+                let word = offset as usize - prefix.len();
+                if document.text[..word].ends_with('@') && !analysis.in_comment(offset) {
+                    let visible: HashSet<String> = items.iter().map(|i| i.label.clone()).collect();
+                    items.extend(
+                        analysis
+                            .auto_import_completions(&importable, &visible)
+                            .into_iter()
+                            .filter(is_annotation),
+                    );
+                }
+                items
+            } else {
+                let (mut items, place) = analysis.complete(offset);
+                if place == Place::Member {
+                    whole_methods = analysis.override_completions(offset);
+                }
+                // Imports once a name is started: until then there are too many, and the client
+                // has to ask again.
+                if prefix.is_empty() {
+                    incomplete = importable.iter().any(|e| place.takes(e.kind, &e.name));
+                } else {
+                    let visible: HashSet<String> = items.iter().map(|i| i.label.clone()).collect();
+                    items.extend(
+                        analysis
+                            .auto_import_completions(&importable, &visible)
+                            .into_iter()
+                            .filter(|c| place.takes(c.kind, &c.label) && !is_annotation(c)),
+                    );
+                }
+                items
+            };
         // What was typed, in order (`prln` finds `println`); the editor narrows it further.
-        let prefix = analysis.prefix_at(offset).to_lowercase();
-        let completions: Vec<_> = completions
-            .into_iter()
-            .filter(|c| features::fuzzy_match(&prefix, &c.label))
-            .collect();
+        let typed = prefix.to_lowercase();
         let text = &document.text;
-        let start = offset - analysis.prefix_at(offset).len() as u32;
-        let methods: Vec<CompletionItem> = whole_methods
+        let start = offset - prefix.len() as u32;
+        // `na|me(...)` is called already.
+        let word_end = features::word_at(text, offset).map_or(offset, |(_, end)| end);
+        let called = text[word_end as usize..].trim_start().starts_with('(');
+        let methods = whole_methods
             .into_iter()
-            .filter(|(name, ..)| features::fuzzy_match(&prefix, name))
+            .filter(|(name, ..)| features::fuzzy_match(&typed, name))
             .map(|(name, signature, code)| CompletionItem {
                 kind: Some(CompletionItemKind::METHOD),
                 detail: Some("override".to_string()),
@@ -1038,54 +1085,110 @@ impl Server {
                 })),
                 label: signature,
                 ..CompletionItem::default()
+            });
+        let mut items: Vec<CompletionItem> = completions
+            .into_iter()
+            .filter(|c| {
+                // Among all there is to import, only names that start like it.
+                if c.import.is_some() {
+                    features::fuzzy_match(&typed, &c.label)
+                } else {
+                    features::word_match(&typed, &c.label)
+                }
             })
+            .map(|c| self.completion_item(text, c, called))
+            .chain(methods)
             .collect();
-        Some(
-            completions
-                .into_iter()
-                .map(|completion: Completion| (completion.import.is_some(), completion))
-                .map(|(auto_import, completion)| CompletionItem {
-                    kind: Some(match completion.kind {
-                        CompletionKind::Variable => CompletionItemKind::VARIABLE,
-                        CompletionKind::Function => CompletionItemKind::FUNCTION,
-                        CompletionKind::Field => CompletionItemKind::FIELD,
-                        CompletionKind::Method => CompletionItemKind::METHOD,
-                        CompletionKind::Class => CompletionItemKind::CLASS,
-                        CompletionKind::Struct => CompletionItemKind::STRUCT,
-                        CompletionKind::Interface => CompletionItemKind::INTERFACE,
-                        CompletionKind::Enum => CompletionItemKind::ENUM,
-                        CompletionKind::EnumMember => CompletionItemKind::ENUM_MEMBER,
-                        CompletionKind::Keyword => CompletionItemKind::KEYWORD,
-                        CompletionKind::Module => CompletionItemKind::MODULE,
-                        CompletionKind::File => CompletionItemKind::FILE,
-                    }),
-                    detail: completion.detail,
-                    documentation: completion.documentation.map(|value| {
-                        lsp_types::Documentation::MarkupContent(MarkupContent {
-                            kind: MarkupKind::Markdown,
-                            value,
-                        })
-                    }),
-                    text_edit: completion.replace.map(|(start, end)| {
-                        lsp_types::CompletionTextEdit::Edit(TextEdit {
-                            range: position::range(text, start, end),
-                            new_text: completion.label.clone(),
-                        })
-                    }),
-                    additional_text_edits: completion.import.map(|(at, insert)| {
-                        vec![TextEdit {
-                            range: position::range(text, at, at),
-                            new_text: insert,
-                        }]
-                    }),
-                    // Auto-imports after what is in scope.
-                    sort_text: auto_import.then(|| format!("~{}", completion.label)),
-                    label: completion.label,
-                    ..CompletionItem::default()
+        items.sort_by(|a, b| a.sort_text.cmp(&b.sort_text));
+        Some(lsp_types::CompletionList {
+            is_incomplete: incomplete,
+            items,
+        })
+    }
+
+    fn completion_item(&self, text: &str, completion: Completion, called: bool) -> CompletionItem {
+        // What is wanted here, then the nearest, then what comes with an import.
+        let sort = format!(
+            "{}{:02}{}",
+            if completion.import.is_some() {
+                '~'
+            } else {
+                '0'
+            },
+            u8::from(!completion.fits) * 10 + completion.rank,
+            completion.label
+        );
+        let mut insert = completion
+            .insert
+            .unwrap_or_else(|| completion.label.clone());
+        let (mut snippet, mut hints) = (false, false);
+        match completion.call {
+            Some(true) if !called && self.snippets => {
+                insert.push_str("($0)");
+                snippet = true;
+                hints = self.settings.trigger_parameter_hints;
+            }
+            Some(false) if !called => insert.push_str("()"),
+            _ => {}
+        }
+        let detail = match completion.overloads {
+            0 => completion.detail,
+            1 => completion.detail.map(|d| format!("{d} (+1 overload)")),
+            n => completion.detail.map(|d| format!("{d} (+{n} overloads)")),
+        };
+        CompletionItem {
+            kind: Some(match completion.kind {
+                CompletionKind::Variable => CompletionItemKind::VARIABLE,
+                CompletionKind::Function => CompletionItemKind::FUNCTION,
+                CompletionKind::Field => CompletionItemKind::FIELD,
+                CompletionKind::Method => CompletionItemKind::METHOD,
+                CompletionKind::Class => CompletionItemKind::CLASS,
+                CompletionKind::Struct => CompletionItemKind::STRUCT,
+                CompletionKind::Interface => CompletionItemKind::INTERFACE,
+                CompletionKind::Enum => CompletionItemKind::ENUM,
+                CompletionKind::EnumMember => CompletionItemKind::ENUM_MEMBER,
+                CompletionKind::Keyword => CompletionItemKind::KEYWORD,
+                CompletionKind::Module => CompletionItemKind::MODULE,
+                CompletionKind::File => CompletionItemKind::FILE,
+                CompletionKind::TypeParameter => CompletionItemKind::TYPE_PARAMETER,
+            }),
+            detail,
+            documentation: completion.documentation.map(|value| {
+                lsp_types::Documentation::MarkupContent(MarkupContent {
+                    kind: MarkupKind::Markdown,
+                    value,
                 })
-                .chain(methods)
-                .collect(),
-        )
+            }),
+            // The editor compares what it replaces, which can start with the `.`.
+            filter_text: completion
+                .replace
+                .filter(|&(start, _)| text[start as usize..].starts_with('.'))
+                .filter(|_| insert.starts_with("?."))
+                .map(|_| format!(".{}", completion.label)),
+            insert_text: (completion.replace.is_none() && insert != completion.label)
+                .then(|| insert.clone()),
+            insert_text_format: snippet.then_some(lsp_types::InsertTextFormat::SNIPPET),
+            text_edit: completion.replace.map(|(start, end)| {
+                lsp_types::CompletionTextEdit::Edit(TextEdit {
+                    range: position::range(text, start, end),
+                    new_text: insert,
+                })
+            }),
+            additional_text_edits: completion.import.map(|(at, insert)| {
+                vec![TextEdit {
+                    range: position::range(text, at, at),
+                    new_text: insert,
+                }]
+            }),
+            command: hints.then(|| lsp_types::Command {
+                title: "Show the parameters".to_string(),
+                command: "editor.action.triggerParameterHints".to_string(),
+                arguments: None,
+            }),
+            sort_text: Some(sort),
+            label: completion.label,
+            ..CompletionItem::default()
+        }
     }
 
     fn signature_help(

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1
+
+- Completing a call shows its parameters.
+
+With Lynx 0.1.2, completion is new:
+
+- It offers namespaces (`import * as shapes`), type parameters, members used without `this`, and what annotation processors generate.
+- It knows where the cursor is: types after `new` and in parameters, `case` constants that are not handled yet, `extends` and `implements` in a class's header, and nothing in strings, comments, and new names.
+- What fits the expected type comes first, then the nearest names.
+- `value.` on something that can be null completes with `?.`, and calls get their parentheses.
+- Private members and variables of blocks that ended are no longer offered, and generic types show their real type arguments.
+
 ## 0.2.0
 
 For Lynx 0.1.1. With Lynx 0.1.0, the parts that come from the language server are missing.

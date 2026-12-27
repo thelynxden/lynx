@@ -337,7 +337,7 @@ func TestAssets(t *testing.T) {
 func TestPackageCommands(t *testing.T) {
 	for kind, want := range map[Kind]string{
 		Deb:  "dpkg -i f",
-		RPM:  "rpm -U --oldpackage --replacepkgs f",
+		RPM:  "rpm -U --oldpackage --replacepkgs --nosignature f",
 		Arch: "pacman -U --noconfirm f",
 		Pkg:  "installer -pkg f -target /",
 	} {

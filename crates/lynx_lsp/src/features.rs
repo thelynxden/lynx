@@ -147,7 +147,7 @@ fn relative(directory: &Path, path: &Path) -> String {
 }
 
 /// A declaration's name, completion kind, and documentation comment.
-fn declared(decl: &Decl) -> (&str, CompletionKind, Option<Span>) {
+pub(crate) fn declared(decl: &Decl) -> (&str, CompletionKind, Option<Span>) {
     match decl {
         Decl::Function(f) => (&f.name.name, CompletionKind::Function, f.modifiers.doc),
         Decl::Class(d) => (&d.name.name, CompletionKind::Class, d.modifiers.doc),
@@ -159,7 +159,7 @@ fn declared(decl: &Decl) -> (&str, CompletionKind, Option<Span>) {
     }
 }
 
-fn decl_name_span(decl: &Decl) -> Span {
+pub(crate) fn decl_name_span(decl: &Decl) -> Span {
     match decl {
         Decl::Function(f) => f.name.span,
         Decl::Class(d) | Decl::Interface(d) | Decl::Struct(d) => d.name.span,
@@ -349,14 +349,32 @@ impl Analysis {
     /// not imported yet.
     pub fn import_completions(&self, offset: u32) -> Option<Vec<Completion>> {
         let checked = self.checked.as_ref();
-        for import in &self.own_unit()?.imports {
-            if !(import.span.start < offset && offset <= import.source.span.start) {
+        let unit = self.own_unit()?;
+        let imports = unit.imports.iter().filter_map(|import| match &import.kind {
+            ImportKind::Named(specs) => Some((specs, &import.source, import.span)),
+            _ => None,
+        });
+        // `export { ... } from "module"`
+        let exports = self.module.items[unit.items.clone()]
+            .iter()
+            .filter_map(|item| match item {
+                Item::ReExport {
+                    specs,
+                    source,
+                    span,
+                } => Some((specs, source, *span)),
+                Item::Decl { .. } => None,
+            });
+        for (specs, source, span) in imports.chain(exports) {
+            // Up to the `}`.
+            let text = self.text();
+            let names = text[span.start as usize..source.span.start as usize]
+                .rfind('}')
+                .map_or(source.span.start, |at| span.start + at as u32);
+            if !(span.start < offset && offset <= names) {
                 continue;
             }
-            let ImportKind::Named(specs) = &import.kind else {
-                return Some(Vec::new());
-            };
-            let target = self.link(&import.source)?;
+            let target = self.link(source)?;
             let listed: HashSet<&str> = specs
                 .iter()
                 .filter(|s| !self.here(s.name.span, offset))
@@ -373,6 +391,7 @@ impl Analysis {
                     kind,
                     replace: None,
                     import: None,
+                    ..Completion::default()
                 })
                 .collect();
             return Some(items);
@@ -383,7 +402,12 @@ impl Analysis {
     /// The code a declaration's hover would show, by its name span.
     pub(crate) fn declaration_text(&self, checked: &Checked, span: Span) -> Option<String> {
         let types = &checked.types;
-        if let Some(index) = checked.functions.iter().position(|f| f.span == span) {
+        // (A class's implicit constructor has the span of its name.)
+        if let Some(index) = checked
+            .functions
+            .iter()
+            .position(|f| f.span == span && !f.implicit)
+        {
             return Some(self.signature(checked, index));
         }
         if let Some(def) = checked.defs.iter().find(|d| d.span == span) {
@@ -445,6 +469,7 @@ impl Analysis {
             documentation: None,
             replace: range,
             import: None,
+            ..Completion::default()
         };
         let mut items = Vec::new();
         let mut modules: Vec<&str> = stdlib
@@ -507,6 +532,8 @@ impl Analysis {
                 documentation: e.documentation.clone(),
                 replace: None,
                 import: Some(self.import_edit(&e.module, &e.name)),
+                call: (e.kind == CompletionKind::Function).then(|| !e.detail.ends_with("()")),
+                ..Completion::default()
             })
             .collect()
     }
@@ -573,6 +600,26 @@ impl Analysis {
 
     /// The call around `offset`: its overloads, and which parameter the cursor is in.
     pub fn signature_help(&self, offset: u32) -> Option<SignatureHelp> {
+        let checked = self.checked.as_ref()?;
+        let (candidates, commas) = self.call_at(offset)?;
+        let params = self.param_names();
+        let signatures: Vec<Signature> = candidates
+            .iter()
+            .map(|&index| self.signature_info(checked, index, &params))
+            .collect();
+        let active_signature = signatures
+            .iter()
+            .position(|s| s.params.len() as u32 > commas)
+            .unwrap_or(0) as u32;
+        Some(SignatureHelp {
+            signatures,
+            active_signature,
+            active_parameter: commas,
+        })
+    }
+
+    /// The functions that the call around `offset` can mean, and which argument is there.
+    pub(crate) fn call_at(&self, offset: u32) -> Option<(Vec<usize>, u32)> {
         let checked = self.checked.as_ref()?;
         let text = self.text();
         let offset = (offset as usize).min(text.len());
@@ -651,27 +698,11 @@ impl Analysis {
                     .collect();
             }
         }
-        if candidates.is_empty() {
-            return None;
-        }
-        let params = self.param_names();
-        let signatures: Vec<Signature> = candidates
-            .iter()
-            .map(|&index| self.signature_info(checked, index, &params))
-            .collect();
-        let active_signature = signatures
-            .iter()
-            .position(|s| s.params.len() as u32 > commas)
-            .unwrap_or(0) as u32;
-        Some(SignatureHelp {
-            signatures,
-            active_signature,
-            active_parameter: commas,
-        })
+        (!candidates.is_empty()).then_some((candidates, commas))
     }
 
     /// Parameter names of every function, method, and constructor, by its name span.
-    fn param_names(&self) -> HashMap<Span, Vec<String>> {
+    pub(crate) fn param_names(&self) -> HashMap<Span, Vec<String>> {
         let mut out = HashMap::new();
         let names = |params: &[lynx_syntax::ast::Param]| {
             params.iter().map(|p| p.name.name.clone()).collect()
@@ -1306,6 +1337,16 @@ pub fn fuzzy_match(prefix: &str, label: &str) -> bool {
         None => true,
         Some(first) => letters.next() == Some(first) && wanted.all(|p| letters.any(|c| c == p)),
     }
+}
+
+/// Like [`fuzzy_match`], from the start of any word in `label`: `case` finds `toUpperCase`.
+pub fn word_match(prefix: &str, label: &str) -> bool {
+    let mut before = ' ';
+    label.char_indices().any(|(at, c)| {
+        let starts = !before.is_alphanumeric() || c.is_uppercase() && before.is_lowercase();
+        before = c;
+        starts && fuzzy_match(prefix, &label[at..])
+    })
 }
 
 /// Whether `name` can be a new name: an identifier, and not a keyword.
