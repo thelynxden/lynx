@@ -10,7 +10,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"time"
 )
 
 // oldSuffix marks files that an update moved out of the way. Windows does not delete a
@@ -19,6 +21,17 @@ const oldSuffix = ".lynxup-old"
 
 // parts is what a toolchain's directory has. Anything else in it is the user's.
 var parts = []string{"lib", "share"}
+
+// rename tries for a few seconds: antivirus software keeps a new program open for a moment,
+// and Windows does not rename it then.
+func rename(from, to string) error {
+	err := os.Rename(from, to)
+	for tries := 0; err != nil && runtime.GOOS == "windows" && tries < 50; tries++ {
+		time.Sleep(200 * time.Millisecond)
+		err = os.Rename(from, to)
+	}
+	return err
+}
 
 // aside moves the toolchain's files out of the way: the programs one by one, because a
 // directory with a running one cannot be moved. `restore` puts everything back.
@@ -29,7 +42,7 @@ func aside(root string) (restore func(), err error) {
 			old := moved[k]
 			target := strings.TrimSuffix(old, oldSuffix)
 			os.RemoveAll(target)
-			_ = os.Rename(old, target)
+			_ = rename(old, target)
 		}
 	}
 	move := func(path string) error {
@@ -38,7 +51,7 @@ func aside(root string) (restore func(), err error) {
 			// A program from an earlier update that still runs.
 			return fmt.Errorf("%s is in use; close the programs that use Lynx, such as your editor, and try again", filepath.Base(path))
 		}
-		if err := os.Rename(path, old); err != nil {
+		if err := rename(path, old); err != nil {
 			return fmt.Errorf("%s is in use; close the programs that use Lynx, such as your editor, and try again (%w)", filepath.Base(path), err)
 		}
 		moved = append(moved, old)

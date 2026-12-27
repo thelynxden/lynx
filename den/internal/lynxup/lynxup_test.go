@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/thelynxden/lynx/den/internal/style"
 )
@@ -239,6 +240,22 @@ func TestKeepsTheOldVersionWhenSomethingIsWrong(t *testing.T) {
 				t.Errorf("now %s, %v", version, err)
 			}
 		})
+	}
+}
+
+// Antivirus software opens programs for a moment after they are written, and Windows does not
+// rename a file while somebody has it open.
+func TestWaitsForAFileThatIsBrieflyInUse(t *testing.T) {
+	root := installed(t, "0.1.1")
+	name, content := packed(t, "0.2.0")
+	scanned, err := os.Open(lynxc(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(time.Second, func() { scanned.Close() })
+	u, _ := newTest(t, root, Archive, release(t, "0.2.0", map[string][]byte{name: content}))
+	if err := u.update("", false); err != nil {
+		t.Error(err)
 	}
 }
 
