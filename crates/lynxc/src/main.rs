@@ -223,6 +223,9 @@ enum Command {
         /// Document the standard library instead (default output: `build/stdlib-doc`)
         #[arg(long)]
         stdlib: bool,
+        /// Print the standard library's reference as JSON, for other tools
+        #[arg(long, requires = "stdlib")]
+        json: bool,
     },
     /// Print a module's Referenceable Lynx (.r.lynx): what it offers, without its code
     Reference {
@@ -551,8 +554,9 @@ fn run(command: Command) -> ExitCode {
             output,
             private,
             title,
+            json,
             ..
-        } => doc_stdlib(output, private, title),
+        } => doc_stdlib(output, private, title, json),
         Command::Doc {
             file,
             plan,
@@ -560,6 +564,7 @@ fn run(command: Command) -> ExitCode {
             private,
             title,
             stdlib: false,
+            ..
         } => match input(file, plan) {
             Ok((entry, packages, _)) => doc(&entry, &packages, output, private, title),
             Err(code) => code,
@@ -694,7 +699,12 @@ fn doc(
 }
 
 /// `lynxc doc --stdlib`: the standard library's reference, every `lynx:` module.
-fn doc_stdlib(output: Option<PathBuf>, private: bool, title: Option<String>) -> ExitCode {
+fn doc_stdlib(
+    output: Option<PathBuf>,
+    private: bool,
+    title: Option<String>,
+    json: bool,
+) -> ExitCode {
     let dir = lynx_driver::stdlib_dir();
     let mut modules: Vec<String> = match std::fs::read_dir(&dir) {
         Ok(entries) => entries
@@ -741,6 +751,14 @@ fn doc_stdlib(output: Option<PathBuf>, private: bool, title: Option<String>) -> 
         library: true,
     };
     let root = dir.clone();
+    if json {
+        let data = lynx_doc::data(&loaded.parsed.module, &loaded.sources, &root, &options);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&data).expect("JSON is text")
+        );
+        return ExitCode::SUCCESS;
+    }
     match lynx_doc::generate(
         &loaded.parsed.module,
         &loaded.sources,

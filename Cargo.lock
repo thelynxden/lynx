@@ -600,6 +600,7 @@ dependencies = [
  "lynx_driver",
  "lynx_syntax",
  "pulldown-cmark",
+ "serde_json",
 ]
 
 [[package]]

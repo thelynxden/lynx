@@ -3,7 +3,7 @@
 **Status:** Draft 0.2 (Phases 16 and 19)  
 **Language:** [Specification.md](Specification.md) · **Design:** [Architecture.md](Architecture.md) §2.3 · **Work plan:** [TASKS.md](TASKS.md)
 
-The modules that ship with Lynx, written in Lynx in `stdlib/`. Their declarations are the reference; this page summarizes them. Modules are imported with the `lynx:` prefix, except `lynx:core`, whose exports every module sees (Specification §5.3).
+The modules that ship with Lynx, written in Lynx in `stdlib/`. Their declarations are the reference; this page summarizes them. [docs.lynxlang.dev](https://docs.lynxlang.dev/std/core) has a page for each of them, made from those declarations and from the explanations and examples in [reference/](reference), which `cargo test -p lynxc --test reference` runs. Modules are imported with the `lynx:` prefix, except `lynx:core`, whose exports every module sees (Specification §5.3).
 
 ## `lynx:core`
 

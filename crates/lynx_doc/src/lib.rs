@@ -54,6 +54,81 @@ pub fn generate(
     Ok(written)
 }
 
+/// What [`generate`] would write, as data for other tools: each module with its
+/// declarations, their members, signatures, and documentation in Markdown.
+pub fn data(
+    module: &Module,
+    sources: &SourceMap,
+    root: &Path,
+    options: &Options,
+) -> serde_json::Value {
+    use serde_json::json;
+    let doc = |doc: Option<&Doc>| {
+        let Some(doc) = doc else {
+            return json!(null);
+        };
+        json!({
+            "description": doc.description,
+            "params": doc.params.iter().map(|p| json!({
+                "name": if p.is_type { format!("<{}>", p.name) } else { p.name.clone() },
+                "text": p.text,
+            })).collect::<Vec<_>>(),
+            "returns": doc.returns.as_ref().map(|r| &r.text),
+            "throws": doc.throws.iter()
+                .map(|(ty, t)| json!({ "type": ty, "text": t.text }))
+                .collect::<Vec<_>>(),
+            "see": doc.see.iter().map(|s| &s.text).collect::<Vec<_>>(),
+            "since": doc.since.as_ref().map(|s| &s.text),
+            "deprecated": doc.deprecated.as_ref().map(|d| &d.text),
+            "examples": doc.examples.iter().map(|e| &e.text).collect::<Vec<_>>(),
+        })
+    };
+    // Names with `__` belong to the compiler.
+    let public = |name: &str| !name.starts_with("__");
+    let pages = collect(module, sources, root, options);
+    pages
+        .iter()
+        .map(|page| {
+            let entries: Vec<_> = page
+                .entries
+                .iter()
+                .filter(|e| public(&e.name))
+                .map(|e| {
+                    let members: Vec<_> = e
+                        .members
+                        .iter()
+                        .filter(|m| public(&m.name))
+                        .map(|m| {
+                            let kind = match m.member {
+                                Member::Field(_) => "field",
+                                Member::Method(_) => "method",
+                                Member::Constructor(_) => "constructor",
+                            };
+                            json!({
+                                "name": m.name,
+                                "kind": kind,
+                                "signature": lynx_syntax::print_member_signature(module, m.member),
+                                "doc": doc(m.doc),
+                            })
+                        })
+                        .collect();
+                    json!({
+                        "name": e.name,
+                        "kind": e.kind,
+                        "signature": lynx_syntax::print_signature(module, e.item),
+                        "doc": doc(e.doc),
+                        "members": members,
+                        "constants": e.constants.iter()
+                            .map(|(name, d)| json!({ "name": name, "doc": doc(*d) }))
+                            .collect::<Vec<_>>(),
+                    })
+                })
+                .collect();
+            json!({ "name": page.name, "entries": entries })
+        })
+        .collect()
+}
+
 struct Page<'a> {
     /// The module as imports name it, without `.lynx`: `models/user`.
     name: String,

@@ -1157,6 +1157,7 @@ export List<string> words(string name);
 - Classes, interfaces, and structs have their `public` and `protected` members. A struct with `private` fields has a comment that says so, because it cannot be written as a literal (§13.1).
 - `final` variables and struct fields keep a literal value; other initializers are left out.
 - Imports that the rest uses, and re-exports, stay.
+- In the standard library, each function, type, and method has the address of its page in the reference above it.
 - It is not a module: programs cannot import it, and the compiler does not read it. The language server writes these files (Architecture §2), and `lynxc reference` prints one.
 
 ## 20. Exceptions

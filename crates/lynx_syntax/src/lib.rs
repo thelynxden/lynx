@@ -24,7 +24,7 @@ pub use format::{FormatError, format};
 pub use lexer::{Lexed, lex};
 pub use parser::{MAX_NESTING, Parsed, ProgramBuilder, parse, parse_with};
 pub use printer::{PrintMode, print_member_signature, print_module, print_signature};
-pub use reference::{REFERENCE_SUFFIX, Reference, reference};
+pub use reference::{REFERENCE_SUFFIX, Reference, library_page, reference};
 pub use token::{FloatSuffix, IntSuffix, Keyword, StringId, Token, TokenKind};
 
 /// Adds a file's bytes to the source map, checking that they are UTF-8.

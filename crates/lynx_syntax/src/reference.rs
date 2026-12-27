@@ -18,6 +18,20 @@ use crate::{TokenKind, lex};
 /// The extension of a Referenceable Lynx file.
 pub const REFERENCE_SUFFIX: &str = ".r.lynx";
 
+/// The page that explains a declaration of the standard library: of `name` in `module`
+/// (`lynx:collections`), or of the member `name` of `owner`. Constructors, fields, and enum
+/// constants are parts of their type's page.
+pub fn library_page(module: &str, owner: Option<(&str, bool)>, name: &str) -> String {
+    let module = module.strip_prefix("lynx:").unwrap_or(module);
+    let base = format!("https://docs.lynxlang.dev/std/{module}");
+    match owner {
+        None => format!("{base}/{name}"),
+        Some((owner, true)) => format!("{base}/{owner}/{name}"),
+        Some((owner, false)) if owner == name => format!("{base}/{owner}#constructor"),
+        Some((owner, false)) => format!("{base}/{owner}#{name}"),
+    }
+}
+
 /// A module's Referenceable Lynx.
 #[derive(Clone, Debug, Default)]
 pub struct Reference {
@@ -77,6 +91,7 @@ pub fn reference(module: &Module, file: FileId, text: &str, name: &str) -> Refer
     };
     let mut writer = Writer {
         module,
+        library: name.starts_with("lynx:").then_some(name),
         source: text,
         tokens: lex(file, text)
             .tokens
@@ -125,6 +140,8 @@ fn uses(import: &Import, used: &HashSet<&str>) -> bool {
 
 struct Writer<'a> {
     module: &'a Module,
+    /// The name of a module of the standard library, which has pages to link to.
+    library: Option<&'a str>,
     source: &'a str,
     tokens: Vec<(TokenKind, Span)>,
     out: Reference,
@@ -157,6 +174,10 @@ impl Writer<'_> {
             return;
         }
         self.out.push("\n");
+        if let Some(library) = self.library {
+            let page = library_page(library, None, &name.name);
+            self.out.push(&format!("// {page}\n"));
+        }
         self.doc(decl.modifiers(), "");
         let start = self.export_start(item.start());
         match decl {
@@ -272,6 +293,13 @@ impl Writer<'_> {
                 self.out.push("\n");
             }
             previous_was_field = Some(is_field);
+            // Fields and constructors are on the type's own page.
+            if let (Some(library), Member::Method(m)) = (self.library, member)
+                && !m.name.name.starts_with("__")
+            {
+                let page = library_page(library, Some((&decl.name.name, true)), &m.name.name);
+                self.out.push(&format!("    // {page}\n"));
+            }
             self.doc(modifiers, "    ");
             self.out.push("    ");
             let span = member.span();

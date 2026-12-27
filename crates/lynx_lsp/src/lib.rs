@@ -898,6 +898,9 @@ impl Server {
             value.push_str("\n\n---\n\n");
             value.push_str(&documentation);
         }
+        if let Some(page) = hover.page {
+            value.push_str(&format!("\n\n[Reference]({page})"));
+        }
         Some(Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::Markdown,

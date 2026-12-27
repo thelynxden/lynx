@@ -54,11 +54,11 @@ expression: recording
     "range": {
       "end": {
         "character": 19,
-        "line": 134
+        "line": 142
       },
       "start": {
         "character": 12,
-        "line": 134
+        "line": 142
       }
     },
     "uri": "${ROOT}/home/cache/reference/lynx/core.r.lynx"

@@ -140,6 +140,8 @@ pub struct HoverInfo {
     pub code: String,
     /// Markdown.
     pub documentation: Option<String>,
+    /// The page of the docs about it, in the standard library.
+    pub page: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -170,6 +172,51 @@ impl Analysis {
         let doc = self.module.docs.get(self.docs.get(&name)?)?;
         let markdown = doc.to_markdown();
         (!markdown.is_empty()).then_some(markdown)
+    }
+
+    /// The page of the docs about the standard library's declaration whose name is at `name`.
+    pub fn library_page(&self, name: Span) -> Option<String> {
+        let unit = self.module.units.iter().find(|u| u.file == name.file)?;
+        if !self.is_library(unit.file) {
+            return None;
+        }
+        // `lynx:core` is built in; the other modules are files.
+        let path = Path::new(self.sources.file(unit.file).name());
+        let stem = path.file_stem()?.to_string_lossy().into_owned();
+        let page = |owner, name: &str| Some(lynx_syntax::library_page(&stem, owner, name));
+        for item in &self.module.items[unit.items.clone()] {
+            let Item::Decl { export, decl } = item else {
+                continue;
+            };
+            if *export == lynx_syntax::ast::Export::None {
+                continue;
+            }
+            let (declared, ..) = crate::features::declared(decl);
+            if crate::features::decl_name_span(decl) == name {
+                return page(None, declared);
+            }
+            match decl {
+                Decl::Class(d) | Decl::Interface(d) | Decl::Struct(d) => {
+                    for member in &d.members {
+                        let (at, method) = match member {
+                            Member::Field(f) => (&f.name, false),
+                            Member::Method(m) => (&m.name, true),
+                            Member::Constructor(c) => (&c.name, false),
+                        };
+                        if at.span == name {
+                            return page(Some((declared, method)), &at.name);
+                        }
+                    }
+                }
+                Decl::Enum(e) => {
+                    if let Some(constant) = e.constants.iter().find(|c| c.span == name) {
+                        return page(Some((declared, false)), &constant.name);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
     }
 
     /// Where an editor shows something: generated code is in no file, so its place is the
@@ -266,6 +313,7 @@ impl Analysis {
                 span,
                 code: self.declaration_text(checked, target)?,
                 documentation: self.documentation(target),
+                page: self.library_page(target),
             });
         }
         let types = &checked.types;
@@ -342,6 +390,7 @@ impl Analysis {
             span,
             code,
             documentation: declared.and_then(|name| self.documentation(name)),
+            page: declared.and_then(|name| self.library_page(name)),
         })
     }
 

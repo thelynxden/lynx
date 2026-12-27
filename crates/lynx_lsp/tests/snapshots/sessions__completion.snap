@@ -486,7 +486,7 @@ expression: recording
         "sortText": "015Task"
       },
       {
-        "detail": "void print(T value) (+1 overload)",
+        "detail": "void print(T value)",
         "documentation": {
           "kind": "markdown",
           "value": "Prints a value's text to standard output, without a line break.\n\nThe text is the value's `toString()`, or `null` for a null value.\n\n**Parameters**\n- `<T>`: the value's type\n- `value`: what to print"
@@ -496,7 +496,7 @@ expression: recording
         "sortText": "015print"
       },
       {
-        "detail": "void println(T value) (+2 overloads)",
+        "detail": "void println(T value) (+1 overload)",
         "documentation": {
           "kind": "markdown",
           "value": "Prints a value's text to standard output, then a line break.\n\nThe text is the value's `toString()`, or `null` for a null value.\n\n**Parameters**\n- `<T>`: the value's type\n- `value`: what to print"
