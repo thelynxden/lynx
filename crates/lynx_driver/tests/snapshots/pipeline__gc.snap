@@ -552,59 +552,97 @@ fn main() -> void [lx_main__]
   %226: i32
   %227: str
   %228: str
-  %229: object (threads)
-  %230: object
-  %231: object (roots)
-  %232: object
-  %233: i32 (t)
+  %229: i32 (stale)
+  %230: i32
+  %231: i32 (round)
+  %232: i32
+  %233: i32
   %234: i32
-  %235: i32
-  %236: i32
-  %237: bool
-  %238: object
-  %239: i32
-  %240: object
+  %235: bool
+  %236: i64[] (reused)
+  %237: i32
+  %238: i64[]
+  %239: i32 (i)
+  %240: i32
   %241: i32
   %242: i32
-  %243: i32
-  %244: i32 (t)
+  %243: bool
+  %244: i64[]
   %245: i32
-  %246: i32
-  %247: i32
+  %246: i64
+  %247: i64
   %248: bool
-  %249: object (root)
-  %250: object
+  %249: i32
+  %250: i32
   %251: i32
-  %252: object
-  %253: object
-  %254: object
-  %255: object
+  %252: i64[]
+  %253: i32
+  %254: i64
+  %255: i32
   %256: i32
   %257: i32
   %258: i32
-  %259: i32
-  %260: str
-  %261: object
-  %262: object (thread)
-  %263: object
-  %264: bool
-  %265: object
-  %266: object
-  %267: i32 (nodes)
-  %268: i32
-  %269: object
-  %270: object (root)
-  %271: object
-  %272: bool
-  %273: object
+  %259: str
+  %260: i32
+  %261: i32
+  %262: i32
+  %263: str
+  %264: i32
+  %265: str
+  %266: str
+  %267: object (threads)
+  %268: object
+  %269: object (roots)
+  %270: object
+  %271: i32 (t)
+  %272: i32
+  %273: i32
   %274: i32
-  %275: object
-  %276: i32
+  %275: bool
+  %276: object
   %277: i32
-  %278: str
+  %278: object
   %279: i32
-  %280: str
-  %281: str
+  %280: i32
+  %281: i32
+  %282: i32 (t)
+  %283: i32
+  %284: i32
+  %285: i32
+  %286: bool
+  %287: object (root)
+  %288: object
+  %289: i32
+  %290: object
+  %291: object
+  %292: object
+  %293: object
+  %294: i32
+  %295: i32
+  %296: i32
+  %297: i32
+  %298: str
+  %299: object
+  %300: object (thread)
+  %301: object
+  %302: bool
+  %303: object
+  %304: object
+  %305: i32 (nodes)
+  %306: i32
+  %307: object
+  %308: object (root)
+  %309: object
+  %310: bool
+  %311: object
+  %312: i32
+  %313: object
+  %314: i32
+  %315: i32
+  %316: str
+  %317: i32
+  %318: str
+  %319: str
 bb0:
   %1 = new List<Node>
   call List.new<Node>(%1)
@@ -1021,14 +1059,10 @@ bb76:
   %227 = %225[%226]
   %228 = concat %224, %227
   call println<string>(%228)
-  %230 = new List<Thread>
-  call List.new<Thread>(%230)
+  %230 = const 0
   %229 = %230
-  %232 = new List<Node>
-  call List.new<Node>(%232)
+  %232 = const 0
   %231 = %232
-  %234 = const 0
-  %233 = %234
   goto bb81
 bb77:
   unreachable
@@ -1039,86 +1073,90 @@ bb79:
 bb80:
   unreachable
 bb81:
-  %235 = %233
-  %236 = const 4
-  %237 = lt %235, %236
-  branch %237, bb82, bb84
+  %233 = %231
+  %234 = const 30
+  %235 = lt %233, %234
+  branch %235, bb82, bb84
 bb82:
-  %238 = %231
-  %239 = const 0
-  %240 = new Node
-  call Node.new(%240, %239)
-  call List.add<Node>(%238, %240)
-  goto bb83
+  %237 = const 100000
+  %238 = new i64[%237]
+  %236 = %238
+  %240 = const 0
+  %239 = %240
+  goto bb87
 bb83:
-  %241 = %233
-  %242 = const 1
-  %243 = add.trap %241, %242
-  %233 = %243
+  %260 = %231
+  %261 = const 1
+  %262 = add.trap %260, %261
+  %231 = %262
   goto bb81
 bb84:
-  %245 = const 0
-  %244 = %245
-  goto bb89
+  %263 = const "reused: "
+  %264 = %229
+  %265 = to_string %264
+  %266 = concat %263, %265
+  call println<string>(%266)
+  %268 = new List<Thread>
+  call List.new<Thread>(%268)
+  %267 = %268
+  %270 = new List<Node>
+  call List.new<Node>(%270)
+  %269 = %270
+  %272 = const 0
+  %271 = %272
+  goto bb103
 bb85:
   unreachable
 bb86:
   unreachable
 bb87:
-  unreachable
+  %241 = %239
+  %242 = const 100000
+  %243 = lt %241, %242
+  branch %243, bb88, bb90
 bb88:
-  unreachable
+  %244 = %236
+  %245 = %239
+  %246 = %244[%245]
+  %247 = const 0
+  %248 = ne %246, %247
+  branch %248, bb93, bb94
 bb89:
-  %246 = %244
-  %247 = const 4
-  %248 = lt %246, %247
-  branch %248, bb90, bb92
+  %255 = %239
+  %256 = const 97
+  %257 = add.trap %255, %256
+  %239 = %257
+  goto bb87
 bb90:
-  %250 = %231
-  %251 = %244
-  %252 = call List.get<Node>(%250, %251)
-  %249 = %252
-  %253 = %229
-  %254 = new lambda#1
-  %254->root = %249
-  %255 = call Thread.start(%254)
-  call List.add<Thread>(%253, %255)
-  goto bb91
+  %258 = const 20
+  %259 = call garbage(%258)
+  goto bb83
 bb91:
-  %256 = %244
-  %257 = const 1
-  %258 = add.trap %256, %257
-  %244 = %258
-  goto bb89
+  unreachable
 bb92:
-  %259 = const 3000
-  %260 = call garbage(%259)
-  %261 = %229
-  %263 = call Iterable#0(%261)
-  goto bb97
+  unreachable
 bb93:
-  unreachable
+  %249 = %229
+  %250 = const 1
+  %251 = add.trap %249, %250
+  %229 = %251
+  goto bb95
 bb94:
-  unreachable
+  goto bb95
 bb95:
-  unreachable
+  %252 = %236
+  %253 = %239
+  %254 = const -1
+  %252[%253] = %254
+  goto bb89
 bb96:
   unreachable
 bb97:
-  %264 = call Iterator#0(%263)
-  branch %264, bb98, bb99
+  unreachable
 bb98:
-  %265 = call Iterator#1(%263)
-  %262 = %265
-  %266 = %262
-  call Thread.join(%266)
-  goto bb97
+  unreachable
 bb99:
-  %268 = const 0
-  %267 = %268
-  %269 = %231
-  %271 = call Iterable#0(%269)
-  goto bb103
+  unreachable
 bb100:
   unreachable
 bb101:
@@ -1126,29 +1164,116 @@ bb101:
 bb102:
   unreachable
 bb103:
-  %272 = call Iterator#0(%271)
-  branch %272, bb104, bb105
+  %273 = %271
+  %274 = const 4
+  %275 = lt %273, %274
+  branch %275, bb104, bb106
 bb104:
-  %273 = call Iterator#1(%271)
-  %270 = %273
-  %274 = %267
-  %275 = %270
-  %276 = call count(%275)
-  %277 = add.trap %274, %276
-  %267 = %277
-  goto bb103
+  %276 = %269
+  %277 = const 0
+  %278 = new Node
+  call Node.new(%278, %277)
+  call List.add<Node>(%276, %278)
+  goto bb105
 bb105:
-  %278 = const "threads: "
-  %279 = %267
-  %280 = to_string %279
-  %281 = concat %278, %280
-  call println<string>(%281)
-  return
+  %279 = %271
+  %280 = const 1
+  %281 = add.trap %279, %280
+  %271 = %281
+  goto bb103
 bb106:
-  unreachable
+  %283 = const 0
+  %282 = %283
+  goto bb111
 bb107:
   unreachable
 bb108:
+  unreachable
+bb109:
+  unreachable
+bb110:
+  unreachable
+bb111:
+  %284 = %282
+  %285 = const 4
+  %286 = lt %284, %285
+  branch %286, bb112, bb114
+bb112:
+  %288 = %269
+  %289 = %282
+  %290 = call List.get<Node>(%288, %289)
+  %287 = %290
+  %291 = %267
+  %292 = new lambda#1
+  %292->root = %287
+  %293 = call Thread.start(%292)
+  call List.add<Thread>(%291, %293)
+  goto bb113
+bb113:
+  %294 = %282
+  %295 = const 1
+  %296 = add.trap %294, %295
+  %282 = %296
+  goto bb111
+bb114:
+  %297 = const 3000
+  %298 = call garbage(%297)
+  %299 = %267
+  %301 = call Iterable#0(%299)
+  goto bb119
+bb115:
+  unreachable
+bb116:
+  unreachable
+bb117:
+  unreachable
+bb118:
+  unreachable
+bb119:
+  %302 = call Iterator#0(%301)
+  branch %302, bb120, bb121
+bb120:
+  %303 = call Iterator#1(%301)
+  %300 = %303
+  %304 = %300
+  call Thread.join(%304)
+  goto bb119
+bb121:
+  %306 = const 0
+  %305 = %306
+  %307 = %269
+  %309 = call Iterable#0(%307)
+  goto bb125
+bb122:
+  unreachable
+bb123:
+  unreachable
+bb124:
+  unreachable
+bb125:
+  %310 = call Iterator#0(%309)
+  branch %310, bb126, bb127
+bb126:
+  %311 = call Iterator#1(%309)
+  %308 = %311
+  %312 = %305
+  %313 = %308
+  %314 = call count(%313)
+  %315 = add.trap %312, %314
+  %305 = %315
+  goto bb125
+bb127:
+  %316 = const "threads: "
+  %317 = %305
+  %318 = to_string %317
+  %319 = concat %316, %318
+  call println<string>(%319)
+  return
+bb128:
+  unreachable
+bb129:
+  unreachable
+bb130:
   unreachable
 
 native fn lynx_thread_start(%0: object) -> object [lynx_thread_start]
