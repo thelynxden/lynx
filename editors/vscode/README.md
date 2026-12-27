@@ -1,6 +1,7 @@
-# Lynx for Visual Studio Code
+# Lynx Language Support
 
-Support for the [Lynx](https://github.com/thelynxden/lynx) programming language:
+Support for [Lynx](https://lynxlang.dev), the null-safe language that compiles to native code. This is the extension from the Lynx project, [thelynxden/lynx](https://github.com/thelynxden/lynx).
+
 
 - **Highlighting** of `.lynx` files.
 - **Language features** from `lynx-lsp`, the Lynx language server:
@@ -14,7 +15,7 @@ Support for the [Lynx](https://github.com/thelynxden/lynx) programming language:
 
 ## Requirements
 
-- The Lynx toolchain (`lynxc`, `den`, and `lynx-lsp`) on the `PATH`, where the Lynx installers put it, or the settings below.
+- Lynx itself: [download it](https://lynxlang.dev/download). The installers put `lynxc`, `den`, and `lynx-lsp` on the `PATH`, where the extension looks for them; the settings below name other places. Restart VS Code after you install Lynx.
 - For debugging, one of these extensions: [CodeLLDB](https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb), or Microsoft's [C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools).
 
 ## How debugging works

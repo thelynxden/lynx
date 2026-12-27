@@ -1,22 +1,40 @@
 {
   "name": "lynx",
-  "displayName": "Lynx",
-  "description": "Lynx language support: highlighting; diagnostics, go to definition, hover, completion, and formatting from lynx-lsp; and running and debugging programs",
+  "displayName": "Lynx Language Support",
+  "description": "Errors, completion, formatting, running and debugging for the Lynx programming language (lynxlang.dev)",
   "version": "0.1.0",
   "publisher": "thelynxden",
   "icon": "images/icon.png",
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/thelynxden/lynx"
+    "url": "https://github.com/thelynxden/lynx",
+    "directory": "editors/vscode"
+  },
+  "homepage": "https://lynxlang.dev",
+  "bugs": {
+    "url": "https://github.com/thelynxden/lynx/issues"
   },
   "engines": {
     "vscode": "^1.75.0"
   },
   "categories": [
     "Programming Languages",
-    "Debuggers"
+    "Debuggers",
+    "Formatters",
+    "Linters"
   ],
+  "keywords": [
+    "lynx",
+    "lynxlang",
+    "den",
+    "null safety",
+    "language server"
+  ],
+  "galleryBanner": {
+    "color": "#e6eaf1",
+    "theme": "light"
+  },
   "main": "./extension.js",
   "activationEvents": [
     "onLanguage:lynx",
