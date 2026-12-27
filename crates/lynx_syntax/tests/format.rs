@@ -144,6 +144,16 @@ fn lines_that_fit_are_not_wrapped() {
     assert_eq!(format_text(text).unwrap(), text);
 }
 
+/// A lambda stays on one line only with everything in it, so formatting again changes nothing.
+#[test]
+fn a_one_line_lambda_with_longer_content_becomes_a_block() {
+    let text = "void main()\n{\n    run(() -> { twice(() -> { }); });\n    run(() -> { print(1); });\n    check(\"a message that is long\", () -> { check(\"another message that is long\", () -> { print(\"done with it\"); }); });\n}\n";
+    let expected = "void main()\n{\n    run(() ->\n    {\n        twice(() ->\n        {\n        });\n    });\n    run(() -> { print(1); });\n    check(\n        \"a message that is long\",\n        () -> { check(\"another message that is long\", () -> { print(\"done with it\"); }); }\n    );\n}\n";
+    let formatted = format_text(text).unwrap();
+    assert_eq!(formatted, expected);
+    assert_eq!(format_text(&formatted).unwrap(), formatted);
+}
+
 #[test]
 fn a_blank_line_before_an_export_is_kept() {
     let text = "// A module.\n\nexport integer one()\n{\n    return 1;\n}\n";

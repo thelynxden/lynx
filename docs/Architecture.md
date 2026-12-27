@@ -60,7 +60,7 @@ Commands:
 | `den new <name> [--library]` | Creates a project: `lynx.yaml`, `src/main.lynx`, and `.gitignore` |
 | `den build [--release]` | Resolves dependencies, then compiles, unless nothing changed (§9) |
 | `den run [--release] [-- arguments]` | Builds, then runs the program with the arguments; Den exits with the program's exit code |
-| `den test [--release]` | Builds and runs the project's `@Test` functions and methods; exits with 1 when one fails |
+| `den test [--release]` | Builds and runs the project's `@Test` functions and methods, in the modules of the program and in files named `*_test.lynx`; exits with 1 when one fails |
 | `den clean` | Deletes the build output and the project's cached build data |
 | `den add <name>[@version]`, `--path <dir>`, `--git <url> --tag/--commit` | Adds a dependency to `lynx.yaml` (the latest registry version when none is given) |
 | `den remove <name>` | Removes a dependency |

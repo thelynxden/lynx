@@ -435,9 +435,68 @@ pub struct TestInfo {
     pub line: usize,
 }
 
+/// What the names of modules that only have tests end with. They need not be imported.
+pub const TEST_FILE_SUFFIX: &str = "_test.lynx";
+
+/// The project's test modules: files named `*_test.lynx` in the entry's directory and below,
+/// relative to it and with `/`, in order. Directories that are hidden, or that are projects of
+/// their own, are left out.
+fn test_files(entry: &Path) -> std::io::Result<Vec<String>> {
+    fn visit(dir: &Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> {
+        for item in std::fs::read_dir(dir)? {
+            let item = item?;
+            let Ok(name) = item.file_name().into_string() else {
+                continue;
+            };
+            // Links are not followed, so a link to a parent directory does no harm
+            let kind = item.file_type()?;
+            if kind.is_dir() {
+                if !name.starts_with('.') && !item.path().join("lynx.yaml").exists() {
+                    visit(&item.path(), &format!("{prefix}{name}/"), out)?;
+                }
+            } else if name.ends_with(TEST_FILE_SUFFIX) {
+                out.push(format!("{prefix}{name}"));
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    let root = entry
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    visit(root, "", &mut files)?;
+    let entry_name = entry.file_name().map(|name| name.to_string_lossy());
+    files.retain(|file| Some(file.as_str()) != entry_name.as_deref());
+    files.sort();
+    Ok(files)
+}
+
+/// Loads a program together with its test modules, which nothing has to import.
+fn load_with_tests(entry: &Path, packages: &Packages) -> std::io::Result<Loaded> {
+    let files = test_files(entry)?;
+    if files.is_empty() {
+        return load_program(entry, packages);
+    }
+    // Says that the entry cannot be read as the error it is, not as a failed import
+    std::fs::metadata(entry)?;
+    let entry_name = entry.file_name().unwrap_or_default().to_string_lossy();
+    let imports: String = std::iter::once(entry_name.as_ref())
+        .chain(files.iter().map(String::as_str))
+        .map(|file| format!("import \"./{file}\";\n"))
+        .collect();
+    let root = entry.parent().unwrap_or(Path::new(""));
+    Ok(load_program_from(
+        &root.join("lynx-tests.lynx"),
+        imports.into_bytes(),
+        packages,
+    ))
+}
+
 /// The program's `@Test` functions and methods: those in the project's own modules (the
-/// entry's directory and below), not in libraries or packages. Diagnostics come back when
-/// the program does not check.
+/// entry's directory and below), not in libraries or packages. Modules named `*_test.lynx`
+/// count even when nothing imports them. Diagnostics come back when the program does not
+/// check.
 pub fn find_tests(
     entry: &Path,
     packages: &Packages,
@@ -447,7 +506,7 @@ pub fn find_tests(
         parsed,
         unresolved,
         ..
-    } = load_program(entry, packages)?;
+    } = load_with_tests(entry, packages)?;
     let mut diagnostics = parsed.diagnostics;
     diagnostics.extend(unresolved);
     if diagnostics.iter().any(Diagnostic::is_error) {

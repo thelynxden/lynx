@@ -16,6 +16,23 @@ cp ../fixed.lynx src/main.lynx
 exec den test
 stdout '3 tests, 3 passed, 0 failed'
 
+# Modules named *_test.lynx count although nothing imports them, in libraries too. Other
+# projects inside the directory do not.
+cd ..
+exec den new shapes --library
+cd shapes
+mkdir src/round src/other
+cp ../circle_test.lynx src/round/circle_test.lynx
+cp ../broken.lynx src/other/broken_test.lynx
+cp lynx.yaml src/other/lynx.yaml
+exec den test
+stdout 'Running 1 test of shapes'
+stdout 'PASS circleIsRound'
+cp ../broken.lynx src/broken_test.lynx
+! exec den test
+stderr 'broken_test.lynx'
+cd ../tested
+
 # A project without tests says so.
 cd ..
 exec den new plain
@@ -60,6 +77,20 @@ void failsNicely()
 
 void main()
 {
+}
+-- circle_test.lynx --
+import { Test, assertEquals } from "lynx:testing";
+import "../main.lynx";
+
+@Test
+void circleIsRound()
+{
+    assertEquals(1, 1);
+}
+-- broken.lynx --
+void broken()
+{
+    integer x = "text";
 }
 -- more.lynx --
 import { Test, assertTrue } from "lynx:testing";

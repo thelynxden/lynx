@@ -382,6 +382,22 @@ impl Printer<'_> {
             )
     }
 
+    /// Prints ` { statement; }`, or nothing when the statement takes more than one line,
+    /// such as when it has a longer lambda in it: then the block is printed as usual.
+    fn lambda_inline(&mut self, block: &Block) -> bool {
+        let start = self.out.len();
+        let before = (self.decided.clone(), self.forced.clone());
+        self.push(" { ");
+        self.stmt(block.stmts[0]);
+        if !self.out[start..].contains('\n') {
+            self.push(" }");
+            return true;
+        }
+        self.out.truncate(start);
+        (self.decided, self.forced) = before;
+        false
+    }
+
     /// When formatting, whether the source breaks the line between `from` and `to`.
     fn broken(&self, from: u32, to: u32) -> bool {
         !self.flat
@@ -1465,11 +1481,8 @@ impl Printer<'_> {
                         self.push(" ");
                         self.expr(*expr, LAMBDA);
                     }
-                    LambdaBody::Block(block) if self.one_line_lambda(block) => {
-                        self.push(" { ");
-                        self.stmt(block.stmts[0]);
-                        self.push(" }");
-                    }
+                    LambdaBody::Block(block)
+                        if self.one_line_lambda(block) && self.lambda_inline(block) => {}
                     LambdaBody::Block(block) => {
                         self.newline();
                         self.block(block);

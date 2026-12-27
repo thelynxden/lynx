@@ -1366,7 +1366,7 @@ Using an annotation on a declaration kind its `@Target` does not list is a compi
 | `@Deprecated(message, since)` | `lynx:core` | All | `METADATA` | Every use of the declaration produces a warning, including from other modules and packages, except inside declarations that are deprecated themselves. Both elements default to `""`; the warning shows them when given. |
 | `@Target` | `lynx:core` | `ANNOTATION` | `SOURCE` | See §22.3. |
 | `@Retention` | `lynx:core` | `ANNOTATION` | `SOURCE` | See §22.3. |
-| `@Test` | `lynx:testing` | `FUNCTION`, `METHOD` | `METADATA` | Marks a parameterless `void` function or instance method as a test for `den test`. |
+| `@Test` | `lynx:testing` | `FUNCTION`, `METHOD` | `METADATA` | Marks a parameterless `void` function or instance method as a test for `den test`, which runs those in the program's modules and in every `*_test.lynx` file of the source directory. |
 
 `@Override` itself is an ordinary annotation declaration in `lynx:core`; the compiler gives it its meaning:
 
