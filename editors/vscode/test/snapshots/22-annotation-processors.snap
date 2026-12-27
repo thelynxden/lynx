@@ -1,0 +1,132 @@
+> // `@Json` comes with an annotation processor (22-json-processor.lynx), which generates a
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " `@Json` comes with an annotation processor (22-json-processor.lynx), which generates a" comment.line.double-slash.lynx
+> // class for each struct that carries it. `lynxc expand` prints what it generates:
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " class for each struct that carries it. `lynxc expand` prints what it generates:" comment.line.double-slash.lynx
+> //
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+> //     lynxc expand 22-annotation-processors.lynx
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  "     lynxc expand 22-annotation-processors.lynx" comment.line.double-slash.lynx
+> import { Json } from "./22-json-processor.lynx";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "Json" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "./22-json-processor.lynx" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> @Json
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Json" meta.annotation.lynx storage.type.annotation.lynx
+> struct Item
+  "struct" storage.type.struct.lynx
+  "Item" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     string name;
+  "string" storage.type.primitive.lynx
+  "name" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     integer count;
+  "integer" storage.type.primitive.lynx
+  "count" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> @Json
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Json" meta.annotation.lynx storage.type.annotation.lynx
+> struct Order
+  "struct" storage.type.struct.lynx
+  "Order" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     integer id;
+  "integer" storage.type.primitive.lynx
+  "id" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     Item item;
+  "Item" entity.name.type.lynx
+  "item" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>     boolean paid;
+  "boolean" storage.type.primitive.lynx
+  "paid" variable.other.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> void main()
+  "void" storage.type.primitive.lynx
+  "main" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     Order order = Order { id: 7, item: Item { name: "tea", count: 2 }, paid: true };
+  "Order" entity.name.type.lynx
+  "order" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "Order" entity.name.type.lynx
+  "{" punctuation.section.braces.lynx
+  "id" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "7" constant.numeric.decimal.lynx
+  "," punctuation.separator.comma.lynx
+  "item" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "Item" entity.name.type.lynx
+  "{" punctuation.section.braces.lynx
+  "name" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "tea" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "count" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "2" constant.numeric.decimal.lynx
+  "}" punctuation.section.braces.lynx
+  "," punctuation.separator.comma.lynx
+  "paid" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "true" constant.language.lynx
+  "}" punctuation.section.braces.lynx
+  ";" punctuation.terminator.lynx
+> 
+>     // Neither class is written anywhere: the processor made them while compiling.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Neither class is written anywhere: the processor made them while compiling." comment.line.double-slash.lynx
+>     println(ItemJson.toJson(order.item));
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "ItemJson" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "toJson" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "order" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "item" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>     println(OrderJson.toJson(order));
+  "println" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "OrderJson" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "toJson" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "order" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 

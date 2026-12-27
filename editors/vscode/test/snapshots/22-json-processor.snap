@@ -1,0 +1,469 @@
+> // An annotation and its processor, used by 22-annotation-processors.lynx.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " An annotation and its processor, used by 22-annotation-processors.lynx." comment.line.double-slash.lynx
+> import { AnnotationProcessor, FieldDeclaration, ProcessingContext, Processor, SourceBuilder, TypeDeclaration, quote } from "lynx:compiler";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "AnnotationProcessor" entity.name.type.lynx
+  "," punctuation.separator.comma.lynx
+  "FieldDeclaration" entity.name.type.lynx
+  "," punctuation.separator.comma.lynx
+  "ProcessingContext" entity.name.type.lynx
+  "," punctuation.separator.comma.lynx
+  "Processor" entity.name.type.lynx
+  "," punctuation.separator.comma.lynx
+  "SourceBuilder" entity.name.type.lynx
+  "," punctuation.separator.comma.lynx
+  "TypeDeclaration" entity.name.type.lynx
+  "," punctuation.separator.comma.lynx
+  "quote" variable.other.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:compiler" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> @Target([ElementType.STRUCT])
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Target" meta.annotation.lynx storage.type.annotation.lynx
+  "(" punctuation.section.parens.lynx
+  "[" punctuation.section.brackets.lynx
+  "ElementType" entity.name.type.lynx
+  "." punctuation.accessor.lynx
+  "STRUCT" variable.other.constant.lynx
+  "]" punctuation.section.brackets.lynx
+  ")" punctuation.section.parens.lynx
+> @Processor("JsonProcessor")
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Processor" meta.annotation.lynx storage.type.annotation.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "JsonProcessor" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+> export annotation Json
+  "export" keyword.control.import.lynx
+  "annotation" storage.type.annotation.lynx
+  "Json" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
+> // Runs inside the compiler, not in the program: it reads declarations and writes source.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Runs inside the compiler, not in the program: it reads declarations and writes source." comment.line.double-slash.lynx
+> class JsonProcessor implements AnnotationProcessor
+  "class" storage.type.class.lynx
+  "JsonProcessor" entity.name.type.lynx
+  "implements" storage.modifier.lynx
+  "AnnotationProcessor" entity.name.type.lynx
+> {
+  "{" punctuation.section.braces.lynx
+>     @Override
+  "@" meta.annotation.lynx punctuation.definition.annotation.lynx
+  "Override" meta.annotation.lynx storage.type.annotation.lynx
+>     public void process(ProcessingContext context)
+  "public" storage.modifier.lynx
+  "void" storage.type.primitive.lynx
+  "process" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "ProcessingContext" entity.name.type.lynx
+  "context" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         for (TypeDeclaration type : context.annotatedTypes("Json"))
+  "for" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "TypeDeclaration" entity.name.type.lynx
+  "type" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "context" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "annotatedTypes" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Json" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>         {
+  "{" punctuation.section.braces.lynx
+>             SourceBuilder out = new SourceBuilder();
+  "SourceBuilder" entity.name.type.lynx
+  "out" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "new" keyword.operator.new.lynx
+  "SourceBuilder" entity.name.type.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>             out.line("class " + type.name() + "Json").open();
+  "out" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "line" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "class " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "type" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "name" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Json" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  "." punctuation.accessor.lynx
+  "open" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>             out.line("public static string toJson(" + type.name() + " value)").open();
+  "out" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "line" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "public static string toJson(" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "type" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "name" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  " value)" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  "." punctuation.accessor.lynx
+  "open" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>             out.line("string text = \"{\";");
+  "out" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "line" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "string text = " string.quoted.double.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  "{" string.quoted.double.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  ";" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>             string separator = "";
+  "string" storage.type.primitive.lynx
+  "separator" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>             for (FieldDeclaration field : type.fields())
+  "for" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "FieldDeclaration" entity.name.type.lynx
+  "field" variable.other.lynx
+  ":" punctuation.separator.colon.lynx
+  "type" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "fields" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>             {
+  "{" punctuation.section.braces.lynx
+>                 string? code = valueOf(context, field);
+  "string" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "code" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "valueOf" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "context" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "field" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>                 if (code == null)
+  "if" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "code" variable.other.lynx
+  "==" keyword.operator.comparison.lynx
+  "null" constant.language.lynx
+  ")" punctuation.section.parens.lynx
+>                 {
+  "{" punctuation.section.braces.lynx
+>                     context.error(field, "`@Json` cannot write a `" + field.type() + "`");
+  "context" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "error" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "field" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "`@Json` cannot write a `" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "field" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "type" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "`" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>                     continue;
+  "continue" keyword.control.flow.lynx
+  ";" punctuation.terminator.lynx
+>                 }
+  "}" punctuation.section.braces.lynx
+>                 out.line("text = text + " + quote(separator + "\"" + field.name() + "\": ") + " + "
+  "out" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "line" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "text = text + " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "quote" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "separator" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "field" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "name" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  ": " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  " + " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+>                     + code + ";");
+  "+" keyword.operator.arithmetic.lynx
+  "code" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  ";" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>                 separator = ", ";
+  "separator" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  ", " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>             }
+  "}" punctuation.section.braces.lynx
+>             out.line("return text + \"}\";").close().close();
+  "out" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "line" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "return text + " string.quoted.double.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  "}" string.quoted.double.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  ";" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  "." punctuation.accessor.lynx
+  "close" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "." punctuation.accessor.lynx
+  "close" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>             context.emit(type, out.toString());
+  "context" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "emit" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "type" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "out" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "toString" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>         }
+  "}" punctuation.section.braces.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> 
+>     // Source for an expression that writes a field as JSON.
+  "//" comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " Source for an expression that writes a field as JSON." comment.line.double-slash.lynx
+>     private string? valueOf(ProcessingContext context, FieldDeclaration field)
+  "private" storage.modifier.lynx
+  "string" storage.type.primitive.lynx
+  "?" keyword.operator.ternary.lynx
+  "valueOf" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "ProcessingContext" entity.name.type.lynx
+  "context" variable.other.lynx
+  "," punctuation.separator.comma.lynx
+  "FieldDeclaration" entity.name.type.lynx
+  "field" variable.other.lynx
+  ")" punctuation.section.parens.lynx
+>     {
+  "{" punctuation.section.braces.lynx
+>         string value = "value." + field.name();
+  "string" storage.type.primitive.lynx
+  "value" variable.other.lynx
+  "=" keyword.operator.assignment.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "value." string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "field" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "name" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ";" punctuation.terminator.lynx
+>         if (context.declarationOf(field.type())?.findAnnotation("Json") != null)
+  "if" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "context" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "declarationOf" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "field" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "type" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "?." keyword.operator.null-safe.lynx
+  "findAnnotation" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Json" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" punctuation.section.parens.lynx
+  "!=" keyword.operator.comparison.lynx
+  "null" constant.language.lynx
+  ")" punctuation.section.parens.lynx
+>         {
+  "{" punctuation.section.braces.lynx
+>             return field.type() + "Json.toJson(" + value + ")";
+  "return" keyword.control.flow.lynx
+  "field" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "type" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Json.toJson(" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "value" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  ")" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>         }
+  "}" punctuation.section.braces.lynx
+>         return switch (field.type().text())
+  "return" keyword.control.flow.lynx
+  "switch" keyword.control.flow.lynx
+  "(" punctuation.section.parens.lynx
+  "field" variable.other.lynx
+  "." punctuation.accessor.lynx
+  "type" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  "." punctuation.accessor.lynx
+  "text" entity.name.function.lynx
+  "(" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+  ")" punctuation.section.parens.lynx
+>         {
+  "{" punctuation.section.braces.lynx
+>             case "string" -> "\"\\\"\" + " + value + " + \"\\\"\"";
+  "case" keyword.control.flow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "string" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "->" keyword.operator.arrow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  "\\\\" string.quoted.double.lynx constant.character.escape.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  " + " string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "value" variable.other.lynx
+  "+" keyword.operator.arithmetic.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  " + " string.quoted.double.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  "\\\\" string.quoted.double.lynx constant.character.escape.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  "\\\"" string.quoted.double.lynx constant.character.escape.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+>             case "integer", "long", "boolean" -> value;
+  "case" keyword.control.flow.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "integer" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "long" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," punctuation.separator.comma.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "boolean" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "->" keyword.operator.arrow.lynx
+  "value" variable.other.lynx
+  ";" punctuation.terminator.lynx
+>             default -> null;
+  "default" storage.modifier.lynx
+  "->" keyword.operator.arrow.lynx
+  "null" constant.language.lynx
+  ";" punctuation.terminator.lynx
+>         };
+  "}" punctuation.section.braces.lynx
+  ";" punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.braces.lynx
+> }
+  "}" punctuation.section.braces.lynx
+> 
