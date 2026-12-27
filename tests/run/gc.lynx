@@ -121,6 +121,23 @@ void main()
     big[99999] = 7;
     println("large: " + big[99999] + " " + words[999] + " " + words[0]);
 
+    // The memory of freed large arrays is used again, and a new array is still all zeros.
+    integer stale = 0;
+    for (integer round = 0; round < 30; round++)
+    {
+        long[] reused = new long[100000];
+        for (integer i = 0; i < 100000; i += 97)
+        {
+            if (reused[i] != 0)
+            {
+                stale++;
+            }
+            reused[i] = -1;
+        }
+        garbage(20);
+    }
+    println("reused: " + stale);
+
     // Trees built on several threads at once, while the main thread allocates too.
     List<Thread> threads = new List<Thread>();
     List<Node> roots = new List<Node>();

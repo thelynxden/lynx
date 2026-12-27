@@ -74,6 +74,9 @@ _Static_assert(offsetof(gc_header, barrier) == 2, "the write barrier reads byte 
 #define GC_MIN_FULL ((size_t)32 << 20)
 /* Empty blocks kept for reuse after a full collection; the rest go back to the system. */
 #define GC_RESERVE 32
+/* Freed regions of large objects kept for reuse, in bytes: a growing array asks for the
+ * same sizes again and again, and the system's fresh pages cost far more than zeroing. */
+#define GC_LARGE_RESERVE ((size_t)16 << 20)
 
 static const uint16_t gc_class_size[GC_CLASSES] = {
     16,  32,  48,  64,  80,  96,  112, 128,  144,  160,  176,  192,  208,  224,
@@ -203,6 +206,22 @@ static void gc_os_free(void *memory, size_t size) {
 #else
     munmap(memory, size);
 #endif
+}
+
+/* Freed large regions, `cell` bytes each, in neither the page map nor gc_large. */
+static gc_chunk *gc_spare;
+static size_t gc_spare_bytes;
+
+/* A spare region of exactly `region` bytes, not zeroed; NULL when there is none. */
+static gc_chunk *gc_take_spare(size_t region) {
+    for (gc_chunk **link = &gc_spare; *link != NULL; link = &(*link)->next) {
+        gc_chunk *chunk = *link;
+        if (chunk->cell != region) continue;
+        *link = chunk->next;
+        gc_spare_bytes -= region;
+        return chunk;
+    }
+    return NULL;
 }
 
 static void gc_vec_push(gc_vec *vec, void *item) {
@@ -495,6 +514,14 @@ static void gc_sweep(bool full) {
         }
         link = &chunk->all;
     }
+    /* What nothing reused since the last full collection goes back to the system. */
+    while (full && gc_spare != NULL) {
+        gc_chunk *chunk = gc_spare;
+        gc_spare = chunk->next;
+        gc_spare_bytes -= chunk->cell;
+        gc_heap -= chunk->cell;
+        gc_os_free(chunk, chunk->cell);
+    }
     for (gc_chunk **link = &gc_large; *link != NULL;) {
         gc_chunk *chunk = *link;
         if (((gc_header *)chunk->cells)->mark) {
@@ -504,6 +531,12 @@ static void gc_sweep(bool full) {
         }
         *link = chunk->next;
         gc_map_set((char *)chunk, chunk->cell, NULL);
+        if (chunk->cell <= GC_LARGE_RESERVE - gc_spare_bytes) {
+            chunk->next = gc_spare;
+            gc_spare = chunk;
+            gc_spare_bytes += chunk->cell;
+            continue;
+        }
         gc_heap -= chunk->cell;
         gc_os_free(chunk, chunk->cell);
     }
@@ -629,8 +662,19 @@ static GC_NOINLINE void *gc_alloc_slow(size_t size, int kind, const void *layout
     } else {
         size_t region = (GC_CHUNK_HEAD + total + GC_GRANULE - 1) & ~(GC_GRANULE - 1);
         if (region < total) gc_out_of_memory();
-        gc_chunk *chunk = (gc_chunk *)gc_os_alloc(region);
-        if (chunk == NULL) gc_out_of_memory();
+        gc_chunk *chunk = gc_take_spare(region);
+        if (chunk != NULL) {
+            /* No one else knows the region now, so other threads need not wait for this. */
+            GC_UNLOCK();
+            memset(chunk, 0, region);
+            GC_LOCK();
+        } else {
+            /* Fresh memory from the system is zeroed already. */
+            chunk = (gc_chunk *)gc_os_alloc(region);
+            if (chunk == NULL) gc_out_of_memory();
+            gc_heap += region;
+            if (gc_heap > gc_heap_peak) gc_heap_peak = gc_heap;
+        }
         chunk->cells = (char *)chunk + GC_CHUNK_HEAD;
         chunk->end = (char *)chunk + region;
         chunk->cell = region;
@@ -638,10 +682,7 @@ static GC_NOINLINE void *gc_alloc_slow(size_t size, int kind, const void *layout
         chunk->next = gc_large;
         gc_large = chunk;
         gc_map_set((char *)chunk, region, chunk);
-        gc_heap += region;
-        if (gc_heap > gc_heap_peak) gc_heap_peak = gc_heap;
         gc_allocated += region;
-        /* Fresh memory from the system is zeroed already. */
         object = gc_init_cell((gc_header *)chunk->cells, 0, kind, layout);
     }
     GC_UNLOCK();
