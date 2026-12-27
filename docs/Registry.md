@@ -7,14 +7,14 @@ A registry is where Den finds and publishes packages. It is a tree of static fil
 
 ## 1. Choosing a registry
 
-Den uses the registry named by the `LYNX_REGISTRY` environment variable:
+Den uses the public registry, [den.lynxlang.dev](https://den.lynxlang.dev), at `https://den.lynxlang.dev/registry`. The `LYNX_REGISTRY` environment variable names another:
 
 | Value | Registry |
 |---|---|
 | `https://packages.example.org/lynx` | Files served over HTTPS (`http://` works too, for local testing) |
 | `file:///srv/lynx-registry` or `file://C:/lynx-registry` | A directory on this machine: an offline mirror, a shared drive, or a test fixture |
 
-There is no default registry yet. A project whose dependencies all come from directories or git (Specification §24.1) needs no registry. Commands that need one fail with a message that names `LYNX_REGISTRY`.
+A project whose dependencies all come from directories or git (Specification §24.1) never contacts a registry.
 
 ## 2. Layout
 
@@ -79,7 +79,7 @@ Den resolves versions with minimal version selection over the indexes (TASKS T17
 
 ```http
 PUT <base>/<name>/<version>.tar.gz
-Authorization: Bearer <LYNX_REGISTRY_TOKEN>
+Authorization: Bearer <token>
 Content-Type: application/gzip
 
 <archive bytes>
@@ -97,15 +97,24 @@ A published package may depend only on registry packages: Den refuses to publish
 
 For a `file://` registry, Den does the server's work itself: it writes the archive and updates `index.json` directly. No token is needed.
 
+### 4.1 Signing in
+
+`den login` gets a token through the browser and keeps it for `den publish`. Where there is no browser, such as in CI, `LYNX_REGISTRY_TOKEN` holds a token that was made on the registry's website, and comes before a saved one. `den whoami` shows whose token Den uses, and `den logout` ends the saved one.
+
+Addresses that start with `<base>/-/` belong to the registry itself; no package can have this name. They speak JSON, and explain a refusal as `text/plain`. A registry without them works with `LYNX_REGISTRY_TOKEN` alone.
+
+1. `POST <base>/-/login` with `{ "device": "<this computer's name>" }` answers `{ "code", "secret", "url", "interval", "expires_in" }`. Den shows `code` and opens `url`, which must be on the registry's own host. The user signs in there, compares the code, and approves.
+2. `POST <base>/-/login/finish` with `{ "secret" }`, every `interval` seconds, answers `202` while the user has not decided, then `200` with `{ "token", "login", "name" }`, once. After a refusal or `expires_in` seconds it answers `410`.
+3. `GET <base>/-/account` with the token answers `{ "login", "kind", "name", "verified" }`, or `401`. `DELETE` ends the token.
+
 ## 5. Security
 
 - Integrity: archives are checked against the index's `sha256`, and unpacked packages against `lynx.lock` on every build.
 - Transport: use `https://` for anything but local testing; the index hash only protects against corruption when the index itself is trusted.
-- Tokens: read only from `LYNX_REGISTRY_TOKEN`, sent only with `PUT`, and never written to disk or logs by Den.
+- Tokens: `den login` keeps them in `credentials.json` in the user's Den directory (`~/.lynx`, or `LYNX_HOME`), readable by that user only, and never in a project. Each token goes only to the registry it came from, only with `PUT` and `<base>/-/` requests, and never into logs.
 
 ## 6. Open questions
 
-- A default public registry, and who runs it.
 - Signing of indexes and archives, so a compromised mirror cannot serve altered packages.
-- Yanking versions, ownership transfer, and name squatting policy.
+- Yanking versions, and name squatting policy.
 - Version ranges beyond minimums, if minimal version selection proves too strict.

@@ -52,6 +52,9 @@ func NewRootCommand(version string) *cobra.Command {
 		removeCommand(),
 		updateCommand(),
 		publishCommand(),
+		loginCommand(),
+		logoutCommand(),
+		whoamiCommand(),
 		metadataCommand(),
 		docCommand(version),
 	)
@@ -576,7 +579,7 @@ func updateCommand() *cobra.Command {
 func publishCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "publish",
-		Short: "Publish this library to the registry (LYNX_REGISTRY)",
+		Short: "Publish this library to the registry (after `den login`)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := openYAML(cmd)

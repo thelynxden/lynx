@@ -34,6 +34,10 @@ type Project struct {
 	Name        string
 	Version     string
 	Description string
+	// License, Repository and Keywords are shown by the registry.
+	License    string
+	Repository string
+	Keywords   []string
 }
 
 type Compiler struct {
@@ -126,6 +130,9 @@ func Load(dir string) (*Config, error) {
 	return Parse(path, data)
 }
 
+// keyword is a topic that the registry lists packages under.
+var keyword = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,23}$`)
+
 // PackageName is what a package's name must look like: it is written in import
 // specifiers (Specification §19.2).
 var PackageName = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
@@ -148,6 +155,25 @@ func Parse(file string, data []byte) (*Config, error) {
 				"Name":        func(v *yaml.Node) { cfg.Project.Name = p.str(v, "Project.Name") },
 				"Version":     func(v *yaml.Node) { cfg.Project.Version = p.str(v, "Project.Version") },
 				"Description": func(v *yaml.Node) { cfg.Project.Description = p.str(v, "Project.Description") },
+				"License":     func(v *yaml.Node) { cfg.Project.License = p.str(v, "Project.License") },
+				"Repository": func(v *yaml.Node) {
+					cfg.Project.Repository = p.str(v, "Project.Repository")
+					if !strings.HasPrefix(cfg.Project.Repository, "https://") {
+						p.fail(v, "`Project.Repository` must be an https:// address")
+					}
+				},
+				"Keywords": func(v *yaml.Node) {
+					for _, item := range p.sequence(v, "Project.Keywords") {
+						word := p.str(item, "Project.Keywords")
+						if !keyword.MatchString(word) {
+							p.fail(item, "`%s` is not a keyword: use 2 to 24 lowercase letters, digits and `-`", word)
+						}
+						cfg.Project.Keywords = append(cfg.Project.Keywords, word)
+					}
+					if len(cfg.Project.Keywords) > 5 {
+						p.fail(v, "a package has at most 5 keywords")
+					}
+				},
 			})
 		},
 		"Compiler": func(n *yaml.Node) {

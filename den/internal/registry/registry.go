@@ -54,16 +54,24 @@ type Client struct {
 	HTTP  *http.Client
 }
 
-// ErrNoRegistry means no registry is configured.
-var ErrNoRegistry = errors.New("no package registry is configured: set LYNX_REGISTRY to its address (https://... or file://...)")
+// Default is the public registry.
+const Default = "https://den.lynxlang.dev/registry"
 
-// FromEnvironment is the registry in LYNX_REGISTRY, with the token in LYNX_REGISTRY_TOKEN.
+// FromEnvironment is the registry in LYNX_REGISTRY, or the public one. Its token is
+// LYNX_REGISTRY_TOKEN, or else the one `den login` saved for this registry.
 func FromEnvironment() (*Client, error) {
-	base := os.Getenv("LYNX_REGISTRY")
-	if base == "" {
-		return nil, ErrNoRegistry
+	c := &Client{Base: os.Getenv("LYNX_REGISTRY"), Token: os.Getenv("LYNX_REGISTRY_TOKEN"), HTTP: &http.Client{Timeout: 60 * time.Second}}
+	if c.Base == "" {
+		c.Base = Default
 	}
-	return &Client{Base: base, Token: os.Getenv("LYNX_REGISTRY_TOKEN"), HTTP: &http.Client{Timeout: 60 * time.Second}}, nil
+	if c.Token == "" && c.directory() == "" {
+		credentials, err := OpenCredentials()
+		if err != nil {
+			return nil, err
+		}
+		c.Token = credentials.Token(c.Base)
+	}
+	return c, nil
 }
 
 // directory is the path of a `file://` registry, or "".
@@ -175,7 +183,7 @@ func (c *Client) Publish(name, version string, archive []byte, deps []Requiremen
 		return publishToDirectory(filepath.Join(dir, name), name, version, archive, deps)
 	}
 	if c.Token == "" {
-		return errors.New("publishing needs a token: set LYNX_REGISTRY_TOKEN")
+		return ErrSignedOut
 	}
 	address, err := url.JoinPath(c.Base, name, version+".tar.gz")
 	if err != nil {
@@ -198,8 +206,13 @@ func (c *Client) Publish(name, version string, archive []byte, deps []Requiremen
 		return nil
 	case http.StatusConflict:
 		return ErrExists
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return fmt.Errorf("the registry refused the token: %s", strings.TrimSpace(string(body)))
+	case http.StatusUnauthorized:
+		if os.Getenv("LYNX_REGISTRY_TOKEN") != "" {
+			return errors.New("the registry refused the token in LYNX_REGISTRY_TOKEN; make a new one on its website")
+		}
+		return errors.New("the registry refused the token of your sign-in: run `den login`")
+	case http.StatusForbidden:
+		return fmt.Errorf("the registry refused: %s", strings.TrimSpace(string(body)))
 	}
 	return fmt.Errorf("the registry answered %s: %s", response.Status, strings.TrimSpace(string(body)))
 }

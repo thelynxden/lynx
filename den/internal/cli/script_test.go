@@ -65,7 +65,11 @@ func TestScripts(t *testing.T) {
 				}
 			}
 			if compiler != "" {
-				env.Setenv("PATH", filepath.Dir(compiler)+string(os.PathListSeparator)+env.Getenv("PATH"))
+				// After the first directory, which holds the `den` under test: an older one may
+				// lie next to the compiler.
+				separator := string(os.PathListSeparator)
+				own, rest, _ := strings.Cut(env.Getenv("PATH"), separator)
+				env.Setenv("PATH", strings.Join([]string{own, filepath.Dir(compiler), rest}, separator))
 			}
 			env.Setenv("LYNX_HOME", filepath.Join(env.WorkDir, ".lynx-home"))
 			env.Setenv("EXAMPLES", examples)

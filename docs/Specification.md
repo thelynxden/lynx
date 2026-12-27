@@ -1478,6 +1478,7 @@ Configuration keys use PascalCase; an unknown key is an error that names its lin
 |---|---|---|
 | `Project.Name`, `Project.Version` | The package's name and semantic version (without `v`). Required. A dependency's name matches `^[a-z][a-z0-9_-]*$` | — |
 | `Project.Description` | Free text | empty |
+| `Project.License`, `Project.Repository`, `Project.Keywords` | Shown by the registry: a license such as `MIT`, an `https://` address, and up to 5 topics of 2 to 24 lowercase letters, digits and `-` | empty |
 | `Compiler.Target` | `Native`, the only target so far | `Native` |
 | `Compiler.Optimization` | `Debug` checks integer overflow (§4.1); `Release` optimizes and wraps | `Debug` |
 | `Compiler.Output` | Directory of the built executable, relative to the project | `build/` |

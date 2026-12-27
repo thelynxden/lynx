@@ -1,0 +1,33 @@
+# Signing in, seen from outside: login_test.go covers the conversation with a registry.
+env BROWSER=none
+
+env LYNX_REGISTRY=file://$WORK/registry
+! exec den login
+stderr 'a directory registry needs no sign-in'
+
+env LYNX_REGISTRY=http://registry.example/lynx
+! exec den login
+stderr 'needs an https:// registry'
+
+# Without a sign-in, nothing is sent
+env LYNX_REGISTRY=https://registry.invalid/lynx
+! exec den whoami
+stderr 'you are not signed in: run `den login`'
+! exec den logout
+stderr 'you are not signed in'
+cd tool
+! exec den publish
+stderr 'you are not signed in: run `den login`'
+
+-- registry/README --
+-- tool/lynx.yaml --
+Project:
+  Name: tool
+  Version: 1.0.0
+  License: MIT
+  Repository: https://example.com/tool
+  Keywords: [text, tools]
+Output:
+  Type: Library
+-- tool/src/main.lynx --
+export integer one() { return 1; }
