@@ -65,6 +65,17 @@ Assert-True ($lynxc -eq (Join-Path $bin 'lynxc.exe')) "lynxc on Path is $lynxc"
 Assert-True ((& lynxc --version) -eq "lynxc $Version") 'lynxc --version'
 Assert-True ((& lynx-lsp --version) -eq "lynx-lsp $Version") 'lynx-lsp --version'
 Assert-True ((& den --version) -eq "den version $Version") 'den --version'
+Assert-True ((& lynxup --version) -eq "lynxup version $Version") 'lynxup --version'
+if ($env:LYNXUP_RELEASES) {
+    # Installs this version again, from serve.sh, while lynxup itself runs from there.
+    & lynxup show
+    & lynxup update $Version --force
+    Assert-True ($LASTEXITCODE -eq 0) 'lynxup update failed'
+    Assert-True ((& lynxc --version) -eq "lynxc $Version") 'lynxc --version after lynxup update'
+    Assert-True (Test-Path $key) 'lynxup update lost the Apps & features entry'
+    $again = @([Environment]::GetEnvironmentVariable('Path', $scope) -split ';' | Where-Object { $_ -eq $bin })
+    Assert-True ($again.Count -eq 1) "after lynxup update, $bin is on the $scope Path $($again.Count) times"
+}
 $work = Join-Path ([IO.Path]::GetTempPath()) ("lynx-smoke-" + [guid]::NewGuid())
 New-Item -ItemType Directory $work | Out-Null
 Push-Location $work

@@ -36,6 +36,10 @@ contents:
     dst: /usr/lib/lynx/bin/lynx-lsp
     file_info:
       mode: 0755
+  - src: ${STAGE}/bin/lynxup
+    dst: /usr/lib/lynx/bin/lynxup
+    file_info:
+      mode: 0755
   - src: ${STAGE}/lib/stdlib/
     dst: /usr/lib/lynx/lib/stdlib/
     type: tree
@@ -50,6 +54,9 @@ contents:
     type: symlink
   - src: /usr/lib/lynx/bin/lynx-lsp
     dst: /usr/bin/lynx-lsp
+    type: symlink
+  - src: /usr/lib/lynx/bin/lynxup
+    dst: /usr/bin/lynxup
     type: symlink
 
 # Programs that Lynx builds are compiled and linked by the system's C compiler.

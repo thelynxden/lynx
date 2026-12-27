@@ -132,6 +132,9 @@ jobs:
         run: |
           $setup = Get-ChildItem dist -Recurse -Filter "lynx-*-windows-${{ matrix.arch }}-setup.exe" | Select-Object -First 1
           $version = ($setup.Name -split '-')[1]
+          bash installers/smoke/serve.sh $version dist
+          if ($LASTEXITCODE -ne 0) { throw 'the release server did not start' }
+          $env:LYNXUP_RELEASES = 'http://127.0.0.1:8766'
           ./installers/smoke/windows.ps1 -Setup $setup.FullName -Mode ${{ matrix.mode }} -Version $version
 
   smoke-macos:
@@ -159,7 +162,8 @@ jobs:
           sudo installer -pkg "$pkg" -target /
           test -f /etc/paths.d/lynx
           # A new login shell, whose PATH comes from /etc/paths.d.
-          env -i HOME="$HOME" USER="$USER" /bin/bash -lc "sh '$PWD/installers/smoke/check.sh' $version"
+          bash installers/smoke/serve.sh "$version" dist
+          env -i HOME="$HOME" USER="$USER" LYNXUP_RELEASES=http://127.0.0.1:8766 /bin/bash -lc "sh '$PWD/installers/smoke/check.sh' $version"
           sudo /usr/local/lynx/uninstall.sh
           test ! -e /usr/local/lynx
           test ! -e /etc/paths.d/lynx
@@ -191,8 +195,10 @@ jobs:
         run: |
           version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           check="sh /w/installers/smoke/check.sh $version"
-          gone='test ! -e /usr/lib/lynx && test ! -e /usr/bin/lynxc && test ! -e /usr/bin/den && test ! -e /usr/bin/lynx-lsp'
-          in_container() { docker run --rm -v "$PWD:/w" -w /w "${{ matrix.image }}" sh -c "$1"; }
+          gone='test ! -e /usr/lib/lynx && test ! -e /usr/bin/lynxc && test ! -e /usr/bin/den && test ! -e /usr/bin/lynx-lsp && test ! -e /usr/bin/lynxup'
+          bash installers/smoke/serve.sh "$version" dist
+          export LYNXUP_RELEASES=http://127.0.0.1:8766
+          in_container() { docker run --rm --network host -e LYNXUP_RELEASES -v "$PWD:/w" -w /w "${{ matrix.image }}" sh -c "$1"; }
           case "${{ matrix.kind }}" in
           deb)
             sudo apt-get update -q

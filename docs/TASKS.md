@@ -339,6 +339,7 @@ A first installer can be produced as soon as Phase 5 and T17.1 to T17.7 work.
 - [x] **T21.7** Release workflow on a version tag: build every target, build installers on their own OS, generate `SHA256SUMS`, publish a GitHub Release. *Test:* a dry-run tag on a fork produces all artifacts. *Done:* `release.yml` with `publish=false` is the dry run (on Namespace runners, GitHub ones as fallback); LLVM comes prebuilt from the `llvm-23.1.7` prerelease (`llvm.yml`). Publishing itself runs only on a real `v*` tag.
 - [x] **T21.8** Installer smoke tests on clean CI machines: silent install (`/S` on Windows), open a new shell, run `lynxc --version`, `den new hello`, `den run`, then uninstall and check that files and the `Path` entry are gone. *Test:* this is the test, for every installer.
 - [x] **T21.9** Package-manager listings: winget manifest, Homebrew tap, optionally a scoop bucket. *Test:* install through each one in CI. *Done:* winget, Homebrew, and Scoop each install, run, and uninstall from a local server in CI (winget with SmartScreen and the download warning turned off, since the setup is unsigned). Submitting to winget and pushing the tap and bucket need `WINGET_TOKEN` and `PACKAGES_TOKEN`.
+- [ ] **T21.10** `lynxup`, which updates an installed toolchain the way it was installed (Architecture §10). *Test:* unit tests for each kind of installation, a changed download, and a failed update; the smoke tests of every installer run `lynxup update --force` against a local server.
 
 ## Phase 22 — Developer experience
 

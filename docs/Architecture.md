@@ -447,6 +447,7 @@ lynx-<version>-<target>/
 │   ├── lynxc(.exe)
 │   ├── den(.exe)
 │   ├── lynx-lsp(.exe)  # the language server, for editors
+│   ├── lynxup(.exe)    # updates the toolchain it is part of
 │   └── *.dll           # Windows: the Visual C++ runtime that lynxc needs
 ├── lib/
 │   └── stdlib/         # standard-library sources
@@ -455,7 +456,7 @@ lynx-<version>-<target>/
 └── install.sh          # Linux and macOS archives: installs to a prefix
 ```
 
-`cargo xtask dist` builds and stages this directory for the machine it runs on, checks that every file is there and that `lynxc`, `den`, and `lynx-lsp` report the workspace's version with `--version`, and archives it. The runtime and the garbage collector are embedded in `lynxc` as source and compiled into a per-user cache on first use (§5), so there is no `lib/runtime`.
+`cargo xtask dist` builds and stages this directory for the machine it runs on, checks that every file is there and that `lynxc`, `den`, `lynx-lsp`, and `lynxup` report the workspace's version with `--version`, and archives it. The runtime and the garbage collector are embedded in `lynxc` as source and compiled into a per-user cache on first use (§5), so there is no `lib/runtime`.
 
 | Platform | Installer | Built with | Installs to | Puts tools on PATH by |
 |---|---|---|---|---|
@@ -470,6 +471,7 @@ lynx-<version>-<target>/
 - Windows binaries and installers are signed with Authenticode. macOS packages are signed and notarized. Both happen when the signing secrets are configured; `LYNX_SIGN_COMMAND` is the hook for `cargo xtask dist` and the Windows installer. Until then, Windows SmartScreen warns about the setup ("Windows protected your PC") when it comes from a download, `winget install` included, and the user must choose "Run anyway".
 - Linux binaries are built on Ubuntu 22.04, so the packages need glibc 2.35 or newer. There is no Alpine `.apk` yet: Alpine needs a musl build of `lynxc` (its `gcompat` lacks glibc symbols that LLVM uses, such as `mallinfo2`).
 - Package managers: `installers/packages/manifests.sh` writes a Homebrew formula, a Scoop manifest, and winget manifests for a release. The release workflow pushes the first two to a tap and a bucket, and submits the winget manifests, when their tokens are configured.
+- `lynxup` (`den/cmd/lynxup`, `den/internal/lynxup`) updates the toolchain it is part of: `lynxup update [version]`, `lynxup check`, and `lynxup show`. It finds out how that toolchain was installed and installs the release's file of the same kind: the setup program silently, the `.pkg`, the `.deb`, `.rpm` or Arch package, the archive with `install.sh`, or an unpacked archive in place. It runs only a file whose hash is in the release's `SHA256SUMS`, over HTTPS. That guards against broken downloads, not against a release that was itself replaced, which takes signatures (T21.6). Homebrew and Scoop update what they installed, so `lynxup` names their command instead. Windows cannot delete a running program, so the old files are renamed (`*.lynxup-old`) and deleted by the next update; when an installation fails, they go back. `LYNXUP_RELEASES` names another address with the layout of a GitHub releases page.
 
 ## 11. Open architecture decisions
 

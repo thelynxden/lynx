@@ -18,6 +18,7 @@ pub fn expected_files(windows: bool) -> Vec<String> {
         format!("bin/lynxc{exe}"),
         format!("bin/den{exe}"),
         format!("bin/lynx-lsp{exe}"),
+        format!("bin/lynxup{exe}"),
     ];
     for module in stdlib_modules() {
         files.push(format!("lib/stdlib/{module}"));
@@ -104,21 +105,23 @@ pub fn dist(args: &[String]) -> Result<(), String> {
             &stage.join("bin").join(format!("{tool}{exe}")),
         )?;
     }
-    // Den is built without cgo, so it runs on any system of its OS and architecture.
-    run(Command::new("go")
-        .args([
-            "build",
-            "-trimpath",
-            // The release container's checkout belongs to another user, so git refuses it.
-            "-buildvcs=false",
-            "-ldflags",
-            &format!("-s -w -X main.version={VERSION}"),
-            "-o",
-        ])
-        .arg(stage.join("bin").join(format!("den{exe}")))
-        .arg("./cmd/den")
-        .env("CGO_ENABLED", "0")
-        .current_dir(root.join("den")))?;
+    // Built without cgo, so they run on any system of their OS and architecture.
+    for tool in ["den", "lynxup"] {
+        run(Command::new("go")
+            .args([
+                "build",
+                "-trimpath",
+                // The release container's checkout belongs to another user, so git refuses it.
+                "-buildvcs=false",
+                "-ldflags",
+                &format!("-s -w -X main.version={VERSION}"),
+                "-o",
+            ])
+            .arg(stage.join("bin").join(format!("{tool}{exe}")))
+            .arg(format!("./cmd/{tool}"))
+            .env("CGO_ENABLED", "0")
+            .current_dir(root.join("den")))?;
+    }
     for module in stdlib_modules() {
         copy(
             &root.join("stdlib").join(&module),
@@ -138,7 +141,7 @@ pub fn dist(args: &[String]) -> Result<(), String> {
         )?;
     }
 
-    for tool in ["lynxc", "den", "lynx-lsp"] {
+    for tool in ["lynxc", "den", "lynx-lsp", "lynxup"] {
         sign(&stage.join("bin").join(format!("{tool}{exe}")))?;
     }
 
@@ -218,6 +221,7 @@ pub fn check(stage: &Path, windows: bool) -> Result<(), String> {
         ("lynxc", format!("lynxc {VERSION}")),
         ("den", format!("den version {VERSION}")),
         ("lynx-lsp", format!("lynx-lsp {VERSION}")),
+        ("lynxup", format!("lynxup version {VERSION}")),
     ] {
         let path = stage.join("bin").join(format!("{tool}{exe}"));
         let output = Command::new(&path)
