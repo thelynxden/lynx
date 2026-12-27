@@ -110,6 +110,11 @@ typedef struct gc_chunk {
 #define GC_CHUNK_HEAD ((sizeof(gc_chunk) + 15) & ~(size_t)15)
 _Static_assert(GC_CHUNK_HEAD + 2 * GC_SMALL_MAX <= GC_GRANULE, "two of the largest cells fit");
 
+#if defined(_MSC_VER) && !defined(__clang__)
+/* On ARM64, CONTEXT is aligned to 16 bytes, so the struct is padded: that is fine. */
+#pragma warning(push)
+#pragma warning(disable : 4324)
+#endif
 typedef struct gc_thread {
     gc_chunk *current[GC_CLASSES];
     /* The stack's highest address that holds Lynx values, and its lowest while stopped. */
@@ -127,6 +132,9 @@ typedef struct gc_thread {
 #endif
     struct gc_thread *next;
 } gc_thread;
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma warning(pop)
+#endif
 
 typedef struct gc_vec {
     void **items;
