@@ -1,4 +1,4 @@
-# Lynx Language Support
+# Lynxlang Den Tools
 
 Support for [Lynx](https://lynxlang.dev), the null-safe language that compiles to native code. This is the extension from the Lynx project, [thelynxden/lynx](https://github.com/thelynxden/lynx).
 

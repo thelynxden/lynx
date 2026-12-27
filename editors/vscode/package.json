@@ -1,6 +1,6 @@
 {
   "name": "lynxlang",
-  "displayName": "Lynx Language Support",
+  "displayName": "Lynxlang Den Tools",
   "description": "Errors, completion, formatting, running and debugging for the Lynx programming language (lynxlang.dev)",
   "version": "0.1.0",
   "publisher": "thelynxden",
