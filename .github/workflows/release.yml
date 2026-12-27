@@ -250,7 +250,9 @@ jobs:
         if: matrix.manager == 'scoop'
         shell: pwsh
         run: |
-          iex "& {$(irm get.scoop.sh)} -RunAsAdmin"
+          # Scoop's site is sometimes too busy, which says nothing about this release.
+          $installer = Invoke-RestMethod https://get.scoop.sh -MaximumRetryCount 6 -RetryIntervalSec 20
+          iex "& {$installer} -RunAsAdmin"
           $env:Path = "$HOME\scoop\shims;$env:Path"
           scoop install "$PWD/manifests/scoop/lynx.json"
           if ($LASTEXITCODE -ne 0) { throw 'scoop install failed' }
