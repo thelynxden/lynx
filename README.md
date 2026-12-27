@@ -2,6 +2,11 @@
 
 # Lynx
 
+[![CI](https://img.shields.io/github/actions/workflow/status/thelynxden/lynx/ci.yml?branch=main&label=CI&labelColor=06070b)](https://github.com/thelynxden/lynx/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Flynxlang.dev&label=lynxlang.dev&up_color=0a9bf5&labelColor=06070b)](https://lynxlang.dev)
+[![Docs](https://img.shields.io/website?url=https%3A%2F%2Fdocs.lynxlang.dev&label=docs&up_color=0a9bf5&labelColor=06070b)](https://docs.lynxlang.dev)
+[![License: MIT or Apache 2.0](https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-0a9bf5?labelColor=06070b)](#license)
+
 The performant, memory-safe and flexible programming language.
 
 Lynx is a statically typed language that compiles to native code. It reads like Java, is shaped like C#, and imports like JavaScript: garbage-collected classes for productivity, value structs for performance, and null safety by default.
@@ -47,7 +52,7 @@ void main()
 
 ## Status
 
-**Early development.** Lynx compiles programs that use functions, primitive types, strings, and control flow to native executables. Classes, arrays, null safety, and the rest of the language arrive in later phases.
+**Early development.** Most of the language in the [specification](docs/Specification.md) works today, from classes and generics to async, with its standard library, Den, and editor support. There is no installer release yet, so you [build it from source](#building-from-source), and details can still change.
 
 The language design is written down, and the compiler is being built one tested phase at a time:
 
