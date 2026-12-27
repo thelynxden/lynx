@@ -52,7 +52,7 @@ void main()
 
 ## Status
 
-**Early development.** Most of the language in the [specification](docs/Specification.md) works today, from classes and generics to async, with its standard library, Den, and editor support. There is no installer release yet, so you [build it from source](#building-from-source), and details can still change.
+**Early development.** Most of the language in the [specification](docs/Specification.md) works today, from classes and generics to async, with its standard library, Den, and editor support. [Download the newest release](https://lynxlang.dev/download) for Windows, macOS, or Linux, or [build it from source](#building-from-source). Details can still change.
 
 The language design is written down, and the compiler is being built one tested phase at a time:
 
