@@ -144,3 +144,13 @@ Lynx is licensed under either of
 at your option.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in Lynx by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+
+## Code signing policy
+
+<p align="center"><a href="https://lynxlang.dev/download#code-signing"><img src="assets/code-signing.png" alt="Code signing for Lynx and Den: in progress, through SignPath.io with a certificate by SignPath Foundation. Releases are not signed yet." width="100%"></a></p>
+
+Lynx is preparing to apply for free code signing provided by [SignPath.io](https://about.signpath.io), with a certificate by [SignPath Foundation](https://signpath.org). It will cover the Windows programs and installers of the whole project, Lynx and Den. Releases are not signed yet.
+
+- Committers and reviewers: [members of The Lynx Den](https://github.com/orgs/thelynxden/people)
+- Approvers: [owners of The Lynx Den](https://github.com/orgs/thelynxden/people?query=role%3Aowner)
+- Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
