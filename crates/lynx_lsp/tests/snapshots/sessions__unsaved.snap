@@ -1,0 +1,182 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/main.lynx",
+    "version": 1
+  }
+}
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/one.lynx",
+    "version": 1
+  }
+}
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/main.lynx",
+    "version": 1
+  }
+}
+--> textDocument/didChange
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0103",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0103"
+        },
+        "message": "expected `string`, found `integer`: this does not match the function's return type",
+        "range": {
+          "end": {
+            "character": 12,
+            "line": 2
+          },
+          "start": {
+            "character": 11,
+            "line": 2
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/src/one.lynx",
+    "version": 2
+  }
+}
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0103",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0103"
+        },
+        "message": "expected `integer`, found `string`: this does not match the function's return type",
+        "range": {
+          "end": {
+            "character": 20,
+            "line": 4
+          },
+          "start": {
+            "character": 11,
+            "line": 4
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/src/main.lynx",
+    "version": 1
+  }
+}
+--> textDocument/didChange
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/one.lynx",
+    "version": 3
+  }
+}
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0103",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0103"
+        },
+        "message": "expected `integer`, found `string`: this does not match the function's return type",
+        "range": {
+          "end": {
+            "character": 20,
+            "line": 4
+          },
+          "start": {
+            "character": 11,
+            "line": 4
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/src/main.lynx",
+    "version": 1
+  }
+}
+--> textDocument/didChange
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/one.lynx",
+    "version": 4
+  }
+}
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0103",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0103"
+        },
+        "message": "expected `integer`, found `string`: this does not match the function's return type",
+        "range": {
+          "end": {
+            "character": 20,
+            "line": 4
+          },
+          "start": {
+            "character": 11,
+            "line": 4
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/src/main.lynx",
+    "version": 1
+  }
+}
+--> textDocument/didClose
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/one.lynx"
+  }
+}
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/main.lynx",
+    "version": 1
+  }
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

@@ -1,0 +1,8 @@
+import { Test, assertTrue } from "lynx:testing";
+import { greet } from "./greeting.lynx";
+
+@Test
+void greetsByName()
+{
+    assertTrue(greet("Ada").contains("Ada"));
+}

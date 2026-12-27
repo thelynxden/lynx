@@ -3,7 +3,8 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: capabilities
 ---
 {
-  "textDocumentSync": 1,
+  "textDocumentSync": 2,
+  "selectionRangeProvider": true,
   "hoverProvider": true,
   "completionProvider": {
     "triggerCharacters": [
@@ -11,7 +12,8 @@ expression: capabilities
       "{",
       "\"",
       ":",
-      "/"
+      "/",
+      "@"
     ]
   },
   "signatureHelpProvider": {
@@ -25,16 +27,32 @@ expression: capabilities
   },
   "definitionProvider": true,
   "typeDefinitionProvider": true,
+  "implementationProvider": true,
   "referencesProvider": true,
   "documentHighlightProvider": true,
   "documentSymbolProvider": true,
   "workspaceSymbolProvider": true,
-  "codeActionProvider": true,
+  "codeActionProvider": {
+    "codeActionKinds": [
+      "quickfix",
+      "refactor",
+      "source.organizeImports"
+    ]
+  },
+  "codeLensProvider": {
+    "resolveProvider": false
+  },
   "documentFormattingProvider": true,
+  "documentRangeFormattingProvider": true,
   "renameProvider": {
     "prepareProvider": true
   },
+  "documentLinkProvider": {
+    "resolveProvider": false
+  },
   "foldingRangeProvider": true,
+  "declarationProvider": true,
+  "callHierarchyProvider": true,
   "semanticTokensProvider": {
     "legend": {
       "tokenTypes": [

@@ -1,6 +1,7 @@
 test/**
-node_modules/vscode-oniguruma/**
-node_modules/vscode-textmate/**
-.gitignore
 sample/**
+node_modules/**
 .vscode-test/**
+.gitignore
+*.js
+dist/*.map

@@ -16,6 +16,21 @@ cp ../fixed.lynx src/main.lynx
 exec den test
 stdout '3 tests, 3 passed, 0 failed'
 
+# One test, by its name or a part of it.
+exec den test Suite.checksSuite
+stdout 'Running 1 test of tested'
+stdout 'PASS Suite.checksSuite'
+! stdout addsNumbers
+exec den test adds
+stdout 'Running 1 test of tested'
+stdout '1 tests, 1 passed'
+exec den test --list
+stdout '"name": "Suite.checksSuite"'
+stdout 'more.lynx'
+! stdout Running
+! exec den test nothing
+stderr 'no test is called `nothing`'
+
 # Modules named *_test.lynx count although nothing imports them, in libraries too. Other
 # projects inside the directory do not.
 cd ..

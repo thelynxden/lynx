@@ -3,14 +3,35 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/documentSymbol (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
-    "diagnostics": [],
-    "uri": "${ROOT}/main.lynx"
+    "diagnostics": [
+      {
+        "code": "unused-import",
+        "message": "`List` is imported but not used",
+        "range": {
+          "end": {
+            "character": 40,
+            "line": 1
+          },
+          "start": {
+            "character": 0,
+            "line": 1
+          }
+        },
+        "severity": 4,
+        "source": "lynx",
+        "tags": [
+          1
+        ]
+      }
+    ],
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/documentSymbol (1)
 <-- {
   "id": 1,
   "result": [

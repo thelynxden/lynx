@@ -222,8 +222,9 @@ func (b *Builder) Doc(private bool) (string, error) {
 	return index, nil
 }
 
-// BuildTests compiles a program that runs the project's `@Test` functions.
-func (b *Builder) BuildTests() (string, error) {
+// BuildTests compiles a program that runs the project's `@Test` functions: all of them, or
+// those SelectTests picks for `filter`.
+func (b *Builder) BuildTests(filter string) (string, error) {
 	packages, err := b.prepare()
 	if err != nil {
 		return "", err
@@ -240,7 +241,11 @@ func (b *Builder) BuildTests() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := b.lynxc("build", "--plan", planPath, "--test", "--message-format", "json"); err != nil {
+	args := []string{"build", "--plan", planPath, "--test", "--message-format", "json"}
+	if filter != "" {
+		args = append(args, "--test-filter="+filter)
+	}
+	if err := b.lynxc(args...); err != nil {
 		return "", err
 	}
 	return output, nil
@@ -252,6 +257,32 @@ type Test struct {
 	Owner *string `json:"owner"`
 	File  string  `json:"file"`
 	Line  int     `json:"line"`
+}
+
+// FullName is `Class.method` for a method.
+func (t Test) FullName() string {
+	if t.Owner != nil {
+		return *t.Owner + "." + t.Name
+	}
+	return t.Name
+}
+
+// SelectTests keeps the tests called `filter` (`Class.method` for methods), or, when there
+// is none, those whose name contains it, as `lynxc build --test-filter` does.
+func SelectTests(tests []Test, filter string) []Test {
+	var exact, partial []Test
+	for _, t := range tests {
+		if t.FullName() == filter {
+			exact = append(exact, t)
+		}
+		if strings.Contains(t.FullName(), filter) {
+			partial = append(partial, t)
+		}
+	}
+	if len(exact) > 0 {
+		return exact
+	}
+	return partial
 }
 
 // ListTests asks lynxc for the project's tests.

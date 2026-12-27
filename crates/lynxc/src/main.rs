@@ -133,6 +133,10 @@ enum Command {
         /// Build a program that runs the `@Test` functions and methods instead of `main`
         #[arg(long)]
         test: bool,
+        /// With `--test`: run only the tests whose name (`Class.method` for methods) is this,
+        /// or contains it when none has exactly this name
+        #[arg(long, value_name = "NAME", requires = "test")]
+        test_filter: Option<String>,
         /// The file is a build file (`lynx.build.lynx`): build the program Den runs it as,
         /// which prints its configuration as JSON or runs one of its tasks
         #[arg(long, conflicts_with_all = ["plan", "test"])]
@@ -219,6 +223,14 @@ enum Command {
         /// Document the standard library instead (default output: `build/stdlib-doc`)
         #[arg(long)]
         stdlib: bool,
+    },
+    /// Print a module's Referenceable Lynx (.r.lynx): what it offers, without its code
+    Reference {
+        /// The `.lynx` file, or a standard library module such as `lynx:collections`
+        module: PathBuf,
+        /// Write it to this file instead
+        #[arg(short, long)]
+        output: Option<PathBuf>,
     },
     /// Format Lynx files in the house style, keeping their comments
     Fmt {
@@ -370,6 +382,7 @@ fn run(command: Command) -> ExitCode {
             emit_generated,
             dump_ir,
             test,
+            test_filter,
             build_script,
             dep_file,
             message_format,
@@ -403,7 +416,15 @@ fn run(command: Command) -> ExitCode {
                 triple: target,
             };
             if test {
-                return build_tests(&entry, &packages, &output, mode, &target, message_format);
+                return build_tests(
+                    &entry,
+                    &packages,
+                    &output,
+                    mode,
+                    &target,
+                    message_format,
+                    test_filter.as_deref(),
+                );
             }
             if build_script {
                 let compiled = lynx_driver::build_script_front_end(&entry, mode);
@@ -523,6 +544,7 @@ fn run(command: Command) -> ExitCode {
                 ExitCode::from(1)
             }
         },
+        Command::Reference { module, output } => reference(&module, output),
         Command::Fmt { paths, check } => fmt(paths, check),
         Command::Doc {
             stdlib: true,
@@ -741,6 +763,48 @@ fn doc_stdlib(output: Option<PathBuf>, private: bool, title: Option<String>) -> 
 }
 
 /// `lynxc fmt`: formats files in place, or lists the unformatted ones with `--check`.
+fn reference(module: &Path, output: Option<PathBuf>) -> ExitCode {
+    let given = module.to_string_lossy();
+    let (path, name) = match given.strip_prefix("lynx:") {
+        Some(library) => (
+            lynx_driver::stdlib_dir().join(format!("{library}.lynx")),
+            given.to_string(),
+        ),
+        None => (
+            module.to_path_buf(),
+            module
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+        ),
+    };
+    let (sources, file) = match load(&path, MessageFormat::Human) {
+        Ok(loaded) => loaded,
+        Err(code) => return code,
+    };
+    let text = sources.file(file).text();
+    let parsed = lynx_syntax::parse(file, text);
+    if parsed.has_errors() {
+        report(&parsed.diagnostics, &sources, MessageFormat::Human);
+        return ExitCode::from(1);
+    }
+    let reference = lynx_syntax::reference(&parsed.module, file, text, &name);
+    match output {
+        None => {
+            print!("{}", reference.text);
+            ExitCode::SUCCESS
+        }
+        Some(output) => match std::fs::write(&output, reference.text) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                error!("cannot write {}: {error}", output.display());
+                ExitCode::from(1)
+            }
+        },
+    }
+}
+
 fn fmt(paths: Vec<PathBuf>, check: bool) -> ExitCode {
     if paths.len() == 1 && paths[0] == Path::new("-") {
         return fmt_stdin();
@@ -847,7 +911,7 @@ fn lynx_files(dir: &Path, out: &mut Vec<PathBuf>) {
             if !name.starts_with('.') && name != "target" && name != "build" {
                 lynx_files(&path, out);
             }
-        } else if name.ends_with(".lynx") {
+        } else if name.ends_with(".lynx") && !name.ends_with(lynx_syntax::REFERENCE_SUFFIX) {
             out.push(path);
         }
     }
@@ -1044,10 +1108,14 @@ fn build_tests(
     mode: Mode,
     target: &Target,
     format: MessageFormat,
+    filter: Option<&str>,
 ) -> ExitCode {
-    let Some(tests) = find_tests(entry, packages) else {
+    let Some(mut tests) = find_tests(entry, packages) else {
         return ExitCode::from(1);
     };
+    if let Some(filter) = filter {
+        lynx_driver::filter_tests(&mut tests, filter);
+    }
     let compiled = lynx_driver::test_front_end(entry, &tests, mode, packages);
     build_compiled(compiled, output, mode, target, format)
 }

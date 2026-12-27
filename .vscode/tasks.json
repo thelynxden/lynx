@@ -24,7 +24,7 @@
     {
       "label": "lynx: install extension dependencies",
       "type": "shell",
-      "command": "npm install --no-audit --no-fund",
+      "command": "npm install --no-audit --no-fund && npm run build",
       "options": { "cwd": "${workspaceFolder}/editors/vscode" },
       "problemMatcher": []
     },

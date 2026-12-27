@@ -3,13 +3,15 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/completion (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
         "message": "expected an identifier, found keyword `integer`: expected an identifier",
         "range": {
           "end": {
@@ -25,9 +27,11 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/completion (1)
 <-- {
   "id": 1,
   "result": [
@@ -64,13 +68,15 @@ expression: recording
   ]
 }
 --> textDocument/didChange
---> textDocument/completion (2)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
         "message": "expected `;`, found `}`: add `;` here",
         "range": {
           "end": {
@@ -86,9 +92,11 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 2
   }
 }
+--> textDocument/completion (2)
 <-- {
   "id": 2,
   "result": [
@@ -107,13 +115,15 @@ expression: recording
   ]
 }
 --> textDocument/didChange
---> textDocument/completion (3)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
         "message": "expected an identifier, found `}`: expected an identifier",
         "range": {
           "end": {
@@ -129,9 +139,11 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 3
   }
 }
+--> textDocument/completion (3)
 <-- {
   "id": 3,
   "result": [
@@ -148,13 +160,15 @@ expression: recording
   ]
 }
 --> textDocument/didChange
---> textDocument/completion (4)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
         "message": "expected an expression, found `}`: expected an expression",
         "range": {
           "end": {
@@ -170,9 +184,11 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 4
   }
 }
+--> textDocument/completion (4)
 <-- {
   "id": 4,
   "result": [

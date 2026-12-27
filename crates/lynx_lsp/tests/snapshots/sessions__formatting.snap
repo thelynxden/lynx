@@ -3,23 +3,24 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/formatting (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/formatting (1)
 <-- {
   "id": 1,
   "result": [
     {
-      "newText": "void main()\n{ // entry\n    integer x = 1;\n    if (x > 0)\n    {\n        println(x);\n    }\n}\n",
+      "newText": "void main()\n{ // entry\n    integer x = 1;\n    if (x > 0)\n    {\n        println(x);\n    }\n",
       "range": {
         "end": {
           "character": 0,
-          "line": 4
+          "line": 3
         },
         "start": {
           "character": 0,
@@ -30,13 +31,15 @@ expression: recording
   ]
 }
 --> textDocument/didChange
---> textDocument/formatting (2)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
         "message": "expected `}`, found end of file: expected `}`",
         "range": {
           "end": {
@@ -70,9 +73,11 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 2
   }
 }
+--> textDocument/formatting (2)
 <-- {
   "id": 2,
   "result": null

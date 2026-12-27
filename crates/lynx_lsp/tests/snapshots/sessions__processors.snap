@@ -3,14 +3,15 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/hover (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/hover (1)
 <-- {
   "id": 1,
   "result": {
@@ -63,6 +64,19 @@ expression: recording
         }
       },
       "uri": "${ROOT}/main.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 34,
+          "line": 10
+        },
+        "start": {
+          "character": 29,
+          "line": 10
+        }
+      },
+      "uri": "${ROOT}/main.lynx"
     }
   ]
 }
@@ -84,19 +98,47 @@ expression: recording
               "line": 3
             }
           }
+        },
+        {
+          "newText": "Place",
+          "range": {
+            "end": {
+              "character": 34,
+              "line": 10
+            },
+            "start": {
+              "character": 29,
+              "line": 10
+            }
+          }
+        },
+        {
+          "newText": "Place",
+          "range": {
+            "end": {
+              "character": 12,
+              "line": 3
+            },
+            "start": {
+              "character": 7,
+              "line": 3
+            }
+          }
         }
       ]
     }
   }
 }
 --> textDocument/didOpen
---> shutdown (999)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0103",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0103"
+        },
         "message": "expected `string`, found `integer`: this does not match the function's return type\nnote: `lynxc expand` prints the generated code",
         "range": {
           "end": {
@@ -130,9 +172,11 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/broken/main.lynx"
+    "uri": "${ROOT}/broken/main.lynx",
+    "version": 1
   }
 }
+--> shutdown (999)
 <-- {
   "id": 999,
   "result": null

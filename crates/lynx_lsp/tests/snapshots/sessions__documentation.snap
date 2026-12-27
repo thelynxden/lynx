@@ -3,13 +3,15 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/hover (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
         "message": "expected an identifier, found `}`: expected an identifier",
         "range": {
           "end": {
@@ -25,9 +27,11 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/hover (1)
 <-- {
   "id": 1,
   "result": {

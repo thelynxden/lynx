@@ -3,14 +3,15 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/semanticTokens/full (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/semanticTokens/full (1)
 <-- {
   "id": 1,
   "result": {
@@ -146,6 +147,15 @@ expression: recording
       "position": {
         "character": 13,
         "line": 18
+      }
+    },
+    {
+      "kind": 2,
+      "label": "value:",
+      "paddingRight": true,
+      "position": {
+        "character": 31,
+        "line": 17
       }
     }
   ]

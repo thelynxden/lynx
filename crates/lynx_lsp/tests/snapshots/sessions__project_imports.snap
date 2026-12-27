@@ -1,0 +1,134 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
+        "message": "expected `;`, found identifier `max`: add `;` here",
+        "range": {
+          "end": {
+            "character": 10,
+            "line": 3
+          },
+          "start": {
+            "character": 10,
+            "line": 3
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/src/main.lynx",
+    "version": 1
+  }
+}
+--> textDocument/completion (1)
+<-- {
+  "id": 1,
+  "result": [
+    {
+      "detail": "integer measure2(integer, boolean)",
+      "kind": 3,
+      "label": "measure2"
+    },
+    {
+      "additionalTextEdits": [
+        {
+          "newText": "import { measure } from \"./deep/tools.lynx\";\n\n",
+          "range": {
+            "end": {
+              "character": 0,
+              "line": 0
+            },
+            "start": {
+              "character": 0,
+              "line": 0
+            }
+          }
+        }
+      ],
+      "detail": "integer measure() (import from ./deep/tools.lynx)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Measures."
+      },
+      "kind": 3,
+      "label": "measure",
+      "sortText": "~measure"
+    }
+  ]
+}
+--> textDocument/completion (2)
+<-- {
+  "id": 2,
+  "result": [
+    {
+      "additionalTextEdits": [
+        {
+          "newText": "import { Greeter } from \"greet\";\n\n",
+          "range": {
+            "end": {
+              "character": 0,
+              "line": 0
+            },
+            "start": {
+              "character": 0,
+              "line": 0
+            }
+          }
+        }
+      ],
+      "detail": "class Greeter (import from greet)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Holds a greeting."
+      },
+      "kind": 7,
+      "label": "Greeter",
+      "sortText": "~Greeter"
+    }
+  ]
+}
+--> textDocument/codeAction (3)
+<-- {
+  "id": 3,
+  "result": []
+}
+--> textDocument/inlayHint (4)
+<-- {
+  "id": 4,
+  "result": [
+    {
+      "kind": 2,
+      "label": "width:",
+      "paddingRight": true,
+      "position": {
+        "character": 21,
+        "line": 5
+      }
+    },
+    {
+      "kind": 2,
+      "label": "exact:",
+      "paddingRight": true,
+      "position": {
+        "character": 25,
+        "line": 5
+      }
+    }
+  ]
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

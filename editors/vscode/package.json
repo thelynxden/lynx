@@ -2,7 +2,7 @@
   "name": "lynxlang",
   "displayName": "Lynxlang Den Tools",
   "description": "Errors, completion, formatting, running and debugging for the Lynx programming language (lynxlang.dev)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "thelynxden",
   "icon": "images/icon.png",
   "license": "MIT OR Apache-2.0",
@@ -16,13 +16,15 @@
     "url": "https://github.com/thelynxden/lynx/issues"
   },
   "engines": {
-    "vscode": "^1.75.0"
+    "vscode": "^1.82.0"
   },
   "categories": [
     "Programming Languages",
     "Debuggers",
     "Formatters",
-    "Linters"
+    "Linters",
+    "Testing",
+    "Snippets"
   ],
   "keywords": [
     "lynx",
@@ -35,13 +37,13 @@
     "color": "#e6eaf1",
     "theme": "light"
   },
-  "main": "./extension.js",
+  "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:lynx",
     "onDebugResolve:lynx",
     "onDebugInitialConfigurations",
-    "onCommand:lynx.runFile",
-    "onCommand:lynx.debugFile"
+    "onTaskType:den",
+    "workspaceContains:**/lynx.yaml"
   ],
   "contributes": {
     "languages": [
@@ -102,6 +104,26 @@
           ],
           "default": "auto",
           "description": "The debugger for Lynx programs, which are native executables with debug information."
+        },
+        "lynx.referenceFiles": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Go to definition shows packages and the standard library as Referenceable Lynx (`.r.lynx`): what they offer, without their code. Off: their source. **Go to Implementations** always shows the source."
+        },
+        "lynx.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show how often declarations are used above them, and links to run, debug, and test."
+        },
+        "lynx.typeHints": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the types of `var` variables."
+        },
+        "lynx.parameterHints": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show parameter names before bare values such as 10, true, and null."
         }
       }
     },
@@ -191,18 +213,55 @@
         "title": "Debug Lynx Program",
         "category": "Lynx",
         "icon": "$(debug-alt)"
+      },
+      {
+        "command": "lynx.runTest",
+        "title": "Run Lynx Test",
+        "category": "Lynx"
+      },
+      {
+        "command": "lynx.newProject",
+        "title": "New Project",
+        "category": "Lynx"
+      },
+      {
+        "command": "lynx.addPackage",
+        "title": "Add a Package",
+        "category": "Lynx",
+        "icon": "$(package)"
+      },
+      {
+        "command": "lynx.restartServer",
+        "title": "Restart the Language Server",
+        "category": "Lynx"
+      },
+      {
+        "command": "lynx.showOutput",
+        "title": "Show the Output",
+        "category": "Lynx"
+      },
+      {
+        "command": "lynx.openSource",
+        "title": "Go to Source",
+        "category": "Lynx",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "lynx.findPackages",
+        "title": "Find Packages on den.lynxlang.dev",
+        "category": "Lynx"
       }
     ],
     "menus": {
       "editor/title/run": [
         {
           "command": "lynx.runFile",
-          "when": "resourceLangId == lynx",
+          "when": "resourceLangId == lynx && resourceFilename =~ /^(?!.*\\.r\\.lynx$)/",
           "group": "navigation@0"
         },
         {
           "command": "lynx.debugFile",
-          "when": "resourceLangId == lynx",
+          "when": "resourceLangId == lynx && resourceFilename =~ /^(?!.*\\.r\\.lynx$)/",
           "group": "navigation@1"
         }
       ],
@@ -214,21 +273,169 @@
         {
           "command": "lynx.debugFile",
           "when": "editorLangId == lynx"
+        },
+        {
+          "command": "lynx.runTest",
+          "when": "false"
+        },
+        {
+          "command": "lynx.openSource",
+          "when": "resourceFilename =~ /\\.r\\.lynx$/"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "lynx.openSource",
+          "when": "resourceFilename =~ /\\.r\\.lynx$/",
+          "group": "navigation"
         }
       ]
-    }
+    },
+    "configurationDefaults": {
+      "files.readonlyInclude": {
+        "**/*.r.lynx": true,
+        "**/.lynx/packages/**": true
+      },
+      "[lynx]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true
+      }
+    },
+    "snippets": [
+      {
+        "language": "lynx",
+        "path": "./snippets/lynx.json"
+      }
+    ],
+    "yamlValidation": [
+      {
+        "fileMatch": "lynx.yaml",
+        "url": "./schemas/lynx-yaml.schema.json"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "den",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "build",
+              "run",
+              "test",
+              "clean",
+              "doc",
+              "update"
+            ],
+            "description": "What Den does."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "More arguments, such as --release."
+          },
+          "project": {
+            "type": "string",
+            "description": "The project's directory, relative to the workspace folder (default: the folder itself)."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "den",
+        "owner": "den",
+        "source": "lynx",
+        "fileLocation": [
+          "autoDetect",
+          "${cwd}"
+        ],
+        "pattern": [
+          {
+            "regexp": "^(error|warning)(?:\\[(E\\d{4})\\])?: (.*)$",
+            "severity": 1,
+            "code": 2,
+            "message": 3
+          },
+          {
+            "regexp": "^\\s+--> (.+?):(\\d+):(\\d+)",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ]
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get started with Lynx",
+        "description": "Install Lynx, and write and run a program.",
+        "steps": [
+          {
+            "id": "install",
+            "title": "Install Lynx",
+            "description": "The installer has the compiler, Den, and the language server. Restart VS Code afterwards.\n[Download Lynx](https://lynxlang.dev/download)",
+            "media": {
+              "markdown": "walkthrough/install.md"
+            }
+          },
+          {
+            "id": "project",
+            "title": "Create a project",
+            "description": "Den makes the files that a program needs.\n[New project](command:lynx.newProject)",
+            "media": {
+              "markdown": "walkthrough/project.md"
+            },
+            "completionEvents": [
+              "onCommand:lynx.newProject"
+            ]
+          },
+          {
+            "id": "run",
+            "title": "Run it",
+            "description": "Use the Run link above `main`, or the button in the title bar. F5 debugs.\n[Run the open file](command:lynx.runFile)",
+            "media": {
+              "markdown": "walkthrough/run.md"
+            },
+            "completionEvents": [
+              "onCommand:lynx.runFile"
+            ]
+          },
+          {
+            "id": "packages",
+            "title": "Add a package",
+            "description": "Packages come from den.lynxlang.dev.\n[Add a package](command:lynx.addPackage)",
+            "media": {
+              "markdown": "walkthrough/packages.md"
+            },
+            "completionEvents": [
+              "onCommand:lynx.addPackage"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
-    "test": "node --check extension.js && node --test test/debug.test.js && node test/grammar.js",
+    "build": "esbuild extension.js --bundle --platform=node --format=cjs --target=node18 --external:vscode --outfile=dist/extension.js --sourcemap --log-level=warning",
+    "vscode:prepublish": "npm run build -- --minify",
+    "test": "node --check extension.js && node --test test/*.test.js && node test/grammar.js",
     "update-snapshots": "node test/grammar.js --update",
-    "test:integration": "node test/integration/run.js"
+    "test:integration": "npm run build && node test/integration/run.js"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
+    "@vscode/test-electron": "^2.4.1",
+    "esbuild": "^0.28.2",
     "vscode-oniguruma": "^2.0.1",
-    "vscode-textmate": "^9.2.0",
-    "@vscode/test-electron": "^2.4.1"
+    "vscode-textmate": "^9.2.0"
   }
 }

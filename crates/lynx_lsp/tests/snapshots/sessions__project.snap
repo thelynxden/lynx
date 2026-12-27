@@ -1,0 +1,1067 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/shapes.lynx",
+    "version": 1
+  }
+}
+--> textDocument/references (1)
+<-- {
+  "id": 1,
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 21,
+          "line": 0
+        },
+        "start": {
+          "character": 16,
+          "line": 0
+        }
+      },
+      "uri": "${ROOT}/src/main.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 9,
+          "line": 9
+        },
+        "start": {
+          "character": 4,
+          "line": 9
+        }
+      },
+      "uri": "${ROOT}/src/main.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 19,
+          "line": 9
+        },
+        "start": {
+          "character": 14,
+          "line": 9
+        }
+      },
+      "uri": "${ROOT}/src/main.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 19,
+          "line": 6
+        },
+        "start": {
+          "character": 14,
+          "line": 6
+        }
+      },
+      "uri": "${ROOT}/src/shapes.lynx"
+    }
+  ]
+}
+--> textDocument/references (2)
+<-- {
+  "id": 2,
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 30,
+          "line": 11
+        },
+        "start": {
+          "character": 27,
+          "line": 11
+        }
+      },
+      "uri": "${ROOT}/src/main.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 7,
+          "line": 14
+        },
+        "start": {
+          "character": 4,
+          "line": 14
+        }
+      },
+      "uri": "${ROOT}/src/shapes.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 16,
+          "line": 38
+        },
+        "start": {
+          "character": 13,
+          "line": 38
+        }
+      },
+      "uri": "${ROOT}/src/shapes.lynx"
+    }
+  ]
+}
+--> textDocument/references (3)
+<-- {
+  "id": 3,
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 21,
+          "line": 4
+        },
+        "start": {
+          "character": 17,
+          "line": 4
+        }
+      },
+      "uri": "${ROOT}/src/main.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 36,
+          "line": 4
+        },
+        "start": {
+          "character": 32,
+          "line": 4
+        }
+      },
+      "uri": "${ROOT}/src/main.lynx"
+    },
+    {
+      "range": {
+        "end": {
+          "character": 42,
+          "line": 6
+        },
+        "start": {
+          "character": 38,
+          "line": 6
+        }
+      },
+      "uri": "${ROOT}/src/shapes_test.lynx"
+    }
+  ]
+}
+--> textDocument/implementation (4)
+<-- {
+  "id": 4,
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 19,
+          "line": 18
+        },
+        "start": {
+          "character": 13,
+          "line": 18
+        }
+      },
+      "uri": "${ROOT}/src/shapes.lynx"
+    }
+  ]
+}
+--> textDocument/implementation (5)
+<-- {
+  "id": 5,
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 22,
+          "line": 28
+        },
+        "start": {
+          "character": 18,
+          "line": 28
+        }
+      },
+      "uri": "${ROOT}/src/shapes.lynx"
+    }
+  ]
+}
+--> textDocument/rename (6)
+<-- {
+  "id": 6,
+  "result": {
+    "changes": {
+      "${ROOT}/src/main.lynx": [
+        {
+          "newText": "left",
+          "range": {
+            "end": {
+              "character": 23,
+              "line": 9
+            },
+            "start": {
+              "character": 22,
+              "line": 9
+            }
+          }
+        },
+        {
+          "newText": "left",
+          "range": {
+            "end": {
+              "character": 15,
+              "line": 10
+            },
+            "start": {
+              "character": 14,
+              "line": 10
+            }
+          }
+        }
+      ],
+      "${ROOT}/src/shapes.lynx": [
+        {
+          "newText": "left",
+          "range": {
+            "end": {
+              "character": 13,
+              "line": 8
+            },
+            "start": {
+              "character": 12,
+              "line": 8
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+--> textDocument/rename (7)
+<-- {
+  "id": 7,
+  "result": {
+    "changes": {
+      "${ROOT}/src/shapes.lynx": [
+        {
+          "newText": "BLUE",
+          "range": {
+            "end": {
+              "character": 9,
+              "line": 15
+            },
+            "start": {
+              "character": 4,
+              "line": 15
+            }
+          }
+        },
+        {
+          "newText": "BLUE",
+          "range": {
+            "end": {
+              "character": 18,
+              "line": 39
+            },
+            "start": {
+              "character": 13,
+              "line": 39
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+--> textDocument/rename (8)
+<-- {
+  "id": 8,
+  "result": {
+    "changes": {
+      "${ROOT}/src/main.lynx": [
+        {
+          "newText": "size",
+          "range": {
+            "end": {
+              "character": 21,
+              "line": 4
+            },
+            "start": {
+              "character": 17,
+              "line": 4
+            }
+          }
+        },
+        {
+          "newText": "size",
+          "range": {
+            "end": {
+              "character": 36,
+              "line": 4
+            },
+            "start": {
+              "character": 32,
+              "line": 4
+            }
+          }
+        }
+      ],
+      "${ROOT}/src/shapes.lynx": [
+        {
+          "newText": "size",
+          "range": {
+            "end": {
+              "character": 15,
+              "line": 3
+            },
+            "start": {
+              "character": 11,
+              "line": 3
+            }
+          }
+        },
+        {
+          "newText": "size",
+          "range": {
+            "end": {
+              "character": 22,
+              "line": 28
+            },
+            "start": {
+              "character": 18,
+              "line": 28
+            }
+          }
+        }
+      ],
+      "${ROOT}/src/shapes_test.lynx": [
+        {
+          "newText": "size",
+          "range": {
+            "end": {
+              "character": 42,
+              "line": 6
+            },
+            "start": {
+              "character": 38,
+              "line": 6
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+--> textDocument/prepareCallHierarchy (9)
+<-- {
+  "id": 9,
+  "result": [
+    {
+      "detail": "Shape",
+      "kind": 6,
+      "name": "area",
+      "range": {
+        "end": {
+          "character": 18,
+          "line": 3
+        },
+        "start": {
+          "character": 4,
+          "line": 3
+        }
+      },
+      "selectionRange": {
+        "end": {
+          "character": 15,
+          "line": 3
+        },
+        "start": {
+          "character": 11,
+          "line": 3
+        }
+      },
+      "uri": "${ROOT}/src/shapes.lynx"
+    }
+  ]
+}
+--> callHierarchy/incomingCalls (10)
+<-- {
+  "id": 10,
+  "result": [
+    {
+      "from": {
+        "kind": 12,
+        "name": "total",
+        "range": {
+          "end": {
+            "character": 1,
+            "line": 5
+          },
+          "start": {
+            "character": 0,
+            "line": 2
+          }
+        },
+        "selectionRange": {
+          "end": {
+            "character": 12,
+            "line": 2
+          },
+          "start": {
+            "character": 7,
+            "line": 2
+          }
+        },
+        "uri": "${ROOT}/src/main.lynx"
+      },
+      "fromRanges": [
+        {
+          "end": {
+            "character": 21,
+            "line": 4
+          },
+          "start": {
+            "character": 17,
+            "line": 4
+          }
+        },
+        {
+          "end": {
+            "character": 36,
+            "line": 4
+          },
+          "start": {
+            "character": 32,
+            "line": 4
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "kind": 12,
+        "name": "squares",
+        "range": {
+          "end": {
+            "character": 1,
+            "line": 7
+          },
+          "start": {
+            "character": 0,
+            "line": 4
+          }
+        },
+        "selectionRange": {
+          "end": {
+            "character": 12,
+            "line": 4
+          },
+          "start": {
+            "character": 5,
+            "line": 4
+          }
+        },
+        "uri": "${ROOT}/src/shapes_test.lynx"
+      },
+      "fromRanges": [
+        {
+          "end": {
+            "character": 42,
+            "line": 6
+          },
+          "start": {
+            "character": 38,
+            "line": 6
+          }
+        }
+      ]
+    }
+  ]
+}
+--> callHierarchy/outgoingCalls (11)
+<-- {
+  "id": 11,
+  "result": [
+    {
+      "fromRanges": [
+        {
+          "end": {
+            "character": 21,
+            "line": 4
+          },
+          "start": {
+            "character": 17,
+            "line": 4
+          }
+        },
+        {
+          "end": {
+            "character": 36,
+            "line": 4
+          },
+          "start": {
+            "character": 32,
+            "line": 4
+          }
+        }
+      ],
+      "to": {
+        "detail": "Shape",
+        "kind": 6,
+        "name": "area",
+        "range": {
+          "end": {
+            "character": 18,
+            "line": 3
+          },
+          "start": {
+            "character": 4,
+            "line": 3
+          }
+        },
+        "selectionRange": {
+          "end": {
+            "character": 15,
+            "line": 3
+          },
+          "start": {
+            "character": 11,
+            "line": 3
+          }
+        },
+        "uri": "${ROOT}/src/shapes.lynx"
+      }
+    }
+  ]
+}
+--> textDocument/prepareTypeHierarchy (12)
+<-- {
+  "id": 12,
+  "result": [
+    {
+      "kind": 5,
+      "name": "Square",
+      "range": {
+        "end": {
+          "character": 19,
+          "line": 18
+        },
+        "start": {
+          "character": 13,
+          "line": 18
+        }
+      },
+      "selectionRange": {
+        "end": {
+          "character": 19,
+          "line": 18
+        },
+        "start": {
+          "character": 13,
+          "line": 18
+        }
+      },
+      "uri": "${ROOT}/src/shapes.lynx"
+    }
+  ]
+}
+--> typeHierarchy/supertypes (13)
+<-- {
+  "id": 13,
+  "result": [
+    {
+      "kind": 11,
+      "name": "Shape",
+      "range": {
+        "end": {
+          "character": 22,
+          "line": 1
+        },
+        "start": {
+          "character": 17,
+          "line": 1
+        }
+      },
+      "selectionRange": {
+        "end": {
+          "character": 22,
+          "line": 1
+        },
+        "start": {
+          "character": 17,
+          "line": 1
+        }
+      },
+      "uri": "${ROOT}/src/shapes.lynx"
+    }
+  ]
+}
+--> typeHierarchy/subtypes (14)
+<-- {
+  "id": 14,
+  "result": [
+    {
+      "kind": 5,
+      "name": "Square",
+      "range": {
+        "end": {
+          "character": 19,
+          "line": 18
+        },
+        "start": {
+          "character": 13,
+          "line": 18
+        }
+      },
+      "selectionRange": {
+        "end": {
+          "character": 19,
+          "line": 18
+        },
+        "start": {
+          "character": 13,
+          "line": 18
+        }
+      },
+      "uri": "${ROOT}/src/shapes.lynx"
+    }
+  ]
+}
+--> workspace/symbol (15)
+<-- {
+  "id": 15,
+  "result": [
+    {
+      "kind": 12,
+      "location": {
+        "range": {
+          "end": {
+            "character": 12,
+            "line": 2
+          },
+          "start": {
+            "character": 7,
+            "line": 2
+          }
+        },
+        "uri": "${ROOT}/src/main.lynx"
+      },
+      "name": "total"
+    }
+  ]
+}
+--> textDocument/codeLens (16)
+<-- {
+  "id": 16,
+  "result": [
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/shapes.lynx",
+          {
+            "character": 17,
+            "line": 1
+          }
+        ],
+        "command": "lynx.showReferences",
+        "title": "2 uses"
+      },
+      "range": {
+        "end": {
+          "character": 22,
+          "line": 1
+        },
+        "start": {
+          "character": 17,
+          "line": 1
+        }
+      }
+    },
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/shapes.lynx",
+          {
+            "character": 11,
+            "line": 3
+          }
+        ],
+        "command": "lynx.showReferences",
+        "title": "3 uses"
+      },
+      "range": {
+        "end": {
+          "character": 15,
+          "line": 3
+        },
+        "start": {
+          "character": 11,
+          "line": 3
+        }
+      }
+    },
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/shapes.lynx",
+          {
+            "character": 14,
+            "line": 6
+          }
+        ],
+        "command": "lynx.showReferences",
+        "title": "2 uses"
+      },
+      "range": {
+        "end": {
+          "character": 19,
+          "line": 6
+        },
+        "start": {
+          "character": 14,
+          "line": 6
+        }
+      }
+    },
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/shapes.lynx",
+          {
+            "character": 12,
+            "line": 12
+          }
+        ],
+        "command": "lynx.showReferences",
+        "title": "1 use"
+      },
+      "range": {
+        "end": {
+          "character": 17,
+          "line": 12
+        },
+        "start": {
+          "character": 12,
+          "line": 12
+        }
+      }
+    },
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/shapes.lynx",
+          {
+            "character": 13,
+            "line": 18
+          }
+        ],
+        "command": "lynx.showReferences",
+        "title": "5 uses"
+      },
+      "range": {
+        "end": {
+          "character": 19,
+          "line": 18
+        },
+        "start": {
+          "character": 13,
+          "line": 18
+        }
+      }
+    },
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/shapes.lynx",
+          {
+            "character": 18,
+            "line": 28
+          }
+        ],
+        "command": "lynx.showReferences",
+        "title": "3 uses"
+      },
+      "range": {
+        "end": {
+          "character": 22,
+          "line": 28
+        },
+        "start": {
+          "character": 18,
+          "line": 28
+        }
+      }
+    },
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/shapes.lynx",
+          {
+            "character": 14,
+            "line": 34
+          }
+        ],
+        "command": "lynx.showReferences",
+        "title": "1 use"
+      },
+      "range": {
+        "end": {
+          "character": 22,
+          "line": 34
+        },
+        "start": {
+          "character": 14,
+          "line": 34
+        }
+      }
+    }
+  ]
+}
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/main.lynx",
+    "version": 1
+  }
+}
+--> textDocument/codeLens (17)
+<-- {
+  "id": 17,
+  "result": [
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/main.lynx",
+          {
+            "character": 7,
+            "line": 2
+          }
+        ],
+        "command": "lynx.showReferences",
+        "title": "1 use"
+      },
+      "range": {
+        "end": {
+          "character": 12,
+          "line": 2
+        },
+        "start": {
+          "character": 7,
+          "line": 2
+        }
+      }
+    },
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/main.lynx"
+        ],
+        "command": "lynx.runFile",
+        "title": "Run"
+      },
+      "range": {
+        "end": {
+          "character": 9,
+          "line": 7
+        },
+        "start": {
+          "character": 5,
+          "line": 7
+        }
+      }
+    },
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/main.lynx"
+        ],
+        "command": "lynx.debugFile",
+        "title": "Debug"
+      },
+      "range": {
+        "end": {
+          "character": 9,
+          "line": 7
+        },
+        "start": {
+          "character": 5,
+          "line": 7
+        }
+      }
+    }
+  ]
+}
+--> textDocument/documentLink (18)
+<-- {
+  "id": 18,
+  "result": [
+    {
+      "range": {
+        "end": {
+          "character": 68,
+          "line": 0
+        },
+        "start": {
+          "character": 55,
+          "line": 0
+        }
+      },
+      "target": "${ROOT}/src/shapes.lynx"
+    }
+  ]
+}
+--> textDocument/selectionRange (19)
+<-- {
+  "id": 19,
+  "result": [
+    {
+      "parent": {
+        "parent": {
+          "parent": {
+            "parent": {
+              "parent": {
+                "parent": {
+                  "parent": {
+                    "range": {
+                      "end": {
+                        "character": 0,
+                        "line": 13
+                      },
+                      "start": {
+                        "character": 0,
+                        "line": 0
+                      }
+                    }
+                  },
+                  "range": {
+                    "end": {
+                      "character": 1,
+                      "line": 12
+                    },
+                    "start": {
+                      "character": 0,
+                      "line": 7
+                    }
+                  }
+                },
+                "range": {
+                  "end": {
+                    "character": 1,
+                    "line": 12
+                  },
+                  "start": {
+                    "character": 0,
+                    "line": 8
+                  }
+                }
+              },
+              "range": {
+                "end": {
+                  "character": 42,
+                  "line": 10
+                },
+                "start": {
+                  "character": 4,
+                  "line": 10
+                }
+              }
+            },
+            "range": {
+              "end": {
+                "character": 41,
+                "line": 10
+              },
+              "start": {
+                "character": 4,
+                "line": 10
+              }
+            }
+          },
+          "range": {
+            "end": {
+              "character": 40,
+              "line": 10
+            },
+            "start": {
+              "character": 12,
+              "line": 10
+            }
+          }
+        },
+        "range": {
+          "end": {
+            "character": 15,
+            "line": 10
+          },
+          "start": {
+            "character": 12,
+            "line": 10
+          }
+        }
+      },
+      "range": {
+        "end": {
+          "character": 15,
+          "line": 10
+        },
+        "start": {
+          "character": 14,
+          "line": 10
+        }
+      }
+    }
+  ]
+}
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/src/shapes_test.lynx",
+    "version": 1
+  }
+}
+--> textDocument/codeLens (20)
+<-- {
+  "id": 20,
+  "result": [
+    {
+      "command": {
+        "arguments": [
+          "${ROOT}/src/shapes_test.lynx",
+          "squares"
+        ],
+        "command": "lynx.runTest",
+        "title": "Run test"
+      },
+      "range": {
+        "end": {
+          "character": 12,
+          "line": 4
+        },
+        "start": {
+          "character": 5,
+          "line": 4
+        }
+      }
+    }
+  ]
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

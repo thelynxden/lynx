@@ -1,0 +1,360 @@
+{
+  "files": {
+    "main.lynx": "import { Map, List } from \"lynx:collections\";\nimport { read } from \"lynx:filesystem\";\n\nenum Side\n{\n    LEFT,\n    RIGHT\n}\n\ninterface Named<T>\n{\n    string name(T of);\n\n    integer size();\n}\n\nclass Thing implements Named<string>\n{\n    integer count;\n    string label;\n}\n\nstring show(Side side, string? text)\n{\n    var items = new List<integer>();\n    pritnln(text.length());\n    return switch (side)\n    {\n        case LEFT -> \"left\";\n    };\n}\n\nclass Other\n{\n    @Override\n    public void nothing()\n    {\n    }\n\n    public string toString()\n    {\n        return \"\";\n    }\n}\n"
+  },
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "import { Map, List } from \"lynx:collections\";\nimport { read } from \"lynx:filesystem\";\n\nenum Side\n{\n    LEFT,\n    RIGHT\n}\n\ninterface Named<T>\n{\n    string name(T of);\n\n    integer size();\n}\n\nclass Thing implements Named<string>\n{\n    integer count;\n    string label;\n}\n\nstring show(Side side, string? text)\n{\n    var items = new List<integer>();\n    pritnln(text.length());\n    return switch (side)\n    {\n        case LEFT -> \"left\";\n    };\n}\n\nclass Other\n{\n    @Override\n    public void nothing()\n    {\n    }\n\n    public string toString()\n    {\n        return \"\";\n    }\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 25,
+            "character": 4
+          },
+          "end": {
+            "line": 25,
+            "character": 4
+          }
+        },
+        "context": {
+          "diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 25,
+                  "character": 4
+                },
+                "end": {
+                  "line": 25,
+                  "character": 11
+                }
+              },
+              "code": "E0100",
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 25,
+            "character": 12
+          },
+          "end": {
+            "line": 25,
+            "character": 12
+          }
+        },
+        "context": {
+          "diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 25,
+                  "character": 12
+                },
+                "end": {
+                  "line": 25,
+                  "character": 16
+                }
+              },
+              "code": "E0136",
+              "message": "this value may be null"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 26,
+            "character": 11
+          },
+          "end": {
+            "line": 26,
+            "character": 11
+          }
+        },
+        "context": {
+          "diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 26,
+                  "character": 11
+                },
+                "end": {
+                  "line": 26,
+                  "character": 24
+                }
+              },
+              "code": "E0128",
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 16,
+            "character": 6
+          },
+          "end": {
+            "line": 16,
+            "character": 6
+          }
+        },
+        "context": {
+          "diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 16,
+                  "character": 6
+                },
+                "end": {
+                  "line": 16,
+                  "character": 11
+                }
+              },
+              "code": "E0134",
+              "message": "class `Thing` does not implement `Named.name`"
+            },
+            {
+              "range": {
+                "start": {
+                  "line": 16,
+                  "character": 6
+                },
+                "end": {
+                  "line": 16,
+                  "character": 11
+                }
+              },
+              "code": "E0134",
+              "message": "class `Thing` does not implement `Named.size`"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 5,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 34,
+            "character": 4
+          },
+          "end": {
+            "line": 34,
+            "character": 4
+          }
+        },
+        "context": {
+          "diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 34,
+                  "character": 4
+                },
+                "end": {
+                  "line": 34,
+                  "character": 13
+                }
+              },
+              "code": "E0132",
+              "message": "`nothing` has `@Override` but does not override anything"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 6,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 39,
+            "character": 18
+          },
+          "end": {
+            "line": 39,
+            "character": 18
+          }
+        },
+        "context": {
+          "diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 39,
+                  "character": 18
+                },
+                "end": {
+                  "line": 39,
+                  "character": 26
+                }
+              },
+              "code": "E0132",
+              "message": "`toString` overrides `Object.toString` without `@Override`"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 7,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 24,
+            "character": 5
+          },
+          "end": {
+            "line": 24,
+            "character": 5
+          }
+        },
+        "context": {
+          "diagnostics": []
+        }
+      }
+    },
+    {
+      "id": 8,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 22,
+            "character": 8
+          },
+          "end": {
+            "line": 22,
+            "character": 8
+          }
+        },
+        "context": {
+          "diagnostics": []
+        }
+      }
+    },
+    {
+      "id": 9,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 0,
+            "character": 0
+          },
+          "end": {
+            "line": 0,
+            "character": 0
+          }
+        },
+        "context": {
+          "diagnostics": [
+            {
+              "range": {
+                "start": {
+                  "line": 0,
+                  "character": 9
+                },
+                "end": {
+                  "line": 0,
+                  "character": 12
+                }
+              },
+              "code": "unused-import",
+              "message": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": 10,
+      "method": "textDocument/codeAction",
+      "params": {
+        "textDocument": {
+          "uri": "${ROOT}/main.lynx"
+        },
+        "range": {
+          "start": {
+            "line": 3,
+            "character": 0
+          },
+          "end": {
+            "line": 3,
+            "character": 0
+          }
+        },
+        "context": {
+          "diagnostics": [],
+          "only": [
+            "source.organizeImports"
+          ]
+        }
+      }
+    }
+  ]
+}

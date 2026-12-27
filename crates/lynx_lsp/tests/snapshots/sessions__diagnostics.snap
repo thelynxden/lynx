@@ -3,16 +3,15 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/didChange
---> textDocument/didChange
---> textDocument/didClose
---> textDocument/hover (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
         "message": "expected `;`, found `}`: add `;` here",
         "range": {
           "end": {
@@ -28,15 +27,20 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/didChange
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0103",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0103"
+        },
         "message": "expected `integer`, found `string`: this does not match the variable's type",
         "range": {
           "end": {
@@ -52,9 +56,20 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 2
   }
 }
+--> textDocument/didChange
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "${ROOT}/main.lynx",
+    "version": 3
+  }
+}
+--> textDocument/didClose
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
@@ -62,13 +77,7 @@ expression: recording
     "uri": "${ROOT}/main.lynx"
   }
 }
-<-- {
-  "method": "textDocument/publishDiagnostics",
-  "params": {
-    "diagnostics": [],
-    "uri": "${ROOT}/main.lynx"
-  }
-}
+--> textDocument/hover (1)
 <-- {
   "id": 1,
   "result": null

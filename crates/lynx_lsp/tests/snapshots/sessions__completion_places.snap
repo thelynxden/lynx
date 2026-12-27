@@ -1,0 +1,334 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [
+      {
+        "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
+        "message": "expected an identifier, found `}`: expected an identifier",
+        "range": {
+          "end": {
+            "character": 1,
+            "line": 16
+          },
+          "start": {
+            "character": 0,
+            "line": 16
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      },
+      {
+        "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
+        "message": "expected `;`, found `}`: add `;` here",
+        "range": {
+          "end": {
+            "character": 12,
+            "line": 24
+          },
+          "start": {
+            "character": 12,
+            "line": 24
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      },
+      {
+        "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
+        "message": "expected an identifier, found keyword `void`: expected an identifier",
+        "range": {
+          "end": {
+            "character": 4,
+            "line": 28
+          },
+          "start": {
+            "character": 0,
+            "line": 28
+          }
+        },
+        "severity": 1,
+        "source": "lynx"
+      }
+    ],
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
+  }
+}
+--> textDocument/completion (1)
+<-- {
+  "id": 1,
+  "result": [
+    {
+      "kind": 14,
+      "label": "short"
+    },
+    {
+      "additionalTextEdits": [
+        {
+          "newText": "import { SourceBuilder } from \"lynx:compiler\";\n",
+          "range": {
+            "end": {
+              "character": 0,
+              "line": 1
+            },
+            "start": {
+              "character": 0,
+              "line": 1
+            }
+          }
+        }
+      ],
+      "detail": "export class SourceBuilder (import from lynx:compiler)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Builds source text line by line, with indentation.\n\n```lynx\nSourceBuilder out = new SourceBuilder();\nout.line(\"void hello()\").open().line(\"println(\\\"Hello\\\");\").close();\n```"
+      },
+      "kind": 7,
+      "label": "SourceBuilder",
+      "sortText": "~SourceBuilder"
+    },
+    {
+      "additionalTextEdits": [
+        {
+          "newText": "import { sort } from \"lynx:collections\";\n",
+          "range": {
+            "end": {
+              "character": 0,
+              "line": 1
+            },
+            "start": {
+              "character": 0,
+              "line": 1
+            }
+          }
+        }
+      ],
+      "detail": "export void sort<T extends Comparable<T>>(List<T> list) (import from lynx:collections)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Sorts a list in place, smallest first.\n\nThe sort is stable: equal elements keep their order. Elements are compared with\n`compareTo`.\n\n**Parameters**\n- `<T>`: the element type\n- `list`: the list to sort\n\n```lynx\nList<integer> numbers = new List<>();\nnumbers.add(3);\nnumbers.add(1);\nsort(numbers);\nprintln(numbers); // [1, 3]\n```"
+      },
+      "kind": 3,
+      "label": "sort",
+      "sortText": "~sort"
+    },
+    {
+      "detail": "override",
+      "filterText": "sound",
+      "kind": 2,
+      "label": "public string sound(integer times)",
+      "sortText": "!sound",
+      "textEdit": {
+        "newText": "@Override\n    public string sound(integer times)\n    {\n        throw new InvalidStateException(\"not written yet\");\n    }",
+        "range": {
+          "end": {
+            "character": 6,
+            "line": 15
+          },
+          "start": {
+            "character": 4,
+            "line": 15
+          }
+        }
+      }
+    }
+  ]
+}
+--> textDocument/completion (2)
+<-- {
+  "id": 2,
+  "result": [
+    {
+      "detail": "what a parameter is",
+      "kind": 14,
+      "label": "param"
+    },
+    {
+      "detail": "what it returns",
+      "kind": 14,
+      "label": "return"
+    },
+    {
+      "detail": "an exception, and when",
+      "kind": 14,
+      "label": "throws"
+    },
+    {
+      "detail": "code that uses it",
+      "kind": 14,
+      "label": "example"
+    },
+    {
+      "detail": "something related",
+      "kind": 14,
+      "label": "see"
+    },
+    {
+      "detail": "the version that added it",
+      "kind": 14,
+      "label": "since"
+    },
+    {
+      "detail": "what to use instead",
+      "kind": 14,
+      "label": "deprecated"
+    },
+    {
+      "detail": "{@link name}: a link in the text",
+      "kind": 14,
+      "label": "link"
+    },
+    {
+      "detail": "{@code text}: code in the text",
+      "kind": 14,
+      "label": "code"
+    }
+  ]
+}
+--> textDocument/completion (3)
+<-- {
+  "id": 3,
+  "result": [
+    {
+      "detail": "integer, has a default",
+      "kind": 5,
+      "label": "y"
+    }
+  ]
+}
+--> textDocument/completion (4)
+<-- {
+  "id": 4,
+  "result": [
+    {
+      "detail": "string read(string)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Reads the whole content of a file, as text.\n\n**Parameters**\n- `path`: the file\n\n**Returns**\n- the content\n\n**Throws**\n- `FileNotFoundException`: when the file does not exist\n- `PermissionException`: when reading it is not permitted\n- `IOException`: when reading fails for another reason"
+      },
+      "kind": 3,
+      "label": "read"
+    },
+    {
+      "detail": "string[] readLines(string)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Reads the lines of a file, without their line breaks.\n\nA line break at the very end does not start another line, and an empty file has no\nlines.\n\n**Parameters**\n- `path`: the file\n\n**Returns**\n- the lines, in order\n\n**Throws**\n- `FileNotFoundException`: when the file does not exist\n- `PermissionException`: when reading it is not permitted\n- `IOException`: when reading fails for another reason"
+      },
+      "kind": 3,
+      "label": "readLines"
+    }
+  ]
+}
+--> textDocument/completion (5)
+<-- {
+  "id": 5,
+  "result": [
+    {
+      "detail": "annotation",
+      "documentation": {
+        "kind": "markdown",
+        "value": "A meta-annotation: the kinds of declaration an annotation can be used on.\n\nIts `value` lists them. Without `@Target`, an annotation can be used on every kind of\ndeclaration. Using it anywhere else is a compile error.\n\n```lynx\n@Target([ElementType.FUNCTION, ElementType.METHOD])\nexport annotation Benchmark\n{\n}\n```"
+      },
+      "kind": 7,
+      "label": "Target"
+    },
+    {
+      "detail": "annotation",
+      "documentation": {
+        "kind": "markdown",
+        "value": "A meta-annotation: how long an annotation is kept.\n\nIts `value` is one `RetentionPolicy`. Without `@Retention`, an annotation is kept\nas `METADATA`."
+      },
+      "kind": 7,
+      "label": "Retention"
+    },
+    {
+      "detail": "annotation",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Marks a method that overrides a superclass method or implements an interface method.\n\nIt is required on such methods, and an error anywhere else (Specification §11.4)."
+      },
+      "kind": 7,
+      "label": "Override"
+    },
+    {
+      "detail": "annotation",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Marks a declaration that should no longer be used.\n\nEvery use of the declaration produces a warning, also from other modules and packages,\nexcept inside declarations that are deprecated themselves. The warning shows `message`\n(what to use instead) and `since` (the version that deprecated it) when they are given;\nboth default to `\"\"`.\n\n```lynx\n@Deprecated(message = \"use connectAsync instead\", since = \"1.2.0\")\nexport void connect()\n{\n}\n```"
+      },
+      "kind": 7,
+      "label": "Deprecated"
+    },
+    {
+      "additionalTextEdits": [
+        {
+          "newText": "import { Test } from \"lynx:testing\";\n",
+          "range": {
+            "end": {
+              "character": 0,
+              "line": 1
+            },
+            "start": {
+              "character": 0,
+              "line": 1
+            }
+          }
+        }
+      ],
+      "detail": "@Target([ElementType.FUNCTION, ElementType.METHOD]) @Retention(RetentionPolicy.METADATA) export annotation Test { } (import from lynx:testing)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Marks a test for `den test`: a `void` function or instance method without parameters.\n\nA test passes unless it throws.\n\n```lynx\n@Test\nvoid addsNumbers()\n{\n    assertEquals(4, 2 + 2);\n}\n```"
+      },
+      "kind": 7,
+      "label": "Test",
+      "sortText": "~Test"
+    },
+    {
+      "additionalTextEdits": [
+        {
+          "newText": "import { Processor } from \"lynx:compiler\";\n",
+          "range": {
+            "end": {
+              "character": 0,
+              "line": 1
+            },
+            "start": {
+              "character": 0,
+              "line": 1
+            }
+          }
+        }
+      ],
+      "detail": "@Target([ElementType.ANNOTATION]) @Retention(RetentionPolicy.SOURCE) export annotation Processor {     string value(); } (import from lynx:compiler)",
+      "documentation": {
+        "kind": "markdown",
+        "value": "Names the processor of an annotation.\n\n```lynx\n// @Processor(\"JsonProcessor\")\n// export annotation Json\n// {\n// }\n```"
+      },
+      "kind": 7,
+      "label": "Processor",
+      "sortText": "~Processor"
+    }
+  ]
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}

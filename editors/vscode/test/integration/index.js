@@ -63,7 +63,9 @@ const tests = {
       const found = vscode.languages.getDiagnostics(document.uri);
       return found.length > 0 && found;
     });
-    assert.strictEqual(diagnostics[0].code, "E0103");
+    // The code links to its page in the documentation.
+    assert.strictEqual(diagnostics[0].code.value, "E0103");
+    assert.strictEqual(diagnostics[0].code.target.toString(), "https://docs.lynxlang.dev/E0103");
     assert.strictEqual(diagnostics[0].range.start.line, 2);
   },
 
@@ -150,7 +152,8 @@ const tests = {
         document.uri,
         at(document, "{  }", 2)
       );
-      const found = list.items.map(label);
+      // Snippets are everywhere.
+      const found = list.items.filter((i) => i.kind !== vscode.CompletionItemKind.Snippet).map(label);
       return found.includes("List") && found;
     });
     for (const name of ["Map", "Set", "sort"]) assert.ok(labels.includes(name), labels.join(", "));
@@ -183,7 +186,7 @@ const tests = {
     });
     const edits = item.additionalTextEdits || [];
     assert.strictEqual(edits.length, 1);
-    assert.strictEqual(edits[0].newText, 'import { List } from "lynx:collections";\n');
+    assert.strictEqual(edits[0].newText, 'import { List } from "lynx:collections";\n\n');
   },
 
   async "signature help shows the parameters"() {
@@ -255,7 +258,7 @@ const tests = {
   async "a quick fix imports an unknown name"() {
     const document = await untitled("void main()\n{\n    Map<string, integer> counts = new Map<string, integer>();\n}\n");
     const diagnostic = await waitFor("an unknown-type error", () =>
-      vscode.languages.getDiagnostics(document.uri).find((d) => d.code === "E0119")
+      vscode.languages.getDiagnostics(document.uri).find((d) => d.code && d.code.value === "E0119")
     );
     const actions = await vscode.commands.executeCommand(
       "vscode.executeCodeActionProvider",
@@ -264,6 +267,70 @@ const tests = {
     );
     const titles = actions.map((a) => a.title);
     assert.ok(titles.includes('Import `Map` from "lynx:collections"'), titles.join(", "));
+  },
+
+  async "go to definition shows the standard library as Referenceable Lynx"() {
+    const document = await untitled('import { List } from "lynx:collections";\n\nvoid main()\n{\n    List<string> names = new List<string>();\n    names.add("Ada");\n}\n');
+    const position = at(document, "names.add", 7);
+    const locations = await waitFor("a definition", async () => {
+      const found = await vscode.commands.executeCommand("vscode.executeDefinitionProvider", document.uri, position);
+      return found && found.length > 0 && found;
+    });
+    const target = locations[0].uri || locations[0].targetUri;
+    assert.match(target.fsPath, /collections\.r\.lynx$/);
+    const shown = await vscode.workspace.openTextDocument(target);
+    await vscode.window.showTextDocument(shown);
+    assert.strictEqual(shown.languageId, "lynx");
+    assert.match(shown.getText(), /public void add\(T item\);/);
+    const hover = await waitFor("a hover in it", async () =>
+      hoverText(await vscode.commands.executeCommand("vscode.executeHoverProvider", target, at(shown, "void add(T", 6)))
+    );
+    assert.match(hover, /void List\.add\(T\)/);
+    assert.deepStrictEqual(vscode.languages.getDiagnostics(target), []);
+    const source = await vscode.commands.executeCommand("vscode.executeImplementationProvider", document.uri, position);
+    assert.match((source[0].uri || source[0].targetUri).fsPath, /collections\.lynx$/);
+  },
+
+  async "lenses count uses in the whole project"() {
+    const document = await open(path.join("app", "src", "greeting.lynx"));
+    const lenses = await waitFor("lenses", async () => {
+      const found = await vscode.commands.executeCommand("vscode.executeCodeLensProvider", document.uri, 50);
+      return found && found.some((lens) => lens.command && / uses?$/.test(lens.command.title)) && found;
+    });
+    const line = at(document, "greet(").line;
+    const uses = lenses.find((lens) => lens.range.start.line === line);
+    assert.match(uses.command.title, /^[2-9] uses$/, "main.lynx and greeting_test.lynx use it");
+  },
+
+  async "the Testing view finds and runs tests"() {
+    const { testing } = vscode.extensions.getExtension("thelynxden.lynxlang").exports;
+    const file = path.join(sample, "app", "src", "greeting_test.lynx");
+    const item = await waitFor("a test", async () => {
+      let found;
+      testing.controller.items.forEach((root) => root.children.forEach((test) => {
+        if (test.label === "greetsByName") found = test;
+      }));
+      return found;
+    });
+    assert.strictEqual(item.uri.fsPath.toLowerCase(), file.toLowerCase());
+    assert.strictEqual(item.range.start.line, 4);
+    await testing.runNamed(file, "greetsByName");
+  },
+
+  async "Den's commands are tasks"() {
+    const tasks = await vscode.tasks.fetchTasks({ type: "den" });
+    assert.ok(tasks.some((task) => task.name === "build (app)"), tasks.map((task) => task.name).join(", "));
+    const task = tasks.find((found) => found.name === "test (app)");
+    const code = await new Promise((resolve) => {
+      const done = vscode.tasks.onDidEndTaskProcess((event) => {
+        if (event.execution.task.name === task.name) {
+          done.dispose();
+          resolve(event.exitCode);
+        }
+      });
+      vscode.tasks.executeTask(task);
+    });
+    assert.strictEqual(code, 0);
   },
 
   async "run and debug commands and the lynx debugger are there"() {

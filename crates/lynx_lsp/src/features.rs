@@ -13,7 +13,7 @@ use lynx_syntax::{Keyword, TokenKind};
 
 use crate::analysis::{Analysis, Completion, CompletionKind};
 
-/// A declaration the standard library exports, for auto-import.
+/// A declaration that a file could import, for auto-import.
 #[derive(Clone, Debug)]
 pub struct StdlibExport {
     /// `lynx:collections`.
@@ -83,6 +83,67 @@ pub fn stdlib_exports() -> Vec<StdlibExport> {
         }
     }
     out
+}
+
+/// What a Den project's packages export, each under the package's name.
+pub fn package_exports(project: &Path, packages: &lynx_driver::Packages) -> Vec<StdlibExport> {
+    let entry: String = packages
+        .0
+        .keys()
+        .map(|name| format!("import \"{name}\";\n"))
+        .collect();
+    let analysis = crate::analysis::analyze(&project.join("__packages.lynx"), &entry, packages);
+    let Some(unit) = analysis.own_unit() else {
+        return Vec::new();
+    };
+    unit.imports
+        .iter()
+        .filter_map(|import| Some((&import.source.value, analysis.link(&import.source)?)))
+        .flat_map(|(name, file)| analysis.exported(file, name))
+        .collect()
+}
+
+/// What a project's own files export, as the file at `from` would import it.
+pub fn project_exports(analysis: &Analysis, from: &Path) -> Vec<StdlibExport> {
+    let own = lynx_driver::canonical(from);
+    let Some(directory) = own.parent() else {
+        return Vec::new();
+    };
+    let Some(entry) = analysis.own_unit() else {
+        return Vec::new();
+    };
+    entry
+        .imports
+        .iter()
+        .filter_map(|import| analysis.link(&import.source))
+        .filter_map(|file| {
+            let path = lynx_driver::canonical(Path::new(analysis.sources.file(file).name()));
+            let is_test = path
+                .to_string_lossy()
+                .ends_with(lynx_driver::TEST_FILE_SUFFIX);
+            (path != own && !is_test).then(|| (file, relative(directory, &path)))
+        })
+        .flat_map(|(file, specifier)| analysis.exported(file, &specifier))
+        .collect()
+}
+
+/// `path` as a module specifier from a file in `directory`: `./a.lynx` or `../b/c.lynx`.
+fn relative(directory: &Path, path: &Path) -> String {
+    let (from, to): (Vec<_>, Vec<_>) = (
+        directory.components().collect(),
+        path.components().collect(),
+    );
+    let shared = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let up = "../".repeat(from.len() - shared);
+    let down: Vec<String> = to[shared..]
+        .iter()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    format!(
+        "{}{}",
+        if up.is_empty() { "./" } else { &up },
+        down.join("/")
+    )
 }
 
 /// A declaration's name, completion kind, and documentation comment.
@@ -175,16 +236,16 @@ pub struct SemanticToken {
 }
 
 impl Analysis {
-    fn own_unit(&self) -> Option<&Unit> {
+    pub(crate) fn own_unit(&self) -> Option<&Unit> {
         self.module.units.iter().find(|u| u.file == self.file)
     }
 
-    fn is_library(&self, file: FileId) -> bool {
+    pub(crate) fn is_library(&self, file: FileId) -> bool {
         self.module.library.contains(&file) || self.module.core == Some(file)
     }
 
     /// The file an import's module specifier names.
-    fn link(&self, source: &lynx_syntax::ast::StringLit) -> Option<FileId> {
+    pub(crate) fn link(&self, source: &lynx_syntax::ast::StringLit) -> Option<FileId> {
         self.module
             .links
             .get(&(source.span.file, source.span.start))
@@ -193,7 +254,11 @@ impl Analysis {
 
     /// What the module in `file` exports: names with their declarations' name spans, through
     /// re-exports.
-    fn exports_of(&self, file: FileId, depth: u32) -> Vec<(String, CompletionKind, Span)> {
+    pub(crate) fn exports_of(
+        &self,
+        file: FileId,
+        depth: u32,
+    ) -> Vec<(String, CompletionKind, Span)> {
         let Some(unit) = self.module.units.iter().find(|u| u.file == file) else {
             return Vec::new();
         };
@@ -222,6 +287,42 @@ impl Analysis {
             }
         }
         out
+    }
+
+    /// What the module in `file` exports, for auto-import from `module`.
+    fn exported(&self, file: FileId, module: &str) -> Vec<StdlibExport> {
+        self.exports_of(file, 0)
+            .into_iter()
+            .map(|(name, kind, span)| StdlibExport {
+                module: module.to_string(),
+                detail: self
+                    .checked
+                    .as_ref()
+                    .and_then(|checked| self.declaration_text(checked, span))
+                    .unwrap_or_default(),
+                documentation: self.documentation(span),
+                name,
+                kind,
+            })
+            .collect()
+    }
+
+    /// Whether a name is in an import, not in code.
+    pub fn in_import(&self, at: Span) -> bool {
+        self.module.units.iter().any(|unit| {
+            unit.file == at.file
+                && unit
+                    .imports
+                    .iter()
+                    .any(|i| i.span.start <= at.start && at.end <= i.span.end)
+        })
+    }
+
+    pub fn in_comment(&self, offset: u32) -> bool {
+        lynx_syntax::lex(self.file, self.text())
+            .comments
+            .iter()
+            .any(|c| c.start < offset && offset < c.end)
     }
 
     /// The declaration an imported name in this file stands for.
@@ -294,6 +395,23 @@ impl Analysis {
         if let Some(global) = checked.globals.iter().find(|g| g.span == span) {
             return Some(format!("{} {}", types.display(global.ty), global.name));
         }
+        for def in &checked.defs {
+            if let Some(field) = def.fields.iter().find(|f| f.span == span) {
+                return Some(format!(
+                    "{} {}.{}",
+                    types.display(field.ty),
+                    def.name,
+                    field.name
+                ));
+            }
+        }
+        for info in &checked.enums {
+            for (ordinal, constant) in info.constants.iter().enumerate() {
+                if self.enum_constant_span(info.span, ordinal as u32) == Some(span) {
+                    return Some(format!("{}.{constant}", info.name));
+                }
+            }
+        }
         None
     }
 
@@ -329,7 +447,11 @@ impl Analysis {
             import: None,
         };
         let mut items = Vec::new();
-        let mut modules: Vec<&str> = stdlib.iter().map(|e| e.module.as_str()).collect();
+        let mut modules: Vec<&str> = stdlib
+            .iter()
+            .map(|e| e.module.as_str())
+            .filter(|m| m.starts_with("lynx:"))
+            .collect();
         modules.sort();
         modules.dedup();
         for module in modules {
@@ -354,12 +476,11 @@ impl Analysis {
         Some(items)
     }
 
-    /// Standard-library declarations that are not visible here, each with the import that
+    /// Declarations of other modules that are not visible here, each with the import that
     /// brings it in.
     pub fn auto_import_completions(
         &self,
-        offset: u32,
-        stdlib: &[StdlibExport],
+        importable: &[StdlibExport],
         visible: &HashSet<String>,
     ) -> Vec<Completion> {
         let imported: HashSet<String> = self
@@ -376,8 +497,7 @@ impl Analysis {
                     .collect()
             })
             .unwrap_or_default();
-        let _ = offset;
-        stdlib
+        importable
             .iter()
             .filter(|e| !visible.contains(&e.name) && !imported.contains(&e.name))
             .map(|e| Completion {
@@ -425,7 +545,9 @@ impl Analysis {
                 let at = text[end..].find('\n').map_or(text.len(), |n| end + n + 1);
                 (at as u32, line)
             }
-            None => (0, line),
+            // Apart from the code that follows.
+            None if text.trim_start().is_empty() || text.starts_with('\n') => (0, line),
+            None => (0, format!("{line}\n")),
         }
     }
 
@@ -474,9 +596,7 @@ impl Analysis {
             }
         };
         let callee_end = text[..open].trim_end().len() as u32;
-        let word_start = text[..callee_end as usize]
-            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .map_or(0, |at| at + 1);
+        let word_start = word_start(&text[..callee_end as usize]);
         let name = &text[word_start..callee_end as usize];
         if name.is_empty() {
             return None;
@@ -689,7 +809,7 @@ impl Analysis {
     }
 
     /// A constructor's name stands for its class.
-    fn normalize(&self, checked: &Checked, target: Span) -> Span {
+    pub(crate) fn normalize(&self, checked: &Checked, target: Span) -> Span {
         checked
             .functions
             .iter()
@@ -705,19 +825,9 @@ impl Analysis {
             return Vec::new();
         };
         let mut out = vec![target];
-        for (&expr, resolution) in &checked.resolutions {
-            if let Some(span) = self.resolution_span(checked, resolution)
-                && self.normalize(checked, span) == target
-            {
-                out.push(self.name_span(expr));
-            }
-        }
-        for (&ty, &resolved) in &checked.resolved_types {
-            if let TypeKind::Named { name, .. } = &self.module.ast[ty].kind
-                && self.type_span(checked, resolved) == Some(target)
-                && let Some(last) = name.parts.last()
-            {
-                out.push(last.span);
+        for &(at, to) in self.uses() {
+            if self.normalize(checked, to) == target {
+                out.push(at);
             }
         }
         // A class's constructors carry its name.
@@ -728,26 +838,6 @@ impl Analysis {
                     && !f.implicit
                 {
                     out.push(f.span);
-                }
-            }
-        }
-        // Names in imports.
-        for unit in &self.module.units {
-            for import in &unit.imports {
-                let ImportKind::Named(specs) = &import.kind else {
-                    continue;
-                };
-                let Some(file) = self.link(&import.source) else {
-                    continue;
-                };
-                let exports = self.exports_of(file, 0);
-                for spec in specs {
-                    if exports
-                        .iter()
-                        .any(|(n, _, s)| *n == spec.name.name && *s == target)
-                    {
-                        out.push(spec.name.span);
-                    }
                 }
             }
         }
@@ -768,24 +858,13 @@ impl Analysis {
     pub fn prefix_at(&self, offset: u32) -> &str {
         let text = self.text();
         let offset = (offset as usize).min(text.len());
-        let start = text[..offset]
-            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .map_or(0, |at| at + 1);
+        let start = word_start(&text[..offset]);
         &text[start..offset]
     }
 
     /// The identifier at `offset`.
     pub fn word_at(&self, offset: u32) -> Option<(u32, u32)> {
-        let text = self.text();
-        let offset = (offset as usize).min(text.len());
-        let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-        let start = text[..offset]
-            .rfind(|c: char| !is_word(c))
-            .map_or(0, |at| at + 1);
-        let end = text[offset..]
-            .find(|c: char| !is_word(c))
-            .map_or(text.len(), |n| offset + n);
-        (start < end).then_some((start as u32, end as u32))
+        word_at(self.text(), offset)
     }
 
     // Symbols.
@@ -807,7 +886,7 @@ impl Analysis {
             .collect()
     }
 
-    fn unit_symbols(&self, unit: &Unit) -> Vec<Symbol> {
+    pub(crate) fn unit_symbols(&self, unit: &Unit) -> Vec<Symbol> {
         use lsp_types::SymbolKind as K;
         let mut out = Vec::new();
         for item in &self.module.items[unit.items.clone()] {
@@ -878,46 +957,6 @@ impl Analysis {
     }
 
     // Folding, semantic tokens, inlay hints.
-
-    /// Ranges that can fold: braces over several lines, imports, and long comments.
-    pub fn folding_ranges(&self) -> Vec<(u32, u32, bool)> {
-        let text = self.text();
-        let lexed = lynx_syntax::lex(self.file, text);
-        let line = |offset: u32| text[..offset as usize].matches('\n').count() as u32;
-        let mut out = Vec::new();
-        let mut open = Vec::new();
-        for token in &lexed.tokens {
-            match token.kind {
-                TokenKind::LBrace => open.push(token.span.start),
-                TokenKind::RBrace => {
-                    if let Some(start) = open.pop() {
-                        let (a, b) = (line(start), line(token.span.start));
-                        if b > a + 1 {
-                            out.push((a, b - 1, false));
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        for comment in &lexed.comments {
-            let (a, b) = (line(comment.start), line(comment.end));
-            if b > a {
-                out.push((a, b, true));
-            }
-        }
-        if let Some(unit) = self.own_unit()
-            && let (Some(first), Some(last)) = (unit.imports.first(), unit.imports.last())
-        {
-            let (a, b) = (line(first.span.start), line(last.span.end));
-            if b > a {
-                out.push((a, b, false));
-            }
-        }
-        out.sort();
-        out.dedup();
-        out
-    }
 
     /// Semantic tokens of this file, in order.
     pub fn semantic_tokens(&self) -> Vec<SemanticToken> {
@@ -1078,6 +1117,22 @@ impl Analysis {
             let library = self.type_span(checked, resolved).map_or(0, library);
             add(last.span, kind, library);
         }
+        for &(at, to) in self.uses().iter().filter(|(at, _)| at.file == self.file) {
+            if let Some(def) = checked.defs.iter().position(|d| d.span == to) {
+                add(at, self.def_kind(checked, Some(def)), library(to));
+            } else if checked
+                .defs
+                .iter()
+                .any(|d| d.fields.iter().any(|f| f.span == to))
+            {
+                add(at, "property", library(to));
+            } else if checked.enums.iter().any(|e| {
+                (0..e.constants.len() as u32)
+                    .any(|n| self.enum_constant_span(e.span, n) == Some(to))
+            }) {
+                add(at, "enumMember", READONLY | library(to));
+            }
+        }
         let mut tokens: Vec<SemanticToken> = found
             .into_iter()
             .map(|((start, end), (kind, modifiers))| SemanticToken {
@@ -1149,6 +1204,72 @@ impl Analysis {
     }
 }
 
+/// Where the word that `text` ends with starts; its end when it ends with none.
+pub(crate) fn word_start(text: &str) -> usize {
+    text.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        .len()
+}
+
+/// The identifier at `offset` in `text`.
+pub fn word_at(text: &str, offset: u32) -> Option<(u32, u32)> {
+    let offset = (offset as usize).min(text.len());
+    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let start = word_start(&text[..offset]);
+    let end = text[offset..]
+        .find(|c: char| !is_word(c))
+        .map_or(text.len(), |n| offset + n);
+    (start < end).then_some((start as u32, end as u32))
+}
+
+/// Ranges of a file that can fold: braces over several lines, imports, and long comments.
+pub fn folding_ranges(text: &str) -> Vec<(u32, u32, bool)> {
+    let file = lynx_diagnostics::SourceMap::new().add("", text);
+    let lexed = lynx_syntax::lex(file, text);
+    let line = |offset: u32| text[..offset as usize].matches('\n').count() as u32;
+    let mut out = Vec::new();
+    let mut open = Vec::new();
+    let mut imports: Option<(u32, u32)> = None;
+    let mut statement = None;
+    for token in &lexed.tokens {
+        match token.kind {
+            TokenKind::LBrace => open.push(token.span.start),
+            TokenKind::RBrace => {
+                if let Some(start) = open.pop() {
+                    let (a, b) = (line(start), line(token.span.start));
+                    if b > a + 1 {
+                        out.push((a, b - 1, false));
+                    }
+                }
+            }
+            TokenKind::Keyword(Keyword::Import) if open.is_empty() => {
+                statement = Some(token.span.start);
+            }
+            TokenKind::Semi => {
+                if let Some(start) = statement.take() {
+                    let first = imports.map_or(start, |(first, _)| first);
+                    imports = Some((first, token.span.end));
+                }
+            }
+            _ => {}
+        }
+    }
+    for comment in &lexed.comments {
+        let (a, b) = (line(comment.start), line(comment.end));
+        if b > a {
+            out.push((a, b, true));
+        }
+    }
+    if let Some((first, last)) = imports {
+        let (a, b) = (line(first), line(last));
+        if b > a {
+            out.push((a, b, false));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// `.lynx` files under `dir`, as relative module specifiers, two directories deep.
 fn relative_modules(root: &Path, dir: &Path, own: &Path, depth: u32, out: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -1161,7 +1282,11 @@ fn relative_modules(root: &Path, dir: &Path, own: &Path, depth: u32, out: &mut V
             if depth < 2 && !name.starts_with('.') && name != "build" && name != "target" {
                 relative_modules(root, &path, own, depth + 1, out);
             }
-        } else if name.ends_with(".lynx") && path != own && name != "lynx.build.lynx" {
+        } else if name.ends_with(".lynx")
+            && !name.ends_with(lynx_syntax::REFERENCE_SUFFIX)
+            && path != own
+            && name != "lynx.build.lynx"
+        {
             if let Ok(relative) = path.strip_prefix(root) {
                 out.push(format!(
                     "./{}",
@@ -1191,4 +1316,18 @@ pub fn valid_name(name: &str) -> bool {
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
         && Keyword::from_ident(name).is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_after_characters_of_several_bytes() {
+        assert_eq!(word_start("é"), 2);
+        assert_eq!(word_start("éab"), 2);
+        assert_eq!(word_start("ab"), 0);
+        assert_eq!(word_at("é𝄞ab_1é", 7), Some((6, 10)));
+        assert_eq!(word_at("é", 2), None);
+    }
 }

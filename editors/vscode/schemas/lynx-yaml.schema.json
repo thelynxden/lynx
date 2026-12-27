@@ -1,0 +1,227 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://lynxlang.dev/schemas/lynx-yaml.schema.json",
+  "title": "lynx.yaml",
+  "description": "A Lynx project (Specification §24.1). Keys are PascalCase.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "Project"
+  ],
+  "properties": {
+    "Project": {
+      "type": "object",
+      "description": "What the project is.",
+      "additionalProperties": false,
+      "properties": {
+        "Name": {
+          "type": "string",
+          "description": "The package's name. Others can depend on it when it is lowercase letters, digits, `-` and `_`."
+        },
+        "Version": {
+          "type": "string",
+          "description": "A semantic version, without a `v`.",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+        },
+        "Description": {
+          "type": "string",
+          "description": "What it does, in one sentence."
+        },
+        "License": {
+          "type": "string",
+          "description": "Such as MIT."
+        },
+        "Repository": {
+          "type": "string",
+          "description": "Where its source is.",
+          "pattern": "^https://"
+        },
+        "Keywords": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{1,23}$"
+          },
+          "description": "Up to 5 topics that the registry lists it under."
+        }
+      },
+      "required": [
+        "Name",
+        "Version"
+      ]
+    },
+    "Compiler": {
+      "type": "object",
+      "description": "How it is compiled.",
+      "additionalProperties": false,
+      "properties": {
+        "Target": {
+          "type": "string",
+          "description": "The only target so far.",
+          "enum": [
+            "Native"
+          ]
+        },
+        "Optimization": {
+          "type": "string",
+          "description": "Debug checks integer overflow; Release optimizes and wraps.",
+          "enum": [
+            "Debug",
+            "Release"
+          ],
+          "default": "Debug"
+        },
+        "Output": {
+          "type": "string",
+          "description": "Where the executable goes.",
+          "default": "build/"
+        }
+      }
+    },
+    "Source": {
+      "type": "object",
+      "description": "Where the code is.",
+      "additionalProperties": false,
+      "properties": {
+        "Entry": {
+          "type": "string",
+          "description": "The module with `main`, or the one that a library's users import.",
+          "default": "src/main.lynx"
+        },
+        "Directories": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Source directories."
+        }
+      }
+    },
+    "Storage": {
+      "type": "object",
+      "description": "Where Den keeps downloads and caches.",
+      "additionalProperties": false,
+      "properties": {
+        "Mode": {
+          "type": "string",
+          "description": "Global: shared by all projects. Project: in the project.",
+          "enum": [
+            "Global",
+            "Project"
+          ],
+          "default": "Global"
+        },
+        "Directory": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "With Project: the directory (default .lynx)."
+        }
+      }
+    },
+    "Dependencies": {
+      "type": "array",
+      "description": "Packages it uses. `den add` writes them.",
+      "items": {
+        "type": "object",
+        "description": "A package: its name, and one of Version, Path, or Git.",
+        "additionalProperties": false,
+        "properties": {
+          "Name": {
+            "type": "string",
+            "description": "What programs import it as."
+          },
+          "Version": {
+            "type": "string",
+            "description": "The lowest version from the registry that is good enough."
+          },
+          "Path": {
+            "type": "string",
+            "description": "A directory, relative to the project."
+          },
+          "Git": {
+            "type": "string",
+            "description": "A repository's address, with Tag or Commit."
+          },
+          "Tag": {
+            "type": "string",
+            "description": "A tag in the repository."
+          },
+          "Commit": {
+            "type": "string",
+            "description": "A commit in the repository."
+          }
+        },
+        "required": [
+          "Name"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "Version"
+            ]
+          },
+          {
+            "required": [
+              "Path"
+            ]
+          },
+          {
+            "required": [
+              "Git"
+            ]
+          }
+        ]
+      }
+    },
+    "Build": {
+      "type": "object",
+      "description": "What a build does.",
+      "additionalProperties": false,
+      "properties": {
+        "Clean": {
+          "type": "boolean",
+          "description": "Build everything each time.",
+          "default": false
+        },
+        "DebugSymbols": {
+          "type": "boolean",
+          "description": "Has no effect yet.",
+          "default": false
+        },
+        "Warnings": {
+          "type": "boolean",
+          "description": "Show warnings.",
+          "default": true
+        },
+        "Parallel": {
+          "type": "boolean",
+          "description": "Has no effect yet.",
+          "default": true
+        }
+      }
+    },
+    "Output": {
+      "type": "object",
+      "description": "What it builds.",
+      "additionalProperties": false,
+      "properties": {
+        "Type": {
+          "type": "string",
+          "description": "A Library is for other projects to use.",
+          "enum": [
+            "Executable",
+            "Library"
+          ],
+          "default": "Executable"
+        },
+        "Name": {
+          "type": "string",
+          "description": "The executable's name (default: the project's)."
+        }
+      }
+    }
+  }
+}

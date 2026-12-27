@@ -351,11 +351,13 @@ func runCommand(version string) *cobra.Command {
 }
 
 func testCommand(version string) *cobra.Command {
-	var release bool
+	var release, list bool
 	cmd := &cobra.Command{
-		Use:   "test",
+		Use:   "test [name]",
 		Short: "Run the project's @Test functions and methods",
-		Args:  cobra.NoArgs,
+		Long: "Run the project's @Test functions and methods: all of them, or the one called <name>\n" +
+			"(Class.method for methods), or else those whose names contain it.",
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := open(cmd)
 			if err != nil {
@@ -370,16 +372,26 @@ func testCommand(version string) *cobra.Command {
 				return err
 			}
 			out := cmd.OutOrStdout()
+			if list {
+				return printTests(out, s.project, tests)
+			}
 			if len(tests) == 0 {
 				fmt.Fprintln(out, style.Out.Yellow("No tests")+": mark functions with @Test from lynx:testing")
 				return nil
+			}
+			filter := ""
+			if len(args) == 1 && args[0] != "" {
+				filter = args[0]
+				if tests = build.SelectTests(tests, filter); len(tests) == 0 {
+					return fmt.Errorf("no test is called `%s`", filter)
+				}
 			}
 			plural := "s"
 			if len(tests) == 1 {
 				plural = ""
 			}
 			fmt.Fprintln(out, style.Out.Status("Running", fmt.Sprintf("%d test%s of %s", len(tests), plural, s.project.Config.Project.Name)))
-			path, err := b.BuildTests()
+			path, err := b.BuildTests(filter)
 			if err != nil {
 				return err
 			}
@@ -387,7 +399,29 @@ func testCommand(version string) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&release, "release", false, "build the tests with Release optimization")
+	cmd.Flags().BoolVar(&list, "list", false, "print the tests and where they are as JSON, for editors, and run nothing")
 	return cmd
+}
+
+// printTests writes `{"version":1,"tests":[{"name":"Suite.works","file":"...","line":3}]}`,
+// with absolute paths.
+func printTests(out io.Writer, p *project.Project, tests []build.Test) error {
+	type listed struct {
+		Name string `json:"name"`
+		File string `json:"file"`
+		Line int    `json:"line"`
+	}
+	all := []listed{}
+	for _, t := range tests {
+		file := filepath.Join(filepath.Dir(p.Entry()), filepath.FromSlash(t.File))
+		all = append(all, listed{Name: t.FullName(), File: file, Line: t.Line})
+	}
+	data, err := json.MarshalIndent(map[string]any{"version": 1, "tests": all}, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, string(data))
+	return err
 }
 
 func cleanCommand(version string) *cobra.Command {

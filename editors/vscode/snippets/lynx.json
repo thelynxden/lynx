@@ -1,0 +1,158 @@
+{
+  "Main function": {
+    "prefix": "main",
+    "body": [
+      "void main()",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Where a program starts"
+  },
+  "Function": {
+    "prefix": "func",
+    "body": [
+      "${1:void} ${2:name}($3)",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "A function"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name}",
+      "{",
+      "    private ${2:string} ${3:field};",
+      "",
+      "    public ${1:Name}(${2:string} ${3:field})",
+      "    {",
+      "        this.${3:field} = ${3:field};",
+      "    }$0",
+      "}"
+    ],
+    "description": "A class with a field and a constructor"
+  },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "interface ${1:Name}",
+      "{",
+      "    ${2:void} ${3:method}();$0",
+      "}"
+    ],
+    "description": "An interface"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": [
+      "struct ${1:Name}",
+      "{",
+      "    ${2:integer} ${3:field};$0",
+      "}"
+    ],
+    "description": "A value type"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name}",
+      "{",
+      "    ${2:FIRST},",
+      "    ${3:SECOND}$0",
+      "}"
+    ],
+    "description": "An enum"
+  },
+  "Test": {
+    "prefix": "test",
+    "body": [
+      "@Test",
+      "void ${1:doesSomething}()",
+      "{",
+      "    assertEquals(${2:expected}, ${3:actual});$0",
+      "}"
+    ],
+    "description": "A test for den test (import from lynx:testing)"
+  },
+  "For loop": {
+    "prefix": "for",
+    "body": [
+      "for (integer ${1:i} = 0; ${1:i} < ${2:count}; ${1:i}++)",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "A counting loop"
+  },
+  "For each": {
+    "prefix": "foreach",
+    "body": [
+      "for (${1:string} ${2:item} : ${3:items})",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "A loop over items"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if (${1:condition})",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "A condition"
+  },
+  "While": {
+    "prefix": "while",
+    "body": [
+      "while (${1:condition})",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "A loop with a condition"
+  },
+  "Switch expression": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:value})",
+      "{",
+      "    case ${2:FIRST} -> ${3:result};",
+      "    default -> ${4:other};$0",
+      "}"
+    ],
+    "description": "A switch that gives a value"
+  },
+  "Try and catch": {
+    "prefix": "try",
+    "body": [
+      "try",
+      "{",
+      "    $1",
+      "}",
+      "catch (${2:Exception} ${3:error})",
+      "{",
+      "    $0",
+      "}"
+    ],
+    "description": "Handles an exception"
+  },
+  "Print a line": {
+    "prefix": "pl",
+    "body": [
+      "println($1);$0"
+    ],
+    "description": "println"
+  },
+  "Import": {
+    "prefix": "import",
+    "body": [
+      "import { $2 } from \"${1:lynx:collections}\";$0"
+    ],
+    "description": "An import"
+  }
+}

@@ -8,7 +8,7 @@ use lynx_diagnostics::{Diagnostic, FileId, SourceMap, Span};
 use lynx_sema::types::TyKind;
 use lynx_sema::{BuiltinMethod, Checked, FnKind, Resolution};
 use lynx_syntax::Keyword;
-use lynx_syntax::ast::{Decl, ExprKind, Item, Member, Module, TypeKind};
+use lynx_syntax::ast::{Decl, ExprKind, Item, Member, Module};
 
 pub struct Analysis {
     pub sources: SourceMap,
@@ -20,12 +20,23 @@ pub struct Analysis {
     pub diagnostics: Vec<Diagnostic>,
     /// The documentation comment of each declaration, by the span of its name.
     pub(crate) docs: std::collections::HashMap<Span, Span>,
+    pub(crate) uses: std::cell::OnceCell<Vec<(Span, Span)>>,
 }
 
 /// Checks `text`, the open file at `path`, with the modules it imports read from disk,
 /// and the `packages` its project can import.
 pub fn analyze(path: &Path, text: &str, packages: &lynx_driver::Packages) -> Analysis {
-    let loaded = lynx_driver::load_program_from(path, text.as_bytes().to_vec(), packages);
+    analyze_with(path, text, packages, std::collections::HashMap::new())
+}
+
+/// Like [`analyze`], with `texts` instead of what other open files have on disk.
+pub fn analyze_with(
+    path: &Path,
+    text: &str,
+    packages: &lynx_driver::Packages,
+    texts: std::collections::HashMap<std::path::PathBuf, String>,
+) -> Analysis {
+    let loaded = lynx_driver::load_program_with(path, text.as_bytes().to_vec(), packages, texts);
     let mut diagnostics = loaded.parsed.diagnostics;
     let parsed_cleanly = !diagnostics.iter().any(Diagnostic::is_error);
     diagnostics.extend(loaded.unresolved);
@@ -46,6 +57,7 @@ pub fn analyze(path: &Path, text: &str, packages: &lynx_driver::Packages) -> Ana
         sources: loaded.sources,
         file: module.file,
         docs: doc_spans(&module),
+        uses: std::cell::OnceCell::new(),
         module,
         checked,
         diagnostics,
@@ -168,7 +180,6 @@ impl Analysis {
         if let Some((_, target)) = self.import_target(offset) {
             return Some(target);
         }
-        let checked = self.checked.as_ref()?;
         let mut best: Option<(u32, Span)> = None;
         let mut consider = |span: Span, target: Option<Span>| {
             if let Some(target) = target
@@ -178,22 +189,8 @@ impl Analysis {
                 best = Some((span.end - span.start, target));
             }
         };
-        for (&expr, resolution) in &checked.resolutions {
-            consider(
-                self.name_span(expr),
-                self.resolution_span(checked, resolution),
-            );
-        }
-        for (&ty, &resolved) in &checked.resolved_types {
-            let node = &self.module.ast[ty];
-            if matches!(node.kind, TypeKind::Named { .. }) {
-                let target = self.type_span(checked, resolved);
-                let name = match &node.kind {
-                    TypeKind::Named { name, .. } => name.span,
-                    _ => node.span,
-                };
-                consider(name, target);
-            }
+        for &(at, target) in self.uses() {
+            consider(at, Some(target));
         }
         best.map(|(_, target)| target)
     }
@@ -264,7 +261,8 @@ impl Analysis {
             }
         };
         // Declarations, by their names.
-        for local in &checked.locals {
+        // (`this` has the span of its method's name.)
+        for local in checked.locals.iter().filter(|l| l.name != "this") {
             let text = format!("{} {}", types.display(local.ty), local.name);
             consider(local.span, text, None);
         }
@@ -297,6 +295,14 @@ impl Analysis {
             if let Some(text) = self.describe(checked, resolution) {
                 let declared = self.resolution_span(checked, resolution);
                 consider(self.name_span(expr), text, declared);
+            }
+        }
+        // Names in struct literals and `case`s.
+        for &(at, target) in self.uses() {
+            if self.here(at, offset)
+                && let Some(text) = self.declaration_text(checked, target)
+            {
+                consider(at, text, Some(target));
             }
         }
         // Other expressions: their types.
@@ -381,18 +387,14 @@ impl Analysis {
     pub fn in_member_access(&self, offset: u32) -> bool {
         let text = self.text();
         let offset = (offset as usize).min(text.len());
-        let word_start = text[..offset]
-            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .map_or(0, |at| at + 1);
+        let word_start = crate::features::word_start(&text[..offset]);
         text[..word_start].trim_end().ends_with('.')
     }
 
     pub fn completions(&self, offset: u32) -> Vec<Completion> {
         let text = self.text();
         let offset = (offset as usize).min(text.len());
-        let word_start = text[..offset]
-            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .map_or(0, |at| at + 1);
+        let word_start = crate::features::word_start(&text[..offset]);
         let before = text[..word_start].trim_end();
         let mut items = match before.strip_suffix('.') {
             Some(receiver) => self.member_completions(receiver.trim_end().len() as u32),
@@ -421,9 +423,7 @@ impl Analysis {
         }
         // `Name.` where the name is a type: its static members, or an enum's constants.
         let text = self.text();
-        let name_start = text[..receiver_end as usize]
-            .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .map_or(0, |at| at + 1);
+        let name_start = crate::features::word_start(&text[..receiver_end as usize]);
         let name = &text[name_start..receiver_end as usize];
         let mut items = Vec::new();
         if let Some(info) = checked.enums.iter().find(|e| e.name == name) {

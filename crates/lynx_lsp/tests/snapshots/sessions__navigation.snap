@@ -3,14 +3,15 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/hover (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/hover (1)
 <-- {
   "id": 1,
   "result": {
@@ -259,14 +260,14 @@ expression: recording
     "range": {
       "end": {
         "character": 19,
-        "line": 140
+        "line": 134
       },
       "start": {
         "character": 12,
-        "line": 140
+        "line": 134
       }
     },
-    "uri": "${REPO}/stdlib/core.lynx"
+    "uri": "${ROOT}/home/cache/reference/lynx/core.r.lynx"
   }
 }
 --> shutdown (999)

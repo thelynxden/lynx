@@ -269,6 +269,13 @@ jobs:
       - name: Build lynxc and lynx-lsp
         working-directory: .
         run: cargo build -p lynxc --no-default-features && cargo build -p lynx_lsp
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: den/go.mod
+          cache-dependency-path: den/go.sum
+      - name: Build den
+        working-directory: den
+        run: go build -o ../target/debug/den ./cmd/den
       # The extension in a real VS Code: diagnostics, hover, definition, completion, and
       # formatting from lynx-lsp, on editors/vscode/sample.
       - name: Integration tests

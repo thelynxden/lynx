@@ -3,14 +3,15 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/completion (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/completion (1)
 <-- {
   "id": 1,
   "result": [
@@ -44,13 +45,15 @@ expression: recording
   ]
 }
 --> textDocument/didChange
---> textDocument/completion (2)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0145",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0145"
+        },
         "message": "`./geometry.lynx` has no export named `di`: not found",
         "range": {
           "end": {
@@ -64,11 +67,32 @@ expression: recording
         },
         "severity": 1,
         "source": "lynx"
+      },
+      {
+        "code": "unused-import",
+        "message": "`Point, di` is imported but not used",
+        "range": {
+          "end": {
+            "character": 44,
+            "line": 0
+          },
+          "start": {
+            "character": 0,
+            "line": 0
+          }
+        },
+        "severity": 4,
+        "source": "lynx",
+        "tags": [
+          1
+        ]
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 2
   }
 }
+--> textDocument/completion (2)
 <-- {
   "id": 2,
   "result": [
@@ -84,13 +108,15 @@ expression: recording
   ]
 }
 --> textDocument/didChange
---> textDocument/completion (3)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0144",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0144"
+        },
         "message": "an empty module specifier: imported here",
         "range": {
           "end": {
@@ -104,11 +130,32 @@ expression: recording
         },
         "severity": 1,
         "source": "lynx"
+      },
+      {
+        "code": "unused-import",
+        "message": "`Point` is imported but not used",
+        "range": {
+          "end": {
+            "character": 25,
+            "line": 0
+          },
+          "start": {
+            "character": 0,
+            "line": 0
+          }
+        },
+        "severity": 4,
+        "source": "lynx",
+        "tags": [
+          1
+        ]
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 3
   }
 }
+--> textDocument/completion (3)
 <-- {
   "id": 3,
   "result": [
@@ -385,14 +432,15 @@ expression: recording
   ]
 }
 --> textDocument/didChange
---> textDocument/hover (4)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 4
   }
 }
+--> textDocument/hover (4)
 <-- {
   "id": 4,
   "result": {
@@ -430,13 +478,15 @@ expression: recording
   }
 }
 --> textDocument/didChange
---> textDocument/completion (6)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0010",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0010"
+        },
         "message": "expected `;`, found `}`: add `;` here",
         "range": {
           "end": {
@@ -450,11 +500,32 @@ expression: recording
         },
         "severity": 1,
         "source": "lynx"
+      },
+      {
+        "code": "unused-import",
+        "message": "`Point` is imported but not used",
+        "range": {
+          "end": {
+            "character": 40,
+            "line": 0
+          },
+          "start": {
+            "character": 0,
+            "line": 0
+          }
+        },
+        "severity": 4,
+        "source": "lynx",
+        "tags": [
+          1
+        ]
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 5
   }
 }
+--> textDocument/completion (6)
 <-- {
   "id": 6,
   "result": [
@@ -511,13 +582,15 @@ expression: recording
   ]
 }
 --> textDocument/didChange
---> textDocument/codeAction (7)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [
       {
         "code": "E0119",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0119"
+        },
         "message": "cannot find type `Map`: unknown type",
         "range": {
           "end": {
@@ -534,6 +607,9 @@ expression: recording
       },
       {
         "code": "E0119",
+        "codeDescription": {
+          "href": "https://docs.lynxlang.dev/E0119"
+        },
         "message": "cannot find type `Map`: unknown type",
         "range": {
           "end": {
@@ -549,9 +625,11 @@ expression: recording
         "source": "lynx"
       }
     ],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 6
   }
 }
+--> textDocument/codeAction (7)
 <-- {
   "id": 7,
   "result": [
@@ -577,7 +655,7 @@ expression: recording
         "changes": {
           "${ROOT}/main.lynx": [
             {
-              "newText": "import { Map } from \"lynx:collections\";\n",
+              "newText": "import { Map } from \"lynx:collections\";\n\n",
               "range": {
                 "end": {
                   "character": 0,

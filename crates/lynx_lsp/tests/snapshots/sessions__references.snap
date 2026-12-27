@@ -3,14 +3,15 @@ source: crates/lynx_lsp/tests/sessions.rs
 expression: recording
 ---
 --> textDocument/didOpen
---> textDocument/references (1)
 <-- {
   "method": "textDocument/publishDiagnostics",
   "params": {
     "diagnostics": [],
-    "uri": "${ROOT}/main.lynx"
+    "uri": "${ROOT}/main.lynx",
+    "version": 1
   }
 }
+--> textDocument/references (1)
 <-- {
   "id": 1,
   "result": [
@@ -194,7 +195,7 @@ expression: recording
   "id": 5,
   "error": {
     "code": -32602,
-    "message": "the standard library's declarations cannot be renamed"
+    "message": "this is declared, or overrides something, in a package or the standard library, so it cannot be renamed"
   }
 }
 --> textDocument/rename (6)

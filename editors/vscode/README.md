@@ -3,19 +3,22 @@
 Support for [Lynx](https://lynxlang.dev), the null-safe language that compiles to native code. This is the extension from the Lynx project, [thelynxden/lynx](https://github.com/thelynxden/lynx).
 
 
-- **Highlighting** of `.lynx` files.
-- **Language features** from `lynx-lsp`, the Lynx language server:
-  - errors as you type, with quick fixes that add a missing import;
-  - hover with types and documentation; go to definition and type definition;
-  - completion of members, names, module exports inside `import { }`, and module paths, with auto-import from the standard library;
-  - signature help, references, highlights, and rename;
-  - the outline, workspace symbol search, folding, semantic highlighting, and type hints for `var`;
-  - formatting (`lynxc fmt`).
-- **Running and debugging** programs: the Run and Debug buttons in the editor's title bar, or F5. Breakpoints, stepping, the call stack, and variables work on Lynx source lines.
+- **Errors as you type**, with quick fixes: import a name, correct its spelling, handle null, add missing cases and methods.
+- **Completion** of members, names, struct fields, annotations, and methods to override, with automatic imports from the standard library, your packages, and your other files.
+- **Navigation**: definitions, implementations, references, call and type hierarchies, and the uses of each declaration above it.
+- **Rename** in the whole project, with overriding methods.
+- **Tests** in the Testing view, and a link to run each one.
+- **Running and debugging**: links above `main`, buttons in the title bar, or F5. Breakpoints, stepping, the call stack, and variables work on Lynx source lines.
+- **Den**: create a project, add a package, and run `den build` and other commands as tasks, with clickable errors. `lynx.yaml` is checked and completed if you have the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml).
+- **Highlighting**, formatting, snippets, folding, and hints for types and parameters.
+
+## Referenceable Lynx
+
+Go to definition (F12) on something from a package or the standard library opens a `.r.lynx` file: what the module offers, with its documentation, but without its code. Everything works in it as in your own files. **Go to Implementations** (Ctrl+F12, Cmd+F12 on macOS), or the button in its title bar, opens the source. To always see the source, turn off `lynx.referenceFiles`.
 
 ## Requirements
 
-- Lynx itself: [download it](https://lynxlang.dev/download). The installers put `lynxc`, `den`, and `lynx-lsp` on the `PATH`, where the extension looks for them; the settings below name other places. Restart VS Code after you install Lynx.
+- Lynx itself: [download it](https://lynxlang.dev/download). The installers put `lynxc`, `den`, and `lynx-lsp` on the `PATH`, where the extension looks for them; the settings below name other places. Restart VS Code after you install Lynx. Lynx 0.1.1 or newer has everything above; with 0.1.0, the Testing view, Referenceable Lynx, and most fixes are missing.
 - For debugging, one of these extensions: [CodeLLDB](https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb), or Microsoft's [C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools).
 
 ## How debugging works
@@ -44,6 +47,9 @@ A `launch.json` configuration:
 | `lynx.server.path` | `lynx-lsp` from the `PATH` | The language server |
 | `lynx.lynxc.path` | `lynxc` from the `PATH` | The compiler, for running and debugging |
 | `lynx.den.path` | `den` from the `PATH` | Den, for projects |
+| `lynx.referenceFiles` | on | Show packages and the standard library as Referenceable Lynx |
+| `lynx.codeLens` | on | Uses, run, debug, and test links above declarations |
+| `lynx.typeHints`, `lynx.parameterHints` | on | Hints in the code |
 | `lynx.debugger` | `auto` | `auto` (CodeLLDB if installed, else C/C++), `lldb`, `cppvsdbg` (Windows), or `cppdbg` (Linux, macOS) |
 
 ## Developing the extension

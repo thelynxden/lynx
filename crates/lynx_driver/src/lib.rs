@@ -209,7 +209,22 @@ pub fn load_program(entry: &Path, packages: &Packages) -> std::io::Result<Loaded
 /// Like `load_program`, with the entry's content given instead of read: `entry` names it
 /// and places it for relative imports.
 pub fn load_program_from(entry: &Path, bytes: Vec<u8>, packages: &Packages) -> Loaded {
-    let mut loader = match Loader::start(entry, bytes, packages, Overlay::default()) {
+    load_program_with(entry, bytes, packages, HashMap::new())
+}
+
+/// Like `load_program_from`, with `texts` instead of what some files have on disk: an
+/// editor's unsaved changes, by [`canonical`] path.
+pub fn load_program_with(
+    entry: &Path,
+    bytes: Vec<u8>,
+    packages: &Packages,
+    texts: HashMap<PathBuf, String>,
+) -> Loaded {
+    let overlay = Overlay {
+        texts,
+        ..Overlay::default()
+    };
+    let mut loader = match Loader::start(entry, bytes, packages, overlay) {
         Ok(loader) => loader,
         Err(loaded) => return *loaded,
     };
@@ -547,6 +562,24 @@ pub fn find_tests(
     Ok((sources, diagnostics, Some(tests)))
 }
 
+/// Keeps the tests called `filter` (`Class.method` for methods), or, when there is none,
+/// those whose name contains it.
+pub fn filter_tests(tests: &mut Vec<TestInfo>, filter: &str) {
+    let name = |test: &TestInfo| match &test.owner {
+        Some(owner) => format!("{owner}.{}", test.name),
+        None => test.name.clone(),
+    };
+    let exact = tests.iter().any(|test| name(test) == filter);
+    tests.retain(|test| {
+        let name = name(test);
+        if exact {
+            name == filter
+        } else {
+            name.contains(filter)
+        }
+    });
+}
+
 /// The Lynx source of a program that runs `tests` with lynx:testing's `TestRunner`, as a
 /// module in the entry's directory. It is the entry of a test build: it may import the
 /// tests even when they are not exported.
@@ -638,7 +671,8 @@ pub fn build_script_front_end(script: &Path, mode: Mode) -> Compiled {
     finish_front_end(loaded, mode)
 }
 
-fn canonical(path: &Path) -> PathBuf {
+/// The one path of a file, however it was named.
+pub fn canonical(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 

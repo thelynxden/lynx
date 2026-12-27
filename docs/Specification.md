@@ -1137,6 +1137,28 @@ Modules may import each other in cycles. Types and functions in a cycle can refe
 - An initializer always runs after the initializers of the variables it uses, directly or through the functions it calls (including constructors and the field initializers they run), in any module, even one declared later. Calls through method tables are not followed. Constants (`final` variables with constant values) need no initializer.
 - Within an import cycle, initialization follows these dependencies too. If two initializers depend on each other, directly or indirectly, it is a compile error, which also covers an initializer that uses its own variable.
 
+### 19.7 Referenceable Lynx
+
+A `.r.lynx` file shows what a module offers, without its code. Editors open it for go to definition into a package or the standard library, so that a reader sees the interface and its documentation instead of the implementation:
+
+```java
+// Referenceable Lynx: what "text" offers, without its code.
+// Lynx wrote this file; changing it does nothing.
+
+import { List } from "lynx:collections";
+
+/**
+ * Splits a name into its words, whatever style it is written in.
+ */
+export List<string> words(string name);
+```
+
+- It has the module's exported declarations in their order, as they are written in the source, with their documentation comments and annotations. A `;` stands for each body.
+- Classes, interfaces, and structs have their `public` and `protected` members. A struct with `private` fields has a comment that says so, because it cannot be written as a literal (§13.1).
+- `final` variables and struct fields keep a literal value; other initializers are left out.
+- Imports that the rest uses, and re-exports, stay.
+- It is not a module: programs cannot import it, and the compiler does not read it. The language server writes these files (Architecture §2), and `lynxc reference` prints one.
+
 ## 20. Exceptions
 
 ### 20.1 Throwing and catching

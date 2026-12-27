@@ -1,0 +1,93 @@
+{
+  "files": {},
+  "messages": [
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "untitled:Untitled-1",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "integer twice(integer n)\n{\n    return n * 2;\n}\n"
+        }
+      }
+    },
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "untitled:Untitled-2",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "integer twice(integer n)\n{\n    return n * 2;\n}\n"
+        }
+      }
+    },
+    {
+      "method": "textDocument/didOpen",
+      "params": {
+        "textDocument": {
+          "uri": "untitled:Untitled-3",
+          "languageId": "lynx",
+          "version": 1,
+          "text": "integer twice(integer n)\n{\n    return n * 2;\n}\n"
+        }
+      }
+    },
+    {
+      "id": 1,
+      "method": "textDocument/rename",
+      "params": {
+        "textDocument": {
+          "uri": "untitled:Untitled-2"
+        },
+        "position": {
+          "line": 0,
+          "character": 10
+        },
+        "newName": "doubled"
+      }
+    },
+    {
+      "id": 2,
+      "method": "textDocument/rename",
+      "params": {
+        "textDocument": {
+          "uri": "untitled:Untitled-3"
+        },
+        "position": {
+          "line": 0,
+          "character": 10
+        },
+        "newName": "doubled"
+      }
+    },
+    {
+      "id": 3,
+      "method": "textDocument/rename",
+      "params": {
+        "textDocument": {
+          "uri": "untitled:Untitled-1"
+        },
+        "position": {
+          "line": 0,
+          "character": 10
+        },
+        "newName": "doubled"
+      }
+    },
+    {
+      "id": 4,
+      "method": "textDocument/definition",
+      "params": {
+        "textDocument": {
+          "uri": "untitled:Untitled-2"
+        },
+        "position": {
+          "line": 2,
+          "character": 11
+        }
+      }
+    }
+  ]
+}

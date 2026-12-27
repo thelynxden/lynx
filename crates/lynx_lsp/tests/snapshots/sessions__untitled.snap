@@ -1,0 +1,122 @@
+---
+source: crates/lynx_lsp/tests/sessions.rs
+expression: recording
+---
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "untitled:Untitled-1",
+    "version": 1
+  }
+}
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "untitled:Untitled-2",
+    "version": 1
+  }
+}
+--> textDocument/didOpen
+<-- {
+  "method": "textDocument/publishDiagnostics",
+  "params": {
+    "diagnostics": [],
+    "uri": "untitled:Untitled-3",
+    "version": 1
+  }
+}
+--> textDocument/rename (1)
+<-- {
+  "id": 1,
+  "result": {
+    "changes": {
+      "untitled:Untitled-2": [
+        {
+          "newText": "doubled",
+          "range": {
+            "end": {
+              "character": 13,
+              "line": 0
+            },
+            "start": {
+              "character": 8,
+              "line": 0
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+--> textDocument/rename (2)
+<-- {
+  "id": 2,
+  "result": {
+    "changes": {
+      "untitled:Untitled-3": [
+        {
+          "newText": "doubled",
+          "range": {
+            "end": {
+              "character": 13,
+              "line": 0
+            },
+            "start": {
+              "character": 8,
+              "line": 0
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+--> textDocument/rename (3)
+<-- {
+  "id": 3,
+  "result": {
+    "changes": {
+      "untitled:Untitled-1": [
+        {
+          "newText": "doubled",
+          "range": {
+            "end": {
+              "character": 13,
+              "line": 0
+            },
+            "start": {
+              "character": 8,
+              "line": 0
+            }
+          }
+        }
+      ]
+    }
+  }
+}
+--> textDocument/definition (4)
+<-- {
+  "id": 4,
+  "result": {
+    "range": {
+      "end": {
+        "character": 23,
+        "line": 0
+      },
+      "start": {
+        "character": 22,
+        "line": 0
+      }
+    },
+    "uri": "untitled:Untitled-2"
+  }
+}
+--> shutdown (999)
+<-- {
+  "id": 999,
+  "result": null
+}
