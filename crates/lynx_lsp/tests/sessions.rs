@@ -81,13 +81,14 @@ fn replay(name: &str, session: &serde_json::Value) -> String {
         .unwrap();
     let repo_uri = lynx_lsp::position::path_to_uri(&std::path::absolute(repo).unwrap());
 
-    let reference_dir = root.join("home").join("cache").join("reference");
+    let storage = root.join("home");
+    let reference_dir = storage.join("cache").join("reference");
     let (client, server) = Connection::memory();
     let thread = std::thread::spawn(move || {
-        let den: lynx_lsp::PackageSource = Box::new(|dir| {
+        let den: lynx_lsp::PackageSource = Box::new(move |dir| {
             // The real one writes lynx.lock, which breaks a downloaded package.
             assert!(
-                !dir.components().any(|c| c.as_os_str() == "home"),
+                !dir.starts_with(&storage),
                 "Den was run in {}",
                 dir.display()
             );

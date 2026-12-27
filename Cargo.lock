@@ -567,14 +567,14 @@ dependencies = [
 
 [[package]]
 name = "lynx_codegen_c"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lynx_ir",
 ]
 
 [[package]]
 name = "lynx_codegen_llvm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "inkwell",
  "lynx_diagnostics",
@@ -583,7 +583,7 @@ dependencies = [
 
 [[package]]
 name = "lynx_diagnostics"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ariadne",
  "insta",
@@ -593,7 +593,7 @@ dependencies = [
 
 [[package]]
 name = "lynx_doc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "insta",
  "lynx_diagnostics",
@@ -604,7 +604,7 @@ dependencies = [
 
 [[package]]
 name = "lynx_driver"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cc",
  "insta",
@@ -622,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "lynx_ir"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "insta",
  "lynx_diagnostics",
@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "lynx_lsp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "insta",
  "lsp-server",
@@ -647,14 +647,14 @@ dependencies = [
 
 [[package]]
 name = "lynx_runtime_build"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "lynx_sema"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "insta",
  "lynx_diagnostics",
@@ -663,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "lynx_syntax"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "insta",
  "lynx_diagnostics",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "lynx_testkit"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "libtest-mimic",
  "serde_json",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "lynxc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anstream",
  "clap",
@@ -1208,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "yansi"
