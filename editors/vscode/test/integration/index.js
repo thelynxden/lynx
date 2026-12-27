@@ -52,7 +52,7 @@ const tests = {
   async "the extension activates for .lynx files"() {
     const document = await open("hello.lynx");
     assert.strictEqual(document.languageId, "lynx");
-    const extension = vscode.extensions.getExtension("thelynxden.lynx");
+    const extension = vscode.extensions.getExtension("thelynxden.lynxlang");
     assert.ok(extension, "the extension is installed");
     await waitFor("the extension to activate", () => extension.isActive);
   },
@@ -270,7 +270,7 @@ const tests = {
     const commands = await vscode.commands.getCommands(true);
     assert.ok(commands.includes("lynx.runFile"));
     assert.ok(commands.includes("lynx.debugFile"));
-    const debuggers = vscode.extensions.getExtension("thelynxden.lynx").packageJSON.contributes.debuggers;
+    const debuggers = vscode.extensions.getExtension("thelynxden.lynxlang").packageJSON.contributes.debuggers;
     assert.strictEqual(debuggers[0].type, "lynx");
   },
 };

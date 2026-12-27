@@ -1,5 +1,5 @@
 {
-  "name": "lynx",
+  "name": "lynxlang",
   "displayName": "Lynx Language Support",
   "description": "Errors, completion, formatting, running and debugging for the Lynx programming language (lynxlang.dev)",
   "version": "0.1.0",
