@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/lynx.png" alt="The Lynx logo: a lynx's head in profile" width="160"></p>
+<p align="center"><a href="https://lynxlang.dev"><img src="assets/banner.png" alt="Lynx: the performant, memory-safe and flexible programming language" width="100%"></a></p>
 
 # Lynx
 
