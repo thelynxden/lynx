@@ -19,7 +19,7 @@ jobs:
       os: ${{ steps.pick.outputs.os }}
       linux: ${{ steps.pick.outputs.linux }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/scripts
       - id: pick
@@ -36,7 +36,7 @@ jobs:
         os: ${{ fromJSON(needs.runners.outputs.os) }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true # runtime/bdwgc, the garbage collector
       # Earlier versions of install-llvm.sh extracted LLVM's sources into /tmp and left them
@@ -177,7 +177,7 @@ jobs:
       run:
         working-directory: den
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true # the end-to-end tests build programs with lynxc
       # Earlier versions of install-llvm.sh extracted LLVM's sources into /tmp and left them
@@ -245,7 +245,7 @@ jobs:
       run:
         working-directory: editors/vscode
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true # runtime/bdwgc, which lynxc embeds
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
