@@ -1,0 +1,22 @@
+# Changelog
+
+What changed for people who use Lynx. The [release pages](https://github.com/thelynxden/lynx/releases) have the files.
+
+## 0.1.2 (27 December 2026)
+
+- `lynxup` updates Lynx the way it was installed.
+- Completion is new: it knows where the cursor is, offers namespaces, type parameters, and generated code, and puts what fits first.
+- The docs have a page for every type, function, and method of the standard library, and the editor links to them.
+
+## 0.1.1 (27 December 2026)
+
+- Fixed: going to a definition in a downloaded package broke the project ("integrity check failed").
+- Fixed: the language server could stop on characters such as `é`.
+- Fixed: references and rename missed files that import the open one.
+- Go to definition shows packages and the standard library as Referenceable Lynx (`.r.lynx`), and `lynxc reference` prints it.
+- More editor features: implementations, call and type hierarchies, use counts, quick fixes, and automatic imports.
+- `den test <name>` runs one test, and `den test --list` lists them.
+
+## 0.1.0 (27 December 2026)
+
+The first release: the compiler, Den, the language server, and the standard library.

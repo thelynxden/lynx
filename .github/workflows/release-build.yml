@@ -55,7 +55,7 @@ jobs:
           apt-get update -q
           DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
             ca-certificates curl git xz-utils zstd build-essential python3 binutils jq file
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           submodules: true
       - name: Check the version
@@ -81,17 +81,17 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
           rustup show active-toolchain || rustup toolchain install
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: den/go.mod
           cache: false
       # The key ends in the CPU: keys match by prefix, and macos-15 is a prefix of macos-15-intel.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: llvm-cache
         with:
           path: ~/.lynx-llvm
           key: llvm-23.1.7-release-${{ inputs.llvm-cache }}-${{ runner.arch }}
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         if: runner.os == 'Windows'
         with:
           arch: ${{ inputs.msvc }}
@@ -100,7 +100,7 @@ jobs:
         id: llvm
         timeout-minutes: 150
         run: bash .github/scripts/install-llvm.sh
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         if: steps.llvm-cache.outputs.cache-hit != 'true' && steps.llvm.outputs.cache == 'true'
         with:
           path: ~/.lynx-llvm
@@ -197,7 +197,7 @@ jobs:
               spctl --assess --type install --verbose "$pkg"
             done
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-${{ inputs.target }}
           if-no-files-found: error

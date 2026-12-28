@@ -18,7 +18,7 @@ jobs:
       linux: ${{ steps.pick.outputs.linux }}
       macos: ${{ steps.pick.outputs.macos }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: .github/scripts
       - id: pick
@@ -55,10 +55,10 @@ jobs:
           apt-get update -q
           DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
             ca-certificates curl git xz-utils build-essential python3
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: .github/scripts
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         if: runner.os == 'Windows'
         with:
           arch: ${{ matrix.msvc }}
@@ -67,7 +67,7 @@ jobs:
         run: bash .github/scripts/install-llvm.sh
       - name: Pack
         run: tar -C ~/.lynx-llvm -cf - "${{ steps.llvm.outputs.version }}" | xz -T0 -6 > "${{ steps.llvm.outputs.asset }}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.llvm.outputs.asset }}
           path: ${{ steps.llvm.outputs.asset }}
@@ -80,7 +80,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: llvm
           merge-multiple: true
@@ -94,7 +94,7 @@ jobs:
           tag="llvm-$version"
           # GitHub refuses this job's token permission to create the release (HTTP 403), but it may upload to one.
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            echo "::error::Create the $tag prerelease by hand, then rerun this job: gh release create $tag --prerelease --latest=false --target $GITHUB_SHA --title \"LLVM $version for building Lynx\" --notes \"Not a Lynx release.\""
+            echo "::error::Create the $tag draft by hand, rerun this job, then publish it (releases are immutable) with gh release edit $tag --draft=false: gh release create $tag --draft --prerelease --latest=false --target $GITHUB_SHA --title \"LLVM $version for building Lynx\" --notes \"Not a Lynx release.\""
             exit 1
           fi
           gh release upload "$tag" llvm/*.tar.xz --clobber

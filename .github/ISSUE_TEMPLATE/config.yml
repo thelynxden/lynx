@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/thelynxden/lynx/discussions
+    about: Ask how something works, or suggest a change to the language.
+  - name: Security problem
+    url: https://github.com/thelynxden/lynx/security/advisories/new
+    about: Report it privately. Please don't open a public issue.

@@ -2,7 +2,7 @@
 # system, smoke-tests every installer and package manager on clean machines (T21.8, T21.9),
 # and publishes a GitHub Release with SHA256SUMS.
 #
-# A `v*` tag publishes. Running it by hand (workflow_dispatch) is a dry run that builds and
+# A `v*` tag publishes, once a maintainer approves it in the `release` environment. Running it by hand (workflow_dispatch) is a dry run that builds and
 # tests everything without publishing, unless `publish` is set on a tag.
 #
 # Optional secrets (T21.6, T21.9); without them the matching step is skipped:
@@ -44,7 +44,7 @@ jobs:
       linux: ${{ steps.pick.outputs.linux }}
       macos: ${{ steps.pick.outputs.macos }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: .github/scripts
       - id: pick
@@ -120,10 +120,10 @@ jobs:
           - { os: windows-11-arm, arch: arm64, target: aarch64-pc-windows-msvc, mode: CurrentUser }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: installers
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-${{ matrix.target }}
           path: dist
@@ -148,10 +148,10 @@ jobs:
           - { os: macos-15-intel, target: x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: installers
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-${{ matrix.target }}
           path: dist
@@ -184,10 +184,10 @@ jobs:
           - { os: "${{ needs.runners.outputs.linux }}", target: x86_64-unknown-linux-gnu, kind: archlinux, image: "archlinux:latest" }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: installers
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release-${{ matrix.target }}
           path: dist
@@ -234,10 +234,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: installers
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           path: dist
@@ -294,10 +294,10 @@ jobs:
     needs: [runners, build-linux, build-macos]
     runs-on: ${{ needs.runners.outputs.macos }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: installers
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           path: dist
@@ -326,13 +326,18 @@ jobs:
     name: Publish
     needs: [smoke-windows, smoke-macos, smoke-linux, packages-windows, packages-homebrew]
     runs-on: ubuntu-latest
+    # A maintainer approves each release before it is public. Dry runs publish nothing and
+    # do not wait.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish) && 'release' || '' }}
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: installers
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           path: dist
@@ -349,12 +354,19 @@ jobs:
           for manifest in homebrew/lynx.rb scoop/lynx.json winget/TheLynxDen.Lynx.installer.yaml; do
             test -f "manifests/$manifest" || { echo "::error::manifests/$manifest is missing"; exit 1; }
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release
           path: |
             dist
             manifests
+      # Proves that this workflow built the files: gh attestation verify <file> -R thelynxden/lynx
+      - name: Attest where the files come from
+        if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: dist/*
+      # Releases are immutable: gh uploads the files to a draft, and then publishes it.
       - name: Publish the GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish)
         env:
@@ -389,7 +401,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || inputs.publish)
     runs-on: windows-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: release
       - name: Submit the manifests

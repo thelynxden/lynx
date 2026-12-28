@@ -278,7 +278,7 @@ lldb program            # or gdb, or Visual Studio / WinDbg with the .pdb
 
 1. Set the version in the workspace `Cargo.toml`; `lynxc` and Den both take it from there.
 2. Run the release workflow by hand (Actions, "Release", "Run workflow") for a dry run: it builds every target and installer and smoke-tests them on clean machines, and publishes nothing.
-3. Push a tag `v<version>`: the same workflow publishes a GitHub Release with every archive, installer, and package, plus `SHA256SUMS`.
+3. Push a tag `v<version>`: the same workflow publishes a GitHub Release with every archive, installer, and package, plus `SHA256SUMS`. Before it publishes, it waits for a maintainer to approve it in the `release` environment. A release is immutable: its files and its tag cannot change, and `v*` tags cannot be moved or deleted. If the workflow fails because of the code, fix it and release the next version number. Add what changed to `CHANGELOG.md`.
 
 To build an installer locally: `cargo xtask dist`, then `installers/windows/build.sh`, `installers/macos/build.sh`, or `installers/linux/build.sh` with the staged directory. Signing, notarization, the Homebrew tap, the Scoop bucket, and winget submission need the secrets listed at the top of `release.yml`.
 
