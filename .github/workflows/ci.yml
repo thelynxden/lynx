@@ -138,7 +138,7 @@ jobs:
         run: cargo xtask bootstrap
       # T23.1: the suite against C, Rust, Go, and Java, tracked per commit: the timings
       # are this job's summary and an artifact named after the commit.
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: runner.os == 'Linux'
         with:
           go-version: stable
@@ -215,7 +215,7 @@ jobs:
       - name: Build lynxc
         working-directory: .
         run: cargo build -p lynxc --no-default-features
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: den/go.mod
           cache-dependency-path: den/go.sum
@@ -269,7 +269,7 @@ jobs:
       - name: Build lynxc and lynx-lsp
         working-directory: .
         run: cargo build -p lynxc --no-default-features && cargo build -p lynx_lsp
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: den/go.mod
           cache-dependency-path: den/go.sum
