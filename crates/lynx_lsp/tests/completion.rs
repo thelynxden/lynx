@@ -4,7 +4,7 @@
 
 use lsp_server::{Connection, Message, Notification, Request, RequestId};
 use lsp_types::{CompletionItem, CompletionTextEdit};
-use serde_json::json;
+use serde_json::{Value, json};
 
 struct Client {
     connection: Connection,
@@ -67,6 +67,16 @@ impl Client {
 
     /// The items at `|` in `code`, and whether typing on asks again.
     fn complete(&mut self, code: &str) -> (Vec<CompletionItem>, bool) {
+        self.complete_after(code, json!({ "triggerKind": 1 }))
+    }
+
+    /// What pops up by itself once `trigger` is typed.
+    fn typed(&mut self, code: &str, trigger: &str) -> Vec<CompletionItem> {
+        let context = json!({ "triggerKind": 2, "triggerCharacter": trigger });
+        self.complete_after(code, context).0
+    }
+
+    fn complete_after(&mut self, code: &str, context: Value) -> (Vec<CompletionItem>, bool) {
         let at = code.find('|').expect("a cursor");
         let text = code.replacen('|', "", 1);
         let line = text[..at].matches('\n').count();
@@ -81,7 +91,7 @@ impl Client {
         );
         let result = self.request(
             "textDocument/completion",
-            json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character } }),
+            json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character }, "context": context }),
         );
         self.notify(
             "textDocument/didClose",
@@ -220,6 +230,23 @@ fn offers_what_fits() {
         wrong.len(),
         wrong.join("\n")
     );
+}
+
+#[test]
+fn quotes_and_slashes_only_open_import_paths() {
+    let mut client = Client::start("completion-triggers");
+    let main = |code: &str| format!("void main()\n{{\n    {code}\n}}\n");
+    for (code, trigger) in [
+        ("string s = \"a\"|", "\""),
+        ("string s = \"|", "\""),
+        ("double half = 1.0 /|", "/"),
+    ] {
+        assert!(client.typed(&main(code), trigger).is_empty(), "{code}");
+    }
+    assert!(!client.typed("import { List } from \"|", "\"").is_empty());
+    // Asking for it still works.
+    assert!(!client.complete(&main("string s = \"a\" |")).0.is_empty());
+    client.stop();
 }
 
 #[test]

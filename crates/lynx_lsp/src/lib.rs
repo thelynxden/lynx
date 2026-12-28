@@ -1004,6 +1004,7 @@ impl Server {
     }
 
     fn completion(&mut self, params: CompletionParams) -> Option<lsp_types::CompletionList> {
+        let trigger = params.context.and_then(|c| c.trigger_character);
         let at = params.text_document_position;
         let uri = at.text_document.uri.as_str().to_string();
         let path = self
@@ -1032,6 +1033,9 @@ impl Server {
         let completions =
             if let Some(items) = analysis.module_completions(offset, &importable, &packages) {
                 items
+            } else if matches!(trigger.as_deref(), Some("\"" | "/")) {
+                // They open the path of an import, and mean nothing to complete elsewhere.
+                return None;
             } else if let Some(items) = analysis.import_completions(offset) {
                 items
             } else if let Some(mut items) = analysis.special_completions(offset) {

@@ -2,6 +2,10 @@
 
 What changed for people who use Lynx. The [release pages](https://github.com/thelynxden/lynx/releases) have the files.
 
+## Not released yet
+
+- Fixed: typing a closing quote or a `/` in the editor opened a list of suggestions.
+
 ## 0.1.2 (27 December 2026)
 
 - `lynxup` updates Lynx the way it was installed.
