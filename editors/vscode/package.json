@@ -16,7 +16,7 @@
     "url": "https://github.com/thelynxden/lynx/issues"
   },
   "engines": {
-    "vscode": "^1.82.0"
+    "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages",
@@ -430,7 +430,7 @@
     "test:integration": "npm run build && node test/integration/run.js"
   },
   "dependencies": {
-    "vscode-languageclient": "^9.0.1"
+    "vscode-languageclient": "^12.0.0"
   },
   "devDependencies": {
     "@vscode/test-electron": "^4.0.0",

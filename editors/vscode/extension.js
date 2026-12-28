@@ -300,7 +300,7 @@ function activeLynxFile() {
 }
 
 async function activate(context) {
-  output = vscode.window.createOutputChannel("Lynx");
+  output = vscode.window.createOutputChannel("Lynx", { log: true });
   status = vscode.languages.createLanguageStatusItem("lynx", { language: "lynx" });
   status.name = "Lynx";
   status.command = { command: "lynx.restartServer", title: "Restart" };
