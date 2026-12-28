@@ -5,6 +5,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/thelynxden/lynx/ci.yml?branch=main&label=CI&labelColor=06070b)](https://github.com/thelynxden/lynx/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Flynxlang.dev&label=lynxlang.dev&up_color=0a9bf5&labelColor=06070b)](https://lynxlang.dev)
 [![Docs](https://img.shields.io/website?url=https%3A%2F%2Fdocs.lynxlang.dev&label=docs&up_color=0a9bf5&labelColor=06070b)](https://docs.lynxlang.dev)
+[![Discord](https://img.shields.io/badge/Discord-join%20us-0a9bf5?logo=discord&logoColor=white&labelColor=06070b)](https://discord.lynxlang.dev)
 [![License: MIT or Apache 2.0](https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-0a9bf5?labelColor=06070b)](#license)
 
 The performant, memory-safe and flexible programming language.

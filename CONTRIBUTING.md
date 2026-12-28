@@ -2,7 +2,7 @@
 
 Thanks for helping! Bug reports, small fixes, and better docs are all welcome.
 
-- **Questions and ideas:** [Discussions](https://github.com/thelynxden/lynx/discussions)
+- **Questions and ideas:** [Discussions](https://github.com/thelynxden/lynx/discussions), or [Discord](https://discord.lynxlang.dev) to chat
 - **Bugs:** [open an issue](https://github.com/thelynxden/lynx/issues/new/choose) with code that shows the problem
 - **Security problems:** [report them privately](SECURITY.md)
 
