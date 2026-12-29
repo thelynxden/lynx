@@ -29,7 +29,8 @@ pub type Ratios = BTreeMap<String, f64>;
 
 pub struct Baseline {
     ratios: Ratios,
-    /// Benchmarks whose ratio varies too much for `LIMIT`.
+    /// Benchmarks whose ratio varies too much between machines for `LIMIT`, even as a
+    /// median: only for `check_history`.
     limits: Ratios,
 }
 
@@ -46,14 +47,25 @@ impl Baseline {
         })
     }
 
+    /// The benchmarks that look slower in one run, and are worth timing against the base.
+    pub fn suspects(&self, now: &Ratios) -> Vec<String> {
+        let slower = self.over(now, |_| LIMIT);
+        slower.into_iter().map(|(name, _)| name).collect()
+    }
+
+    fn slower(&self, medians: &Ratios) -> Vec<(String, f64)> {
+        self.over(medians, |name| {
+            self.limits.get(name).copied().unwrap_or(LIMIT)
+        })
+    }
+
     /// The benchmarks whose ratio is over the limit, with how many times the baseline it
-    /// is. New benchmarks, without a baseline, are never slower.
-    pub fn slower(&self, now: &Ratios) -> Vec<(String, f64)> {
+    /// is. New benchmarks, without a baseline, are never over it.
+    fn over(&self, now: &Ratios, limit: impl Fn(&str) -> f64) -> Vec<(String, f64)> {
         now.iter()
             .filter_map(|(name, ratio)| {
                 let times = ratio / self.ratios.get(name)?;
-                let limit = self.limits.get(name).copied().unwrap_or(LIMIT);
-                (times > limit).then(|| (name.clone(), times))
+                (times > limit(name)).then(|| (name.clone(), times))
             })
             .collect()
     }
@@ -230,6 +242,9 @@ mod tests {
         assert!(slower(&[("lists", 1.5), ("threads", 1.25), ("new", 9.0)]).is_empty());
         assert_eq!(slower(&[("lists", 1.6), ("threads", 1.25)]), ["lists"]);
         assert_eq!(slower(&[("lists", 1.0), ("threads", 1.35)]), ["threads"]);
+        // On one machine, no benchmark needs a higher limit.
+        let suspects = baseline().suspects(&of(&[("lists", 1.5), ("threads", 1.25)]));
+        assert_eq!(suspects, ["threads"]);
     }
 
     #[test]

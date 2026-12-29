@@ -33,13 +33,13 @@ keeps the timings as the job's summary and as an artifact named `bench-<commit>`
 
 ## When CI says a benchmark got slower
 
-Nothing may get more than 10% slower (a few benchmarks that vary more have a higher limit).
-`baseline.json` holds each benchmark's time divided by C's, as the median of several CI runs.
+Nothing may get more than 10% slower. `baseline.json` holds each benchmark's time divided by C's, as the median of several CI runs.
 
 - **On a pull request,** a benchmark that looks slower than the baseline is built with the
   compiler of the base commit too, and both are timed in turns on the same machine. Do the
   same on yours with `cargo xtask bench --base main <benchmark>`.
-- **On `main`,** the median of the last five runs is compared with the baseline.
+- **On `main`,** the median of the last five runs is compared with the baseline. `oldheap`
+  and `threads` have higher limits there, because their ratio to C differs between machines.
 
 When a benchmark becomes faster, or slower for a good reason, update its number to the median
 of the newest CI runs. When the change is not from one benchmark only, also set `since` to
