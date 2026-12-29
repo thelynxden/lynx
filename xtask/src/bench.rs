@@ -258,8 +258,7 @@ fn check_speed(
     let names: Vec<String> = if now.is_empty() {
         report.iter().map(|(name, ..)| name.clone()).collect()
     } else {
-        let slower = baseline.slower(&now);
-        slower.into_iter().map(|(name, _)| name).collect()
+        baseline.suspects(&now)
     };
     if names.is_empty() {
         println!("no benchmark looks slower than tests/bench/baseline.json");
@@ -292,14 +291,16 @@ fn check_speed(
         let mut times = Vec::new();
         for _ in 0..bench_check::RUNS {
             let mut best = [f64::MAX; 2];
-            for _ in 0..runs {
-                for (program, best) in built.iter().zip(&mut best) {
-                    let start = std::time::Instant::now();
-                    let result = Command::new(program).output().map_err(|e| e.to_string())?;
-                    *best = best.min(start.elapsed().as_secs_f64() * 1000.0);
-                    if !result.status.success() {
-                        return Err(format!("{name} failed: {result:?}"));
-                    }
+            for turn in 0..runs * 2 {
+                // Base, now, now, base: neither always comes after the other.
+                let which = usize::from(turn % 4 == 1 || turn % 4 == 2);
+                let start = std::time::Instant::now();
+                let result = Command::new(&built[which])
+                    .output()
+                    .map_err(|e| e.to_string())?;
+                best[which] = best[which].min(start.elapsed().as_secs_f64() * 1000.0);
+                if !result.status.success() {
+                    return Err(format!("{name} failed: {result:?}"));
                 }
             }
             times.push(best);
