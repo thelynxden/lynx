@@ -1,0 +1,58 @@
+// Four threads that allocate short-lived binary trees at the same time.
+import { List } from "lynx:collections";
+import { AtomicLong, Thread } from "lynx:threading";
+
+class Node
+{
+    public Node? left;
+    public Node? right;
+
+    public Node(Node? left, Node? right)
+    {
+        this.left = left;
+        this.right = right;
+    }
+}
+
+Node make(integer depth)
+{
+    if (depth == 0)
+    {
+        return new Node(null, null);
+    }
+    return new Node(make(depth - 1), make(depth - 1));
+}
+
+integer check(Node node)
+{
+    Node? left = node.left;
+    Node? right = node.right;
+    if (left == null || right == null)
+    {
+        return 1;
+    }
+    return 1 + check(left) + check(right);
+}
+
+void main()
+{
+    AtomicLong total = new AtomicLong(0);
+    List<Thread> threads = new List<Thread>();
+    for (integer t = 0; t < 4; t++)
+    {
+        threads.add(Thread.start(() ->
+        {
+            long sum = 0;
+            for (integer i = 0; i < 400; i++)
+            {
+                sum += check(make(10));
+            }
+            total.add(sum);
+        }));
+    }
+    for (Thread thread : threads)
+    {
+        thread.join();
+    }
+    println(total.get());
+}

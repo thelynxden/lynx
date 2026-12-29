@@ -74,7 +74,7 @@ typedef struct lynx_class {
 
 typedef struct lynx_object {
     const lynx_class *klass;
-    /* Object.hashCode(): numbered in creation order, like the IR interpreter. */
+    /* Object.hashCode(), or 0 until it is first asked for (lynx_identity_hash). */
     int32_t hash;
 } lynx_object;
 
@@ -82,8 +82,6 @@ typedef struct lynx_object {
 
 /* A new object of a class, every field zeroed. */
 void *lynx_new(const lynx_class *klass);
-/* Gives zeroed memory an object's class and identity hash (objects on the stack). */
-void lynx_init_object(void *memory, const lynx_class *klass);
 /* Object.toString(): the class name, "@", and the hash in hexadecimal. */
 lynx_str lynx_object_to_string(void *object);
 int32_t lynx_identity_hash(void *object);
@@ -113,6 +111,10 @@ void lynx_gc_remember(void *object);
 /* Memory outside the heap that holds pointers into it: the program's globals. */
 void lynx_gc_add_roots(void *start, int64_t size);
 LYNX_NORETURN void lynx_index_out_of_bounds(int32_t index, int32_t length);
+/* Copies `count` elements from index `start` of `from` to index `at` of `to`, which may be
+ * the same array. */
+void lynx_array_copy(const lynx_array *from, int32_t start, lynx_array *to, int32_t at,
+                     int32_t count, size_t element_size);
 /* The command-line arguments after the program name, as a `string[]`. */
 lynx_array *lynx_args(int argc, char **argv);
 

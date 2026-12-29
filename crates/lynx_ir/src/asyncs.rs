@@ -537,6 +537,7 @@ pub(crate) fn operands(inst: &Inst) -> (Vec<LocalId>, Vec<LocalId>) {
         ArrayGet { dst, array, index } => (vec![*array, *index], vec![*dst]),
         ArraySet { array, index, src } => (vec![*array, *index, *src], vec![]),
         ArrayLength { dst, array } => (vec![*array], vec![*dst]),
+        ArrayCopy { args } => (args.to_vec(), vec![]),
         // An option's `Null` only clears its flag.
         Null { dst } => (vec![*dst], vec![]),
         CheckNull { src } | StoreGlobal { src, .. } => (vec![*src], vec![]),

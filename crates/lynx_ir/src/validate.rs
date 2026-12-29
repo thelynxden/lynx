@@ -586,6 +586,17 @@ impl<'a> FnValidator<'a> {
                 self.array_element(*array, block);
                 self.expect(*dst, Type::I32, "array length");
             }
+            Inst::ArrayCopy {
+                args: [from, start, to, at, count],
+            } => {
+                self.array_element(*from, block);
+                if let Some(array) = self.ty(*from) {
+                    self.expect(*to, array, "array copy");
+                }
+                for index in [start, at, count] {
+                    self.expect(*index, Type::I32, "array copy");
+                }
+            }
             Inst::Null { dst } => self.nullable(*dst, block),
             Inst::IsNull { dst, src } => {
                 self.nullable(*src, block);

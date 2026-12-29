@@ -59,6 +59,12 @@ pub enum Intrinsic {
     /// `uncheckedValue(value)`: a `T?` as a `T`, without a null check, for collections
     /// that keep `T` values in `T?[]` arrays. Standard library only.
     UncheckedValue,
+    /// `copyArray(from, fromIndex, to, toIndex, count)`: copies elements between arrays of
+    /// one type, or within an array. Standard library only.
+    CopyArray,
+    /// `clearElement(array, index)`: zeroes an element, so that the array no longer keeps
+    /// what it refers to. Nothing may read it before it is set again. Standard library only.
+    ClearElement,
 }
 
 /// What a name expression refers to.
@@ -2818,6 +2824,8 @@ impl Checker<'_> {
             "writeLine" => Some(Intrinsic::Println),
             "printError" => Some(Intrinsic::PrintError),
             "uncheckedValue" => Some(Intrinsic::UncheckedValue),
+            "copyArray" => Some(Intrinsic::CopyArray),
+            "clearElement" => Some(Intrinsic::ClearElement),
             "typeName" => Some(Intrinsic::TypeName),
             "stackTrace" => Some(Intrinsic::StackTrace),
             _ => None,
@@ -2937,6 +2945,8 @@ impl Checker<'_> {
                 (1, 1)
             }
             Intrinsic::StackTrace | Intrinsic::UncheckedValue => (0, 0),
+            Intrinsic::CopyArray => (5, 5),
+            Intrinsic::ClearElement => (2, 2),
         };
         if args.len() < min || args.len() > max {
             let expected = if min == max {

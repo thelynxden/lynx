@@ -30,13 +30,14 @@ pub(crate) enum Value {
 /// for tests, and native programs use the garbage collector.
 pub(crate) struct Object {
     class: ClassId,
-    hash: i32,
+    /// 0 until it is first asked for.
+    hash: std::cell::Cell<i32>,
     fields: RefCell<Vec<Value>>,
 }
 
 impl std::fmt::Debug for Object {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "object of class {} #{}", self.class.0, self.hash)
+        write!(f, "object of class {} #{}", self.class.0, self.hash.get())
     }
 }
 
@@ -204,7 +205,8 @@ struct Machine<'a> {
     frames: Vec<FuncId>,
     /// The exception a handler block is about to receive.
     caught: Option<Value>,
-    /// The identity hash of the next object, counted like the C runtime's.
+    /// The next identity hash, given to an object when it is first asked for, like the C
+    /// runtime does.
     next_hash: i32,
     /// Open files and the status of the runtime functions.
     natives: crate::natives::Natives,
@@ -326,6 +328,14 @@ impl Machine<'_> {
     /// Stops the program for good: a sandboxed program cannot catch this.
     fn denied(&self, why: &str) -> Trap {
         Trap::Denied(format!("{why}{}", self.stack_trace()))
+    }
+
+    fn identity_hash(&mut self, object: &Object) -> i32 {
+        if object.hash.get() == 0 {
+            object.hash.set(self.next_hash);
+            self.next_hash = self.next_hash.wrapping_add(1);
+        }
+        object.hash.get()
     }
 
     /// Whether objects of `class` are a `test`: the class or a subclass of it, or a class
@@ -652,11 +662,9 @@ impl Machine<'_> {
                     .iter()
                     .map(|f| default_value(self.program, f.ty))
                     .collect();
-                let hash = self.next_hash;
-                self.next_hash = self.next_hash.wrapping_add(1);
                 locals[dst.0 as usize] = Value::Object(Rc::new(Object {
                     class: *class,
-                    hash,
+                    hash: std::cell::Cell::new(0),
                     fields: RefCell::new(fields),
                 }));
             }
@@ -708,13 +716,15 @@ impl Machine<'_> {
                 }
             }
             Inst::ObjectToString { dst, object } => {
-                let object = expect_object(&locals[object.0 as usize]);
+                let object = expect_object(&locals[object.0 as usize]).clone();
+                let hash = self.identity_hash(&object);
                 let name = &self.program.classes[object.class.0 as usize].name;
-                let text = format!("{name}@{:x}", object.hash as u32);
+                let text = format!("{name}@{:x}", hash as u32);
                 locals[dst.0 as usize] = Value::Str(Rc::from(text));
             }
             Inst::IdentityHash { dst, object } => {
-                let hash = expect_object(&locals[object.0 as usize]).hash;
+                let object = expect_object(&locals[object.0 as usize]).clone();
+                let hash = self.identity_hash(&object);
                 locals[dst.0 as usize] = Value::Int(i128::from(hash));
             }
             Inst::Hash { dst, src } => {
@@ -785,6 +795,22 @@ impl Machine<'_> {
                 let len = expect_array(&locals[array.0 as usize]).borrow().len();
                 locals[dst.0 as usize] = Value::Int(len as i128);
             }
+            Inst::ArrayCopy {
+                args: [from, start, to, at, count],
+            } => {
+                let from = expect_array(&locals[from.0 as usize]).clone();
+                let to = expect_array(&locals[to.0 as usize]).clone();
+                let number = |local: LocalId| match &locals[local.0 as usize] {
+                    Value::Int(value) => *value,
+                    other => unreachable!("validated: an integer, found {other:?}"),
+                };
+                let (start, at, count) = (number(*start), number(*at), number(*count));
+                copy_range(start, count, from.borrow().len())?;
+                copy_range(at, count, to.borrow().len())?;
+                let range = start as usize..(start + count) as usize;
+                let values = from.borrow()[range].to_vec();
+                to.borrow_mut()[at as usize..(at + count) as usize].clone_from_slice(&values);
+            }
             Inst::InstanceOf { dst, object, test } => {
                 // Null is an instance of nothing.
                 let result = match &locals[object.0 as usize] {
@@ -840,6 +866,16 @@ fn checked_index(elements: &[Value], index: Value) -> Result<usize, Trap> {
         )));
     }
     Ok(index as usize)
+}
+
+/// The same message as the C runtime's `lynx_array_copy`.
+fn copy_range(start: i128, count: i128, len: usize) -> Result<(), Trap> {
+    if start < 0 || count < 0 || start + count > len as i128 {
+        return Err(Trap::IndexOutOfBounds(format!(
+            "cannot copy {count} elements at index {start} of an array of length {len}"
+        )));
+    }
+    Ok(())
 }
 
 fn expect_object(value: &Value) -> &Rc<Object> {

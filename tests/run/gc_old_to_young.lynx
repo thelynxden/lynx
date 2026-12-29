@@ -1,0 +1,86 @@
+// T26: old objects given new ones from several threads, and large arrays that only old
+// objects refer to.
+import { List } from "lynx:collections";
+import { Thread } from "lynx:threading";
+
+class Item
+{
+    public integer value;
+
+    public Item(integer value)
+    {
+        this.value = value;
+    }
+}
+
+class Slot
+{
+    public Item item;
+    public integer[]? numbers = null;
+
+    public Slot(Item item)
+    {
+        this.item = item;
+    }
+}
+
+void replace(List<Slot> slots, integer start)
+{
+    for (integer round = 1; round <= 5; round++)
+    {
+        for (integer i = start; i < slots.size(); i += 4)
+        {
+            slots.get(i).item = new Item(i * round);
+        }
+    }
+}
+
+integer[] numbers(integer seed)
+{
+    integer[] made = new integer[20000];
+    for (integer i = 0; i < made.length(); i++)
+    {
+        made[i] = seed + i;
+    }
+    return made;
+}
+
+void main()
+{
+    List<Slot> slots = new List<Slot>();
+    for (integer i = 0; i < 2000; i++)
+    {
+        slots.add(new Slot(new Item(i)));
+    }
+    List<Thread> threads = new List<Thread>();
+    for (integer t = 0; t < 4; t++)
+    {
+        integer start = t;
+        threads.add(Thread.start(() -> replace(slots, start)));
+    }
+    for (Thread thread : threads)
+    {
+        thread.join();
+    }
+    long sum = 0;
+    for (Slot slot : slots)
+    {
+        sum += slot.item.value;
+    }
+    println(sum);
+
+    for (integer round = 0; round < 400; round++)
+    {
+        slots.get(round % 7).numbers = numbers(round);
+    }
+    sum = 0;
+    for (integer i = 0; i < 7; i++)
+    {
+        integer[]? kept = slots.get(i).numbers;
+        if (kept != null)
+        {
+            sum += kept[0] + kept[19999];
+        }
+    }
+    println(sum);
+}

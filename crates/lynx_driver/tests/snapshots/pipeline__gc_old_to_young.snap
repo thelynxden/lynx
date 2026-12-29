@@ -1,0 +1,2646 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
+class Exception extends Object { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class ArithmeticException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class OverflowException extends ArithmeticException { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class NullException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class IndexOutOfBoundsException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class CastException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class Item extends Object { value: i32 } vtable [Object.toString, Object.hashCode, Object.equals]
+class Slot extends Object { item: object, numbers: i32[] } vtable [Object.toString, Object.hashCode, Object.equals]
+class ThreadException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class Thread extends Object { action: object, failure: object, handle: object } vtable [Object.toString, Object.hashCode, Object.equals, Thread.join, Thread.__run]
+class lambda#1 extends Object { slots: object, start: i32 } vtable [Object.toString, Object.hashCode, Object.equals, lambda#1.run]
+  implements Action [lambda#1.run]
+class List<Slot> extends Object { items: object[], count: i32 } vtable [List.toString<Slot>, Object.hashCode, Object.equals, List.size<Slot>, List.isEmpty<Slot>, List.add<Slot>, List.addAll<Slot>, List.insert<Slot>, List.get<Slot>, List.set<Slot>, List.removeAt<Slot>, List.remove<Slot>, List.indexOf<Slot>, List.contains<Slot>, List.clear<Slot>, List.first<Slot>, List.last<Slot>, List.filter<Slot>, List.iterator<Slot>]
+  implements Iterable [List.iterator<Slot>]
+class List<Thread> extends Object { items: object[], count: i32 } vtable [List.toString<Thread>, Object.hashCode, Object.equals, List.size<Thread>, List.isEmpty<Thread>, List.add<Thread>, List.addAll<Thread>, List.insert<Thread>, List.get<Thread>, List.set<Thread>, List.removeAt<Thread>, List.remove<Thread>, List.indexOf<Thread>, List.contains<Thread>, List.clear<Thread>, List.first<Thread>, List.last<Thread>, List.filter<Thread>, List.iterator<Thread>]
+  implements Iterable [List.iterator<Thread>]
+class ListIterator<Thread> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<Thread>, ListIterator.next<Thread>]
+  implements Iterator [ListIterator.hasNext<Thread>, ListIterator.next<Thread>]
+class ListIterator<Slot> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<Slot>, ListIterator.next<Slot>]
+  implements Iterator [ListIterator.hasNext<Slot>, ListIterator.next<Slot>]
+
+fn Object.toString(%0: object) -> str [lxm0_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lxm0_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lxm0_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lxm0_6Object_new__]
+bb0:
+  return
+
+fn __raise(%0: i32, %1: str) -> void [lxm0___raise__i32_str]
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: str
+  %6: object
+  %7: i32
+  %8: bool
+  %9: str
+  %10: object
+  %11: i32
+  %12: bool
+  %13: str
+  %14: object
+  %15: i32
+  %16: bool
+  %17: str
+  %18: object
+  %19: str
+  %20: object
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = eq %2, %3
+  branch %4, bb2, bb7
+bb1:
+  return
+bb2:
+  %5 = %1
+  %6 = new ArithmeticException
+  call ArithmeticException.new(%6, %5)
+  throw %6
+bb3:
+  %9 = %1
+  %10 = new OverflowException
+  call OverflowException.new(%10, %9)
+  throw %10
+bb4:
+  %13 = %1
+  %14 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%14, %13)
+  throw %14
+bb5:
+  %17 = %1
+  %18 = new NullException
+  call NullException.new(%18, %17)
+  throw %18
+bb6:
+  unreachable
+bb7:
+  %7 = const 1
+  %8 = eq %2, %7
+  branch %8, bb3, bb11
+bb8:
+  unreachable
+bb9:
+  goto bb1
+bb10:
+  unreachable
+bb11:
+  %11 = const 2
+  %12 = eq %2, %11
+  branch %12, bb4, bb15
+bb12:
+  unreachable
+bb13:
+  goto bb1
+bb14:
+  unreachable
+bb15:
+  %15 = const 3
+  %16 = eq %2, %15
+  branch %16, bb5, bb19
+bb16:
+  unreachable
+bb17:
+  goto bb1
+bb18:
+  unreachable
+bb19:
+  %19 = %1
+  %20 = new CastException
+  call CastException.new(%20, %19)
+  throw %20
+bb20:
+  unreachable
+bb21:
+  goto bb1
+bb22:
+  unreachable
+bb23:
+  goto bb1
+bb24:
+  unreachable
+
+fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
+  %1: str
+  %2: object
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: str
+bb0:
+  %1 = const "Uncaught "
+  %2 = %0
+  %3 = call Exception.toString(%2)
+  %4 = concat %1, %3
+  %5 = %0
+  %6 = call Exception.getStackTrace(%5)
+  %7 = concat %4, %6
+  println_error %7
+  return
+
+fn replace(%0: object, %1: i32) -> void [lx_replace__C4ListG_C4Slot_E_i32]
+  %2: i32 (round)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32 (i)
+  %8: i32
+  %9: i32
+  %10: object
+  %11: i32
+  %12: bool
+  %13: object
+  %14: i32
+  %15: object
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: object
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+bb0:
+  %3 = const 1
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = const 5
+  %6 = le %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %8 = %1
+  %7 = %8
+  goto bb7
+bb3:
+  %23 = %2
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %2 = %25
+  goto bb1
+bb4:
+  return
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %9 = %7
+  %10 = %0
+  %11 = call List.size<Slot>(%10)
+  %12 = lt %9, %11
+  branch %12, bb8, bb10
+bb8:
+  %13 = %0
+  %14 = %7
+  %15 = call List.get<Slot>(%13, %14)
+  %16 = %7
+  %17 = %2
+  %18 = mul.trap %16, %17
+  %19 = new Item
+  call Item.new(%19, %18)
+  %15->item = %19
+  goto bb9
+bb9:
+  %20 = %7
+  %21 = const 4
+  %22 = add.trap %20, %21
+  %7 = %22
+  goto bb7
+bb10:
+  goto bb3
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+
+fn numbers(%0: i32) -> i32[] [lx_numbers__i32]
+  %1: i32[] (made)
+  %2: i32
+  %3: i32[]
+  %4: i32 (i)
+  %5: i32
+  %6: i32
+  %7: i32[]
+  %8: i32
+  %9: bool
+  %10: i32[]
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+  %18: i32[]
+bb0:
+  %2 = const 20000
+  %3 = new i32[%2]
+  %1 = %3
+  %5 = const 0
+  %4 = %5
+  goto bb1
+bb1:
+  %6 = %4
+  %7 = %1
+  %8 = length %7
+  %9 = lt %6, %8
+  branch %9, bb2, bb4
+bb2:
+  %10 = %1
+  %11 = %4
+  %12 = %0
+  %13 = %4
+  %14 = add.trap %12, %13
+  %10[%11] = %14 unchecked
+  goto bb3
+bb3:
+  %15 = %4
+  %16 = const 1
+  %17 = add.trap %15, %16
+  %4 = %17
+  goto bb1
+bb4:
+  %18 = %1
+  return %18
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn main() -> void [lx_main__]
+  %0: object (slots)
+  %1: object
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object
+  %8: i32
+  %9: object
+  %10: object
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: object (threads)
+  %15: object
+  %16: i32 (t)
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: i32 (start)
+  %22: i32
+  %23: object
+  %24: object
+  %25: object
+  %26: i32
+  %27: i32
+  %28: i32
+  %29: object
+  %30: object (thread)
+  %31: object
+  %32: bool
+  %33: object
+  %34: object
+  %35: i64 (sum)
+  %36: i64
+  %37: object
+  %38: object (slot)
+  %39: object
+  %40: bool
+  %41: object
+  %42: i64
+  %43: object
+  %44: object
+  %45: i32
+  %46: i64
+  %47: i64
+  %48: i64
+  %49: i32 (round)
+  %50: i32
+  %51: i32
+  %52: i32
+  %53: bool
+  %54: object
+  %55: i32
+  %56: i32
+  %57: i32
+  %58: object
+  %59: i32
+  %60: i32[]
+  %61: i32
+  %62: i32
+  %63: i32
+  %64: i64
+  %65: i32 (i)
+  %66: i32
+  %67: i32
+  %68: i32
+  %69: bool
+  %70: i32[] (kept)
+  %71: object
+  %72: i32
+  %73: object
+  %74: i32[]
+  %75: i32[]
+  %76: bool
+  %77: bool
+  %78: i64
+  %79: i32[]
+  %80: i32
+  %81: i32
+  %82: i32[]
+  %83: i32
+  %84: i32
+  %85: i32
+  %86: i64
+  %87: i64
+  %88: i32
+  %89: i32
+  %90: i32
+  %91: i64
+bb0:
+  %1 = new List<Slot>
+  call List.new<Slot>(%1)
+  %0 = %1
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = const 2000
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0
+  %8 = %2
+  %9 = new Item
+  call Item.new(%9, %8)
+  %10 = new Slot
+  call Slot.new(%10, %9)
+  call List.add<Slot>(%7, %10)
+  goto bb3
+bb3:
+  %11 = %2
+  %12 = const 1
+  %13 = add.trap %11, %12
+  %2 = %13
+  goto bb1
+bb4:
+  %15 = new List<Thread>
+  call List.new<Thread>(%15)
+  %14 = %15
+  %17 = const 0
+  %16 = %17
+  goto bb9
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %18 = %16
+  %19 = const 4
+  %20 = lt %18, %19
+  branch %20, bb10, bb12
+bb10:
+  %22 = %16
+  %21 = %22
+  %23 = %14
+  %24 = new lambda#1
+  %24->slots = %0
+  %24->start = %21
+  %25 = call Thread.start(%24)
+  call List.add<Thread>(%23, %25)
+  goto bb11
+bb11:
+  %26 = %16
+  %27 = const 1
+  %28 = add.trap %26, %27
+  %16 = %28
+  goto bb9
+bb12:
+  %29 = %14
+  %31 = call Iterable#0(%29)
+  goto bb17
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  %32 = call Iterator#0(%31)
+  branch %32, bb18, bb19
+bb18:
+  %33 = call Iterator#1(%31)
+  %30 = %33
+  %34 = %30
+  call Thread.join(%34)
+  goto bb17
+bb19:
+  %36 = const 0
+  %35 = %36
+  %37 = %0
+  %39 = call Iterable#0(%37)
+  goto bb23
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+bb23:
+  %40 = call Iterator#0(%39)
+  branch %40, bb24, bb25
+bb24:
+  %41 = call Iterator#1(%39)
+  %38 = %41
+  %42 = %35
+  %43 = %38
+  %44 = %43->item
+  %45 = %44->value
+  %46 = convert %45
+  %47 = add.trap %42, %46
+  %35 = %47
+  goto bb23
+bb25:
+  %48 = %35
+  call println<long>(%48)
+  %50 = const 0
+  %49 = %50
+  goto bb29
+bb26:
+  unreachable
+bb27:
+  unreachable
+bb28:
+  unreachable
+bb29:
+  %51 = %49
+  %52 = const 400
+  %53 = lt %51, %52
+  branch %53, bb30, bb32
+bb30:
+  %54 = %0
+  %55 = %49
+  %56 = const 7
+  %57 = rem.trap %55, %56
+  %58 = call List.get<Slot>(%54, %57)
+  %59 = %49
+  %60 = call numbers(%59)
+  %58->numbers = %60
+  goto bb31
+bb31:
+  %61 = %49
+  %62 = const 1
+  %63 = add.trap %61, %62
+  %49 = %63
+  goto bb29
+bb32:
+  %64 = const 0
+  %35 = %64
+  %66 = const 0
+  %65 = %66
+  goto bb37
+bb33:
+  unreachable
+bb34:
+  unreachable
+bb35:
+  unreachable
+bb36:
+  unreachable
+bb37:
+  %67 = %65
+  %68 = const 7
+  %69 = lt %67, %68
+  branch %69, bb38, bb40
+bb38:
+  %71 = %0
+  %72 = %65
+  %73 = call List.get<Slot>(%71, %72)
+  %74 = %73->numbers
+  %70 = %74
+  %75 = %70
+  %76 = is_null %75
+  %77 = not %76
+  branch %77, bb43, bb44
+bb39:
+  %88 = %65
+  %89 = const 1
+  %90 = add.trap %88, %89
+  %65 = %90
+  goto bb37
+bb40:
+  %91 = %35
+  call println<long>(%91)
+  return
+bb41:
+  unreachable
+bb42:
+  unreachable
+bb43:
+  %78 = %35
+  %79 = %70
+  %80 = const 0
+  %81 = %79[%80]
+  %82 = %70
+  %83 = const 19999
+  %84 = %82[%83]
+  %85 = add.trap %81, %84
+  %86 = convert %85
+  %87 = add.trap %78, %86
+  %35 = %87
+  goto bb45
+bb44:
+  goto bb45
+bb45:
+  goto bb39
+bb46:
+  unreachable
+bb47:
+  unreachable
+bb48:
+  unreachable
+bb49:
+  unreachable
+bb50:
+  unreachable
+
+native fn lynx_thread_start(%0: object) -> object [lynx_thread_start]
+
+native fn lynx_thread_join(%0: object) -> void [lynx_thread_join]
+
+native fn lynx_status() -> i32 [lynx_status]
+
+fn __runThread(%0: object) -> void [lxm2___runThread__C6Thread]
+  %1: object
+bb0:
+  %1 = %0
+  call Thread.__run(%1)
+  return
+
+fn Exception.new(%0: object, %1: str) -> void [lxm0_9Exception_new__str]
+  %2: str
+  %3: object
+bb0:
+  %2 = %1
+  %3 = null
+  call Exception.new(%0, %2, %3)
+  return
+
+fn Exception.new(%0: object, %1: str, %2: object) -> void [lxm0_9Exception_new__str_NC9Exception]
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: object
+  %8: object
+  %9: str
+bb0:
+  call Object.new(%0)
+  %3 = const ""
+  %0->message = %3
+  %4 = const ""
+  %0->trace = %4
+  %5 = %0
+  %6 = %1
+  %5->message = %6
+  %7 = %0
+  %8 = %2
+  %7->cause = %8
+  %9 = stack_trace
+  %0->trace = %9
+  return
+
+fn Exception.getStackTrace(%0: object) -> str [lxm0_9Exception_getStackTrace__]
+  %1: str
+bb0:
+  %1 = %0->trace
+  return %1
+bb1:
+  unreachable
+
+fn Exception.toString(%0: object) -> str [lxm0_9Exception_toString__]
+  %1: str (name)
+  %2: object
+  %3: str
+  %4: str
+  %5: str
+  %6: bool
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+bb0:
+  %2 = %0
+  %3 = type_name %2
+  %1 = %3
+  %5 = %0->message
+  %6 = str.is_empty %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = %1
+  %4 = %7
+  goto bb3
+bb2:
+  %8 = %1
+  %9 = const ": "
+  %10 = concat %8, %9
+  %11 = %0->message
+  %12 = concat %10, %11
+  %4 = %12
+  goto bb3
+bb3:
+  return %4
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn ArithmeticException.new(%0: object, %1: str) -> void [lxm0_19ArithmeticException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn OverflowException.new(%0: object, %1: str) -> void [lxm0_17OverflowException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call ArithmeticException.new(%0, %2)
+  return
+
+fn NullException.new(%0: object, %1: str) -> void [lxm0_13NullException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lxm0_25IndexOutOfBoundsException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn CastException.new(%0: object, %1: str) -> void [lxm0_13CastException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn Item.new(%0: object, %1: i32) -> void [lx_4Item_new__i32]
+  %2: i32
+  %3: object
+  %4: i32
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->value = %2
+  %3 = %0
+  %4 = %1
+  %3->value = %4
+  return
+
+fn Slot.new(%0: object, %1: object) -> void [lx_4Slot_new__C4Item]
+  %2: i32[]
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = null
+  %0->numbers = %2
+  %3 = %0
+  %4 = %1
+  %3->item = %4
+  return
+
+fn ThreadException.new(%0: object, %1: str) -> void [lxm2_15ThreadException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn Thread.new(%0: object, %1: object) -> void [lxm2_6Thread_new__C6Action]
+  %2: object
+  %3: object
+  %4: object
+  %5: object
+bb0:
+  call Object.new(%0)
+  %2 = null
+  %0->failure = %2
+  %3 = null
+  %0->handle = %3
+  %4 = %0
+  %5 = %1
+  %4->action = %5
+  return
+
+fn Thread.start(%0: object) -> object [lxm2_6Thread_start__C6Action]
+  %1: object (thread)
+  %2: object
+  %3: object
+  %4: object
+  %5: object
+  %6: object
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: str
+  %11: object
+  %12: object
+bb0:
+  %2 = %0
+  %3 = new Thread
+  call Thread.new(%3, %2)
+  %1 = %3
+  %4 = %1
+  %5 = %1
+  %6 = call lynx_thread_start(%5)
+  %4->handle = %6
+  %7 = call lynx_status()
+  %8 = const 0
+  %9 = ne %7, %8
+  branch %9, bb1, bb2
+bb1:
+  %10 = const "cannot start a thread"
+  %11 = new ThreadException
+  call ThreadException.new(%11, %10)
+  throw %11
+bb2:
+  goto bb3
+bb3:
+  %12 = %1
+  return %12
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Thread.join(%0: object) -> void [lxm2_6Thread_join__]
+  %1: object
+  %2: object (error)
+  %3: object
+  %4: object
+  %5: bool
+  %6: bool
+  %7: object
+bb0:
+  %1 = %0->handle
+  call lynx_thread_join(%1)
+  %3 = %0->failure
+  %2 = %3
+  %4 = %2
+  %5 = is_null %4
+  %6 = not %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = %2
+  throw %7
+bb2:
+  goto bb3
+bb3:
+  return
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn Thread.__run(%0: object) -> void [lxm2_6Thread___run__]
+  %1: object
+  %2: object
+  %3: bool
+  %4: object (error)
+  %5: object
+bb0:
+  try bb2
+  %1 = %0->action
+  call lambda#1.run(%1)
+  end_try
+  goto bb1
+bb1:
+  return
+bb2:
+  %2 = caught
+  %3 = %2 is Exception
+  branch %3, bb4, bb6
+bb3:
+  unreachable
+bb4:
+  %4 = %2
+  %5 = %4
+  %0->failure = %5
+  goto bb1
+bb5:
+  throw %2
+bb6:
+  goto bb5
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn lambda#1.run(%0: object) -> void [lxc_1_run__]
+  %1: object (slots)
+  %2: i32 (start)
+  %3: object
+  %4: i32
+bb0:
+  %1 = %0->slots
+  %2 = %0->start
+  %3 = %1
+  %4 = %2
+  call replace(%3, %4)
+  return
+bb1:
+  return
+
+fn List.size<Slot>(%0: object) -> i32 [lxm3_4List_size____G_C4Slot]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.get<Slot>(%0: object, %1: i32) -> object [lxm3_4List_get__i32__G_C4Slot]
+  %2: object
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Slot>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.new<Slot>(%0: object) -> void [lxm3_4List_new____G_C4Slot]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<Slot>(%0: object) -> str [lxm3_4List_toString____G_C4Slot]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: object[]
+  %16: i32
+  %17: object
+  %18: str
+  %19: bool
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %23 = %3
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %3 = %25
+  goto bb1
+bb4:
+  %26 = %1
+  %27 = const "]"
+  %28 = concat %26, %27
+  return %28
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %19 = is_null %17
+  branch %19, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %20 = const "null"
+  %18 = %20
+  goto bb15
+bb14:
+  %21 = call virtual #0(%17)
+  %18 = %21
+  goto bb15
+bb15:
+  %22 = concat %14, %18
+  %1 = %22
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn List.isEmpty<Slot>(%0: object) -> bool [lxm3_4List_isEmpty____G_C4Slot]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<Slot>(%0: object, %1: object) -> void [lxm3_4List_add__C4Slot__G_C4Slot]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+bb0:
+  %2 = %0->count
+  %3 = %0->items
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %0
+  %7 = %0->count
+  %8 = const 1
+  %9 = add.trap %7, %8
+  call List.grow<Slot>(%6, %9)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %10 = %0->items
+  %11 = %0->count
+  %12 = %1
+  %10[%11] = %12
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %0->count = %15
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.addAll<Slot>(%0: object, %1: object) -> void [lxm3_4List_addAll__C4ListG_C4Slot_E__G_C4Slot]
+  %2: i32 (added)
+  %3: object
+  %4: i32
+  %5: object
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object[]
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = %1
+  %4 = %3->count
+  %2 = %4
+  %5 = %0
+  %6 = %0->count
+  %7 = %2
+  %8 = add.trap %6, %7
+  call List.grow<Slot>(%5, %8)
+  %9 = %1
+  %10 = %9->items
+  %11 = const 0
+  %12 = %0->items
+  %13 = %0->count
+  %14 = %2
+  copy %10[%11] to %12[%13], %14 elements
+  %15 = %0->count
+  %16 = %2
+  %17 = add.trap %15, %16
+  %0->count = %17
+  return
+
+fn List.insert<Slot>(%0: object, %1: i32, %2: object) -> void [lxm3_4List_insert__i32_C4Slot__G_C4Slot]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = %0
+  %11 = %1
+  call List.outOfRange<Slot>(%10, %11)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  %12 = %0
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  call List.grow<Slot>(%12, %15)
+  %16 = %0->items
+  %17 = %1
+  %18 = %0->items
+  %19 = %1
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %0->count
+  %23 = %1
+  %24 = sub.trap %22, %23
+  copy %16[%17] to %18[%21], %24 elements
+  %25 = %0->items
+  %26 = %1
+  %27 = %2
+  %25[%26] = %27
+  %28 = %0->count
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->count = %30
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.set<Slot>(%0: object, %1: i32, %2: object) -> void [lxm3_4List_set__i32_C4Slot__G_C4Slot]
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+  %7: object
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<Slot>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<Slot>(%0: object, %1: i32) -> object [lxm3_4List_removeAt__i32__G_C4Slot]
+  %2: object
+  %3: i32
+  %4: object (removed)
+  %5: object[]
+  %6: i32
+  %7: object
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: object[]
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: object[]
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: object[]
+  %21: i32
+  %22: object
+  %23: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Slot>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %8 = %0->count
+  %9 = const 1
+  %10 = sub.trap %8, %9
+  %0->count = %10
+  %11 = %0->items
+  %12 = %1
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %15 = %0->items
+  %16 = %1
+  %17 = %0->count
+  %18 = %1
+  %19 = sub.trap %17, %18
+  copy %11[%14] to %15[%16], %19 elements
+  %20 = %0->items
+  %21 = %0->count
+  %20[%21] = %22
+  %23 = %4
+  return %23
+bb1:
+  unreachable
+
+fn List.remove<Slot>(%0: object, %1: object) -> bool [lxm3_4List_remove__C4Slot__G_C4Slot]
+  %2: i32 (index)
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call List.indexOf<Slot>(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call List.removeAt<Slot>(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<Slot>(%0: object, %1: object) -> i32 [lxm3_4List_indexOf__C4Slot__G_C4Slot]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object
+  %11: bool
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %12 = is_null %9
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = is_null %10
+  goto bb9
+bb8:
+  %11 = call virtual #2(%9, %10)
+  goto bb9
+bb9:
+  branch %11, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %13 = %2
+  return %13
+bb14:
+  goto bb15
+bb15:
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn List.contains<Slot>(%0: object, %1: object) -> bool [lxm3_4List_contains__C4Slot__G_C4Slot]
+  %2: object
+  %3: object
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call List.indexOf<Slot>(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<Slot>(%0: object) -> void [lxm3_4List_clear____G_C4Slot]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<Slot>(%0: object) -> object [lxm3_4List_first____G_C4Slot]
+  %1: object
+  %2: i32
+  %3: object
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call List.get<Slot>(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<Slot>(%0: object) -> object [lxm3_4List_last____G_C4Slot]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: object
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call List.get<Slot>(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<Slot>(%0: object, %1: object) -> object [lxm3_4List_filter__C9PredicateG_C4Slot_E__G_C4Slot]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: object (item)
+  %6: object
+  %7: bool
+  %8: object
+  %9: object
+  %10: object
+  %11: bool
+  %12: object
+  %13: object
+  %14: object
+bb0:
+  %3 = new List<Slot>
+  call List.new<Slot>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call List.add<Slot>(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<Slot>(%0: object) -> object [lxm3_4List_iterator____G_C4Slot]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<Slot>
+  call ListIterator.new<Slot>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn List.new<Thread>(%0: object) -> void [lxm3_4List_new____G_C6Thread]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<Thread>(%0: object) -> str [lxm3_4List_toString____G_C6Thread]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: object[]
+  %16: i32
+  %17: object
+  %18: str
+  %19: bool
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %23 = %3
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %3 = %25
+  goto bb1
+bb4:
+  %26 = %1
+  %27 = const "]"
+  %28 = concat %26, %27
+  return %28
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %19 = is_null %17
+  branch %19, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %20 = const "null"
+  %18 = %20
+  goto bb15
+bb14:
+  %21 = call virtual #0(%17)
+  %18 = %21
+  goto bb15
+bb15:
+  %22 = concat %14, %18
+  %1 = %22
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn List.size<Thread>(%0: object) -> i32 [lxm3_4List_size____G_C6Thread]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<Thread>(%0: object) -> bool [lxm3_4List_isEmpty____G_C6Thread]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<Thread>(%0: object, %1: object) -> void [lxm3_4List_add__C6Thread__G_C6Thread]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+bb0:
+  %2 = %0->count
+  %3 = %0->items
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %0
+  %7 = %0->count
+  %8 = const 1
+  %9 = add.trap %7, %8
+  call List.grow<Thread>(%6, %9)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %10 = %0->items
+  %11 = %0->count
+  %12 = %1
+  %10[%11] = %12
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %0->count = %15
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.addAll<Thread>(%0: object, %1: object) -> void [lxm3_4List_addAll__C4ListG_C6Thread_E__G_C6Thread]
+  %2: i32 (added)
+  %3: object
+  %4: i32
+  %5: object
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object[]
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = %1
+  %4 = %3->count
+  %2 = %4
+  %5 = %0
+  %6 = %0->count
+  %7 = %2
+  %8 = add.trap %6, %7
+  call List.grow<Thread>(%5, %8)
+  %9 = %1
+  %10 = %9->items
+  %11 = const 0
+  %12 = %0->items
+  %13 = %0->count
+  %14 = %2
+  copy %10[%11] to %12[%13], %14 elements
+  %15 = %0->count
+  %16 = %2
+  %17 = add.trap %15, %16
+  %0->count = %17
+  return
+
+fn List.insert<Thread>(%0: object, %1: i32, %2: object) -> void [lxm3_4List_insert__i32_C6Thread__G_C6Thread]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = %0
+  %11 = %1
+  call List.outOfRange<Thread>(%10, %11)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  %12 = %0
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  call List.grow<Thread>(%12, %15)
+  %16 = %0->items
+  %17 = %1
+  %18 = %0->items
+  %19 = %1
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %0->count
+  %23 = %1
+  %24 = sub.trap %22, %23
+  copy %16[%17] to %18[%21], %24 elements
+  %25 = %0->items
+  %26 = %1
+  %27 = %2
+  %25[%26] = %27
+  %28 = %0->count
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->count = %30
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.get<Thread>(%0: object, %1: i32) -> object [lxm3_4List_get__i32__G_C6Thread]
+  %2: object
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Thread>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<Thread>(%0: object, %1: i32, %2: object) -> void [lxm3_4List_set__i32_C6Thread__G_C6Thread]
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+  %7: object
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<Thread>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<Thread>(%0: object, %1: i32) -> object [lxm3_4List_removeAt__i32__G_C6Thread]
+  %2: object
+  %3: i32
+  %4: object (removed)
+  %5: object[]
+  %6: i32
+  %7: object
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: object[]
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: object[]
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: object[]
+  %21: i32
+  %22: object
+  %23: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Thread>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %8 = %0->count
+  %9 = const 1
+  %10 = sub.trap %8, %9
+  %0->count = %10
+  %11 = %0->items
+  %12 = %1
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %15 = %0->items
+  %16 = %1
+  %17 = %0->count
+  %18 = %1
+  %19 = sub.trap %17, %18
+  copy %11[%14] to %15[%16], %19 elements
+  %20 = %0->items
+  %21 = %0->count
+  %20[%21] = %22
+  %23 = %4
+  return %23
+bb1:
+  unreachable
+
+fn List.remove<Thread>(%0: object, %1: object) -> bool [lxm3_4List_remove__C6Thread__G_C6Thread]
+  %2: i32 (index)
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call List.indexOf<Thread>(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call List.removeAt<Thread>(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<Thread>(%0: object, %1: object) -> i32 [lxm3_4List_indexOf__C6Thread__G_C6Thread]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object
+  %11: bool
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %12 = is_null %9
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = is_null %10
+  goto bb9
+bb8:
+  %11 = call virtual #2(%9, %10)
+  goto bb9
+bb9:
+  branch %11, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %13 = %2
+  return %13
+bb14:
+  goto bb15
+bb15:
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn List.contains<Thread>(%0: object, %1: object) -> bool [lxm3_4List_contains__C6Thread__G_C6Thread]
+  %2: object
+  %3: object
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call List.indexOf<Thread>(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<Thread>(%0: object) -> void [lxm3_4List_clear____G_C6Thread]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<Thread>(%0: object) -> object [lxm3_4List_first____G_C6Thread]
+  %1: object
+  %2: i32
+  %3: object
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call List.get<Thread>(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<Thread>(%0: object) -> object [lxm3_4List_last____G_C6Thread]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: object
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call List.get<Thread>(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<Thread>(%0: object, %1: object) -> object [lxm3_4List_filter__C9PredicateG_C6Thread_E__G_C6Thread]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: object (item)
+  %6: object
+  %7: bool
+  %8: object
+  %9: object
+  %10: object
+  %11: bool
+  %12: object
+  %13: object
+  %14: object
+bb0:
+  %3 = new List<Thread>
+  call List.new<Thread>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call List.add<Thread>(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<Thread>(%0: object) -> object [lxm3_4List_iterator____G_C6Thread]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<Thread>
+  call ListIterator.new<Thread>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn println<long>(%0: i64) -> void [lxm0_println__i64__G_i64]
+  %1: i64
+  %2: str
+bb0:
+  %1 = %0
+  %2 = to_string %1
+  println %2
+  return
+
+fn ListIterator.new<Thread>(%0: object, %1: object) -> void [lxm3_12ListIterator_new__C4ListG_C6Thread_E__G_C6Thread]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<Thread>(%0: object) -> bool [lxm3_12ListIterator_hasNext____G_C6Thread]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call List.size<Thread>(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<Thread>(%0: object) -> object [lxm3_12ListIterator_next____G_C6Thread]
+  %1: object (item)
+  %2: object
+  %3: i32
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: object
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call List.get<Thread>(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<Thread>(%0: object, %1: i32) -> void [lxm3_4List_check__i32__G_C6Thread]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: object
+  %10: i32
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = %0
+  %10 = %1
+  call List.outOfRange<Thread>(%9, %10)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.outOfRange<Thread>(%0: object, %1: i32) -> void [lxm3_4List_outOfRange__i32__G_C6Thread]
+  %2: str
+  %3: i32
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: object
+bb0:
+  %2 = const "index "
+  %3 = %1
+  %4 = to_string %3
+  %5 = concat %2, %4
+  %6 = const " is out of range for a list of size "
+  %7 = concat %5, %6
+  %8 = %0->count
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%11, %10)
+  throw %11
+bb1:
+  return
+
+fn List.grow<Thread>(%0: object, %1: i32) -> void [lxm3_4List_grow__i32__G_C6Thread]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: object[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: object[] (larger)
+  %18: i32
+  %19: object[]
+  %20: object[]
+  %21: i32
+  %22: object[]
+  %23: i32
+  %24: i32
+  %25: object[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new object[%18]
+  %17 = %19
+  %20 = %0->items
+  %21 = const 0
+  %22 = %17
+  %23 = const 0
+  %24 = %0->count
+  copy %20[%21] to %22[%23], %24 elements
+  %25 = %17
+  %0->items = %25
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn ListIterator.new<Slot>(%0: object, %1: object) -> void [lxm3_12ListIterator_new__C4ListG_C4Slot_E__G_C4Slot]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<Slot>(%0: object) -> bool [lxm3_12ListIterator_hasNext____G_C4Slot]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call List.size<Slot>(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<Slot>(%0: object) -> object [lxm3_12ListIterator_next____G_C4Slot]
+  %1: object (item)
+  %2: object
+  %3: i32
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: object
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call List.get<Slot>(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<Slot>(%0: object, %1: i32) -> void [lxm3_4List_check__i32__G_C4Slot]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: object
+  %10: i32
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = %0
+  %10 = %1
+  call List.outOfRange<Slot>(%9, %10)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.outOfRange<Slot>(%0: object, %1: i32) -> void [lxm3_4List_outOfRange__i32__G_C4Slot]
+  %2: str
+  %3: i32
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: object
+bb0:
+  %2 = const "index "
+  %3 = %1
+  %4 = to_string %3
+  %5 = concat %2, %4
+  %6 = const " is out of range for a list of size "
+  %7 = concat %5, %6
+  %8 = %0->count
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%11, %10)
+  throw %11
+bb1:
+  return
+
+fn List.grow<Slot>(%0: object, %1: i32) -> void [lxm3_4List_grow__i32__G_C4Slot]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: object[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: object[] (larger)
+  %18: i32
+  %19: object[]
+  %20: object[]
+  %21: i32
+  %22: object[]
+  %23: i32
+  %24: i32
+  %25: object[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new object[%18]
+  %17 = %19
+  %20 = %0->items
+  %21 = const 0
+  %22 = %17
+  %23 = const 0
+  %24 = %0->count
+  copy %20[%21] to %22[%23], %24 elements
+  %25 = %17
+  %0->items = %25
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable

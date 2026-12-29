@@ -319,6 +319,8 @@ export enum InstKind
     ARRAY_GET,
     ARRAY_SET,
     ARRAY_LENGTH,
+    /** `args`: the source array, its first index, the target array, its first index, a count. */
+    ARRAY_COPY,
     NULL,
     IS_NULL,
     WRAP,
@@ -784,6 +786,10 @@ export void operands(Inst inst, List<integer> uses, List<integer> defs)
         {
             uses.add(inst.array);
             defs.add(inst.dst);
+        }
+        case ARRAY_COPY ->
+        {
+            uses.addAll(inst.args);
         }
         case NULL ->
         {

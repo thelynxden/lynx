@@ -20,6 +20,9 @@ pub struct Options<'a> {
     pub optimize: bool,
     /// Emit debug information for these sources.
     pub debug: Option<&'a Sources>,
+    /// The C compiler that links the program uses the platform's thread-local variables.
+    /// MinGW's GCC does not: it emulates them.
+    pub thread_locals: bool,
 }
 
 /// The host's target triple, as LLVM names it.
@@ -34,7 +37,7 @@ pub fn host_triple() -> String {
 pub fn emit_ir(program: &Program, options: &Options) -> Result<String, String> {
     let triple = options.triple.clone().unwrap_or_else(host_triple);
     let target = Target::from_triple(&triple)?;
-    emit::emit(program, &target, options.debug)
+    emit::emit(program, &target, options.debug, options.thread_locals)
 }
 
 /// The program as an object file for the target.

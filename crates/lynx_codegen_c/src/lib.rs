@@ -733,6 +733,22 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             src.0
         ),
         Inst::ArrayLength { dst, array } => format!("l{} = l{}->length;", dst.0, array.0),
+        Inst::ArrayCopy {
+            args: [from, start, to, at, count],
+        } => {
+            let Type::Array(id) = ty(*from) else {
+                unreachable!("validated: array")
+            };
+            format!(
+                "lynx_array_copy(l{}, l{}, l{}, l{}, l{}, sizeof({}));",
+                from.0,
+                start.0,
+                to.0,
+                at.0,
+                count.0,
+                c_type(program.element(id))
+            )
+        }
         Inst::Null { dst } => match ty(*dst) {
             Type::Option(_) => format!("l{}.has = false;", dst.0),
             _ => format!("l{} = NULL;", dst.0),

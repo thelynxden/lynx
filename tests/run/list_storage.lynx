@@ -1,0 +1,118 @@
+// T26.2, T26.3: lists and maps keep plain elements in arrays that are only partly set, and
+// move them with one array copy.
+import { List, Map } from "lynx:collections";
+
+struct Entry
+{
+    string name;
+    integer? score;
+}
+
+class Box
+{
+    public string text;
+
+    public Box(string text)
+    {
+        this.text = text;
+    }
+
+    @Override
+    public string toString()
+    {
+        return "<" + text + ">";
+    }
+}
+
+string? nameOf(integer i)
+{
+    if (i % 3 == 0)
+    {
+        return null;
+    }
+    return "n" + i;
+}
+
+Box? boxOf(integer i)
+{
+    if (i % 10 == 0)
+    {
+        return null;
+    }
+    return new Box("v" + i);
+}
+
+void main()
+{
+    List<integer> numbers = new List<integer>();
+    for (integer i = 0; i < 20; i++)
+    {
+        numbers.insert(i / 2, i);
+    }
+    println(numbers);
+    numbers.addAll(numbers);
+    println(numbers.size() + " " + numbers.get(20) + " " + numbers.last());
+    while (numbers.size() > 3)
+    {
+        numbers.removeAt(numbers.size() / 2);
+    }
+    println(numbers);
+    numbers.addAll(new List<integer>());
+    println(numbers.removeAt(0) + " " + numbers.removeAt(1) + " " + numbers.removeAt(0) + " "
+        + numbers);
+
+    // Elements with references: the collector must see every one, and none that is gone.
+    List<Box> boxes = new List<Box>();
+    List<string?> names = new List<string?>();
+    List<Entry> entries = new List<Entry>();
+    for (integer i = 0; i < 300; i++)
+    {
+        boxes.insert(0, new Box("b" + i));
+        names.add(nameOf(i));
+        entries.add(Entry { name: "e" + i, score: i % 2 == 0 ? i : null });
+    }
+    for (integer i = 0; i < 290; i++)
+    {
+        boxes.removeAt(5);
+        names.removeAt(0);
+        entries.removeAt(entries.size() - 1);
+    }
+    println(boxes);
+    println(names);
+    println(entries.get(8).name + " " + entries.get(8).score + " " + entries.get(9).score);
+
+    Map<string, Box?> map = new Map<string, Box?>();
+    for (integer i = 0; i < 100; i++)
+    {
+        map.put("k" + i, boxOf(i));
+    }
+    for (integer i = 0; i < 95; i++)
+    {
+        map.remove("k" + i);
+    }
+    map.put("k3", new Box("again"));
+    println(map);
+
+    outOfRange();
+}
+
+void outOfRange()
+{
+    List<integer> numbers = new List<integer>();
+    try
+    {
+        numbers.insert(1, 5);
+    }
+    catch (IndexOutOfBoundsException error)
+    {
+        println(error.message);
+    }
+    try
+    {
+        numbers.removeAt(0);
+    }
+    catch (IndexOutOfBoundsException error)
+    {
+        println(error.message);
+    }
+}

@@ -4,6 +4,8 @@ What changed for people who use Lynx. The [release pages](https://github.com/the
 
 ## Not released yet
 
+- Programs that allocate are faster, above all with several threads, and `List` and `Map` take less memory.
+- `hashCode()` and `toString()` of plain objects number them in the order they are first asked for, not the order they were created.
 - Fixed: typing a closing quote or a `/` in the editor opened a list of suggestions.
 
 ## 0.1.2 (27 December 2026)

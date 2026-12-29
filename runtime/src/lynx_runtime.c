@@ -229,37 +229,37 @@ void lynx_gc_add_roots(void *start, int64_t size) {
 
 LYNX_NORETURN static void lynx_out_of_memory(void) { lynx_fatal("Fatal error: out of memory"); }
 
-static int32_t lynx_next_hash = 1;
-
-/* Gives a zeroed object its class and identity hash: a new heap object, or one the compiler
- * placed on the stack because it never outlives its function (escape analysis). */
-void lynx_init_object(void *memory, const lynx_class *klass) {
-    lynx_object *object = (lynx_object *)memory;
-    object->klass = klass;
-#if defined(_WIN32)
-    object->hash = (int32_t)InterlockedIncrement((volatile LONG *)&lynx_next_hash) - 1;
-#else
-    object->hash = __atomic_fetch_add(&lynx_next_hash, 1, __ATOMIC_RELAXED);
-#endif
-}
-
 void *lynx_new(const lynx_class *klass) {
 #if defined(LYNX_GC)
-    lynx_object *object = (lynx_object *)gc_alloc(klass->size, GC_OBJECT, klass);
+    return gc_alloc(klass->size, GC_OBJECT, klass);
 #else
     lynx_object *object = (lynx_object *)lynx_alloc_object(klass->size);
-#endif
     object->klass = klass;
-    /* Numbers are handed out atomically: objects are made on every thread. */
-#if defined(_WIN32)
-    object->hash = (int32_t)InterlockedIncrement((volatile LONG *)&lynx_next_hash) - 1;
-#else
-    object->hash = __atomic_fetch_add(&lynx_next_hash, 1, __ATOMIC_RELAXED);
-#endif
     return object;
+#endif
 }
 
-int32_t lynx_identity_hash(void *object) { return ((const lynx_object *)object)->hash; }
+static int32_t lynx_last_hash = 0;
+
+/* Objects are numbered when their hash is first asked for: a number for every new object
+ * would make all threads that allocate write to one place. */
+int32_t lynx_identity_hash(void *object) {
+#if defined(_WIN32)
+    volatile LONG *hash = (volatile LONG *)&((lynx_object *)object)->hash;
+    if (*hash == 0) {
+        InterlockedCompareExchange(hash, InterlockedIncrement((volatile LONG *)&lynx_last_hash), 0);
+    }
+    return (int32_t)*hash;
+#else
+    int32_t *hash = &((lynx_object *)object)->hash;
+    int32_t value = __atomic_load_n(hash, __ATOMIC_RELAXED);
+    if (value != 0) return value;
+    int32_t next = __atomic_add_fetch(&lynx_last_hash, 1, __ATOMIC_RELAXED);
+    /* Another thread may have been first: `value` is then its number. */
+    bool first = __atomic_compare_exchange_n(hash, &value, next, false, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
+    return first ? next : value;
+#endif
+}
 
 /* A linear search: classes implement few interfaces. */
 lynx_fn lynx_interface_method(void *object, int32_t interface, int32_t slot) {
@@ -706,6 +706,28 @@ void lynx_index_out_of_bounds(int32_t index, int32_t length) {
     lynx_raise_text(LYNX_INDEX, message);
 }
 
+static void lynx_check_range(const lynx_array *array, int32_t start, int32_t count) {
+    if (start >= 0 && count >= 0 && (int64_t)start + count <= array->length) return;
+    char message[128];
+    snprintf(message, sizeof message,
+             "cannot copy %" PRId32 " elements at index %" PRId32 " of an array of length %" PRId32,
+             count, start, array->length);
+    lynx_raise_text(LYNX_INDEX, message);
+}
+
+void lynx_array_copy(const lynx_array *from, int32_t start, lynx_array *to, int32_t at,
+                     int32_t count, size_t element_size) {
+    lynx_check_range(from, start, count);
+    lynx_check_range(to, at, count);
+#if defined(LYNX_GC)
+    /* One write barrier for the whole array. */
+    if (((gc_header *)to - 1)->barrier) lynx_gc_remember(to);
+#endif
+    memmove((char *)LYNX_ARRAY_DATA(to) + (size_t)at * element_size,
+            (const char *)LYNX_ARRAY_DATA(from) + (size_t)start * element_size,
+            (size_t)count * element_size);
+}
+
 lynx_array *lynx_args(int argc, char **argv) {
     int32_t count = argc > 1 ? (int32_t)(argc - 1) : 0;
     lynx_array *args = lynx_new_array(count, sizeof(lynx_str));
@@ -954,7 +976,7 @@ lynx_str lynx_type_name(void *object) { return ((const lynx_object *)object)->kl
 lynx_str lynx_object_to_string(void *object) {
     const lynx_object *header = (const lynx_object *)object;
     char hash[16];
-    int len = snprintf(hash, sizeof hash, "@%" PRIx32, (uint32_t)header->hash);
+    int len = snprintf(hash, sizeof hash, "@%" PRIx32, (uint32_t)lynx_identity_hash(object));
     return lynx_str_concat(header->klass->name, lynx_str_lit(hash, len));
 }
 

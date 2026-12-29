@@ -10,13 +10,18 @@ the same single line, which the runner checks.
 | `collections` | The standard library's `List<integer>`: growing it and iterating |
 | `fib` | Function calls and integer arithmetic |
 | `mandelbrot` | Floating-point arithmetic |
+| `maps` | The standard library's `Map<integer, integer>`: filling it and looking keys up |
 | `objects` | Interface calls on short-lived objects |
+| `oldheap` | A long-lived heap whose old objects keep getting new ones to point to |
 | `sieve` | Array loads and stores in tight loops |
+| `threads` | Four threads allocating small objects at the same time |
 
 ```sh
 cargo xtask bench                          # Lynx with the C and the LLVM backend
 cargo xtask bench --compare                # also C, Rust, Go, and Java, where installed
 cargo xtask bench --compare --json out.json
+cargo xtask bench --profile                # also where Lynx's time goes, and peak memory
+cargo xtask bench collections maps         # only these benchmarks
 ```
 
 Every program is built optimized (`lynxc build --release`, `cc -O2`, `rustc -C

@@ -453,6 +453,13 @@ pub enum Inst {
         dst: LocalId,
         array: LocalId,
     },
+    /// Copies elements between arrays of one type, or within one array, whose ranges may
+    /// overlap: `args` are the source array, its first index, the target array, its first
+    /// index, and the number of elements. Stops with `IndexOutOfBoundsException` when a
+    /// range does not fit.
+    ArrayCopy {
+        args: [LocalId; 5],
+    },
     /// Null, for an option, object, or array type.
     Null {
         dst: LocalId,

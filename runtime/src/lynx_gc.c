@@ -11,12 +11,20 @@
  * - Lynx objects and arrays are scanned precisely, through the pointer offsets the compiler
  *   emits (lynx_class.layout, lynx_array.layout). The runtime's own memory is scanned
  *   conservatively, every word.
- * - Generations by sticky mark bits: an object that survives a collection stays marked and
+ * - Compiled code allocates small objects itself: it takes the first cell of a list of free
+ *   cells that each thread has for each size class (lynx_gc_cells), and calls the runtime
+ *   when the list is empty. The cells come from a block only that thread uses.
+ * - Generations by sticky marks: an object that survives a collection stays marked and
  *   is old. A minor collection marks from the roots, the remembered set (old objects a
  *   pointer was stored into: the compiler's write barrier calls lynx_gc_remember first),
- *   and the old runtime objects (the runtime stores pointers without a barrier), then frees
- *   the unmarked cells of the blocks that handed out cells since the last collection. A full
- *   collection clears every mark first.
+ *   and the old runtime objects (the runtime stores pointers without a barrier). A mark is
+ *   the number of the full collection it belongs to (gc_epoch), so a full collection
+ *   clears every mark by starting a new number.
+ * - A collection only marks and counts. The thread that next allocates from a block frees
+ *   its unmarked cells (gc_sweep_block), and blocks without a marked cell are reused or
+ *   given back to the system without looking at their cells.
+ * - While little of the heap needs tracing, every collection is full: it costs no more than
+ *   a minor one, and frees old objects that died, with the large arrays they refer to.
  * - Roots: each thread's stack and registers and its runtime state, scanned
  *   conservatively, and the regions given to lynx_gc_add_roots (the program's globals, the
  *   runtime's list of starting threads).
@@ -26,12 +34,16 @@
  *   it uses, which are not swept while it does. While the world is stopped, memory comes
  *   only from the operating system: a stopped thread may hold malloc's lock.
  *
- * LYNX_GC_STATS=1 prints the collections and their pauses at exit; LYNX_GC_STRESS=N
+ * LYNX_GC_STATS=1 prints the collections and their pauses at exit; LYNX_GC_PROFILE=1 prints
+ * where the time went, for `cargo xtask bench --profile`; LYNX_GC_STRESS=N
  * collects every N allocations; LYNX_GC_VERIFY=1 checks after every minor collection that
  * a full trace finds no live object it left unmarked.
  */
 
 #include <setjmp.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 #include <stddef.h>
 #if !defined(_WIN32)
 #include <sched.h>
@@ -51,6 +63,7 @@ enum { GC_FREE, GC_ATOMIC, GC_CONSERVATIVE, GC_OBJECT, GC_ARRAY };
 
 typedef struct gc_header {
     uint8_t kind;
+    /* gc_epoch when the object is marked. */
     uint8_t mark;
     /* 1 when the object is old, may hold pointers, and is not in the remembered set: a
      * pointer stored into it must call lynx_gc_remember first. The LLVM backend's write
@@ -72,11 +85,20 @@ _Static_assert(offsetof(gc_header, barrier) == 2, "the write barrier reads byte 
  * one when the live bytes pass twice what the last full one left, or this. */
 #define GC_MIN_YOUNG ((size_t)8 << 20)
 #define GC_MIN_FULL ((size_t)32 << 20)
-/* Empty blocks kept for reuse after a full collection; the rest go back to the system. */
-#define GC_RESERVE 32
 /* Freed regions of large objects kept for reuse, in bytes: a growing array asks for the
  * same sizes again and again, and the system's fresh pages cost far more than zeroing. */
 #define GC_LARGE_RESERVE ((size_t)16 << 20)
+/* With fewer bytes than this to trace, collections are full, and also start after
+ * GC_LARGE_YOUNG bytes of large objects: reusing memory that is still in the cache is worth
+ * far more than the pause. */
+#define GC_CHEAP_TRACE ((size_t)1 << 20)
+#define GC_LARGE_YOUNG ((size_t)4 << 20)
+/* Blocks come from arenas of this size, which Linux can back with one huge page. */
+#define GC_ARENA ((size_t)2 << 20)
+/* Old objects a thread remembers before it takes the lock to hand them over. */
+#define GC_REMEMBER_BUFFER 256
+/* Objects whose headers are being fetched into the cache while others are marked. */
+#define GC_PREFETCH 16
 
 static const uint16_t gc_class_size[GC_CLASSES] = {
     16,  32,  48,  64,  80,  96,  112, 128,  144,  160,  176,  192,  208,  224,
@@ -92,15 +114,20 @@ typedef struct gc_chunk {
     char *end;
     /* Cell size, header included; a large object's region size. */
     size_t cell;
+    /* Free cells that are not in the owner's lynx_gc_cells. */
     gc_header *free;
-    uint32_t free_count;
-    uint32_t live;
+    /* 2^32 / cell, rounded up: finds a cell's index without dividing. */
+    uint32_t inverse;
+    uint16_t count;
+    uint16_t marked;
     uint8_t cls;
     uint8_t large;
-    /* A thread allocates from it: not swept. */
+    /* A thread allocates from it: the collector leaves its cells alone. */
     uint8_t owned;
     /* It handed out cells since the last collection. */
     uint8_t dirty;
+    /* Its unmarked cells are not in a free list yet. */
+    uint8_t unswept;
     /* In its class's list of blocks with free cells. */
     uint8_t queued;
     struct gc_chunk *next;
@@ -123,7 +150,18 @@ typedef struct gc_thread {
     /* The thread's runtime state (lynx_thread_state). */
     void *state;
     size_t state_size;
-    int32_t stress;
+    /* LYNX_GC_STRESS: allocations until the next collection. */
+    int32_t countdown;
+    /* Old objects that pointers were stored into, not yet in gc_remembered. */
+    gc_header *remembered[GC_REMEMBER_BUFFER];
+    uint32_t remembered_count;
+    /* The one lynx_gc_remember is adding right now. */
+    gc_header *remembering;
+    /* LYNX_GC_PROFILE: cells it was given, and nanoseconds in gc_alloc_slow, without
+     * collections, and sweeping blocks. */
+    uint64_t cells;
+    uint64_t slow_time;
+    uint64_t sweep_time;
 #if defined(_WIN32)
     HANDLE handle;
     CONTEXT context;
@@ -156,24 +194,38 @@ static pthread_mutex_t gc_lock = PTHREAD_MUTEX_INITIALIZER;
 static gc_chunk **gc_map[1 << 16];
 static gc_thread *gc_threads;
 static LYNX_THREAD_LOCAL gc_thread *gc_self;
+/* The thread's free cells of each class, linked through their first word after the header.
+ * The LLVM backend's code for `new` takes them itself (emit.rs, `new_object`). */
+LYNX_THREAD_LOCAL gc_header *lynx_gc_cells[GC_CLASSES];
 static gc_chunk *gc_available[GC_CLASSES];
 static gc_chunk *gc_blocks;
 static gc_chunk *gc_large;
 /* Root regions: start, then size. */
 static gc_vec gc_roots;
 static gc_vec gc_remembered;
+/* Blocks given back to the system, whose addresses are still reserved. */
+static gc_vec gc_free_blocks;
+static char *gc_arena, *gc_arena_end;
 /* Old runtime (conservative) objects, scanned by every minor collection. */
 static gc_vec gc_runtime_old;
 static gc_vec gc_stack;
-static size_t gc_allocated;
+static size_t gc_allocated, gc_large_allocated;
+/* Marked bytes, without large objects that hold no pointers. */
+static size_t gc_traced;
 static size_t gc_heap;
 static size_t gc_heap_peak;
+/* Marked bytes: what the last collection left. */
 static size_t gc_old;
+static uint8_t gc_epoch = 1;
 static size_t gc_full_at = GC_MIN_FULL;
 static int32_t gc_stress;
 static bool gc_verify;
 static bool gc_verifying;
-static uint64_t gc_counts[2], gc_pause_total, gc_pause_max;
+static uint64_t gc_counts[2], gc_pause_total, gc_pause_max, gc_mark_total, gc_sweep_total, gc_sweep_time;
+static bool gc_profile;
+static uint64_t gc_start_time, gc_alloc_time;
+/* Nanoseconds a fast allocation takes, as gc_calibrate measured. */
+static double gc_cell_time;
 
 LYNX_NORETURN static void gc_out_of_memory(void) { lynx_fatal("Fatal error: out of memory"); }
 
@@ -190,22 +242,25 @@ static uint64_t gc_now(void) {
 #endif
 }
 
-/* Zeroed memory aligned to a granule; `size` is a multiple of one. */
-static void *gc_os_alloc(size_t size) {
+/* Zeroed memory aligned to `align`, a granule or more; `size` is a multiple of a granule. */
+static void *gc_os_alloc_aligned(size_t size, size_t align) {
 #if defined(_WIN32)
-    /* VirtualAlloc's allocation granularity is 64 KiB. */
+    /* VirtualAlloc's allocation granularity is 64 KiB, and only Linux gains from more. */
+    (void)align;
     return VirtualAlloc(NULL, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 #else
-    size_t extra = size + GC_GRANULE;
+    size_t extra = size + align;
     char *memory = (char *)mmap(NULL, extra, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (memory == (char *)MAP_FAILED) return NULL;
-    uintptr_t aligned = ((uintptr_t)memory + GC_GRANULE - 1) & ~(uintptr_t)(GC_GRANULE - 1);
+    uintptr_t aligned = ((uintptr_t)memory + align - 1) & ~(uintptr_t)(align - 1);
     size_t head = aligned - (uintptr_t)memory;
     if (head > 0) munmap(memory, head);
     if (extra - head - size > 0) munmap((char *)aligned + size, extra - head - size);
     return (void *)aligned;
 #endif
 }
+
+static void *gc_os_alloc(size_t size) { return gc_os_alloc_aligned(size, GC_GRANULE); }
 
 static void gc_os_free(void *memory, size_t size) {
 #if defined(_WIN32)
@@ -245,6 +300,46 @@ static void gc_vec_push(gc_vec *vec, void *item) {
     vec->items[vec->count++] = item;
 }
 
+/* Memory for one block, zeroed. */
+static gc_chunk *gc_block_alloc(void) {
+    if (gc_free_blocks.count > 0) {
+        void *block = gc_free_blocks.items[--gc_free_blocks.count];
+#if defined(_WIN32)
+        block = VirtualAlloc(block, GC_GRANULE, MEM_COMMIT, PAGE_READWRITE);
+        if (block == NULL) gc_out_of_memory();
+#endif
+        return (gc_chunk *)block;
+    }
+    if (gc_arena == gc_arena_end) {
+        gc_arena = (char *)gc_os_alloc_aligned(GC_ARENA, GC_ARENA);
+        if (gc_arena == NULL) gc_out_of_memory();
+        gc_arena_end = gc_arena + GC_ARENA;
+#if defined(__linux__) && defined(MADV_HUGEPAGE)
+        /* Not for a small heap, which would only take more memory. */
+        if (gc_heap >= 2 * GC_ARENA) madvise(gc_arena, GC_ARENA, MADV_HUGEPAGE);
+#endif
+    }
+    gc_chunk *block = (gc_chunk *)gc_arena;
+    gc_arena += GC_GRANULE;
+    return block;
+}
+
+/* Gives a block's memory back to the system, and keeps its addresses. */
+static void gc_block_free(gc_chunk *block) {
+#if defined(_WIN32)
+    VirtualFree(block, GC_GRANULE, MEM_DECOMMIT);
+#elif defined(__linux__)
+    madvise(block, GC_GRANULE, MADV_DONTNEED);
+#else
+    /* MADV_DONTNEED zeroes the memory only on Linux. */
+    if (mmap(block, GC_GRANULE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) ==
+        MAP_FAILED) {
+        gc_out_of_memory();
+    }
+#endif
+    gc_vec_push(&gc_free_blocks, block);
+}
+
 static void gc_map_set(char *start, size_t size, gc_chunk *chunk) {
     for (uintptr_t at = (uintptr_t)start; at < (uintptr_t)start + size; at += GC_GRANULE) {
         if ((at >> 48) != 0) lynx_fatal("Fatal error: memory outside the collector's range");
@@ -271,7 +366,7 @@ static gc_header *gc_find(uintptr_t pointer, gc_chunk **chunk_out) {
     if (chunk->large) {
         header = (gc_header *)chunk->cells;
     } else {
-        size_t index = (pointer - (uintptr_t)chunk->cells) / chunk->cell;
+        size_t index = ((pointer - (uintptr_t)chunk->cells) * chunk->inverse) >> 32;
         header = (gc_header *)(chunk->cells + index * chunk->cell);
     }
     if (header->kind == GC_FREE) return NULL;
@@ -290,21 +385,61 @@ LYNX_NORETURN static void gc_lost(gc_header *header) {
     abort();
 }
 
-static void gc_visit(void *pointer) {
-    gc_header *header = gc_find((uintptr_t)pointer, NULL);
-    if (header == NULL) return;
+static void gc_mark(gc_header *header, gc_chunk *chunk) {
     if (gc_verifying) {
         if (header->verify) return;
         header->verify = 1;
-        if (!header->mark) gc_lost(header);
+        if (header->mark != gc_epoch) gc_lost(header);
     } else {
-        if (header->mark) return;
-        header->mark = 1;
+        if (header->mark == gc_epoch) return;
+        header->mark = gc_epoch;
+        chunk->marked++;
+        gc_old += chunk->cell;
+        if (!chunk->large || header->kind != GC_ATOMIC) gc_traced += chunk->cell;
         if (header->kind == GC_ATOMIC) return;
         header->barrier = 1;
         if (header->kind == GC_CONSERVATIVE) gc_vec_push(&gc_runtime_old, header);
     }
     if (header->kind != GC_ATOMIC) gc_vec_push(&gc_stack, header);
+}
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_M_ARM64)
+#define GC_FETCH(address) __prefetch(address)
+#else
+#define GC_FETCH(address) _mm_prefetch((const char *)(address), _MM_HINT_T0)
+#endif
+#else
+#define GC_FETCH(address) __builtin_prefetch(address)
+#endif
+
+/* Pointers wait here while their cells come into the cache. */
+static uintptr_t gc_waiting[GC_PREFETCH];
+static uint32_t gc_waiting_at;
+
+static void gc_visit_now(uintptr_t pointer) {
+    gc_chunk *chunk;
+    gc_header *header = gc_find(pointer, &chunk);
+    if (header != NULL) gc_mark(header, chunk);
+}
+
+static inline void gc_visit(void *pointer) {
+    uintptr_t at = (uintptr_t)pointer;
+    if (at < GC_GRANULE || (at >> 48) != 0) return;
+    gc_chunk **leaf = gc_map[at >> 32];
+    if (leaf == NULL) return;
+    gc_chunk *chunk = leaf[(at >> GC_GRANULE_SHIFT) & 0xFFFF];
+    if (chunk == NULL) return;
+    if (chunk->large) {
+        gc_visit_now(at);
+        return;
+    }
+    /* Most pointers are to the start of an object, right after its header. */
+    GC_FETCH((const void *)(at - sizeof(gc_header)));
+    uint32_t slot = gc_waiting_at++ % GC_PREFETCH;
+    uintptr_t ready = gc_waiting[slot];
+    gc_waiting[slot] = at;
+    if (ready != 0) gc_visit_now(ready);
 }
 
 static void gc_scan_range(const char *from, const char *to) {
@@ -351,7 +486,15 @@ static void gc_scan(gc_header *header) {
 }
 
 static void gc_drain(void) {
-    while (gc_stack.count > 0) gc_scan((gc_header *)gc_stack.items[--gc_stack.count]);
+    for (;;) {
+        while (gc_stack.count > 0) gc_scan((gc_header *)gc_stack.items[--gc_stack.count]);
+        for (int i = 0; i < GC_PREFETCH; i++) {
+            uintptr_t ready = gc_waiting[i];
+            gc_waiting[i] = 0;
+            if (ready != 0) gc_visit_now(ready);
+        }
+        if (gc_stack.count == 0) return;
+    }
 }
 
 static void gc_scan_roots(bool old_sets) {
@@ -470,52 +613,54 @@ static void gc_check(void) {
     GC_EACH_CELL(chunk, header, { header->verify = 0; })
 }
 
-static void gc_sweep(bool full) {
-    size_t live = 0;
-    size_t reserve = 0;
+/* Frees a block's unmarked cells, for the thread that owns it. Another thread may collect
+ * meanwhile, which can stop this one anywhere: a mark is read with the epoch it belongs to. */
+static void gc_sweep_block(gc_chunk *chunk) {
+    gc_header *free = NULL;
+    uint32_t count = 0;
+    for (char *at = chunk->end - chunk->cell; at >= chunk->cells; at -= chunk->cell) {
+        gc_header *header = (gc_header *)at;
+        if (header->kind != GC_FREE) {
+            uint8_t epoch, mark;
+            do {
+                epoch = *(volatile uint8_t *)&gc_epoch;
+                mark = *(volatile uint8_t *)&header->mark;
+            } while (epoch != *(volatile uint8_t *)&gc_epoch);
+            if (mark == epoch) continue;
+            header->kind = GC_FREE;
+        }
+        *(gc_header **)(header + 1) = free;
+        free = header;
+        count++;
+    }
+    chunk->free = free;
+    chunk->unswept = 0;
+    gc_self->cells += count;
+}
+
+/* After marking: which blocks have cells to free, and which are empty. */
+static void gc_finish(bool full) {
     if (full) {
         for (int c = 0; c < GC_CLASSES; c++) gc_available[c] = NULL;
     }
     for (gc_chunk **link = &gc_blocks; *link != NULL;) {
         gc_chunk *chunk = *link;
-        if (chunk->owned) {
-            live += (size_t)(chunk->end - chunk->cells);
+        if (chunk->owned || (!full && !chunk->dirty)) {
             link = &chunk->all;
             continue;
         }
-        if (!full && !chunk->dirty) {
-            live += (size_t)chunk->live * chunk->cell;
-            link = &chunk->all;
-            continue;
-        }
-        gc_header *free = NULL;
-        uint32_t free_count = 0, alive = 0;
-        for (char *at = chunk->end - chunk->cell; at >= chunk->cells; at -= chunk->cell) {
-            gc_header *header = (gc_header *)at;
-            if (header->kind != GC_FREE && header->mark) {
-                alive++;
-                continue;
-            }
-            header->kind = GC_FREE;
-            *(gc_header **)(header + 1) = free;
-            free = header;
-            free_count++;
-        }
-        chunk->free = free;
-        chunk->free_count = free_count;
-        chunk->live = alive;
-        chunk->dirty = 0;
-        live += (size_t)alive * chunk->cell;
-        if (full && alive == 0 && reserve++ >= GC_RESERVE) {
-            /* Empty, and enough are kept: back to the system. */
+        if (full && chunk->marked == 0 && !chunk->dirty) {
+            /* Empty, and nothing used it since the last collection: back to the system. */
             *link = chunk->all;
             gc_map_set((char *)chunk, GC_GRANULE, NULL);
             gc_heap -= GC_GRANULE;
-            gc_os_free(chunk, GC_GRANULE);
+            gc_block_free(chunk);
             continue;
         }
+        chunk->dirty = 0;
+        chunk->unswept = 1;
         if (full) chunk->queued = 0;
-        if (free_count > 0 && !chunk->queued) {
+        if (chunk->marked < chunk->count && !chunk->queued) {
             chunk->next = gc_available[chunk->cls];
             gc_available[chunk->cls] = chunk;
             chunk->queued = 1;
@@ -532,8 +677,7 @@ static void gc_sweep(bool full) {
     }
     for (gc_chunk **link = &gc_large; *link != NULL;) {
         gc_chunk *chunk = *link;
-        if (((gc_header *)chunk->cells)->mark) {
-            live += chunk->cell;
+        if (((gc_header *)chunk->cells)->mark == gc_epoch) {
             link = &chunk->next;
             continue;
         }
@@ -548,7 +692,6 @@ static void gc_sweep(bool full) {
         gc_heap -= chunk->cell;
         gc_os_free(chunk, chunk->cell);
     }
-    gc_old = live;
 }
 
 /* With the lock held. The collecting thread's stack is scanned from this frame, the same
@@ -565,25 +708,45 @@ static GC_NOINLINE void gc_collect(bool full) {
     gc_self->top = (char *)&registers < &here ? (char *)&registers : &here;
     uint64_t start = gc_now();
     gc_stop_world();
+    for (gc_thread *t = gc_threads; t != NULL; t = t->next) {
+        for (uint32_t i = 0; i < t->remembered_count; i++) {
+            if (t->remembered[i] != NULL) gc_vec_push(&gc_remembered, t->remembered[i]);
+            /* The thread may have been stopped while adding one: it then counts these again. */
+            t->remembered[i] = NULL;
+        }
+        t->remembered_count = 0;
+    }
     if (full) {
-        GC_EACH_CELL(chunk, header, {
-            header->mark = 0;
-            header->barrier = 0;
-        })
+        if (++gc_epoch == 0) {
+            /* The numbers start again: no old mark may look like a new one. */
+            GC_EACH_CELL(chunk, header, { header->mark = 0; })
+            gc_epoch = 1;
+        }
+        for (gc_chunk *chunk = gc_blocks; chunk != NULL; chunk = chunk->all) chunk->marked = 0;
+        gc_old = gc_traced = 0;
         gc_remembered.count = 0;
         gc_runtime_old.count = 0;
     }
     gc_scan_roots(!full);
     gc_drain();
+    uint64_t marked = gc_now();
+    gc_mark_total += marked - start;
     if (!full && gc_verify) gc_check();
-    gc_sweep(full);
+    gc_finish(full);
     /* The remembered objects are still old: the barrier applies to them again. */
     for (size_t i = 0; i < gc_remembered.count; i++) ((gc_header *)gc_remembered.items[i])->barrier = 1;
     gc_remembered.count = 0;
+    for (gc_thread *t = gc_threads; t != NULL; t = t->next) {
+        /* Its barrier goes off when the thread runs again, so it stays remembered. */
+        if (t->remembering != NULL) gc_vec_push(&gc_remembered, t->remembering);
+    }
     gc_allocated = 0;
+    gc_large_allocated = 0;
     if (full) gc_full_at = gc_old * 2 > GC_MIN_FULL ? gc_old * 2 : GC_MIN_FULL;
     gc_start_world();
-    uint64_t pause = gc_now() - start;
+    uint64_t end = gc_now();
+    uint64_t pause = end - start;
+    gc_sweep_total += end - marked;
     gc_counts[full]++;
     gc_pause_total += pause;
     if (pause > gc_pause_max) gc_pause_max = pause;
@@ -591,28 +754,22 @@ static GC_NOINLINE void gc_collect(bool full) {
 
 static size_t gc_budget(void) { return gc_old / 4 > GC_MIN_YOUNG ? gc_old / 4 : GC_MIN_YOUNG; }
 
-/* A block of class `cls` with free cells, for this thread alone. */
+/* With the lock held: a block of class `cls` for this thread alone, which may have no free
+ * cell once it is swept (a stale value on a stack can mark a dead object again). */
 static gc_chunk *gc_take_block(unsigned cls) {
     gc_chunk *chunk = gc_available[cls];
     if (chunk != NULL) {
         gc_available[cls] = chunk->next;
         chunk->queued = 0;
     } else {
-        chunk = (gc_chunk *)gc_os_alloc(GC_GRANULE);
-        if (chunk == NULL) gc_out_of_memory();
+        chunk = gc_block_alloc();
         chunk->cell = gc_class_size[cls];
+        chunk->inverse = (uint32_t)((((uint64_t)1 << 32) + chunk->cell - 1) / chunk->cell);
         chunk->cls = (uint8_t)cls;
         chunk->cells = (char *)chunk + GC_CHUNK_HEAD;
-        size_t count = (GC_GRANULE - GC_CHUNK_HEAD) / chunk->cell;
-        chunk->end = chunk->cells + count * chunk->cell;
-        gc_header *free = NULL;
-        for (size_t i = count; i-- > 0;) {
-            gc_header *header = (gc_header *)(chunk->cells + i * chunk->cell);
-            *(gc_header **)(header + 1) = free;
-            free = header;
-        }
-        chunk->free = free;
-        chunk->free_count = (uint32_t)count;
+        chunk->count = (uint16_t)((GC_GRANULE - GC_CHUNK_HEAD) / chunk->cell);
+        chunk->end = chunk->cells + chunk->count * chunk->cell;
+        chunk->unswept = 1;
         chunk->all = gc_blocks;
         gc_blocks = chunk;
         gc_map_set((char *)chunk, GC_GRANULE, chunk);
@@ -621,7 +778,7 @@ static gc_chunk *gc_take_block(unsigned cls) {
     }
     chunk->owned = 1;
     chunk->dirty = 1;
-    gc_allocated += (size_t)chunk->free_count * chunk->cell;
+    gc_allocated += (size_t)(chunk->count - chunk->marked) * chunk->cell;
     return chunk;
 }
 
@@ -642,84 +799,151 @@ static void *gc_init_cell(gc_header *header, size_t room, int kind, const void *
     return object;
 }
 
+/* Whether to collect before allocating. With the lock held. */
+static void gc_collect_if_due(gc_thread *self) {
+    if (gc_stress > 0 && self->countdown <= 0) {
+        self->countdown = gc_stress;
+        gc_collect((gc_counts[0] + gc_counts[1]) % 4 == 3);
+    } else if (gc_allocated >= gc_budget() ||
+               (gc_large_allocated >= GC_LARGE_YOUNG && gc_traced < GC_CHEAP_TRACE)) {
+        gc_collect(gc_old >= gc_full_at || gc_traced < GC_CHEAP_TRACE);
+    }
+}
+
+static void *gc_alloc_large(gc_thread *self, size_t total, int kind, const void *layout) {
+    size_t region = (GC_CHUNK_HEAD + total + GC_GRANULE - 1) & ~(GC_GRANULE - 1);
+    if (region < total) gc_out_of_memory();
+    GC_LOCK();
+    gc_collect_if_due(self);
+    gc_chunk *chunk = gc_take_spare(region);
+    if (chunk != NULL) {
+        /* No one else knows the region now, so other threads need not wait for this. */
+        GC_UNLOCK();
+        memset(chunk, 0, region);
+        GC_LOCK();
+    } else {
+        /* Fresh memory from the system is zeroed already. */
+        chunk = (gc_chunk *)gc_os_alloc(region);
+        if (chunk == NULL) gc_out_of_memory();
+        gc_heap += region;
+        if (gc_heap > gc_heap_peak) gc_heap_peak = gc_heap;
+    }
+    chunk->cells = (char *)chunk + GC_CHUNK_HEAD;
+    chunk->end = (char *)chunk + region;
+    chunk->cell = region;
+    chunk->large = 1;
+    chunk->next = gc_large;
+    gc_large = chunk;
+    gc_map_set((char *)chunk, region, chunk);
+    gc_allocated += region;
+    gc_large_allocated += region;
+    void *object = gc_init_cell((gc_header *)chunk->cells, 0, kind, layout);
+    GC_UNLOCK();
+    return object;
+}
+
+/* The free cells of a class for this thread, at least one. */
+static gc_header *gc_refill(gc_thread *self, unsigned cls) {
+    gc_chunk *chunk = self->current[cls];
+    while (chunk == NULL || chunk->free == NULL) {
+        GC_LOCK();
+        /* A used-up block waits for the next collection. */
+        if (chunk != NULL) chunk->owned = 0;
+        self->current[cls] = NULL;
+        gc_collect_if_due(self);
+        chunk = gc_take_block(cls);
+        self->current[cls] = chunk;
+        GC_UNLOCK();
+        if (chunk->unswept) {
+            uint64_t start = gc_profile ? gc_now() : 0, paused = gc_pause_total;
+            gc_sweep_block(chunk);
+            if (gc_profile) {
+                uint64_t took = gc_now() - start, pauses = gc_pause_total - paused;
+                self->sweep_time += took > pauses ? took - pauses : 0;
+            }
+        }
+    }
+    gc_header *cells = chunk->free;
+    chunk->free = NULL;
+    return cells;
+}
+
+/* A cell from the thread's list, or NULL. */
+static inline void *gc_alloc_fast(unsigned cls, int kind, const void *layout) {
+    gc_header *header = lynx_gc_cells[cls];
+    if (header == NULL) return NULL;
+    lynx_gc_cells[cls] = *(gc_header **)(header + 1);
+    return gc_init_cell(header, gc_class_size[cls] - sizeof(gc_header), kind, layout);
+}
+
 static GC_NOINLINE void *gc_alloc_slow(size_t size, int kind, const void *layout) {
     gc_thread *self = gc_self;
     if (self == NULL) lynx_fatal("Internal error: memory allocated on a thread the collector does not know");
+    /* Slow allocations are uneven: while profiling, each is timed, without the collections
+     * and the sweeping in it. */
+    uint64_t start = gc_profile ? gc_now() : 0;
+    uint64_t apart = gc_pause_total + self->sweep_time;
     size_t total = size + sizeof(gc_header);
-    GC_LOCK();
-    bool stressed = gc_stress > 0 && self->stress <= 0;
-    if (stressed) {
-        self->stress = gc_stress;
-        gc_collect((gc_counts[0] + gc_counts[1]) % 4 == 3);
-    } else if (gc_allocated >= gc_budget()) {
-        gc_collect(gc_old >= gc_full_at);
+    if (gc_stress > 0 && --self->countdown <= 0) {
+        GC_LOCK();
+        gc_collect_if_due(self);
+        GC_UNLOCK();
     }
     void *object;
-    if (total <= GC_SMALL_MAX) {
-        unsigned cls = gc_class_of[(total + 15) >> 4];
-        gc_chunk *chunk = self->current[cls];
-        if (chunk == NULL || chunk->free == NULL) {
-            /* A used-up block is swept by the next collection. */
-            if (chunk != NULL) chunk->owned = 0;
-            chunk = gc_take_block(cls);
-            self->current[cls] = chunk;
-        }
-        gc_header *header = chunk->free;
-        chunk->free = *(gc_header **)(header + 1);
-        object = gc_init_cell(header, chunk->cell - sizeof(gc_header), kind, layout);
+    if (total > GC_SMALL_MAX) {
+        object = gc_alloc_large(self, total, kind, layout);
     } else {
-        size_t region = (GC_CHUNK_HEAD + total + GC_GRANULE - 1) & ~(GC_GRANULE - 1);
-        if (region < total) gc_out_of_memory();
-        gc_chunk *chunk = gc_take_spare(region);
-        if (chunk != NULL) {
-            /* No one else knows the region now, so other threads need not wait for this. */
-            GC_UNLOCK();
-            memset(chunk, 0, region);
-            GC_LOCK();
-        } else {
-            /* Fresh memory from the system is zeroed already. */
-            chunk = (gc_chunk *)gc_os_alloc(region);
-            if (chunk == NULL) gc_out_of_memory();
-            gc_heap += region;
-            if (gc_heap > gc_heap_peak) gc_heap_peak = gc_heap;
+        unsigned cls = gc_class_of[(total + 15) >> 4];
+        lynx_gc_cells[cls] = gc_refill(self, cls);
+        object = gc_alloc_fast(cls, kind, layout);
+        if (gc_stress > 0) {
+            /* Every allocation comes here, to be counted. */
+            self->current[cls]->free = lynx_gc_cells[cls];
+            lynx_gc_cells[cls] = NULL;
         }
-        chunk->cells = (char *)chunk + GC_CHUNK_HEAD;
-        chunk->end = (char *)chunk + region;
-        chunk->cell = region;
-        chunk->large = 1;
-        chunk->next = gc_large;
-        gc_large = chunk;
-        gc_map_set((char *)chunk, region, chunk);
-        gc_allocated += region;
-        object = gc_init_cell((gc_header *)chunk->cells, 0, kind, layout);
     }
-    GC_UNLOCK();
+    if (gc_profile) {
+        uint64_t took = gc_now() - start;
+        apart = gc_pause_total + self->sweep_time - apart;
+        self->slow_time += took > apart ? took - apart : 0;
+    }
     return object;
 }
 
 /* `size` zeroed bytes of a kind; `layout` is an object's class or an array's layout. */
 static inline void *gc_alloc(size_t size, int kind, const void *layout) {
-    gc_thread *self = gc_self;
     size_t total = size + sizeof(gc_header);
-    if (self != NULL && total <= GC_SMALL_MAX && (gc_stress == 0 || --self->stress > 0)) {
-        gc_chunk *chunk = self->current[gc_class_of[(total + 15) >> 4]];
-        if (chunk != NULL && chunk->free != NULL) {
-            gc_header *header = chunk->free;
-            chunk->free = *(gc_header **)(header + 1);
-            return gc_init_cell(header, chunk->cell - sizeof(gc_header), kind, layout);
-        }
-    }
-    return gc_alloc_slow(size, kind, layout);
+    void *object = total <= GC_SMALL_MAX ? gc_alloc_fast(gc_class_of[(total + 15) >> 4], kind, layout)
+                                         : NULL;
+    return object != NULL ? object : gc_alloc_slow(size, kind, layout);
 }
 
 void lynx_gc_remember(void *object) {
     gc_header *header = (gc_header *)object - 1;
-    GC_LOCK();
-    if (header->barrier) {
-        header->barrier = 0;
-        gc_vec_push(&gc_remembered, header);
+    gc_thread *self = gc_self;
+    if (self->remembered_count == GC_REMEMBER_BUFFER) {
+        GC_LOCK();
+        /* A collection while waiting for the lock has emptied it. */
+        for (uint32_t i = 0; i < self->remembered_count; i++) {
+            if (self->remembered[i] != NULL) gc_vec_push(&gc_remembered, self->remembered[i]);
+            self->remembered[i] = NULL;
+        }
+        self->remembered_count = 0;
+        GC_UNLOCK();
     }
-    GC_UNLOCK();
+    /* A collection can stop the thread anywhere: the object is in the buffer before its
+     * barrier is off, and `remembering` covers a collection between the two. Two threads may
+     * both add it, which only scans it twice. */
+    self->remembering = header;
+    GC_COMPILER_FENCE();
+    uint32_t at = self->remembered_count;
+    self->remembered[at] = header;
+    GC_COMPILER_FENCE();
+    self->remembered_count = at + 1;
+    GC_COMPILER_FENCE();
+    header->barrier = 0;
+    GC_COMPILER_FENCE();
+    self->remembering = NULL;
 }
 
 void lynx_gc_add_roots(void *start, int64_t size) {
@@ -734,7 +958,7 @@ static void gc_register_thread(void *bottom) {
     gc_thread *t = (gc_thread *)calloc(1, sizeof(gc_thread));
     if (t == NULL) gc_out_of_memory();
     t->bottom = (char *)bottom;
-    t->stress = gc_stress;
+    t->countdown = gc_stress;
 #if defined(_WIN32)
     if (!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &t->handle,
                          0, FALSE, DUPLICATE_SAME_ACCESS)) {
@@ -751,6 +975,14 @@ static void gc_register_thread(void *bottom) {
     GC_UNLOCK();
 }
 
+/* With the lock held. Threads allocate at the same time, so the one that spent the most
+ * stands for them all: the parts then add up to the time that passed. */
+static void gc_count_alloc_time(const gc_thread *t) {
+    uint64_t time = t->slow_time + (uint64_t)((double)t->cells * gc_cell_time);
+    if (time > gc_alloc_time) gc_alloc_time = time;
+    if (t->sweep_time > gc_sweep_time) gc_sweep_time = t->sweep_time;
+}
+
 static void gc_unregister_thread(void) {
     gc_thread *t = gc_self;
     if (t == NULL) return;
@@ -761,8 +993,13 @@ static void gc_unregister_thread(void) {
             break;
         }
     }
+    for (uint32_t i = 0; i < t->remembered_count; i++) {
+        if (t->remembered[i] != NULL) gc_vec_push(&gc_remembered, t->remembered[i]);
+    }
+    if (gc_profile) gc_count_alloc_time(t);
     for (int c = 0; c < GC_CLASSES; c++) {
         if (t->current[c] != NULL) t->current[c]->owned = 0;
+        lynx_gc_cells[c] = NULL;
     }
     GC_UNLOCK();
     gc_self = NULL;
@@ -786,11 +1023,42 @@ static void gc_print_stats(void) {
     for (gc_chunk *chunk = gc_large; chunk != NULL; chunk = chunk->next) large++;
     GC_UNLOCK();
     fprintf(stderr,
-            "lynx gc: %llu minor and %llu full collections, %.3f ms paused (longest %.3f ms), "
+            "lynx gc: %llu minor and %llu full collections, %.3f ms paused (longest %.3f ms, "
+            "%.3f ms marking, %.3f ms finishing), "
             "heap peak %.1f MiB, now %zu blocks and %zu large objects, %.1f MiB live\n",
             (unsigned long long)gc_counts[0], (unsigned long long)gc_counts[1],
             (double)gc_pause_total / 1e6, (double)gc_pause_max / 1e6,
+            (double)gc_mark_total / 1e6, (double)gc_sweep_total / 1e6,
             (double)gc_heap_peak / (1024.0 * 1024.0), blocks, large, (double)gc_old / (1024.0 * 1024.0));
+}
+
+/* One line of nanoseconds, which xtask/src/bench.rs reads. */
+static void gc_print_profile(void) {
+    GC_LOCK();
+    for (gc_thread *t = gc_threads; t != NULL; t = t->next) gc_count_alloc_time(t);
+    fprintf(stderr, "lynx gc profile: total %llu alloc %llu mark %llu sweep %llu\n",
+            (unsigned long long)(gc_now() - gc_start_time), (unsigned long long)gc_alloc_time,
+            (unsigned long long)gc_mark_total,
+            (unsigned long long)(gc_sweep_total + gc_sweep_time));
+    GC_UNLOCK();
+}
+
+/* One fast allocation is too short to time, so whole blocks of them are, for the profile. */
+static void gc_calibrate(void) {
+    static const lynx_class klass = {{NULL, 0}, NULL, NULL, NULL, 0, 0, NULL};
+    const size_t size = 32 - sizeof(gc_header);
+    gc_cell_time = 1e9;
+    for (int i = 0; i < 20; i++) {
+        gc_alloc(size, GC_OBJECT, &klass);
+        unsigned cls = gc_class_of[32 >> 4];
+        uint32_t count = 0;
+        uint64_t start = gc_now();
+        while (gc_alloc_fast(cls, GC_OBJECT, &klass) != NULL) count++;
+        double time = (double)(gc_now() - start) / count;
+        if (time < gc_cell_time) gc_cell_time = time;
+    }
+    gc_self->cells = gc_self->slow_time = gc_self->sweep_time = 0;
+    gc_start_time = gc_now();
 }
 
 static void gc_init(void *bottom) {
@@ -804,6 +1072,11 @@ static void gc_init(void *bottom) {
     gc_verify = verify != NULL && strcmp(verify, "0") != 0;
     const char *stats = getenv("LYNX_GC_STATS");
     if (stats != NULL && strcmp(stats, "0") != 0) atexit(gc_print_stats);
+    const char *profile = getenv("LYNX_GC_PROFILE");
+    if (profile != NULL && strcmp(profile, "0") != 0 && gc_stress == 0) {
+        gc_profile = true;
+        atexit(gc_print_profile);
+    }
 #if !defined(_WIN32)
     struct sigaction action;
     memset(&action, 0, sizeof action);
@@ -818,4 +1091,5 @@ static void gc_init(void *bottom) {
     sigaction(GC_SIG_RESTART, &action, NULL);
 #endif
     gc_register_thread(bottom);
+    if (gc_profile) gc_calibrate();
 }

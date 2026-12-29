@@ -19,7 +19,17 @@ export enum Intrinsic
     /** `stackTrace()`: the running functions, innermost first. `lynx:core` only. */
     STACK_TRACE,
     /** `uncheckedValue(value)`: a `T?` as a `T`, without a null check. Standard library only. */
-    UNCHECKED_VALUE
+    UNCHECKED_VALUE,
+    /**
+     * `copyArray(from, fromIndex, to, toIndex, count)`: copies elements between arrays of
+     * one type, or within an array. Standard library only.
+     */
+    COPY_ARRAY,
+    /**
+     * `clearElement(array, index)`: zeroes an element, so that the array no longer keeps
+     * what it refers to. Standard library only.
+     */
+    CLEAR_ELEMENT
 }
 
 /** Methods of the built-in types (Specification §4.3, §4.5). */

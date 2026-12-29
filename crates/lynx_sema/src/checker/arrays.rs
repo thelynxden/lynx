@@ -128,8 +128,12 @@ impl Checker<'_> {
         if self.is_error(ty) {
             return ty;
         }
-        if !self.has_default(ty) {
-            let span = self.ast[element].span;
+        // The library's collections make arrays of a type parameter: their elements are
+        // zeroed, and never read before they are set.
+        let span = self.ast[element].span;
+        let unset = matches!(self.out.types.kind(ty), TyKind::Param { .. })
+            && self.library.contains(&span.file);
+        if !unset && !self.has_default(ty) {
             self.push(
                 Diagnostic::error(format!(
                     "`new {}[n]` needs a default value for each element, and {} has none",

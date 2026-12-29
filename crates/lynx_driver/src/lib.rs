@@ -1349,9 +1349,31 @@ pub fn llvm_ir(program: &Program, options: &BuildOptions) -> Result<String, Buil
             triple: options.target.clone(),
             optimize: options.mode == Mode::Release,
             debug: sources.as_ref(),
+            thread_locals: has_thread_locals(options),
         },
     )
     .map_err(BuildError::Llvm)
+}
+
+/// Whether the C compiler that links a build uses the platform's thread-local variables, as
+/// LLVM does. GCC on Windows (MinGW) emulates them.
+#[cfg(feature = "llvm")]
+fn has_thread_locals(options: &BuildOptions) -> bool {
+    if !cfg!(windows) {
+        return true;
+    }
+    let Ok(compiler) = find_c_compiler_for(options.target.as_deref()) else {
+        return true;
+    };
+    compiler.flavor == Flavor::Msvc
+        || Path::new(&compiler.program)
+            .file_stem()
+            .is_some_and(|stem| stem.to_string_lossy().contains("clang"))
+        || compiler
+            .command()
+            .arg("--version")
+            .output()
+            .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).contains("clang"))
 }
 
 /// The program as an object file for the target (LLVM backend), to link with the runtime

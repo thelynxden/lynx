@@ -358,6 +358,12 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
             format!("%{}[%{}] = %{}", array.0, index.0, src.0)
         }
         Inst::ArrayLength { dst, array } => format!("%{} = length %{}", dst.0, array.0),
+        Inst::ArrayCopy {
+            args: [from, start, to, at, count],
+        } => format!(
+            "copy %{}[%{}] to %{}[%{}], %{} elements",
+            from.0, start.0, to.0, at.0, count.0
+        ),
         Inst::Null { dst } => format!("%{} = null", dst.0),
         Inst::IsNull { dst, src } => format!("%{} = is_null %{}", dst.0, src.0),
         Inst::Wrap { dst, src } => format!("%{} = wrap %{}", dst.0, src.0),

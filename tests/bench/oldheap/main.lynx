@@ -1,0 +1,43 @@
+// A large long-lived heap whose old objects are given new ones to point to all the time.
+class Item
+{
+    public integer value;
+
+    public Item(integer value)
+    {
+        this.value = value;
+    }
+}
+
+class Slot
+{
+    public Item item;
+
+    public Slot(Item item)
+    {
+        this.item = item;
+    }
+}
+
+void main()
+{
+    integer count = 200000;
+    Slot?[] slots = new Slot?[count];
+    for (integer i = 0; i < count; i++)
+    {
+        slots[i] = new Slot(new Item(i));
+    }
+    long seed = 42;
+    long sum = 0;
+    for (integer i = 0; i < 1000000; i++)
+    {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        Slot? slot = slots[(seed % count) as integer];
+        if (slot != null)
+        {
+            sum += slot.item.value;
+            slot.item = new Item(i);
+        }
+    }
+    println(sum);
+}
