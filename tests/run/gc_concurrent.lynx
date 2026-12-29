@@ -1,0 +1,138 @@
+// T26.8, T26.9: old objects move between other old objects while the background marks them.
+// Each thread's nodes hang in chains from its table. A node that a collection loses is
+// freed and used again, which breaks the count or the sum of the chains.
+import { List } from "lynx:collections";
+import { Thread } from "lynx:threading";
+
+class Node
+{
+    public Node? next;
+    public string name;
+    public long value;
+
+    public Node(Node? next, long value)
+    {
+        this.next = next;
+        this.value = value;
+        this.name = "n" + value;
+    }
+}
+
+class Worker
+{
+    private long seed;
+    private Node?[] table = new Node?[1000];
+    private integer nodes;
+    public string result = "";
+
+    public Worker(long seed, integer nodes)
+    {
+        this.seed = seed;
+        this.nodes = nodes;
+    }
+
+    private integer random(integer limit)
+    {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return ((seed / 65536) % limit) as integer;
+    }
+
+    public void run()
+    {
+        for (integer i = 0; i < nodes; i++)
+        {
+            integer slot = i % table.length();
+            table[slot] = new Node(table[slot], i);
+        }
+        for (integer round = 0; round < nodes * 5; round++)
+        {
+            integer from = random(table.length());
+            integer to = random(table.length());
+            Node? moved = table[from];
+            if (moved == null || from == to)
+            {
+                continue;
+            }
+            if (round % 3 == 0)
+            {
+                // The rest of the chain, which only this variable holds for a moment.
+                Node? rest = moved.next;
+                moved.next = null;
+                Node? other = table[to];
+                table[to] = rest;
+                if (rest == null)
+                {
+                    table[to] = other;
+                }
+                else
+                {
+                    Node last = rest;
+                    integer steps = 0;
+                    while (last.next != null && steps < 5)
+                    {
+                        last = last.next!!;
+                        steps++;
+                    }
+                    Node? tail = last.next;
+                    last.next = other;
+                    while (tail != null)
+                    {
+                        Node? after = tail.next;
+                        tail.next = table[to];
+                        table[to] = tail;
+                        tail = after;
+                    }
+                }
+            }
+            else if (round % 3 == 1)
+            {
+                table[from] = moved.next;
+                moved.next = table[to];
+                table[to] = moved;
+            }
+            else
+            {
+                // A new node takes the place of an old one.
+                table[from] = new Node(moved.next, moved.value);
+            }
+        }
+        integer count = 0;
+        long sum = 0;
+        integer wrong = 0;
+        for (Node? head : table)
+        {
+            Node? at = head;
+            while (at != null)
+            {
+                count++;
+                sum += at.value;
+                if (at.name != "n" + at.value)
+                {
+                    wrong++;
+                }
+                at = at.next;
+            }
+        }
+        result = count + " nodes, sum " + sum + ", wrong " + wrong;
+    }
+}
+
+void main()
+{
+    List<Worker> workers = new List<Worker>();
+    List<Thread> threads = new List<Thread>();
+    for (integer i = 0; i < 4; i++)
+    {
+        Worker worker = new Worker(i * 7919 + 42, 5000);
+        workers.add(worker);
+        threads.add(Thread.start(() -> worker.run()));
+    }
+    for (Thread thread : threads)
+    {
+        thread.join();
+    }
+    for (Worker worker : workers)
+    {
+        println(worker.result);
+    }
+}

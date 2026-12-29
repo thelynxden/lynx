@@ -38,6 +38,7 @@ const RUNTIME: &[(&str, C, &[C])] = &[
         &[C::Ptr, C::I32, C::Ptr, C::I32, C::I32, C::I64],
     ),
     ("lynx_gc_remember", C::Void, &[C::Ptr]),
+    ("lynx_gc_store", C::Void, &[C::Ptr, C::Ptr]),
     ("lynx_gc_add_roots", C::Void, &[C::Ptr, C::I64]),
     ("lynx_args", C::Ptr, &[C::I32, C::Ptr]),
     ("lynx_object_to_string", C::Str, &[C::Ptr]),
@@ -1300,8 +1301,9 @@ impl<'g, 'a> FnGen<'g, 'a> {
 
     /// The collector's write barrier, before a pointer is stored into `object`: an old
     /// object that is not remembered yet (its header's byte `BARRIER_OFFSET` is set) goes
-    /// into the remembered set first. Objects on the stack have a zeroed header room.
-    fn barrier(&mut self, object: &str) -> Result<()> {
+    /// into the remembered set first. With the stored value known, the runtime may see that
+    /// the collector does not need that (`lynx_gc_store`). Objects on the stack have a zeroed header room.
+    fn barrier(&mut self, object: &str, value: &str, ty: Type) -> Result<()> {
         let (byte, flag, old) = (self.tmp(), self.tmp(), self.tmp());
         self.line(&format!(
             "{byte} = getelementptr i8, ptr {object}, i64 {BARRIER_OFFSET}"
@@ -1319,7 +1321,20 @@ impl<'g, 'a> FnGen<'g, 'a> {
             "br i1 {expected}, label %{remember}, label %{stored}"
         ));
         self.start(&remember);
-        self.runtime_call("lynx_gc_remember", &[(C::Ptr, object.to_string())])?;
+        let pointer = match ty {
+            Type::Object | Type::Array(_) => Some(value.to_string()),
+            Type::Str => {
+                let text = self.tmp();
+                self.line(&format!("{text} = extractvalue %lynx.str {value}, 0"));
+                Some(text)
+            }
+            _ => None,
+        };
+        let object = (C::Ptr, object.to_string());
+        match pointer {
+            Some(value) => self.runtime_call("lynx_gc_store", &[object, (C::Ptr, value)])?,
+            None => self.runtime_call("lynx_gc_remember", &[object])?,
+        };
         self.line(&format!("br label %{stored}"));
         self.start(&stored);
         Ok(())
@@ -1737,11 +1752,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 src,
             } => {
                 let o = self.get(*object);
-                if self.g.has_pointers(self.ty(*src)) {
-                    self.barrier(&o)?;
-                }
                 let fty = self.g.ty(self.ty(*src));
                 let v = self.get(*src);
+                if self.g.has_pointers(self.ty(*src)) {
+                    self.barrier(&o, &v, self.ty(*src))?;
+                }
                 let p = self.tmp();
                 self.line(&format!(
                     "{p} = getelementptr %c{}, ptr {o}, i32 0, i32 {}",
@@ -1910,11 +1925,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
             Inst::ArraySet { array, index, src } => {
                 let ety = self.g.ty(self.ty(*src));
                 let p = self.element(*array, *index)?;
+                let v = self.get(*src);
                 if self.g.has_pointers(self.ty(*src)) {
                     let a = self.get(*array);
-                    self.barrier(&a)?;
+                    self.barrier(&a, &v, self.ty(*src))?;
                 }
-                let v = self.get(*src);
                 let alias = self.g.alias("element");
                 self.line(&format!("store {ety} {v}, ptr {p}{alias}"));
             }
