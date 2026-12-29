@@ -404,11 +404,30 @@ Where it stands, as the median of five CI runs in December 2026, before freed la
 | `collections` | 65 ms | 7.5 ms | 7.6 ms | 106 ms | Not the collector, which pauses for 2 ms. A growing `integer[]` written by hand in Lynx takes as long as C's list (24 and 26 ms on one Windows machine); the same work through `List<integer>` takes 69 ms. |
 | `objects` | 60 ms | 49 ms | 67 ms | 77 ms | Not measured yet: its shapes already live on the stack. |
 
+After T26.1 to T26.5, on one machine with Linux in WSL (generic x86-64 code, the fastest of 11 runs; there was no Rust to compare with):
+
+| Benchmark | Lynx | C | Lynx / C |
+|---|---|---|---|
+| `binarytrees` | 136 ms | 210 ms | 0.65 |
+| `collections` | 19 ms | 6 ms | 3.0 |
+| `fib` | 46 ms | 23 ms | 2.0 |
+| `mandelbrot` | 209 ms | 218 ms | 0.96 |
+| `maps` | 31 ms | 55 ms | 0.57 |
+| `objects` | 23 ms | 36 ms | 0.63 |
+| `oldheap` | 107 ms | 47 ms | 2.3 |
+| `sieve` | 328 ms | 327 ms | 1.0 |
+| `threads` | 14 ms | 25 ms | 0.55 |
+
 - [ ] **T26.1** Measure first: `cargo xtask bench --profile` splits each Lynx run into allocation, marking, sweeping, and the program's own code, and reports peak memory beside C, Rust, Go, and Java. Add benchmarks for a long-lived heap with many old-to-young stores, for several threads allocating at once, and for `Map`. *Test:* the parts add up to the total within 5%; CI keeps the numbers per commit.
+  - Built, CI has not run yet. `LYNX_GC_PROFILE=1` counts the cells given out and multiplies them by a cost measured at startup, because an inlined allocation is too short to time. The parts were within 5% of the unprofiled time on a quiet machine; on a busy one they are not, so the command prints a note instead of failing. New benchmarks: `oldheap`, `threads`, and `maps`.
 - [ ] **T26.2** `List` as fast as an array: an intrinsic array copy (`memmove`, with one write barrier for the whole array) for `grow`, `insert`, and `removeAt`; `add` inlined with growing kept out of line; and fields such as `items` and `count` kept in registers across a loop when nothing in it can change them. *Test:* IR snapshots; `collections` within 1.25 times the same program written with an array.
+  - Built, CI has not run yet. `copyArray` in the library (`Inst::ArrayCopy`), `!tbaa` metadata, and functions that only throw or copy arrays kept out of line. The loop of `collections` takes 1.08 times as long as with an array written by hand (Windows).
 - [ ] **T26.3** Compact element storage: `List<integer>` and the other lists of non-null elements store plain elements, not `T?` with a presence flag. *Test:* `collections` uses at most 1.1 times C's peak memory; the language tests pass on both backends.
+  - Partly: `List` and `Map` store plain elements, and all tests pass. The memory target is not met: `collections` peaks at 11 MiB on Windows (46 before) and C at 5 MiB. The collector lets 4 MiB of large arrays pile up between collections.
 - [ ] **T26.4** Allocation inlined into compiled code: the size class is chosen at compile time, the fast path is a few instructions without a call, and fields the constructor always sets are not zeroed first. *Test:* IR snapshots; the allocation part of `binarytrees` at least halves.
+  - Partly: inlined, in `new_object` of the LLVM backend. Objects no longer take a number from a counter all threads share (Specification §11.4), which made `threads` 7 times as fast. New objects are still zeroed completely, and halving the allocation part has not been shown.
 - [ ] **T26.5** Sweep when memory is needed instead of during the pause: after marking, each block is swept by the thread that next allocates from it. *Test:* the suite as `@llvm-gc`; the sweeping part of a pause is gone from `LYNX_GC_STATS`.
+  - Built, CI has not run yet. Freeing cells is out of the pause. Finding the blocks to sweep and giving empty ones back is still in it: 8 of 26 ms on `binarytrees`.
 - [ ] **T26.6** Precise stacks: LLVM stack maps for compiled frames, with safepoint polls at loop back edges and calls, and handles for the runtime's own C frames. Conservative scanning stays available with `LYNX_GC_CONSERVATIVE=1`, to compare. *Test:* the suite as `@llvm-gc` with collections at every safepoint; polls cost at most 2% on `sieve` and `mandelbrot`.
 - [ ] **T26.7** A moving young generation (needs T26.6): each thread allocates by advancing a pointer in its own nursery, and a minor collection copies the survivors into the old blocks, so dead objects cost nothing. Settles what happens to pointers into objects (substrings) and objects passed to `native` functions, which must not move. *Test:* a verify mode that fills the old nursery with a pattern after each collection; `binarytrees` faster than C and Rust.
 - [ ] **T26.8** Marking on several threads, with work stealing, for full collections of large heaps. *Test:* the suite as `@llvm-gc` with four markers; a full collection of a 1 GiB heap at least 2.5 times as fast with four threads as with one.

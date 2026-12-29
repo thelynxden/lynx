@@ -822,7 +822,9 @@ export abstract class LowerExprs extends LowerBase
             // get theirs stored.
             integer element = types.kind(checked.exprTypes.get(id)!!).inner;
             integer elementIr = program.arrays.get(irId(ty));
-            if (elementIr == T_STR || irTag(elementIr) == IrTag.STRUCT)
+            // A library array of a type parameter stays zeroed (`Intrinsic.CLEAR_ELEMENT`).
+            if (types.kind(element).tag != TyTag.PARAM
+                && (elementIr == T_STR || irTag(elementIr) == IrTag.STRUCT))
             {
                 integer fill = defaultOf(element);
                 forEachIndex(dst, index -> emitArraySet(dst, index, fill));
@@ -1787,6 +1789,25 @@ export abstract class LowerExprs extends LowerBase
                         return v;
                     }
                     return unwrap(v);
+                }
+                case COPY_ARRAY ->
+                {
+                    Inst inst = new Inst(InstKind.ARRAY_COPY);
+                    for (Expr arg : args)
+                    {
+                        inst.args.add(value(arg));
+                    }
+                    fb.emit(inst);
+                    return -1;
+                }
+                case CLEAR_ELEMENT ->
+                {
+                    integer array = value(args.get(0));
+                    integer index = value(args.get(1));
+                    // Locals start with their type's zero value, and nothing sets this one.
+                    integer zero = temp(program.arrays.get(irId(fb.typeOf(array))));
+                    emitArraySet(array, index, zero);
+                    return -1;
                 }
                 case STACK_TRACE ->
                 {

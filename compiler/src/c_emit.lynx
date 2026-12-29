@@ -919,6 +919,16 @@ string instruction(IrProgram program, IrFunction f, Inst inst)
         {
             return d + " = l" + inst.array + "->length;";
         }
+        case ARRAY_COPY ->
+        {
+            string text = "lynx_array_copy(";
+            for (integer arg : inst.args)
+            {
+                text = text + "l" + arg + ", ";
+            }
+            integer element = program.arrays.get(irId(f.localType(inst.args.get(0))));
+            return text + "sizeof(" + cType(element) + "));";
+        }
         case NULL ->
         {
             return irTag(f.localType(inst.dst)) == IrTag.OPTION ? d + ".has = false;" : d

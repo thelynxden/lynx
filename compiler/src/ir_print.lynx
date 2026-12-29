@@ -569,6 +569,12 @@ string instruction(IrProgram program, IrFunction f, Inst inst)
         {
             return d + " = length %" + inst.array;
         }
+        case ARRAY_COPY ->
+        {
+            List<integer> a = inst.args;
+            return "copy %" + a.get(0) + "[%" + a.get(1) + "] to %" + a.get(2) + "[%" + a.get(3)
+                + "], %" + a.get(4) + " elements";
+        }
         case NULL ->
         {
             return d + " = null";

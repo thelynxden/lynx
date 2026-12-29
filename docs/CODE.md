@@ -249,7 +249,7 @@ lynx/
 | `cargo xtask bootstrap` | Builds the compiler written in Lynx with `lynxc`, then with itself twice, and checks that every stage produces the same IR and C (T24.3) |
 | `cargo xtask dist` | Release build of `lynxc` and Den, staged into `dist/lynx-<version>-<target>/`, checked, and archived (run it in a Visual Studio developer shell on Windows, for the C++ runtime DLLs) |
 | `cargo run -p lynxc -- run file.lynx` | Compile and run a program (`--release` for release mode; `--backend c`, `llvm`, or `interp`) |
-| `cargo xtask bench` | Release builds of `tests/bench` with the C and LLVM backends: same output, LLVM at most 25% slower. `--compare` adds the C, Rust, Go, and Java versions; `--json PATH` writes the timings |
+| `cargo xtask bench` | Release builds of `tests/bench` with the C and LLVM backends: same output, LLVM at most 25% slower. `--compare` adds the C, Rust, Go, and Java versions; `--profile` splits Lynx's time into allocation, marking, sweeping, and the program's own code, and adds every version's peak memory; `--json PATH` writes the results; names select benchmarks |
 
 ### 6.1 Backends
 

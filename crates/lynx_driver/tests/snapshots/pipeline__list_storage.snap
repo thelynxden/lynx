@@ -1,0 +1,7465 @@
+---
+source: crates/lynx_driver/tests/pipeline.rs
+expression: ir
+---
+struct Entry { name: str, score: i32? }
+enum ElementType { CLASS, INTERFACE, STRUCT, ENUM, ANNOTATION, FUNCTION, METHOD, CONSTRUCTOR, FIELD, PARAMETER, VARIABLE }
+enum RetentionPolicy { SOURCE, METADATA, RUNTIME }
+class Exception extends Object { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class ArithmeticException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class OverflowException extends ArithmeticException { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class NullException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class IndexOutOfBoundsException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class CastException extends Exception { message: str, cause: object, trace: str } vtable [Exception.toString, Object.hashCode, Object.equals, Exception.getStackTrace]
+class Box extends Object { text: str } vtable [Box.toString, Object.hashCode, Object.equals]
+class List<integer> extends Object { items: i32[], count: i32 } vtable [List.toString<integer>, Object.hashCode, Object.equals, List.size<integer>, List.isEmpty<integer>, List.add<integer>, List.addAll<integer>, List.insert<integer>, List.get<integer>, List.set<integer>, List.removeAt<integer>, List.remove<integer>, List.indexOf<integer>, List.contains<integer>, List.clear<integer>, List.first<integer>, List.last<integer>, List.filter<integer>, List.iterator<integer>]
+  implements Iterable [List.iterator<integer>]
+class List<Box> extends Object { items: object[], count: i32 } vtable [List.toString<Box>, Object.hashCode, Object.equals, List.size<Box>, List.isEmpty<Box>, List.add<Box>, List.addAll<Box>, List.insert<Box>, List.get<Box>, List.set<Box>, List.removeAt<Box>, List.remove<Box>, List.indexOf<Box>, List.contains<Box>, List.clear<Box>, List.first<Box>, List.last<Box>, List.filter<Box>, List.iterator<Box>]
+  implements Iterable [List.iterator<Box>]
+class List<string?> extends Object { items: str?[], count: i32 } vtable [List.toString<string?>, Object.hashCode, Object.equals, List.size<string?>, List.isEmpty<string?>, List.add<string?>, List.addAll<string?>, List.insert<string?>, List.get<string?>, List.set<string?>, List.removeAt<string?>, List.remove<string?>, List.indexOf<string?>, List.contains<string?>, List.clear<string?>, List.first<string?>, List.last<string?>, List.filter<string?>, List.iterator<string?>]
+  implements Iterable [List.iterator<string?>]
+class List<Entry> extends Object { items: Entry[], count: i32 } vtable [List.toString<Entry>, Object.hashCode, Object.equals, List.size<Entry>, List.isEmpty<Entry>, List.add<Entry>, List.addAll<Entry>, List.insert<Entry>, List.get<Entry>, List.set<Entry>, List.removeAt<Entry>, List.remove<Entry>, List.indexOf<Entry>, List.contains<Entry>, List.clear<Entry>, List.first<Entry>, List.last<Entry>, List.filter<Entry>, List.iterator<Entry>]
+  implements Iterable [List.iterator<Entry>]
+class Map<string, Box?> extends Object { entryKeys: str[], entryValues: object[], hashes: i32[], live: bool[], entries: i32, count: i32, table: i32[] } vtable [Map.toString<string, Box?>, Object.hashCode, Object.equals, Map.size<string, Box?>, Map.isEmpty<string, Box?>, Map.put<string, Box?>, Map.get<string, Box?>, Map.getOrDefault<string, Box?>, Map.containsKey<string, Box?>, Map.remove<string, Box?>, Map.clear<string, Box?>, Map.keys<string, Box?>, Map.values<string, Box?>]
+class List<Box?> extends Object { items: object[], count: i32 } vtable [List.toString<Box?>, Object.hashCode, Object.equals, List.size<Box?>, List.isEmpty<Box?>, List.add<Box?>, List.addAll<Box?>, List.insert<Box?>, List.get<Box?>, List.set<Box?>, List.removeAt<Box?>, List.remove<Box?>, List.indexOf<Box?>, List.contains<Box?>, List.clear<Box?>, List.first<Box?>, List.last<Box?>, List.filter<Box?>, List.iterator<Box?>]
+  implements Iterable [List.iterator<Box?>]
+class ListIterator<Box?> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<Box?>, ListIterator.next<Box?>]
+  implements Iterator [ListIterator.hasNext<Box?>, ListIterator.next<Box?>]
+class List<string> extends Object { items: str[], count: i32 } vtable [List.toString<string>, Object.hashCode, Object.equals, List.size<string>, List.isEmpty<string>, List.add<string>, List.addAll<string>, List.insert<string>, List.get<string>, List.set<string>, List.removeAt<string>, List.remove<string>, List.indexOf<string>, List.contains<string>, List.clear<string>, List.first<string>, List.last<string>, List.filter<string>, List.iterator<string>]
+  implements Iterable [List.iterator<string>]
+class ListIterator<string> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<string>, ListIterator.next<string>]
+  implements Iterator [ListIterator.hasNext<string>, ListIterator.next<string>]
+class ListIterator<Entry> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<Entry>, ListIterator.next<Entry>]
+  implements Iterator [ListIterator.hasNext<Entry>, ListIterator.next<Entry>]
+class ListIterator<string?> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<string?>, ListIterator.next<string?>]
+  implements Iterator [ListIterator.hasNext<string?>, ListIterator.next<string?>]
+class ListIterator<Box> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<Box>, ListIterator.next<Box>]
+  implements Iterator [ListIterator.hasNext<Box>, ListIterator.next<Box>]
+class ListIterator<integer> extends Object { list: object, position: i32 } vtable [Object.toString, Object.hashCode, Object.equals, ListIterator.hasNext<integer>, ListIterator.next<integer>]
+  implements Iterator [ListIterator.hasNext<integer>, ListIterator.next<integer>]
+
+fn Object.toString(%0: object) -> str [lxm0_6Object_toString__]
+  %1: str
+bb0:
+  %1 = object.to_string %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.hashCode(%0: object) -> i32 [lxm0_6Object_hashCode__]
+  %1: i32
+bb0:
+  %1 = object.hash %0
+  return %1
+bb1:
+  unreachable
+
+fn Object.equals(%0: object, %1: object) -> bool [lxm0_6Object_equals__NC6Object]
+  %2: bool
+bb0:
+  %2 = eq %0, %1
+  return %2
+bb1:
+  unreachable
+
+fn Object.new(%0: object) -> void [lxm0_6Object_new__]
+bb0:
+  return
+
+fn __raise(%0: i32, %1: str) -> void [lxm0___raise__i32_str]
+  %2: i32
+  %3: i32
+  %4: bool
+  %5: str
+  %6: object
+  %7: i32
+  %8: bool
+  %9: str
+  %10: object
+  %11: i32
+  %12: bool
+  %13: str
+  %14: object
+  %15: i32
+  %16: bool
+  %17: str
+  %18: object
+  %19: str
+  %20: object
+bb0:
+  %2 = %0
+  %3 = const 0
+  %4 = eq %2, %3
+  branch %4, bb2, bb7
+bb1:
+  return
+bb2:
+  %5 = %1
+  %6 = new ArithmeticException
+  call ArithmeticException.new(%6, %5)
+  throw %6
+bb3:
+  %9 = %1
+  %10 = new OverflowException
+  call OverflowException.new(%10, %9)
+  throw %10
+bb4:
+  %13 = %1
+  %14 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%14, %13)
+  throw %14
+bb5:
+  %17 = %1
+  %18 = new NullException
+  call NullException.new(%18, %17)
+  throw %18
+bb6:
+  unreachable
+bb7:
+  %7 = const 1
+  %8 = eq %2, %7
+  branch %8, bb3, bb11
+bb8:
+  unreachable
+bb9:
+  goto bb1
+bb10:
+  unreachable
+bb11:
+  %11 = const 2
+  %12 = eq %2, %11
+  branch %12, bb4, bb15
+bb12:
+  unreachable
+bb13:
+  goto bb1
+bb14:
+  unreachable
+bb15:
+  %15 = const 3
+  %16 = eq %2, %15
+  branch %16, bb5, bb19
+bb16:
+  unreachable
+bb17:
+  goto bb1
+bb18:
+  unreachable
+bb19:
+  %19 = %1
+  %20 = new CastException
+  call CastException.new(%20, %19)
+  throw %20
+bb20:
+  unreachable
+bb21:
+  goto bb1
+bb22:
+  unreachable
+bb23:
+  goto bb1
+bb24:
+  unreachable
+
+fn __reportUncaught(%0: object) -> void [lxm0___reportUncaught__C9Exception]
+  %1: str
+  %2: object
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: str
+bb0:
+  %1 = const "Uncaught "
+  %2 = %0
+  %3 = call Exception.toString(%2)
+  %4 = concat %1, %3
+  %5 = %0
+  %6 = call Exception.getStackTrace(%5)
+  %7 = concat %4, %6
+  println_error %7
+  return
+
+fn nameOf(%0: i32) -> str? [lx_nameOf__i32]
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: str?
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: str?
+bb0:
+  %1 = %0
+  %2 = const 3
+  %3 = rem.trap %1, %2
+  %4 = const 0
+  %5 = eq %3, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = null
+  return %6
+bb2:
+  goto bb3
+bb3:
+  %7 = const "n"
+  %8 = %0
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = wrap %10
+  return %11
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn boxOf(%0: i32) -> object [lx_boxOf__i32]
+  %1: i32
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: object
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: object
+bb0:
+  %1 = %0
+  %2 = const 10
+  %3 = rem.trap %1, %2
+  %4 = const 0
+  %5 = eq %3, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = null
+  return %6
+bb2:
+  goto bb3
+bb3:
+  %7 = const "v"
+  %8 = %0
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = new Box
+  call Box.new(%11, %10)
+  return %11
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn main() -> void [lx_main__]
+  %0: object (numbers)
+  %1: object
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: object
+  %16: object
+  %17: object
+  %18: object
+  %19: i32
+  %20: str
+  %21: str
+  %22: str
+  %23: object
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+  %29: str
+  %30: object
+  %31: i32
+  %32: str
+  %33: str
+  %34: object
+  %35: i32
+  %36: i32
+  %37: bool
+  %38: object
+  %39: object
+  %40: i32
+  %41: i32
+  %42: i32
+  %43: i32
+  %44: object
+  %45: object
+  %46: object
+  %47: object
+  %48: i32
+  %49: i32
+  %50: str
+  %51: str
+  %52: str
+  %53: object
+  %54: i32
+  %55: i32
+  %56: str
+  %57: str
+  %58: str
+  %59: str
+  %60: object
+  %61: i32
+  %62: i32
+  %63: str
+  %64: str
+  %65: str
+  %66: str
+  %67: object
+  %68: str
+  %69: bool
+  %70: str
+  %71: str
+  %72: str
+  %73: object (boxes)
+  %74: object
+  %75: object (names)
+  %76: object
+  %77: object (entries)
+  %78: object
+  %79: i32 (i)
+  %80: i32
+  %81: i32
+  %82: i32
+  %83: bool
+  %84: object
+  %85: i32
+  %86: str
+  %87: i32
+  %88: str
+  %89: str
+  %90: object
+  %91: object
+  %92: i32
+  %93: str?
+  %94: object
+  %95: str
+  %96: i32
+  %97: str
+  %98: str
+  %99: i32?
+  %100: i32
+  %101: i32
+  %102: i32
+  %103: i32
+  %104: bool
+  %105: i32
+  %106: i32?
+  %107: i32?
+  %108: Entry
+  %109: i32
+  %110: i32
+  %111: i32
+  %112: i32 (i)
+  %113: i32
+  %114: i32
+  %115: i32
+  %116: bool
+  %117: object
+  %118: i32
+  %119: object
+  %120: object
+  %121: i32
+  %122: str?
+  %123: object
+  %124: object
+  %125: i32
+  %126: i32
+  %127: i32
+  %128: Entry
+  %129: i32
+  %130: i32
+  %131: i32
+  %132: object
+  %133: object
+  %134: object
+  %135: i32
+  %136: Entry
+  %137: str
+  %138: str
+  %139: str
+  %140: object
+  %141: i32
+  %142: Entry
+  %143: i32?
+  %144: str
+  %145: bool
+  %146: str
+  %147: i32
+  %148: str
+  %149: str
+  %150: str
+  %151: str
+  %152: object
+  %153: i32
+  %154: Entry
+  %155: i32?
+  %156: str
+  %157: bool
+  %158: str
+  %159: i32
+  %160: str
+  %161: str
+  %162: object (map)
+  %163: object
+  %164: i32 (i)
+  %165: i32
+  %166: i32
+  %167: i32
+  %168: bool
+  %169: object
+  %170: str
+  %171: i32
+  %172: str
+  %173: str
+  %174: i32
+  %175: object
+  %176: i32
+  %177: i32
+  %178: i32
+  %179: i32 (i)
+  %180: i32
+  %181: i32
+  %182: i32
+  %183: bool
+  %184: object
+  %185: str
+  %186: i32
+  %187: str
+  %188: str
+  %189: bool
+  %190: i32
+  %191: i32
+  %192: i32
+  %193: object
+  %194: str
+  %195: str
+  %196: object
+  %197: object
+bb0:
+  %1 = new List<integer>
+  call List.new<integer>(%1)
+  %0 = %1
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = const 20
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0
+  %8 = %2
+  %9 = const 2
+  %10 = div.trap %8, %9
+  %11 = %2
+  call List.insert<integer>(%7, %10, %11)
+  goto bb3
+bb3:
+  %12 = %2
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %2 = %14
+  goto bb1
+bb4:
+  %15 = %0
+  call println<List<integer>>(%15)
+  %16 = %0
+  %17 = %0
+  call List.addAll<integer>(%16, %17)
+  %18 = %0
+  %19 = call List.size<integer>(%18)
+  %20 = const " "
+  %21 = to_string %19
+  %22 = concat %21, %20
+  %23 = %0
+  %24 = const 20
+  %25 = call List.get<integer>(%23, %24)
+  %26 = to_string %25
+  %27 = concat %22, %26
+  %28 = const " "
+  %29 = concat %27, %28
+  %30 = %0
+  %31 = call List.last<integer>(%30)
+  %32 = to_string %31
+  %33 = concat %29, %32
+  call println<string>(%33)
+  goto bb9
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  %34 = %0
+  %35 = call List.size<integer>(%34)
+  %36 = const 3
+  %37 = gt %35, %36
+  branch %37, bb10, bb11
+bb10:
+  %38 = %0
+  %39 = %0
+  %40 = call List.size<integer>(%39)
+  %41 = const 2
+  %42 = div.trap %40, %41
+  %43 = call List.removeAt<integer>(%38, %42)
+  goto bb9
+bb11:
+  %44 = %0
+  call println<List<integer>>(%44)
+  %45 = %0
+  %46 = new stack List<integer>
+  call List.new<integer>(%46)
+  call List.addAll<integer>(%45, %46)
+  %47 = %0
+  %48 = const 0
+  %49 = call List.removeAt<integer>(%47, %48)
+  %50 = const " "
+  %51 = to_string %49
+  %52 = concat %51, %50
+  %53 = %0
+  %54 = const 1
+  %55 = call List.removeAt<integer>(%53, %54)
+  %56 = to_string %55
+  %57 = concat %52, %56
+  %58 = const " "
+  %59 = concat %57, %58
+  %60 = %0
+  %61 = const 0
+  %62 = call List.removeAt<integer>(%60, %61)
+  %63 = to_string %62
+  %64 = concat %59, %63
+  %65 = const " "
+  %66 = concat %64, %65
+  %67 = %0
+  %69 = const false
+  branch %69, bb15, bb16
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  %70 = const "null"
+  %68 = %70
+  goto bb17
+bb16:
+  %71 = call virtual #0(%67)
+  %68 = %71
+  goto bb17
+bb17:
+  %72 = concat %66, %68
+  call println<string>(%72)
+  %74 = new List<Box>
+  call List.new<Box>(%74)
+  %73 = %74
+  %76 = new List<string?>
+  call List.new<string?>(%76)
+  %75 = %76
+  %78 = new List<Entry>
+  call List.new<Entry>(%78)
+  %77 = %78
+  %80 = const 0
+  %79 = %80
+  goto bb21
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  %81 = %79
+  %82 = const 300
+  %83 = lt %81, %82
+  branch %83, bb22, bb24
+bb22:
+  %84 = %73
+  %85 = const 0
+  %86 = const "b"
+  %87 = %79
+  %88 = to_string %87
+  %89 = concat %86, %88
+  %90 = new Box
+  call Box.new(%90, %89)
+  call List.insert<Box>(%84, %85, %90)
+  %91 = %75
+  %92 = %79
+  %93 = call nameOf(%92)
+  call List.add<string?>(%91, %93)
+  %94 = %77
+  %95 = const "e"
+  %96 = %79
+  %97 = to_string %96
+  %98 = concat %95, %97
+  %100 = %79
+  %101 = const 2
+  %102 = rem.trap %100, %101
+  %103 = const 0
+  %104 = eq %102, %103
+  branch %104, bb27, bb28
+bb23:
+  %109 = %79
+  %110 = const 1
+  %111 = add.trap %109, %110
+  %79 = %111
+  goto bb21
+bb24:
+  %113 = const 0
+  %112 = %113
+  goto bb35
+bb25:
+  unreachable
+bb26:
+  unreachable
+bb27:
+  %105 = %79
+  %106 = wrap %105
+  %99 = %106
+  goto bb29
+bb28:
+  %107 = null
+  %99 = %107
+  goto bb29
+bb29:
+  %108 = Entry { %98, %99 }
+  call List.add<Entry>(%94, %108)
+  goto bb23
+bb30:
+  unreachable
+bb31:
+  unreachable
+bb32:
+  unreachable
+bb33:
+  unreachable
+bb34:
+  unreachable
+bb35:
+  %114 = %112
+  %115 = const 290
+  %116 = lt %114, %115
+  branch %116, bb36, bb38
+bb36:
+  %117 = %73
+  %118 = const 5
+  %119 = call List.removeAt<Box>(%117, %118)
+  %120 = %75
+  %121 = const 0
+  %122 = call List.removeAt<string?>(%120, %121)
+  %123 = %77
+  %124 = %77
+  %125 = call List.size<Entry>(%124)
+  %126 = const 1
+  %127 = sub.trap %125, %126
+  %128 = call List.removeAt<Entry>(%123, %127)
+  goto bb37
+bb37:
+  %129 = %112
+  %130 = const 1
+  %131 = add.trap %129, %130
+  %112 = %131
+  goto bb35
+bb38:
+  %132 = %73
+  call println<List<Box>>(%132)
+  %133 = %75
+  call println<List<string?>>(%133)
+  %134 = %77
+  %135 = const 8
+  %136 = call List.get<Entry>(%134, %135)
+  %137 = %136.name
+  %138 = const " "
+  %139 = concat %137, %138
+  %140 = %77
+  %141 = const 8
+  %142 = call List.get<Entry>(%140, %141)
+  %143 = %142.score
+  %145 = is_null %143
+  branch %145, bb43, bb44
+bb39:
+  unreachable
+bb40:
+  unreachable
+bb41:
+  unreachable
+bb42:
+  unreachable
+bb43:
+  %146 = const "null"
+  %144 = %146
+  goto bb45
+bb44:
+  %147 = unwrap %143
+  %148 = to_string %147
+  %144 = %148
+  goto bb45
+bb45:
+  %149 = concat %139, %144
+  %150 = const " "
+  %151 = concat %149, %150
+  %152 = %77
+  %153 = const 9
+  %154 = call List.get<Entry>(%152, %153)
+  %155 = %154.score
+  %157 = is_null %155
+  branch %157, bb49, bb50
+bb46:
+  unreachable
+bb47:
+  unreachable
+bb48:
+  unreachable
+bb49:
+  %158 = const "null"
+  %156 = %158
+  goto bb51
+bb50:
+  %159 = unwrap %155
+  %160 = to_string %159
+  %156 = %160
+  goto bb51
+bb51:
+  %161 = concat %151, %156
+  call println<string>(%161)
+  %163 = new Map<string, Box?>
+  call Map.new<string, Box?>(%163)
+  %162 = %163
+  %165 = const 0
+  %164 = %165
+  goto bb55
+bb52:
+  unreachable
+bb53:
+  unreachable
+bb54:
+  unreachable
+bb55:
+  %166 = %164
+  %167 = const 100
+  %168 = lt %166, %167
+  branch %168, bb56, bb58
+bb56:
+  %169 = %162
+  %170 = const "k"
+  %171 = %164
+  %172 = to_string %171
+  %173 = concat %170, %172
+  %174 = %164
+  %175 = call boxOf(%174)
+  call Map.put<string, Box?>(%169, %173, %175)
+  goto bb57
+bb57:
+  %176 = %164
+  %177 = const 1
+  %178 = add.trap %176, %177
+  %164 = %178
+  goto bb55
+bb58:
+  %180 = const 0
+  %179 = %180
+  goto bb63
+bb59:
+  unreachable
+bb60:
+  unreachable
+bb61:
+  unreachable
+bb62:
+  unreachable
+bb63:
+  %181 = %179
+  %182 = const 95
+  %183 = lt %181, %182
+  branch %183, bb64, bb66
+bb64:
+  %184 = %162
+  %185 = const "k"
+  %186 = %179
+  %187 = to_string %186
+  %188 = concat %185, %187
+  %189 = call Map.remove<string, Box?>(%184, %188)
+  goto bb65
+bb65:
+  %190 = %179
+  %191 = const 1
+  %192 = add.trap %190, %191
+  %179 = %192
+  goto bb63
+bb66:
+  %193 = %162
+  %194 = const "k3"
+  %195 = const "again"
+  %196 = new Box
+  call Box.new(%196, %195)
+  call Map.put<string, Box?>(%193, %194, %196)
+  %197 = %162
+  call println<Map<string, Box?>>(%197)
+  call outOfRange()
+  return
+bb67:
+  unreachable
+bb68:
+  unreachable
+bb69:
+  unreachable
+bb70:
+  unreachable
+
+fn outOfRange() -> void [lx_outOfRange__]
+  %0: object (numbers)
+  %1: object
+  %2: object
+  %3: i32
+  %4: i32
+  %5: object
+  %6: bool
+  %7: object (error)
+  %8: object
+  %9: str
+  %10: object
+  %11: i32
+  %12: i32
+  %13: object
+  %14: bool
+  %15: object (error)
+  %16: object
+  %17: str
+bb0:
+  %1 = new List<integer>
+  call List.new<integer>(%1)
+  %0 = %1
+  try bb2
+  %2 = %0
+  %3 = const 1
+  %4 = const 5
+  call List.insert<integer>(%2, %3, %4)
+  end_try
+  goto bb1
+bb1:
+  try bb12
+  %10 = %0
+  %11 = const 0
+  %12 = call List.removeAt<integer>(%10, %11)
+  end_try
+  goto bb11
+bb2:
+  %5 = caught
+  %6 = %5 is IndexOutOfBoundsException
+  branch %6, bb4, bb6
+bb3:
+  unreachable
+bb4:
+  %7 = %5
+  %8 = %7
+  %9 = %8->message
+  call println<string>(%9)
+  goto bb1
+bb5:
+  throw %5
+bb6:
+  goto bb5
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  return
+bb12:
+  %13 = caught
+  %14 = %13 is IndexOutOfBoundsException
+  branch %14, bb14, bb16
+bb13:
+  unreachable
+bb14:
+  %15 = %13
+  %16 = %15
+  %17 = %16->message
+  call println<string>(%17)
+  goto bb11
+bb15:
+  throw %13
+bb16:
+  goto bb15
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+
+fn emptyTable(%0: i32) -> i32[] [lxm2_emptyTable__i32]
+  %1: i32[] (table)
+  %2: i32
+  %3: i32[]
+  %4: i32 (i)
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: i32[]
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32[]
+bb0:
+  %2 = %0
+  %3 = new i32[%2]
+  %1 = %3
+  %5 = const 0
+  %4 = %5
+  goto bb1
+bb1:
+  %6 = %4
+  %7 = %0
+  %8 = lt %6, %7
+  branch %8, bb2, bb4
+bb2:
+  %9 = %1
+  %10 = %4
+  %11 = const -1
+  %9[%10] = %11
+  goto bb3
+bb3:
+  %12 = %4
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %4 = %14
+  goto bb1
+bb4:
+  %15 = %1
+  return %15
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+
+fn Exception.new(%0: object, %1: str) -> void [lxm0_9Exception_new__str]
+  %2: str
+  %3: object
+bb0:
+  %2 = %1
+  %3 = null
+  call Exception.new(%0, %2, %3)
+  return
+
+fn Exception.new(%0: object, %1: str, %2: object) -> void [lxm0_9Exception_new__str_NC9Exception]
+  %3: str
+  %4: str
+  %5: object
+  %6: str
+  %7: object
+  %8: object
+  %9: str
+bb0:
+  call Object.new(%0)
+  %3 = const ""
+  %0->message = %3
+  %4 = const ""
+  %0->trace = %4
+  %5 = %0
+  %6 = %1
+  %5->message = %6
+  %7 = %0
+  %8 = %2
+  %7->cause = %8
+  %9 = stack_trace
+  %0->trace = %9
+  return
+
+fn Exception.getStackTrace(%0: object) -> str [lxm0_9Exception_getStackTrace__]
+  %1: str
+bb0:
+  %1 = %0->trace
+  return %1
+bb1:
+  unreachable
+
+fn Exception.toString(%0: object) -> str [lxm0_9Exception_toString__]
+  %1: str (name)
+  %2: object
+  %3: str
+  %4: str
+  %5: str
+  %6: bool
+  %7: str
+  %8: str
+  %9: str
+  %10: str
+  %11: str
+  %12: str
+bb0:
+  %2 = %0
+  %3 = type_name %2
+  %1 = %3
+  %5 = %0->message
+  %6 = str.is_empty %5
+  branch %6, bb1, bb2
+bb1:
+  %7 = %1
+  %4 = %7
+  goto bb3
+bb2:
+  %8 = %1
+  %9 = const ": "
+  %10 = concat %8, %9
+  %11 = %0->message
+  %12 = concat %10, %11
+  %4 = %12
+  goto bb3
+bb3:
+  return %4
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn ArithmeticException.new(%0: object, %1: str) -> void [lxm0_19ArithmeticException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn OverflowException.new(%0: object, %1: str) -> void [lxm0_17OverflowException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call ArithmeticException.new(%0, %2)
+  return
+
+fn NullException.new(%0: object, %1: str) -> void [lxm0_13NullException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn IndexOutOfBoundsException.new(%0: object, %1: str) -> void [lxm0_25IndexOutOfBoundsException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn CastException.new(%0: object, %1: str) -> void [lxm0_13CastException_new__str]
+  %2: str
+bb0:
+  %2 = %1
+  call Exception.new(%0, %2)
+  return
+
+fn Box.new(%0: object, %1: str) -> void [lx_3Box_new__str]
+  %2: str
+  %3: object
+  %4: str
+bb0:
+  call Object.new(%0)
+  %2 = const ""
+  %0->text = %2
+  %3 = %0
+  %4 = %1
+  %3->text = %4
+  return
+
+fn Box.toString(%0: object) -> str [lx_3Box_toString__]
+  %1: str
+  %2: str
+  %3: str
+  %4: str
+  %5: str
+bb0:
+  %1 = const "<"
+  %2 = %0->text
+  %3 = concat %1, %2
+  %4 = const ">"
+  %5 = concat %3, %4
+  return %5
+bb1:
+  unreachable
+
+fn List.new<integer>(%0: object) -> void [lxm2_4List_new____G_i32]
+  %1: i32
+  %2: i32[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new i32[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<integer>(%0: object) -> str [lxm2_4List_toString____G_i32]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: i32[]
+  %16: i32
+  %17: i32
+  %18: str
+  %19: str
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: str
+  %24: str
+  %25: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %20 = %3
+  %21 = const 1
+  %22 = add.trap %20, %21
+  %3 = %22
+  goto bb1
+bb4:
+  %23 = %1
+  %24 = const "]"
+  %25 = concat %23, %24
+  return %25
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %18 = to_string %17
+  %19 = concat %14, %18
+  %1 = %19
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn List.size<integer>(%0: object) -> i32 [lxm2_4List_size____G_i32]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<integer>(%0: object) -> bool [lxm2_4List_isEmpty____G_i32]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<integer>(%0: object, %1: i32) -> void [lxm2_4List_add__i32__G_i32]
+  %2: i32
+  %3: i32[]
+  %4: i32
+  %5: bool
+  %6: object
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: i32[]
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+bb0:
+  %2 = %0->count
+  %3 = %0->items
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %0
+  %7 = %0->count
+  %8 = const 1
+  %9 = add.trap %7, %8
+  call List.grow<integer>(%6, %9)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %10 = %0->items
+  %11 = %0->count
+  %12 = %1
+  %10[%11] = %12
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %0->count = %15
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.addAll<integer>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_i32_E__G_i32]
+  %2: i32 (added)
+  %3: object
+  %4: i32
+  %5: object
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: object
+  %10: i32[]
+  %11: i32
+  %12: i32[]
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = %1
+  %4 = %3->count
+  %2 = %4
+  %5 = %0
+  %6 = %0->count
+  %7 = %2
+  %8 = add.trap %6, %7
+  call List.grow<integer>(%5, %8)
+  %9 = %1
+  %10 = %9->items
+  %11 = const 0
+  %12 = %0->items
+  %13 = %0->count
+  %14 = %2
+  copy %10[%11] to %12[%13], %14 elements
+  %15 = %0->count
+  %16 = %2
+  %17 = add.trap %15, %16
+  %0->count = %17
+  return
+
+fn List.insert<integer>(%0: object, %1: i32, %2: i32) -> void [lxm2_4List_insert__i32_i32__G_i32]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32[]
+  %17: i32
+  %18: i32[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32[]
+  %26: i32
+  %27: i32
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = %0
+  %11 = %1
+  call List.outOfRange<integer>(%10, %11)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  %12 = %0
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  call List.grow<integer>(%12, %15)
+  %16 = %0->items
+  %17 = %1
+  %18 = %0->items
+  %19 = %1
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %0->count
+  %23 = %1
+  %24 = sub.trap %22, %23
+  copy %16[%17] to %18[%21], %24 elements
+  %25 = %0->items
+  %26 = %1
+  %27 = %2
+  %25[%26] = %27
+  %28 = %0->count
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->count = %30
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.get<integer>(%0: object, %1: i32) -> i32 [lxm2_4List_get__i32__G_i32]
+  %2: object
+  %3: i32
+  %4: i32[]
+  %5: i32
+  %6: i32
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<integer>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<integer>(%0: object, %1: i32, %2: i32) -> void [lxm2_4List_set__i32_i32__G_i32]
+  %3: object
+  %4: i32
+  %5: i32[]
+  %6: i32
+  %7: i32
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<integer>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<integer>(%0: object, %1: i32) -> i32 [lxm2_4List_removeAt__i32__G_i32]
+  %2: object
+  %3: i32
+  %4: i32 (removed)
+  %5: i32[]
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32[]
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32[]
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: i32[]
+  %21: i32
+  %22: i32
+  %23: i32
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<integer>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %8 = %0->count
+  %9 = const 1
+  %10 = sub.trap %8, %9
+  %0->count = %10
+  %11 = %0->items
+  %12 = %1
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %15 = %0->items
+  %16 = %1
+  %17 = %0->count
+  %18 = %1
+  %19 = sub.trap %17, %18
+  copy %11[%14] to %15[%16], %19 elements
+  %20 = %0->items
+  %21 = %0->count
+  %20[%21] = %22
+  %23 = %4
+  return %23
+bb1:
+  unreachable
+
+fn List.remove<integer>(%0: object, %1: i32) -> bool [lxm2_4List_remove__i32__G_i32]
+  %2: i32 (index)
+  %3: object
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: i32
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call List.indexOf<integer>(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call List.removeAt<integer>(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<integer>(%0: object, %1: i32) -> i32 [lxm2_4List_indexOf__i32__G_i32]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: bool
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %11 = eq %9, %10
+  branch %11, bb7, bb8
+bb3:
+  %13 = %2
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %2 = %15
+  goto bb1
+bb4:
+  %16 = const -1
+  return %16
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %12 = %2
+  return %12
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  goto bb9
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+
+fn List.contains<integer>(%0: object, %1: i32) -> bool [lxm2_4List_contains__i32__G_i32]
+  %2: object
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call List.indexOf<integer>(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<integer>(%0: object) -> void [lxm2_4List_clear____G_i32]
+  %1: i32
+  %2: i32[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new i32[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<integer>(%0: object) -> i32 [lxm2_4List_first____G_i32]
+  %1: object
+  %2: i32
+  %3: i32
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call List.get<integer>(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<integer>(%0: object) -> i32 [lxm2_4List_last____G_i32]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: i32
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call List.get<integer>(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<integer>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_i32_E__G_i32]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: i32 (item)
+  %6: object
+  %7: bool
+  %8: i32
+  %9: object
+  %10: i32
+  %11: bool
+  %12: object
+  %13: i32
+  %14: object
+bb0:
+  %3 = new List<integer>
+  call List.new<integer>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call List.add<integer>(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<integer>(%0: object) -> object [lxm2_4List_iterator____G_i32]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<integer>
+  call ListIterator.new<integer>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn println<List<integer>>(%0: object) -> void [lxm0_println__C4ListG_i32_E__G_C4ListG_i32_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<string>(%0: str) -> void [lxm0_println__str__G_str]
+  %1: str
+bb0:
+  %1 = %0
+  println %1
+  return
+
+fn List.new<Box>(%0: object) -> void [lxm2_4List_new____G_C3Box]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<Box>(%0: object) -> str [lxm2_4List_toString____G_C3Box]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: object[]
+  %16: i32
+  %17: object
+  %18: str
+  %19: bool
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %23 = %3
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %3 = %25
+  goto bb1
+bb4:
+  %26 = %1
+  %27 = const "]"
+  %28 = concat %26, %27
+  return %28
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %19 = is_null %17
+  branch %19, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %20 = const "null"
+  %18 = %20
+  goto bb15
+bb14:
+  %21 = call virtual #0(%17)
+  %18 = %21
+  goto bb15
+bb15:
+  %22 = concat %14, %18
+  %1 = %22
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn List.size<Box>(%0: object) -> i32 [lxm2_4List_size____G_C3Box]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<Box>(%0: object) -> bool [lxm2_4List_isEmpty____G_C3Box]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<Box>(%0: object, %1: object) -> void [lxm2_4List_add__C3Box__G_C3Box]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+bb0:
+  %2 = %0->count
+  %3 = %0->items
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %0
+  %7 = %0->count
+  %8 = const 1
+  %9 = add.trap %7, %8
+  call List.grow<Box>(%6, %9)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %10 = %0->items
+  %11 = %0->count
+  %12 = %1
+  %10[%11] = %12
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %0->count = %15
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.addAll<Box>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_C3Box_E__G_C3Box]
+  %2: i32 (added)
+  %3: object
+  %4: i32
+  %5: object
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object[]
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = %1
+  %4 = %3->count
+  %2 = %4
+  %5 = %0
+  %6 = %0->count
+  %7 = %2
+  %8 = add.trap %6, %7
+  call List.grow<Box>(%5, %8)
+  %9 = %1
+  %10 = %9->items
+  %11 = const 0
+  %12 = %0->items
+  %13 = %0->count
+  %14 = %2
+  copy %10[%11] to %12[%13], %14 elements
+  %15 = %0->count
+  %16 = %2
+  %17 = add.trap %15, %16
+  %0->count = %17
+  return
+
+fn List.insert<Box>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_insert__i32_C3Box__G_C3Box]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = %0
+  %11 = %1
+  call List.outOfRange<Box>(%10, %11)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  %12 = %0
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  call List.grow<Box>(%12, %15)
+  %16 = %0->items
+  %17 = %1
+  %18 = %0->items
+  %19 = %1
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %0->count
+  %23 = %1
+  %24 = sub.trap %22, %23
+  copy %16[%17] to %18[%21], %24 elements
+  %25 = %0->items
+  %26 = %1
+  %27 = %2
+  %25[%26] = %27
+  %28 = %0->count
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->count = %30
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.get<Box>(%0: object, %1: i32) -> object [lxm2_4List_get__i32__G_C3Box]
+  %2: object
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Box>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<Box>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_set__i32_C3Box__G_C3Box]
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+  %7: object
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<Box>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<Box>(%0: object, %1: i32) -> object [lxm2_4List_removeAt__i32__G_C3Box]
+  %2: object
+  %3: i32
+  %4: object (removed)
+  %5: object[]
+  %6: i32
+  %7: object
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: object[]
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: object[]
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: object[]
+  %21: i32
+  %22: object
+  %23: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Box>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %8 = %0->count
+  %9 = const 1
+  %10 = sub.trap %8, %9
+  %0->count = %10
+  %11 = %0->items
+  %12 = %1
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %15 = %0->items
+  %16 = %1
+  %17 = %0->count
+  %18 = %1
+  %19 = sub.trap %17, %18
+  copy %11[%14] to %15[%16], %19 elements
+  %20 = %0->items
+  %21 = %0->count
+  %20[%21] = %22
+  %23 = %4
+  return %23
+bb1:
+  unreachable
+
+fn List.remove<Box>(%0: object, %1: object) -> bool [lxm2_4List_remove__C3Box__G_C3Box]
+  %2: i32 (index)
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call List.indexOf<Box>(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call List.removeAt<Box>(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<Box>(%0: object, %1: object) -> i32 [lxm2_4List_indexOf__C3Box__G_C3Box]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object
+  %11: bool
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %12 = is_null %9
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = is_null %10
+  goto bb9
+bb8:
+  %11 = call virtual #2(%9, %10)
+  goto bb9
+bb9:
+  branch %11, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %13 = %2
+  return %13
+bb14:
+  goto bb15
+bb15:
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn List.contains<Box>(%0: object, %1: object) -> bool [lxm2_4List_contains__C3Box__G_C3Box]
+  %2: object
+  %3: object
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call List.indexOf<Box>(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<Box>(%0: object) -> void [lxm2_4List_clear____G_C3Box]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<Box>(%0: object) -> object [lxm2_4List_first____G_C3Box]
+  %1: object
+  %2: i32
+  %3: object
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call List.get<Box>(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<Box>(%0: object) -> object [lxm2_4List_last____G_C3Box]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: object
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call List.get<Box>(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<Box>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_C3Box_E__G_C3Box]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: object (item)
+  %6: object
+  %7: bool
+  %8: object
+  %9: object
+  %10: object
+  %11: bool
+  %12: object
+  %13: object
+  %14: object
+bb0:
+  %3 = new List<Box>
+  call List.new<Box>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call List.add<Box>(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<Box>(%0: object) -> object [lxm2_4List_iterator____G_C3Box]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<Box>
+  call ListIterator.new<Box>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn List.new<string?>(%0: object) -> void [lxm2_4List_new____G_Nstr]
+  %1: i32
+  %2: str?[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new str?[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<string?>(%0: object) -> str [lxm2_4List_toString____G_Nstr]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: str?[]
+  %16: i32
+  %17: str?
+  %18: str
+  %19: bool
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %23 = %3
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %3 = %25
+  goto bb1
+bb4:
+  %26 = %1
+  %27 = const "]"
+  %28 = concat %26, %27
+  return %28
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %19 = is_null %17
+  branch %19, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %20 = const "null"
+  %18 = %20
+  goto bb15
+bb14:
+  %21 = unwrap %17
+  %18 = %21
+  goto bb15
+bb15:
+  %22 = concat %14, %18
+  %1 = %22
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn List.size<string?>(%0: object) -> i32 [lxm2_4List_size____G_Nstr]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<string?>(%0: object) -> bool [lxm2_4List_isEmpty____G_Nstr]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<string?>(%0: object, %1: str?) -> void [lxm2_4List_add__Nstr__G_Nstr]
+  %2: i32
+  %3: str?[]
+  %4: i32
+  %5: bool
+  %6: object
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: str?[]
+  %11: i32
+  %12: str?
+  %13: i32
+  %14: i32
+  %15: i32
+bb0:
+  %2 = %0->count
+  %3 = %0->items
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %0
+  %7 = %0->count
+  %8 = const 1
+  %9 = add.trap %7, %8
+  call List.grow<string?>(%6, %9)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %10 = %0->items
+  %11 = %0->count
+  %12 = %1
+  %10[%11] = %12
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %0->count = %15
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.addAll<string?>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_Nstr_E__G_Nstr]
+  %2: i32 (added)
+  %3: object
+  %4: i32
+  %5: object
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: object
+  %10: str?[]
+  %11: i32
+  %12: str?[]
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = %1
+  %4 = %3->count
+  %2 = %4
+  %5 = %0
+  %6 = %0->count
+  %7 = %2
+  %8 = add.trap %6, %7
+  call List.grow<string?>(%5, %8)
+  %9 = %1
+  %10 = %9->items
+  %11 = const 0
+  %12 = %0->items
+  %13 = %0->count
+  %14 = %2
+  copy %10[%11] to %12[%13], %14 elements
+  %15 = %0->count
+  %16 = %2
+  %17 = add.trap %15, %16
+  %0->count = %17
+  return
+
+fn List.insert<string?>(%0: object, %1: i32, %2: str?) -> void [lxm2_4List_insert__i32_Nstr__G_Nstr]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: str?[]
+  %17: i32
+  %18: str?[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: str?[]
+  %26: i32
+  %27: str?
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = %0
+  %11 = %1
+  call List.outOfRange<string?>(%10, %11)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  %12 = %0
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  call List.grow<string?>(%12, %15)
+  %16 = %0->items
+  %17 = %1
+  %18 = %0->items
+  %19 = %1
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %0->count
+  %23 = %1
+  %24 = sub.trap %22, %23
+  copy %16[%17] to %18[%21], %24 elements
+  %25 = %0->items
+  %26 = %1
+  %27 = %2
+  %25[%26] = %27
+  %28 = %0->count
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->count = %30
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.get<string?>(%0: object, %1: i32) -> str? [lxm2_4List_get__i32__G_Nstr]
+  %2: object
+  %3: i32
+  %4: str?[]
+  %5: i32
+  %6: str?
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<string?>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<string?>(%0: object, %1: i32, %2: str?) -> void [lxm2_4List_set__i32_Nstr__G_Nstr]
+  %3: object
+  %4: i32
+  %5: str?[]
+  %6: i32
+  %7: str?
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<string?>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<string?>(%0: object, %1: i32) -> str? [lxm2_4List_removeAt__i32__G_Nstr]
+  %2: object
+  %3: i32
+  %4: str? (removed)
+  %5: str?[]
+  %6: i32
+  %7: str?
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: str?[]
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: str?[]
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: str?[]
+  %21: i32
+  %22: str?
+  %23: str?
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<string?>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %8 = %0->count
+  %9 = const 1
+  %10 = sub.trap %8, %9
+  %0->count = %10
+  %11 = %0->items
+  %12 = %1
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %15 = %0->items
+  %16 = %1
+  %17 = %0->count
+  %18 = %1
+  %19 = sub.trap %17, %18
+  copy %11[%14] to %15[%16], %19 elements
+  %20 = %0->items
+  %21 = %0->count
+  %20[%21] = %22
+  %23 = %4
+  return %23
+bb1:
+  unreachable
+
+fn List.remove<string?>(%0: object, %1: str?) -> bool [lxm2_4List_remove__Nstr__G_Nstr]
+  %2: i32 (index)
+  %3: object
+  %4: str?
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: str?
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call List.indexOf<string?>(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call List.removeAt<string?>(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<string?>(%0: object, %1: str?) -> i32 [lxm2_4List_indexOf__Nstr__G_Nstr]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: str?[]
+  %8: i32
+  %9: str?
+  %10: str?
+  %11: bool
+  %12: bool
+  %13: bool
+  %14: bool
+  %15: str
+  %16: str
+  %17: bool
+  %18: i32
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %12 = is_null %9
+  %13 = is_null %10
+  %14 = or %12, %13
+  branch %14, bb7, bb8
+bb3:
+  %19 = %2
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %2 = %21
+  goto bb1
+bb4:
+  %22 = const -1
+  return %22
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = eq %12, %13
+  goto bb9
+bb8:
+  %15 = unwrap %9
+  %16 = unwrap %10
+  %17 = eq %15, %16
+  %11 = %17
+  goto bb9
+bb9:
+  branch %11, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %18 = %2
+  return %18
+bb14:
+  goto bb15
+bb15:
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn List.contains<string?>(%0: object, %1: str?) -> bool [lxm2_4List_contains__Nstr__G_Nstr]
+  %2: object
+  %3: str?
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call List.indexOf<string?>(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<string?>(%0: object) -> void [lxm2_4List_clear____G_Nstr]
+  %1: i32
+  %2: str?[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new str?[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<string?>(%0: object) -> str? [lxm2_4List_first____G_Nstr]
+  %1: object
+  %2: i32
+  %3: str?
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call List.get<string?>(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<string?>(%0: object) -> str? [lxm2_4List_last____G_Nstr]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: str?
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call List.get<string?>(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<string?>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_Nstr_E__G_Nstr]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: str? (item)
+  %6: object
+  %7: bool
+  %8: str?
+  %9: object
+  %10: str?
+  %11: bool
+  %12: object
+  %13: str?
+  %14: object
+bb0:
+  %3 = new List<string?>
+  call List.new<string?>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call List.add<string?>(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<string?>(%0: object) -> object [lxm2_4List_iterator____G_Nstr]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<string?>
+  call ListIterator.new<string?>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn List.new<Entry>(%0: object) -> void [lxm2_4List_new____G_S5Entry]
+  %1: i32
+  %2: Entry[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new Entry[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<Entry>(%0: object) -> str [lxm2_4List_toString____G_S5Entry]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: Entry[]
+  %16: i32
+  %17: Entry
+  %18: str
+  %19: str
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: str
+  %24: str
+  %25: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %20 = %3
+  %21 = const 1
+  %22 = add.trap %20, %21
+  %3 = %22
+  goto bb1
+bb4:
+  %23 = %1
+  %24 = const "]"
+  %25 = concat %23, %24
+  return %25
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %18 = call Entry.toString(%17)
+  %19 = concat %14, %18
+  %1 = %19
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn List.size<Entry>(%0: object) -> i32 [lxm2_4List_size____G_S5Entry]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<Entry>(%0: object) -> bool [lxm2_4List_isEmpty____G_S5Entry]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<Entry>(%0: object, %1: Entry) -> void [lxm2_4List_add__S5Entry__G_S5Entry]
+  %2: i32
+  %3: Entry[]
+  %4: i32
+  %5: bool
+  %6: object
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: Entry[]
+  %11: i32
+  %12: Entry
+  %13: i32
+  %14: i32
+  %15: i32
+bb0:
+  %2 = %0->count
+  %3 = %0->items
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %0
+  %7 = %0->count
+  %8 = const 1
+  %9 = add.trap %7, %8
+  call List.grow<Entry>(%6, %9)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %10 = %0->items
+  %11 = %0->count
+  %12 = %1
+  %10[%11] = %12
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %0->count = %15
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.addAll<Entry>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_S5Entry_E__G_S5Entry]
+  %2: i32 (added)
+  %3: object
+  %4: i32
+  %5: object
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: object
+  %10: Entry[]
+  %11: i32
+  %12: Entry[]
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = %1
+  %4 = %3->count
+  %2 = %4
+  %5 = %0
+  %6 = %0->count
+  %7 = %2
+  %8 = add.trap %6, %7
+  call List.grow<Entry>(%5, %8)
+  %9 = %1
+  %10 = %9->items
+  %11 = const 0
+  %12 = %0->items
+  %13 = %0->count
+  %14 = %2
+  copy %10[%11] to %12[%13], %14 elements
+  %15 = %0->count
+  %16 = %2
+  %17 = add.trap %15, %16
+  %0->count = %17
+  return
+
+fn List.insert<Entry>(%0: object, %1: i32, %2: Entry) -> void [lxm2_4List_insert__i32_S5Entry__G_S5Entry]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: Entry[]
+  %17: i32
+  %18: Entry[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: Entry[]
+  %26: i32
+  %27: Entry
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = %0
+  %11 = %1
+  call List.outOfRange<Entry>(%10, %11)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  %12 = %0
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  call List.grow<Entry>(%12, %15)
+  %16 = %0->items
+  %17 = %1
+  %18 = %0->items
+  %19 = %1
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %0->count
+  %23 = %1
+  %24 = sub.trap %22, %23
+  copy %16[%17] to %18[%21], %24 elements
+  %25 = %0->items
+  %26 = %1
+  %27 = %2
+  %25[%26] = %27
+  %28 = %0->count
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->count = %30
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.get<Entry>(%0: object, %1: i32) -> Entry [lxm2_4List_get__i32__G_S5Entry]
+  %2: object
+  %3: i32
+  %4: Entry[]
+  %5: i32
+  %6: Entry
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Entry>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<Entry>(%0: object, %1: i32, %2: Entry) -> void [lxm2_4List_set__i32_S5Entry__G_S5Entry]
+  %3: object
+  %4: i32
+  %5: Entry[]
+  %6: i32
+  %7: Entry
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<Entry>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<Entry>(%0: object, %1: i32) -> Entry [lxm2_4List_removeAt__i32__G_S5Entry]
+  %2: object
+  %3: i32
+  %4: Entry (removed)
+  %5: Entry[]
+  %6: i32
+  %7: Entry
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: Entry[]
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: Entry[]
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: Entry[]
+  %21: i32
+  %22: Entry
+  %23: Entry
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Entry>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %8 = %0->count
+  %9 = const 1
+  %10 = sub.trap %8, %9
+  %0->count = %10
+  %11 = %0->items
+  %12 = %1
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %15 = %0->items
+  %16 = %1
+  %17 = %0->count
+  %18 = %1
+  %19 = sub.trap %17, %18
+  copy %11[%14] to %15[%16], %19 elements
+  %20 = %0->items
+  %21 = %0->count
+  %20[%21] = %22
+  %23 = %4
+  return %23
+bb1:
+  unreachable
+
+fn List.remove<Entry>(%0: object, %1: Entry) -> bool [lxm2_4List_remove__S5Entry__G_S5Entry]
+  %2: i32 (index)
+  %3: object
+  %4: Entry
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: Entry
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call List.indexOf<Entry>(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call List.removeAt<Entry>(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<Entry>(%0: object, %1: Entry) -> i32 [lxm2_4List_indexOf__S5Entry__G_S5Entry]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: Entry[]
+  %8: i32
+  %9: Entry
+  %10: Entry
+  %11: bool
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %11 = call Entry.==(%9, %10)
+  branch %11, bb7, bb8
+bb3:
+  %13 = %2
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %2 = %15
+  goto bb1
+bb4:
+  %16 = const -1
+  return %16
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %12 = %2
+  return %12
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  goto bb9
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+
+fn List.contains<Entry>(%0: object, %1: Entry) -> bool [lxm2_4List_contains__S5Entry__G_S5Entry]
+  %2: object
+  %3: Entry
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call List.indexOf<Entry>(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<Entry>(%0: object) -> void [lxm2_4List_clear____G_S5Entry]
+  %1: i32
+  %2: Entry[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new Entry[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<Entry>(%0: object) -> Entry [lxm2_4List_first____G_S5Entry]
+  %1: object
+  %2: i32
+  %3: Entry
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call List.get<Entry>(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<Entry>(%0: object) -> Entry [lxm2_4List_last____G_S5Entry]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: Entry
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call List.get<Entry>(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<Entry>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_S5Entry_E__G_S5Entry]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: Entry (item)
+  %6: object
+  %7: bool
+  %8: Entry
+  %9: object
+  %10: Entry
+  %11: bool
+  %12: object
+  %13: Entry
+  %14: object
+bb0:
+  %3 = new List<Entry>
+  call List.new<Entry>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call List.add<Entry>(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<Entry>(%0: object) -> object [lxm2_4List_iterator____G_S5Entry]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<Entry>
+  call ListIterator.new<Entry>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn println<List<Box>>(%0: object) -> void [lxm0_println__C4ListG_C3Box_E__G_C4ListG_C3Box_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn println<List<string?>>(%0: object) -> void [lxm0_println__C4ListG_Nstr_E__G_C4ListG_Nstr_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn Map.new<string, Box?>(%0: object) -> void [lxm2_3Map_new____G_str_NC3Box]
+  %1: i32
+  %2: str[]
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: i32[]
+  %7: i32
+  %8: bool[]
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32[]
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new str[%1]
+  %0->entryKeys = %2
+  %3 = const 8
+  %4 = new object[%3]
+  %0->entryValues = %4
+  %5 = const 8
+  %6 = new i32[%5]
+  %0->hashes = %6
+  %7 = const 8
+  %8 = new bool[%7]
+  %0->live = %8
+  %9 = const 0
+  %0->entries = %9
+  %10 = const 0
+  %0->count = %10
+  %11 = const 16
+  %12 = call emptyTable(%11)
+  %0->table = %12
+  return
+
+fn Map.toString<string, Box?>(%0: object) -> str [lxm2_3Map_toString____G_str_NC3Box]
+  %1: str (text)
+  %2: str
+  %3: bool (first)
+  %4: bool
+  %5: i32 (i)
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: bool[]
+  %11: i32
+  %12: bool
+  %13: bool
+  %14: bool
+  %15: str
+  %16: str
+  %17: str
+  %18: bool
+  %19: str
+  %20: str[]
+  %21: i32
+  %22: str
+  %23: str
+  %24: str
+  %25: str
+  %26: object[]
+  %27: i32
+  %28: object
+  %29: str
+  %30: bool
+  %31: str
+  %32: str
+  %33: str
+  %34: i32
+  %35: i32
+  %36: i32
+  %37: str
+  %38: str
+  %39: str
+bb0:
+  %2 = const "{"
+  %1 = %2
+  %4 = const true
+  %3 = %4
+  %6 = const 0
+  %5 = %6
+  goto bb1
+bb1:
+  %7 = %5
+  %8 = %0->entries
+  %9 = lt %7, %8
+  branch %9, bb2, bb4
+bb2:
+  %10 = %0->live
+  %11 = %5
+  %12 = %10[%11]
+  branch %12, bb7, bb8
+bb3:
+  %34 = %5
+  %35 = const 1
+  %36 = add.trap %34, %35
+  %5 = %36
+  goto bb1
+bb4:
+  %37 = %1
+  %38 = const "}"
+  %39 = concat %37, %38
+  return %39
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %13 = %3
+  %14 = not %13
+  branch %14, bb11, bb12
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  %15 = %1
+  %16 = const ", "
+  %17 = concat %15, %16
+  %1 = %17
+  goto bb13
+bb12:
+  goto bb13
+bb13:
+  %18 = const false
+  %3 = %18
+  %19 = %1
+  %20 = %0->entryKeys
+  %21 = %5
+  %22 = %20[%21]
+  %23 = concat %19, %22
+  %24 = const ": "
+  %25 = concat %23, %24
+  %26 = %0->entryValues
+  %27 = %5
+  %28 = %26[%27]
+  %30 = is_null %28
+  branch %30, bb17, bb18
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  %31 = const "null"
+  %29 = %31
+  goto bb19
+bb18:
+  %32 = call virtual #0(%28)
+  %29 = %32
+  goto bb19
+bb19:
+  %33 = concat %25, %29
+  %1 = %33
+  goto bb9
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+bb23:
+  unreachable
+bb24:
+  unreachable
+bb25:
+  unreachable
+bb26:
+  unreachable
+bb27:
+  unreachable
+
+fn Map.size<string, Box?>(%0: object) -> i32 [lxm2_3Map_size____G_str_NC3Box]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn Map.isEmpty<string, Box?>(%0: object) -> bool [lxm2_3Map_isEmpty____G_str_NC3Box]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn Map.put<string, Box?>(%0: object, %1: str, %2: object) -> void [lxm2_3Map_put__str_NC3Box__G_str_NC3Box]
+  %3: i32 (hash)
+  %4: str
+  %5: i32
+  %6: i32 (found)
+  %7: object
+  %8: str
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: object[]
+  %15: i32
+  %16: object
+  %17: i32
+  %18: str[]
+  %19: i32
+  %20: bool
+  %21: object
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32
+  %27: str[]
+  %28: i32
+  %29: str
+  %30: object[]
+  %31: i32
+  %32: object
+  %33: i32[]
+  %34: i32
+  %35: i32
+  %36: bool[]
+  %37: i32
+  %38: bool
+  %39: object
+  %40: i32
+  %41: i32
+  %42: i32
+  %43: i32
+  %44: i32
+  %45: i32
+  %46: i32
+  %47: i32
+bb0:
+  %4 = %1
+  %5 = hash %4
+  %3 = %5
+  %7 = %0
+  %8 = %1
+  %9 = %3
+  %10 = call Map.find<string, Box?>(%7, %8, %9)
+  %6 = %10
+  %11 = %6
+  %12 = const 0
+  %13 = ge %11, %12
+  branch %13, bb1, bb2
+bb1:
+  %14 = %0->entryValues
+  %15 = %6
+  %16 = %2
+  %14[%15] = %16
+  return
+bb2:
+  goto bb3
+bb3:
+  %17 = %0->entries
+  %18 = %0->entryKeys
+  %19 = length %18
+  %20 = eq %17, %19
+  branch %20, bb8, bb9
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %21 = %0
+  %22 = %0->count
+  %23 = const 2
+  %24 = mul.trap %22, %23
+  %25 = const 8
+  %26 = add.trap %24, %25
+  call Map.rebuild<string, Box?>(%21, %26)
+  goto bb10
+bb9:
+  goto bb10
+bb10:
+  %27 = %0->entryKeys
+  %28 = %0->entries
+  %29 = %1
+  %27[%28] = %29
+  %30 = %0->entryValues
+  %31 = %0->entries
+  %32 = %2
+  %30[%31] = %32
+  %33 = %0->hashes
+  %34 = %0->entries
+  %35 = %3
+  %33[%34] = %35
+  %36 = %0->live
+  %37 = %0->entries
+  %38 = const true
+  %36[%37] = %38
+  %39 = %0
+  %40 = %3
+  %41 = %0->entries
+  call Map.insertIndex<string, Box?>(%39, %40, %41)
+  %42 = %0->entries
+  %43 = const 1
+  %44 = add.trap %42, %43
+  %0->entries = %44
+  %45 = %0->count
+  %46 = const 1
+  %47 = add.trap %45, %46
+  %0->count = %47
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn Map.get<string, Box?>(%0: object, %1: str) -> object [lxm2_3Map_get__str__G_str_NC3Box]
+  %2: i32 (found)
+  %3: object
+  %4: str
+  %5: str
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: object
+  %12: object[]
+  %13: i32
+  %14: object
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = %1
+  %6 = hash %5
+  %7 = call Map.find<string, Box?>(%3, %4, %6)
+  %2 = %7
+  %8 = %2
+  %9 = const 0
+  %10 = lt %8, %9
+  branch %10, bb1, bb2
+bb1:
+  %11 = null
+  return %11
+bb2:
+  goto bb3
+bb3:
+  %12 = %0->entryValues
+  %13 = %2
+  %14 = %12[%13]
+  return %14
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Map.getOrDefault<string, Box?>(%0: object, %1: str, %2: object) -> object [lxm2_3Map_getOrDefault__str_NC3Box__G_str_NC3Box]
+  %3: i32 (found)
+  %4: object
+  %5: str
+  %6: str
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: bool
+  %12: object
+  %13: object[]
+  %14: i32
+  %15: object
+bb0:
+  %4 = %0
+  %5 = %1
+  %6 = %1
+  %7 = hash %6
+  %8 = call Map.find<string, Box?>(%4, %5, %7)
+  %3 = %8
+  %9 = %3
+  %10 = const 0
+  %11 = lt %9, %10
+  branch %11, bb1, bb2
+bb1:
+  %12 = %2
+  return %12
+bb2:
+  goto bb3
+bb3:
+  %13 = %0->entryValues
+  %14 = %3
+  %15 = %13[%14]
+  return %15
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Map.containsKey<string, Box?>(%0: object, %1: str) -> bool [lxm2_3Map_containsKey__str__G_str_NC3Box]
+  %2: object
+  %3: str
+  %4: str
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = %1
+  %5 = hash %4
+  %6 = call Map.find<string, Box?>(%2, %3, %5)
+  %7 = const 0
+  %8 = ge %6, %7
+  return %8
+bb1:
+  unreachable
+
+fn Map.remove<string, Box?>(%0: object, %1: str) -> bool [lxm2_3Map_remove__str__G_str_NC3Box]
+  %2: i32 (found)
+  %3: object
+  %4: str
+  %5: str
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: bool
+  %12: bool[]
+  %13: i32
+  %14: bool
+  %15: str[]
+  %16: i32
+  %17: str
+  %18: object[]
+  %19: i32
+  %20: object
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = %1
+  %6 = hash %5
+  %7 = call Map.find<string, Box?>(%3, %4, %6)
+  %2 = %7
+  %8 = %2
+  %9 = const 0
+  %10 = lt %8, %9
+  branch %10, bb1, bb2
+bb1:
+  %11 = const false
+  return %11
+bb2:
+  goto bb3
+bb3:
+  %12 = %0->live
+  %13 = %2
+  %14 = const false
+  %12[%13] = %14
+  %15 = %0->entryKeys
+  %16 = %2
+  %15[%16] = %17
+  %18 = %0->entryValues
+  %19 = %2
+  %18[%19] = %20
+  %21 = %0->count
+  %22 = const 1
+  %23 = sub.trap %21, %22
+  %0->count = %23
+  %24 = const true
+  return %24
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn Map.clear<string, Box?>(%0: object) -> void [lxm2_3Map_clear____G_str_NC3Box]
+  %1: i32
+  %2: str[]
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: i32[]
+  %7: i32
+  %8: bool[]
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32[]
+bb0:
+  %1 = const 8
+  %2 = new str[%1]
+  %0->entryKeys = %2
+  %3 = const 8
+  %4 = new object[%3]
+  %0->entryValues = %4
+  %5 = const 8
+  %6 = new i32[%5]
+  %0->hashes = %6
+  %7 = const 8
+  %8 = new bool[%7]
+  %0->live = %8
+  %9 = const 0
+  %0->entries = %9
+  %10 = const 0
+  %0->count = %10
+  %11 = const 16
+  %12 = call emptyTable(%11)
+  %0->table = %12
+  return
+
+fn Map.keys<string, Box?>(%0: object) -> object [lxm2_3Map_keys____G_str_NC3Box]
+  %1: object (result)
+  %2: object
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: bool[]
+  %9: i32
+  %10: bool
+  %11: object
+  %12: str[]
+  %13: i32
+  %14: str
+  %15: i32
+  %16: i32
+  %17: i32
+  %18: object
+bb0:
+  %2 = new List<string>
+  call List.new<string>(%2)
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->entries
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %0->live
+  %9 = %3
+  %10 = %8[%9]
+  branch %10, bb7, bb8
+bb3:
+  %15 = %3
+  %16 = const 1
+  %17 = add.trap %15, %16
+  %3 = %17
+  goto bb1
+bb4:
+  %18 = %1
+  return %18
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = %0->entryKeys
+  %13 = %3
+  %14 = %12[%13]
+  call List.add<string>(%11, %14)
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn Map.values<string, Box?>(%0: object) -> object [lxm2_3Map_values____G_str_NC3Box]
+  %1: object (result)
+  %2: object
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: bool[]
+  %9: i32
+  %10: bool
+  %11: object
+  %12: object[]
+  %13: i32
+  %14: object
+  %15: i32
+  %16: i32
+  %17: i32
+  %18: object
+bb0:
+  %2 = new List<Box?>
+  call List.new<Box?>(%2)
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->entries
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %0->live
+  %9 = %3
+  %10 = %8[%9]
+  branch %10, bb7, bb8
+bb3:
+  %15 = %3
+  %16 = const 1
+  %17 = add.trap %15, %16
+  %3 = %17
+  goto bb1
+bb4:
+  %18 = %1
+  return %18
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = %0->entryValues
+  %13 = %3
+  %14 = %12[%13]
+  call List.add<Box?>(%11, %14)
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn println<Map<string, Box?>>(%0: object) -> void [lxm0_println__C3MapG_str_NC3Box_E__G_C3MapG_str_NC3Box_E]
+  %1: object
+  %2: str
+  %3: bool
+  %4: str
+  %5: str
+bb0:
+  %1 = %0
+  %3 = is_null %1
+  branch %3, bb1, bb2
+bb1:
+  %4 = const "null"
+  %2 = %4
+  goto bb3
+bb2:
+  %5 = call virtual #0(%1)
+  %2 = %5
+  goto bb3
+bb3:
+  println %2
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.new<Box?>(%0: object) -> void [lxm2_4List_new____G_NC3Box]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<Box?>(%0: object) -> str [lxm2_4List_toString____G_NC3Box]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: object[]
+  %16: i32
+  %17: object
+  %18: str
+  %19: bool
+  %20: str
+  %21: str
+  %22: str
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: str
+  %27: str
+  %28: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %23 = %3
+  %24 = const 1
+  %25 = add.trap %23, %24
+  %3 = %25
+  goto bb1
+bb4:
+  %26 = %1
+  %27 = const "]"
+  %28 = concat %26, %27
+  return %28
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %19 = is_null %17
+  branch %19, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %20 = const "null"
+  %18 = %20
+  goto bb15
+bb14:
+  %21 = call virtual #0(%17)
+  %18 = %21
+  goto bb15
+bb15:
+  %22 = concat %14, %18
+  %1 = %22
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+
+fn List.size<Box?>(%0: object) -> i32 [lxm2_4List_size____G_NC3Box]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<Box?>(%0: object) -> bool [lxm2_4List_isEmpty____G_NC3Box]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<Box?>(%0: object, %1: object) -> void [lxm2_4List_add__NC3Box__G_NC3Box]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: object
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: object[]
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+bb0:
+  %2 = %0->count
+  %3 = %0->items
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %0
+  %7 = %0->count
+  %8 = const 1
+  %9 = add.trap %7, %8
+  call List.grow<Box?>(%6, %9)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %10 = %0->items
+  %11 = %0->count
+  %12 = %1
+  %10[%11] = %12
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %0->count = %15
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.addAll<Box?>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_NC3Box_E__G_NC3Box]
+  %2: i32 (added)
+  %3: object
+  %4: i32
+  %5: object
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: object
+  %10: object[]
+  %11: i32
+  %12: object[]
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = %1
+  %4 = %3->count
+  %2 = %4
+  %5 = %0
+  %6 = %0->count
+  %7 = %2
+  %8 = add.trap %6, %7
+  call List.grow<Box?>(%5, %8)
+  %9 = %1
+  %10 = %9->items
+  %11 = const 0
+  %12 = %0->items
+  %13 = %0->count
+  %14 = %2
+  copy %10[%11] to %12[%13], %14 elements
+  %15 = %0->count
+  %16 = %2
+  %17 = add.trap %15, %16
+  %0->count = %17
+  return
+
+fn List.insert<Box?>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_insert__i32_NC3Box__G_NC3Box]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: object[]
+  %17: i32
+  %18: object[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: object[]
+  %26: i32
+  %27: object
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = %0
+  %11 = %1
+  call List.outOfRange<Box?>(%10, %11)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  %12 = %0
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  call List.grow<Box?>(%12, %15)
+  %16 = %0->items
+  %17 = %1
+  %18 = %0->items
+  %19 = %1
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %0->count
+  %23 = %1
+  %24 = sub.trap %22, %23
+  copy %16[%17] to %18[%21], %24 elements
+  %25 = %0->items
+  %26 = %1
+  %27 = %2
+  %25[%26] = %27
+  %28 = %0->count
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->count = %30
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.get<Box?>(%0: object, %1: i32) -> object [lxm2_4List_get__i32__G_NC3Box]
+  %2: object
+  %3: i32
+  %4: object[]
+  %5: i32
+  %6: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Box?>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<Box?>(%0: object, %1: i32, %2: object) -> void [lxm2_4List_set__i32_NC3Box__G_NC3Box]
+  %3: object
+  %4: i32
+  %5: object[]
+  %6: i32
+  %7: object
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<Box?>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<Box?>(%0: object, %1: i32) -> object [lxm2_4List_removeAt__i32__G_NC3Box]
+  %2: object
+  %3: i32
+  %4: object (removed)
+  %5: object[]
+  %6: i32
+  %7: object
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: object[]
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: object[]
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: object[]
+  %21: i32
+  %22: object
+  %23: object
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<Box?>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %8 = %0->count
+  %9 = const 1
+  %10 = sub.trap %8, %9
+  %0->count = %10
+  %11 = %0->items
+  %12 = %1
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %15 = %0->items
+  %16 = %1
+  %17 = %0->count
+  %18 = %1
+  %19 = sub.trap %17, %18
+  copy %11[%14] to %15[%16], %19 elements
+  %20 = %0->items
+  %21 = %0->count
+  %20[%21] = %22
+  %23 = %4
+  return %23
+bb1:
+  unreachable
+
+fn List.remove<Box?>(%0: object, %1: object) -> bool [lxm2_4List_remove__NC3Box__G_NC3Box]
+  %2: i32 (index)
+  %3: object
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call List.indexOf<Box?>(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call List.removeAt<Box?>(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<Box?>(%0: object, %1: object) -> i32 [lxm2_4List_indexOf__NC3Box__G_NC3Box]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: object[]
+  %8: i32
+  %9: object
+  %10: object
+  %11: bool
+  %12: bool
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %12 = is_null %9
+  branch %12, bb7, bb8
+bb3:
+  %14 = %2
+  %15 = const 1
+  %16 = add.trap %14, %15
+  %2 = %16
+  goto bb1
+bb4:
+  %17 = const -1
+  return %17
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = is_null %10
+  goto bb9
+bb8:
+  %11 = call virtual #2(%9, %10)
+  goto bb9
+bb9:
+  branch %11, bb13, bb14
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %13 = %2
+  return %13
+bb14:
+  goto bb15
+bb15:
+  goto bb3
+bb16:
+  unreachable
+bb17:
+  goto bb15
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  unreachable
+bb22:
+  unreachable
+
+fn List.contains<Box?>(%0: object, %1: object) -> bool [lxm2_4List_contains__NC3Box__G_NC3Box]
+  %2: object
+  %3: object
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call List.indexOf<Box?>(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<Box?>(%0: object) -> void [lxm2_4List_clear____G_NC3Box]
+  %1: i32
+  %2: object[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new object[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<Box?>(%0: object) -> object [lxm2_4List_first____G_NC3Box]
+  %1: object
+  %2: i32
+  %3: object
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call List.get<Box?>(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<Box?>(%0: object) -> object [lxm2_4List_last____G_NC3Box]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: object
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call List.get<Box?>(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<Box?>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_NC3Box_E__G_NC3Box]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: object (item)
+  %6: object
+  %7: bool
+  %8: object
+  %9: object
+  %10: object
+  %11: bool
+  %12: object
+  %13: object
+  %14: object
+bb0:
+  %3 = new List<Box?>
+  call List.new<Box?>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call List.add<Box?>(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<Box?>(%0: object) -> object [lxm2_4List_iterator____G_NC3Box]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<Box?>
+  call ListIterator.new<Box?>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn ListIterator.new<Box?>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_NC3Box_E__G_NC3Box]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<Box?>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_NC3Box]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call List.size<Box?>(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<Box?>(%0: object) -> object [lxm2_12ListIterator_next____G_NC3Box]
+  %1: object (item)
+  %2: object
+  %3: i32
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: object
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call List.get<Box?>(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<Box?>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_NC3Box]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: object
+  %10: i32
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = %0
+  %10 = %1
+  call List.outOfRange<Box?>(%9, %10)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.outOfRange<Box?>(%0: object, %1: i32) -> void [lxm2_4List_outOfRange__i32__G_NC3Box]
+  %2: str
+  %3: i32
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: object
+bb0:
+  %2 = const "index "
+  %3 = %1
+  %4 = to_string %3
+  %5 = concat %2, %4
+  %6 = const " is out of range for a list of size "
+  %7 = concat %5, %6
+  %8 = %0->count
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%11, %10)
+  throw %11
+bb1:
+  return
+
+fn List.grow<Box?>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_NC3Box]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: object[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: object[] (larger)
+  %18: i32
+  %19: object[]
+  %20: object[]
+  %21: i32
+  %22: object[]
+  %23: i32
+  %24: i32
+  %25: object[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new object[%18]
+  %17 = %19
+  %20 = %0->items
+  %21 = const 0
+  %22 = %17
+  %23 = const 0
+  %24 = %0->count
+  copy %20[%21] to %22[%23], %24 elements
+  %25 = %17
+  %0->items = %25
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.new<string>(%0: object) -> void [lxm2_4List_new____G_str]
+  %1: i32
+  %2: str[]
+  %3: i32
+bb0:
+  call Object.new(%0)
+  %1 = const 8
+  %2 = new str[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.toString<string>(%0: object) -> str [lxm2_4List_toString____G_str]
+  %1: str (text)
+  %2: str
+  %3: i32 (i)
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: bool
+  %8: i32
+  %9: i32
+  %10: bool
+  %11: str
+  %12: str
+  %13: str
+  %14: str
+  %15: str[]
+  %16: i32
+  %17: str
+  %18: str
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: str
+  %23: str
+  %24: str
+bb0:
+  %2 = const "["
+  %1 = %2
+  %4 = const 0
+  %3 = %4
+  goto bb1
+bb1:
+  %5 = %3
+  %6 = %0->count
+  %7 = lt %5, %6
+  branch %7, bb2, bb4
+bb2:
+  %8 = %3
+  %9 = const 0
+  %10 = gt %8, %9
+  branch %10, bb7, bb8
+bb3:
+  %19 = %3
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %3 = %21
+  goto bb1
+bb4:
+  %22 = %1
+  %23 = const "]"
+  %24 = concat %22, %23
+  return %24
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %11 = %1
+  %12 = const ", "
+  %13 = concat %11, %12
+  %1 = %13
+  goto bb9
+bb8:
+  goto bb9
+bb9:
+  %14 = %1
+  %15 = %0->items
+  %16 = %3
+  %17 = %15[%16]
+  %18 = concat %14, %17
+  %1 = %18
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+
+fn List.size<string>(%0: object) -> i32 [lxm2_4List_size____G_str]
+  %1: i32
+bb0:
+  %1 = %0->count
+  return %1
+bb1:
+  unreachable
+
+fn List.isEmpty<string>(%0: object) -> bool [lxm2_4List_isEmpty____G_str]
+  %1: i32
+  %2: i32
+  %3: bool
+bb0:
+  %1 = %0->count
+  %2 = const 0
+  %3 = eq %1, %2
+  return %3
+bb1:
+  unreachable
+
+fn List.add<string>(%0: object, %1: str) -> void [lxm2_4List_add__str__G_str]
+  %2: i32
+  %3: str[]
+  %4: i32
+  %5: bool
+  %6: object
+  %7: i32
+  %8: i32
+  %9: i32
+  %10: str[]
+  %11: i32
+  %12: str
+  %13: i32
+  %14: i32
+  %15: i32
+bb0:
+  %2 = %0->count
+  %3 = %0->items
+  %4 = length %3
+  %5 = eq %2, %4
+  branch %5, bb1, bb2
+bb1:
+  %6 = %0
+  %7 = %0->count
+  %8 = const 1
+  %9 = add.trap %7, %8
+  call List.grow<string>(%6, %9)
+  goto bb3
+bb2:
+  goto bb3
+bb3:
+  %10 = %0->items
+  %11 = %0->count
+  %12 = %1
+  %10[%11] = %12
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %0->count = %15
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn List.addAll<string>(%0: object, %1: object) -> void [lxm2_4List_addAll__C4ListG_str_E__G_str]
+  %2: i32 (added)
+  %3: object
+  %4: i32
+  %5: object
+  %6: i32
+  %7: i32
+  %8: i32
+  %9: object
+  %10: str[]
+  %11: i32
+  %12: str[]
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32
+bb0:
+  %3 = %1
+  %4 = %3->count
+  %2 = %4
+  %5 = %0
+  %6 = %0->count
+  %7 = %2
+  %8 = add.trap %6, %7
+  call List.grow<string>(%5, %8)
+  %9 = %1
+  %10 = %9->items
+  %11 = const 0
+  %12 = %0->items
+  %13 = %0->count
+  %14 = %2
+  copy %10[%11] to %12[%13], %14 elements
+  %15 = %0->count
+  %16 = %2
+  %17 = add.trap %15, %16
+  %0->count = %17
+  return
+
+fn List.insert<string>(%0: object, %1: i32, %2: str) -> void [lxm2_4List_insert__i32_str__G_str]
+  %3: bool
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: i32
+  %8: i32
+  %9: bool
+  %10: object
+  %11: i32
+  %12: object
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: str[]
+  %17: i32
+  %18: str[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: str[]
+  %26: i32
+  %27: str
+  %28: i32
+  %29: i32
+  %30: i32
+bb0:
+  %4 = %1
+  %5 = const 0
+  %6 = lt %4, %5
+  %3 = %6
+  branch %6, bb2, bb1
+bb1:
+  %7 = %1
+  %8 = %0->count
+  %9 = gt %7, %8
+  %3 = %9
+  goto bb2
+bb2:
+  branch %3, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %10 = %0
+  %11 = %1
+  call List.outOfRange<string>(%10, %11)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  %12 = %0
+  %13 = %0->count
+  %14 = const 1
+  %15 = add.trap %13, %14
+  call List.grow<string>(%12, %15)
+  %16 = %0->items
+  %17 = %1
+  %18 = %0->items
+  %19 = %1
+  %20 = const 1
+  %21 = add.trap %19, %20
+  %22 = %0->count
+  %23 = %1
+  %24 = sub.trap %22, %23
+  copy %16[%17] to %18[%21], %24 elements
+  %25 = %0->items
+  %26 = %1
+  %27 = %2
+  %25[%26] = %27
+  %28 = %0->count
+  %29 = const 1
+  %30 = add.trap %28, %29
+  %0->count = %30
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.get<string>(%0: object, %1: i32) -> str [lxm2_4List_get__i32__G_str]
+  %2: object
+  %3: i32
+  %4: str[]
+  %5: i32
+  %6: str
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<string>(%2, %3)
+  %4 = %0->items
+  %5 = %1
+  %6 = %4[%5]
+  return %6
+bb1:
+  unreachable
+
+fn List.set<string>(%0: object, %1: i32, %2: str) -> void [lxm2_4List_set__i32_str__G_str]
+  %3: object
+  %4: i32
+  %5: str[]
+  %6: i32
+  %7: str
+bb0:
+  %3 = %0
+  %4 = %1
+  call List.check<string>(%3, %4)
+  %5 = %0->items
+  %6 = %1
+  %7 = %2
+  %5[%6] = %7
+  return
+
+fn List.removeAt<string>(%0: object, %1: i32) -> str [lxm2_4List_removeAt__i32__G_str]
+  %2: object
+  %3: i32
+  %4: str (removed)
+  %5: str[]
+  %6: i32
+  %7: str
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: str[]
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: str[]
+  %16: i32
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: str[]
+  %21: i32
+  %22: str
+  %23: str
+bb0:
+  %2 = %0
+  %3 = %1
+  call List.check<string>(%2, %3)
+  %5 = %0->items
+  %6 = %1
+  %7 = %5[%6]
+  %4 = %7
+  %8 = %0->count
+  %9 = const 1
+  %10 = sub.trap %8, %9
+  %0->count = %10
+  %11 = %0->items
+  %12 = %1
+  %13 = const 1
+  %14 = add.trap %12, %13
+  %15 = %0->items
+  %16 = %1
+  %17 = %0->count
+  %18 = %1
+  %19 = sub.trap %17, %18
+  copy %11[%14] to %15[%16], %19 elements
+  %20 = %0->items
+  %21 = %0->count
+  %20[%21] = %22
+  %23 = %4
+  return %23
+bb1:
+  unreachable
+
+fn List.remove<string>(%0: object, %1: str) -> bool [lxm2_4List_remove__str__G_str]
+  %2: i32 (index)
+  %3: object
+  %4: str
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: bool
+  %10: object
+  %11: i32
+  %12: str
+  %13: bool
+bb0:
+  %3 = %0
+  %4 = %1
+  %5 = call List.indexOf<string>(%3, %4)
+  %2 = %5
+  %6 = %2
+  %7 = const 0
+  %8 = lt %6, %7
+  branch %8, bb1, bb2
+bb1:
+  %9 = const false
+  return %9
+bb2:
+  goto bb3
+bb3:
+  %10 = %0
+  %11 = %2
+  %12 = call List.removeAt<string>(%10, %11)
+  %13 = const true
+  return %13
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  unreachable
+
+fn List.indexOf<string>(%0: object, %1: str) -> i32 [lxm2_4List_indexOf__str__G_str]
+  %2: i32 (i)
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: bool
+  %7: str[]
+  %8: i32
+  %9: str
+  %10: str
+  %11: bool
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32
+bb0:
+  %3 = const 0
+  %2 = %3
+  goto bb1
+bb1:
+  %4 = %2
+  %5 = %0->count
+  %6 = lt %4, %5
+  branch %6, bb2, bb4
+bb2:
+  %7 = %0->items
+  %8 = %2
+  %9 = %7[%8]
+  %10 = %1
+  %11 = eq %9, %10
+  branch %11, bb7, bb8
+bb3:
+  %13 = %2
+  %14 = const 1
+  %15 = add.trap %13, %14
+  %2 = %15
+  goto bb1
+bb4:
+  %16 = const -1
+  return %16
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %12 = %2
+  return %12
+bb8:
+  goto bb9
+bb9:
+  goto bb3
+bb10:
+  unreachable
+bb11:
+  goto bb9
+bb12:
+  unreachable
+bb13:
+  unreachable
+bb14:
+  unreachable
+bb15:
+  unreachable
+bb16:
+  unreachable
+
+fn List.contains<string>(%0: object, %1: str) -> bool [lxm2_4List_contains__str__G_str]
+  %2: object
+  %3: str
+  %4: i32
+  %5: i32
+  %6: bool
+bb0:
+  %2 = %0
+  %3 = %1
+  %4 = call List.indexOf<string>(%2, %3)
+  %5 = const 0
+  %6 = ge %4, %5
+  return %6
+bb1:
+  unreachable
+
+fn List.clear<string>(%0: object) -> void [lxm2_4List_clear____G_str]
+  %1: i32
+  %2: str[]
+  %3: i32
+bb0:
+  %1 = const 8
+  %2 = new str[%1]
+  %0->items = %2
+  %3 = const 0
+  %0->count = %3
+  return
+
+fn List.first<string>(%0: object) -> str [lxm2_4List_first____G_str]
+  %1: object
+  %2: i32
+  %3: str
+bb0:
+  %1 = %0
+  %2 = const 0
+  %3 = call List.get<string>(%1, %2)
+  return %3
+bb1:
+  unreachable
+
+fn List.last<string>(%0: object) -> str [lxm2_4List_last____G_str]
+  %1: object
+  %2: i32
+  %3: i32
+  %4: i32
+  %5: str
+bb0:
+  %1 = %0
+  %2 = %0->count
+  %3 = const 1
+  %4 = sub.trap %2, %3
+  %5 = call List.get<string>(%1, %4)
+  return %5
+bb1:
+  unreachable
+
+fn List.filter<string>(%0: object, %1: object) -> object [lxm2_4List_filter__C9PredicateG_str_E__G_str]
+  %2: object (result)
+  %3: object
+  %4: object
+  %5: str (item)
+  %6: object
+  %7: bool
+  %8: str
+  %9: object
+  %10: str
+  %11: bool
+  %12: object
+  %13: str
+  %14: object
+bb0:
+  %3 = new List<string>
+  call List.new<string>(%3)
+  %2 = %3
+  %4 = %0
+  %6 = call Iterable#0(%4)
+  goto bb1
+bb1:
+  %7 = call Iterator#0(%6)
+  branch %7, bb2, bb3
+bb2:
+  %8 = call Iterator#1(%6)
+  %5 = %8
+  %9 = %1
+  %10 = %5
+  %11 = call Predicate#0(%9, %10)
+  branch %11, bb6, bb7
+bb3:
+  %14 = %2
+  return %14
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %12 = %2
+  %13 = %5
+  call List.add<string>(%12, %13)
+  goto bb8
+bb7:
+  goto bb8
+bb8:
+  goto bb1
+bb9:
+  unreachable
+bb10:
+  unreachable
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.iterator<string>(%0: object) -> object [lxm2_4List_iterator____G_str]
+  %1: object
+  %2: object
+bb0:
+  %1 = %0
+  %2 = new ListIterator<string>
+  call ListIterator.new<string>(%2, %1)
+  return %2
+bb1:
+  unreachable
+
+fn ListIterator.new<string>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_str_E__G_str]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<string>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_str]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call List.size<string>(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<string>(%0: object) -> str [lxm2_12ListIterator_next____G_str]
+  %1: str (item)
+  %2: object
+  %3: i32
+  %4: str
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: str
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call List.get<string>(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<string>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_str]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: object
+  %10: i32
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = %0
+  %10 = %1
+  call List.outOfRange<string>(%9, %10)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.outOfRange<string>(%0: object, %1: i32) -> void [lxm2_4List_outOfRange__i32__G_str]
+  %2: str
+  %3: i32
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: object
+bb0:
+  %2 = const "index "
+  %3 = %1
+  %4 = to_string %3
+  %5 = concat %2, %4
+  %6 = const " is out of range for a list of size "
+  %7 = concat %5, %6
+  %8 = %0->count
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%11, %10)
+  throw %11
+bb1:
+  return
+
+fn List.grow<string>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_str]
+  %2: i32
+  %3: str[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: str[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: str[] (larger)
+  %18: i32
+  %19: str[]
+  %20: str[]
+  %21: i32
+  %22: str[]
+  %23: i32
+  %24: i32
+  %25: str[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new str[%18]
+  %17 = %19
+  %20 = %0->items
+  %21 = const 0
+  %22 = %17
+  %23 = const 0
+  %24 = %0->count
+  copy %20[%21] to %22[%23], %24 elements
+  %25 = %17
+  %0->items = %25
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn Map.find<string, Box?>(%0: object, %1: str, %2: i32) -> i32 [lxm2_3Map_find__str_i32__G_str_NC3Box]
+  %3: i32 (mask)
+  %4: i32[]
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: i32 (slot)
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: bool
+  %17: i32 (entry)
+  %18: i32[]
+  %19: i32
+  %20: i32
+  %21: i32
+  %22: i32
+  %23: bool
+  %24: i32
+  %25: bool
+  %26: bool
+  %27: bool[]
+  %28: i32
+  %29: bool
+  %30: i32[]
+  %31: i32
+  %32: i32
+  %33: i32
+  %34: bool
+  %35: str[]
+  %36: i32
+  %37: str
+  %38: str
+  %39: bool
+  %40: i32
+  %41: i32
+  %42: i32
+  %43: i32
+  %44: i32
+  %45: i32
+bb0:
+  %4 = %0->table
+  %5 = length %4
+  %6 = const 1
+  %7 = sub.trap %5, %6
+  %3 = %7
+  %9 = %2
+  %10 = %2
+  %11 = const 16
+  %12 = shr %10, %11
+  %13 = xor %9, %12
+  %14 = %3
+  %15 = and %13, %14
+  %8 = %15
+  goto bb1
+bb1:
+  %16 = const true
+  branch %16, bb2, bb3
+bb2:
+  %18 = %0->table
+  %19 = %8
+  %20 = %18[%19]
+  %17 = %20
+  %21 = %17
+  %22 = const -1
+  %23 = eq %21, %22
+  branch %23, bb6, bb7
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  %24 = const -1
+  return %24
+bb7:
+  goto bb8
+bb8:
+  %27 = %0->live
+  %28 = %17
+  %29 = %27[%28]
+  %26 = %29
+  branch %29, bb13, bb14
+bb9:
+  unreachable
+bb10:
+  goto bb8
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %30 = %0->hashes
+  %31 = %17
+  %32 = %30[%31]
+  %33 = %2
+  %34 = eq %32, %33
+  %26 = %34
+  goto bb14
+bb14:
+  %25 = %26
+  branch %26, bb17, bb18
+bb15:
+  unreachable
+bb16:
+  unreachable
+bb17:
+  %35 = %0->entryKeys
+  %36 = %17
+  %37 = %35[%36]
+  %38 = %1
+  %39 = eq %37, %38
+  %25 = %39
+  goto bb18
+bb18:
+  branch %25, bb21, bb22
+bb19:
+  unreachable
+bb20:
+  unreachable
+bb21:
+  %40 = %17
+  return %40
+bb22:
+  goto bb23
+bb23:
+  %41 = %8
+  %42 = const 1
+  %43 = add.trap %41, %42
+  %44 = %3
+  %45 = and %43, %44
+  %8 = %45
+  goto bb1
+bb24:
+  unreachable
+bb25:
+  goto bb23
+bb26:
+  unreachable
+bb27:
+  unreachable
+bb28:
+  unreachable
+
+fn Map.rebuild<string, Box?>(%0: object, %1: i32) -> void [lxm2_3Map_rebuild__i32__G_str_NC3Box]
+  %2: str[] (oldKeys)
+  %3: str[]
+  %4: object[] (oldValues)
+  %5: object[]
+  %6: i32[] (oldHashes)
+  %7: i32[]
+  %8: bool[] (oldLive)
+  %9: bool[]
+  %10: i32 (oldEntries)
+  %11: i32
+  %12: i32
+  %13: str[]
+  %14: i32
+  %15: object[]
+  %16: i32
+  %17: i32[]
+  %18: i32
+  %19: bool[]
+  %20: i32 (size)
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: bool
+  %27: i32
+  %28: i32
+  %29: i32
+  %30: i32
+  %31: i32[]
+  %32: i32
+  %33: i32 (i)
+  %34: i32
+  %35: i32
+  %36: i32
+  %37: bool
+  %38: bool[]
+  %39: i32
+  %40: bool
+  %41: str[]
+  %42: i32
+  %43: str[]
+  %44: i32
+  %45: str
+  %46: object[]
+  %47: i32
+  %48: object[]
+  %49: i32
+  %50: object
+  %51: i32[]
+  %52: i32
+  %53: i32[]
+  %54: i32
+  %55: i32
+  %56: bool[]
+  %57: i32
+  %58: bool
+  %59: object
+  %60: i32[]
+  %61: i32
+  %62: i32
+  %63: i32
+  %64: i32
+  %65: i32
+  %66: i32
+  %67: i32
+  %68: i32
+  %69: i32
+bb0:
+  %3 = %0->entryKeys
+  %2 = %3
+  %5 = %0->entryValues
+  %4 = %5
+  %7 = %0->hashes
+  %6 = %7
+  %9 = %0->live
+  %8 = %9
+  %11 = %0->entries
+  %10 = %11
+  %12 = %1
+  %13 = new str[%12]
+  %0->entryKeys = %13
+  %14 = %1
+  %15 = new object[%14]
+  %0->entryValues = %15
+  %16 = %1
+  %17 = new i32[%16]
+  %0->hashes = %17
+  %18 = %1
+  %19 = new bool[%18]
+  %0->live = %19
+  %21 = const 16
+  %20 = %21
+  goto bb1
+bb1:
+  %22 = %20
+  %23 = %1
+  %24 = const 2
+  %25 = mul.trap %23, %24
+  %26 = lt %22, %25
+  branch %26, bb2, bb3
+bb2:
+  %27 = %20
+  %28 = const 2
+  %29 = mul.trap %27, %28
+  %20 = %29
+  goto bb1
+bb3:
+  %30 = %20
+  %31 = call emptyTable(%30)
+  %0->table = %31
+  %32 = const 0
+  %0->entries = %32
+  %34 = const 0
+  %33 = %34
+  goto bb7
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  %35 = %33
+  %36 = %10
+  %37 = lt %35, %36
+  branch %37, bb8, bb10
+bb8:
+  %38 = %8
+  %39 = %33
+  %40 = %38[%39]
+  branch %40, bb13, bb14
+bb9:
+  %67 = %33
+  %68 = const 1
+  %69 = add.trap %67, %68
+  %33 = %69
+  goto bb7
+bb10:
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  %41 = %0->entryKeys
+  %42 = %0->entries
+  %43 = %2
+  %44 = %33
+  %45 = %43[%44]
+  %41[%42] = %45
+  %46 = %0->entryValues
+  %47 = %0->entries
+  %48 = %4
+  %49 = %33
+  %50 = %48[%49]
+  %46[%47] = %50
+  %51 = %0->hashes
+  %52 = %0->entries
+  %53 = %6
+  %54 = %33
+  %55 = %53[%54]
+  %51[%52] = %55
+  %56 = %0->live
+  %57 = %0->entries
+  %58 = const true
+  %56[%57] = %58
+  %59 = %0
+  %60 = %6
+  %61 = %33
+  %62 = %60[%61]
+  %63 = %0->entries
+  call Map.insertIndex<string, Box?>(%59, %62, %63)
+  %64 = %0->entries
+  %65 = const 1
+  %66 = add.trap %64, %65
+  %0->entries = %66
+  goto bb15
+bb14:
+  goto bb15
+bb15:
+  goto bb9
+bb16:
+  unreachable
+bb17:
+  unreachable
+bb18:
+  unreachable
+bb19:
+  unreachable
+bb20:
+  unreachable
+
+fn Map.insertIndex<string, Box?>(%0: object, %1: i32, %2: i32) -> void [lxm2_3Map_insertIndex__i32_i32__G_str_NC3Box]
+  %3: i32 (mask)
+  %4: i32[]
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: i32 (slot)
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: i32
+  %14: i32
+  %15: i32
+  %16: i32[]
+  %17: i32
+  %18: i32
+  %19: i32
+  %20: bool
+  %21: i32
+  %22: i32
+  %23: i32
+  %24: i32
+  %25: i32
+  %26: i32[]
+  %27: i32
+  %28: i32
+bb0:
+  %4 = %0->table
+  %5 = length %4
+  %6 = const 1
+  %7 = sub.trap %5, %6
+  %3 = %7
+  %9 = %1
+  %10 = %1
+  %11 = const 16
+  %12 = shr %10, %11
+  %13 = xor %9, %12
+  %14 = %3
+  %15 = and %13, %14
+  %8 = %15
+  goto bb1
+bb1:
+  %16 = %0->table
+  %17 = %8
+  %18 = %16[%17]
+  %19 = const -1
+  %20 = ne %18, %19
+  branch %20, bb2, bb3
+bb2:
+  %21 = %8
+  %22 = const 1
+  %23 = add.trap %21, %22
+  %24 = %3
+  %25 = and %23, %24
+  %8 = %25
+  goto bb1
+bb3:
+  %26 = %0->table
+  %27 = %8
+  %28 = %2
+  %26[%27] = %28
+  return
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+
+fn ListIterator.new<Entry>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_S5Entry_E__G_S5Entry]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<Entry>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_S5Entry]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call List.size<Entry>(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<Entry>(%0: object) -> Entry [lxm2_12ListIterator_next____G_S5Entry]
+  %1: Entry (item)
+  %2: object
+  %3: i32
+  %4: Entry
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: Entry
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call List.get<Entry>(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn Entry.==(%0: Entry, %1: Entry) -> bool [lx__eq_S0]
+  %2: str
+  %3: str
+  %4: bool
+  %5: i32?
+  %6: i32?
+  %7: bool
+  %8: bool
+  %9: bool
+  %10: bool
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: bool
+  %15: bool
+bb0:
+  %2 = %0.name
+  %3 = %1.name
+  %4 = eq %2, %3
+  branch %4, bb2, bb1
+bb1:
+  %15 = const false
+  return %15
+bb2:
+  %5 = %0.score
+  %6 = %1.score
+  %8 = is_null %5
+  %9 = is_null %6
+  %10 = or %8, %9
+  branch %10, bb4, bb5
+bb3:
+  unreachable
+bb4:
+  %7 = eq %8, %9
+  goto bb6
+bb5:
+  %11 = unwrap %5
+  %12 = unwrap %6
+  %13 = eq %11, %12
+  %7 = %13
+  goto bb6
+bb6:
+  branch %7, bb10, bb1
+bb7:
+  unreachable
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  %14 = const true
+  return %14
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn List.check<Entry>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_S5Entry]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: object
+  %10: i32
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = %0
+  %10 = %1
+  call List.outOfRange<Entry>(%9, %10)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.outOfRange<Entry>(%0: object, %1: i32) -> void [lxm2_4List_outOfRange__i32__G_S5Entry]
+  %2: str
+  %3: i32
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: object
+bb0:
+  %2 = const "index "
+  %3 = %1
+  %4 = to_string %3
+  %5 = concat %2, %4
+  %6 = const " is out of range for a list of size "
+  %7 = concat %5, %6
+  %8 = %0->count
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%11, %10)
+  throw %11
+bb1:
+  return
+
+fn List.grow<Entry>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_S5Entry]
+  %2: i32
+  %3: Entry[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: Entry[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: Entry[] (larger)
+  %18: i32
+  %19: Entry[]
+  %20: Entry[]
+  %21: i32
+  %22: Entry[]
+  %23: i32
+  %24: i32
+  %25: Entry[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new Entry[%18]
+  %17 = %19
+  %20 = %0->items
+  %21 = const 0
+  %22 = %17
+  %23 = const 0
+  %24 = %0->count
+  copy %20[%21] to %22[%23], %24 elements
+  %25 = %17
+  %0->items = %25
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn Entry.toString(%0: Entry) -> str [lx__str_S0]
+  %1: str
+  %2: str
+  %3: str
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32?
+  %9: str
+  %10: bool
+  %11: str
+  %12: i32
+  %13: str
+  %14: str
+  %15: str
+  %16: str
+bb0:
+  %1 = const "Entry { "
+  %2 = const "name: "
+  %3 = concat %1, %2
+  %4 = %0.name
+  %5 = concat %3, %4
+  %6 = const ", score: "
+  %7 = concat %5, %6
+  %8 = %0.score
+  %10 = is_null %8
+  branch %10, bb1, bb2
+bb1:
+  %11 = const "null"
+  %9 = %11
+  goto bb3
+bb2:
+  %12 = unwrap %8
+  %13 = to_string %12
+  %9 = %13
+  goto bb3
+bb3:
+  %14 = concat %7, %9
+  %15 = const " }"
+  %16 = concat %14, %15
+  return %16
+bb4:
+  unreachable
+bb5:
+  unreachable
+bb6:
+  unreachable
+bb7:
+  unreachable
+
+fn ListIterator.new<string?>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_Nstr_E__G_Nstr]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<string?>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_Nstr]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call List.size<string?>(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<string?>(%0: object) -> str? [lxm2_12ListIterator_next____G_Nstr]
+  %1: str? (item)
+  %2: object
+  %3: i32
+  %4: str?
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: str?
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call List.get<string?>(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<string?>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_Nstr]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: object
+  %10: i32
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = %0
+  %10 = %1
+  call List.outOfRange<string?>(%9, %10)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.outOfRange<string?>(%0: object, %1: i32) -> void [lxm2_4List_outOfRange__i32__G_Nstr]
+  %2: str
+  %3: i32
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: object
+bb0:
+  %2 = const "index "
+  %3 = %1
+  %4 = to_string %3
+  %5 = concat %2, %4
+  %6 = const " is out of range for a list of size "
+  %7 = concat %5, %6
+  %8 = %0->count
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%11, %10)
+  throw %11
+bb1:
+  return
+
+fn List.grow<string?>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_Nstr]
+  %2: i32
+  %3: str?[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: str?[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: str?[] (larger)
+  %18: i32
+  %19: str?[]
+  %20: str?[]
+  %21: i32
+  %22: str?[]
+  %23: i32
+  %24: i32
+  %25: str?[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new str?[%18]
+  %17 = %19
+  %20 = %0->items
+  %21 = const 0
+  %22 = %17
+  %23 = const 0
+  %24 = %0->count
+  copy %20[%21] to %22[%23], %24 elements
+  %25 = %17
+  %0->items = %25
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn ListIterator.new<Box>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_C3Box_E__G_C3Box]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<Box>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_C3Box]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call List.size<Box>(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<Box>(%0: object) -> object [lxm2_12ListIterator_next____G_C3Box]
+  %1: object (item)
+  %2: object
+  %3: i32
+  %4: object
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: object
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call List.get<Box>(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<Box>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_C3Box]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: object
+  %10: i32
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = %0
+  %10 = %1
+  call List.outOfRange<Box>(%9, %10)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.outOfRange<Box>(%0: object, %1: i32) -> void [lxm2_4List_outOfRange__i32__G_C3Box]
+  %2: str
+  %3: i32
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: object
+bb0:
+  %2 = const "index "
+  %3 = %1
+  %4 = to_string %3
+  %5 = concat %2, %4
+  %6 = const " is out of range for a list of size "
+  %7 = concat %5, %6
+  %8 = %0->count
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%11, %10)
+  throw %11
+bb1:
+  return
+
+fn List.grow<Box>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_C3Box]
+  %2: i32
+  %3: object[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: object[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: object[] (larger)
+  %18: i32
+  %19: object[]
+  %20: object[]
+  %21: i32
+  %22: object[]
+  %23: i32
+  %24: i32
+  %25: object[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new object[%18]
+  %17 = %19
+  %20 = %0->items
+  %21 = const 0
+  %22 = %17
+  %23 = const 0
+  %24 = %0->count
+  copy %20[%21] to %22[%23], %24 elements
+  %25 = %17
+  %0->items = %25
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable
+
+fn ListIterator.new<integer>(%0: object, %1: object) -> void [lxm2_12ListIterator_new__C4ListG_i32_E__G_i32]
+  %2: i32
+  %3: object
+  %4: object
+bb0:
+  call Object.new(%0)
+  %2 = const 0
+  %0->position = %2
+  %3 = %0
+  %4 = %1
+  %3->list = %4
+  return
+
+fn ListIterator.hasNext<integer>(%0: object) -> bool [lxm2_12ListIterator_hasNext____G_i32]
+  %1: i32
+  %2: object
+  %3: i32
+  %4: bool
+bb0:
+  %1 = %0->position
+  %2 = %0->list
+  %3 = call List.size<integer>(%2)
+  %4 = lt %1, %3
+  return %4
+bb1:
+  unreachable
+
+fn ListIterator.next<integer>(%0: object) -> i32 [lxm2_12ListIterator_next____G_i32]
+  %1: i32 (item)
+  %2: object
+  %3: i32
+  %4: i32
+  %5: i32
+  %6: i32
+  %7: i32
+  %8: i32
+bb0:
+  %2 = %0->list
+  %3 = %0->position
+  %4 = call List.get<integer>(%2, %3)
+  %1 = %4
+  %5 = %0->position
+  %6 = const 1
+  %7 = add.trap %5, %6
+  %0->position = %7
+  %8 = %1
+  return %8
+bb1:
+  unreachable
+
+fn List.check<integer>(%0: object, %1: i32) -> void [lxm2_4List_check__i32__G_i32]
+  %2: bool
+  %3: i32
+  %4: i32
+  %5: bool
+  %6: i32
+  %7: i32
+  %8: bool
+  %9: object
+  %10: i32
+bb0:
+  %3 = %1
+  %4 = const 0
+  %5 = lt %3, %4
+  %2 = %5
+  branch %5, bb2, bb1
+bb1:
+  %6 = %1
+  %7 = %0->count
+  %8 = ge %6, %7
+  %2 = %8
+  goto bb2
+bb2:
+  branch %2, bb5, bb6
+bb3:
+  unreachable
+bb4:
+  unreachable
+bb5:
+  %9 = %0
+  %10 = %1
+  call List.outOfRange<integer>(%9, %10)
+  goto bb7
+bb6:
+  goto bb7
+bb7:
+  return
+bb8:
+  unreachable
+bb9:
+  unreachable
+bb10:
+  unreachable
+
+fn List.outOfRange<integer>(%0: object, %1: i32) -> void [lxm2_4List_outOfRange__i32__G_i32]
+  %2: str
+  %3: i32
+  %4: str
+  %5: str
+  %6: str
+  %7: str
+  %8: i32
+  %9: str
+  %10: str
+  %11: object
+bb0:
+  %2 = const "index "
+  %3 = %1
+  %4 = to_string %3
+  %5 = concat %2, %4
+  %6 = const " is out of range for a list of size "
+  %7 = concat %5, %6
+  %8 = %0->count
+  %9 = to_string %8
+  %10 = concat %7, %9
+  %11 = new IndexOutOfBoundsException
+  call IndexOutOfBoundsException.new(%11, %10)
+  throw %11
+bb1:
+  return
+
+fn List.grow<integer>(%0: object, %1: i32) -> void [lxm2_4List_grow__i32__G_i32]
+  %2: i32
+  %3: i32[]
+  %4: i32
+  %5: bool
+  %6: i32 (capacity)
+  %7: i32[]
+  %8: i32
+  %9: i32
+  %10: i32
+  %11: i32
+  %12: i32
+  %13: bool
+  %14: i32
+  %15: i32
+  %16: i32
+  %17: i32[] (larger)
+  %18: i32
+  %19: i32[]
+  %20: i32[]
+  %21: i32
+  %22: i32[]
+  %23: i32
+  %24: i32
+  %25: i32[]
+bb0:
+  %2 = %1
+  %3 = %0->items
+  %4 = length %3
+  %5 = le %2, %4
+  branch %5, bb1, bb2
+bb1:
+  return
+bb2:
+  goto bb3
+bb3:
+  %7 = %0->items
+  %8 = length %7
+  %9 = const 2
+  %10 = mul.trap %8, %9
+  %6 = %10
+  goto bb8
+bb4:
+  unreachable
+bb5:
+  goto bb3
+bb6:
+  unreachable
+bb7:
+  unreachable
+bb8:
+  %11 = %6
+  %12 = %1
+  %13 = lt %11, %12
+  branch %13, bb9, bb10
+bb9:
+  %14 = %6
+  %15 = const 2
+  %16 = mul.trap %14, %15
+  %6 = %16
+  goto bb8
+bb10:
+  %18 = %6
+  %19 = new i32[%18]
+  %17 = %19
+  %20 = %0->items
+  %21 = const 0
+  %22 = %17
+  %23 = const 0
+  %24 = %0->count
+  copy %20[%21] to %22[%23], %24 elements
+  %25 = %17
+  %0->items = %25
+  return
+bb11:
+  unreachable
+bb12:
+  unreachable
+bb13:
+  unreachable

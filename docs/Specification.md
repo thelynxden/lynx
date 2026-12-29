@@ -655,7 +655,7 @@ class Circle extends Shape
 - A class extends at most one class and implements any number of interfaces. A class cannot extend itself, directly or indirectly, or extend a struct, an enum, or an interface.
 - Every class implicitly extends `Object`, which provides:
   - `toString()`, which returns the class name, `@`, and `hashCode()` in hexadecimal: `Player@1f`;
-  - `hashCode()`, a number fixed when the object is created; the reference implementation numbers objects in creation order, starting at 1;
+  - `hashCode()`, a number that stays the same for as long as the object lives; the reference implementation numbers objects in the order they are first asked for it, starting at 1;
     - `equals(Object? other)`, which compares identity unless a class overrides it; `==` always compares identity.
 - Instance methods are virtual unless they are `final`, `private`, or `static`.
 - A method overrides a superclass method with the same name and parameter types. It must have the same return type, must not be less visible, and the overridden method must not be `final`.

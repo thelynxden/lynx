@@ -203,7 +203,11 @@ export abstract class ArraysChecker extends PatternsChecker
         {
             return ty;
         }
-        if (!hasDefault(ty))
+        // The library's collections make arrays of a type parameter: their elements are
+        // zeroed, and never read before they are set.
+        boolean unset = out.types.kind(ty).tag == TyTag.PARAM
+            && library.contains(created.element.span.file);
+        if (!unset && !hasDefault(ty))
         {
             string shown = out.types.display(ty);
             push(

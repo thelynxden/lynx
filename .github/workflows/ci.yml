@@ -152,7 +152,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          cargo xtask bench --compare --json bench.json | tee bench.txt
+          cargo xtask bench --compare --profile --json bench.json | tee bench.txt
           {
             echo "### Benchmarks (ms, fastest of 7 runs)"
             echo '```'

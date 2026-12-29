@@ -213,6 +213,7 @@ fn can_throw(f: &Function) -> bool {
                 Inst::NewArray { .. }
                 | Inst::ArrayGet { .. }
                 | Inst::ArraySet { .. }
+                | Inst::ArrayCopy { .. }
                 | Inst::CheckNull { .. }
                 | Inst::CheckCast { .. } => true,
                 _ => false,

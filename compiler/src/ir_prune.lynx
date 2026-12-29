@@ -309,7 +309,7 @@ boolean canThrow(IrFunction f)
                         return true;
                     }
                 }
-                case NEW_ARRAY, ARRAY_GET, ARRAY_SET, CHECK_NULL, CHECK_CAST ->
+                case NEW_ARRAY, ARRAY_GET, ARRAY_SET, ARRAY_COPY, CHECK_NULL, CHECK_CAST ->
                 {
                     return true;
                 }

@@ -29,9 +29,13 @@ const RUNTIME: &[(&str, C, &[C])] = &[
     ("lynx_throw", C::Void, &[C::Ptr]),
     ("lynx_caught", C::Ptr, &[]),
     ("lynx_new", C::Ptr, &[C::Ptr]),
-    ("lynx_init_object", C::Void, &[C::Ptr, C::Ptr]),
     ("lynx_new_array", C::Ptr, &[C::I32, C::I64]),
     ("lynx_new_array_of", C::Ptr, &[C::I32, C::I64, C::Ptr]),
+    (
+        "lynx_array_copy",
+        C::Void,
+        &[C::Ptr, C::I32, C::Ptr, C::I32, C::I32, C::I64],
+    ),
     ("lynx_gc_remember", C::Void, &[C::Ptr]),
     ("lynx_gc_add_roots", C::Void, &[C::Ptr, C::I64]),
     ("lynx_args", C::Ptr, &[C::I32, C::Ptr]),
@@ -101,8 +105,23 @@ const OBJECT_HEADER: u64 = 16;
 /// Where the write barrier finds an object's `barrier` byte: in the collector's header,
 /// just before the object (runtime/src/lynx_gc.c, `gc_header`).
 const BARRIER_OFFSET: i64 = -6;
+/// Bytes of the collector's header (`sizeof(gc_header)`), and its first word for a new
+/// object: the kind `GC_OBJECT`, no mark, no barrier.
+const GC_HEADER: u64 = 8;
+const GC_OBJECT: u64 = 3;
+/// The collector's size classes (`GC_CLASSES`). The first 16 are cells of 16 bytes, 32, and
+/// so on up to 256: objects that fit in them are allocated by compiled code.
+const GC_CLASSES: u64 = 39;
+const INLINE_CELL_MAX: u64 = 256;
 
-pub fn emit(program: &Program, target: &Target, sources: Option<&Sources>) -> Result<String> {
+/// `thread_locals`: the C compiler that links the program has the platform's own
+/// thread-local variables, so compiled code can use the runtime's.
+pub fn emit(
+    program: &Program,
+    target: &Target,
+    sources: Option<&Sources>,
+    thread_locals: bool,
+) -> Result<String> {
     let mut g = Gen {
         p: program,
         t: target,
@@ -113,6 +132,8 @@ pub fn emit(program: &Program, target: &Target, sources: Option<&Sources>) -> Re
         string_defs: String::new(),
         thunks: HashMap::new(),
         hash_str: false,
+        aliases: Vec::new(),
+        thread_locals,
         debug: sources.map(|s| DebugInfo::new(s, program)),
     };
     g.types_and_globals();
@@ -141,8 +162,14 @@ struct Gen<'a> {
     /// Adapters from the Lynx convention to `native` functions, for vtables.
     thunks: HashMap<u32, String>,
     hash_str: bool,
+    /// What memory accesses reach, by name, for LLVM's alias analysis (`Gen::alias`).
+    aliases: Vec<String>,
+    thread_locals: bool,
     debug: Option<DebugInfo>,
 }
+
+/// The number of the first alias metadata node; debug information counts up from 0.
+const ALIAS_NODES: usize = 100_000_000;
 
 fn quote(name: &str) -> String {
     format!("@\"{}\"", name.replace('\\', "\\5C").replace('"', "\\22"))
@@ -162,6 +189,32 @@ fn bytes_literal(bytes: &[u8]) -> String {
 }
 
 impl<'a> Gen<'a> {
+    /// The `!tbaa` suffix of a load or store of `what`: a class's field, the elements of
+    /// arrays, their lengths. Accesses with different names never reach the same memory, so
+    /// LLVM can keep a list's `count` in a register while its elements change.
+    fn alias(&mut self, what: &str) -> String {
+        let index = match self.aliases.iter().position(|a| a == what) {
+            Some(index) => index,
+            None => {
+                self.aliases.push(what.to_string());
+                self.aliases.len() - 1
+            }
+        };
+        format!(", !tbaa !{}", ALIAS_NODES + 2 + 2 * index)
+    }
+
+    /// The alias name of a field: the class that declares it, and its place there, since a
+    /// subclass object can also be used as one of its superclass.
+    fn field_alias(&mut self, class: ClassId, field: u32) -> String {
+        let mut owner = class;
+        while let Some(parent) = self.p.classes[owner.0 as usize].parent
+            && (field as usize) < self.p.classes[parent.0 as usize].fields.len()
+        {
+            owner = parent;
+        }
+        self.alias(&format!("field {}.{field}", owner.0))
+    }
+
     fn ty(&self, ty: Type) -> String {
         match ty {
             Type::Void => "void".into(),
@@ -657,10 +710,52 @@ impl<'a> Gen<'a> {
             "\nattributes #0 = {{ uwtable \"frame-pointer\"=\"{frame_pointer}\" }}"
         )
         .unwrap();
+        if !self.aliases.is_empty() {
+            writeln!(out, "!{ALIAS_NODES} = !{{!\"lynx\"}}").unwrap();
+            for (index, name) in self.aliases.iter().enumerate() {
+                let kind = ALIAS_NODES + 1 + 2 * index;
+                writeln!(out, "!{kind} = !{{!\"{name}\", !{ALIAS_NODES}, i64 0}}").unwrap();
+                writeln!(out, "!{} = !{{!{kind}, !{kind}, i64 0}}", kind + 1).unwrap();
+            }
+        }
         if let Some(debug) = self.debug.take() {
             out.push_str(&debug.finish(self.t));
         }
         out
+    }
+}
+
+/// Attributes that keep slow paths out of the functions that call them, which are then small
+/// enough to be inlined themselves.
+fn out_of_line(f: &Function) -> &'static str {
+    // A function without a return may also loop forever, which is not a slow path.
+    let reachable = regions(f);
+    let throws = f.blocks.iter().enumerate().all(|(b, block)| {
+        if reachable[b].is_none() {
+            return true;
+        }
+        let forward = |target: &BlockId| target.0 as usize > b;
+        match &block.terminator {
+            Terminator::Return(_) => false,
+            Terminator::Goto(target) => forward(target),
+            Terminator::Branch {
+                then, otherwise, ..
+            } => forward(then) && forward(otherwise),
+            Terminator::Throw(_) | Terminator::Unreachable => true,
+        }
+    });
+    if throws && !f.blocks.is_empty() {
+        " cold noinline noreturn"
+    } else if f
+        .blocks
+        .iter()
+        .flat_map(|b| &b.insts)
+        .any(|inst| matches!(inst, Inst::ArrayCopy { .. }))
+    {
+        // The copy costs far more than the call: `List.grow`, `insert`, and `removeAt`.
+        " noinline"
+    } else {
+        ""
     }
 }
 
@@ -1140,6 +1235,68 @@ impl<'g, 'a> FnGen<'g, 'a> {
         Ok(())
     }
 
+    /// A new object on the heap. When it is small, the code takes the first of the thread's
+    /// free cells (`lynx_gc_cells` in runtime/src/lynx_gc.c), and calls the runtime only
+    /// when there is none.
+    fn new_object(&mut self, dst: LocalId, class: ClassId) -> Result<()> {
+        let mut parts = vec![(OBJECT_HEADER, 8)];
+        let fields = &self.g.p.classes[class.0 as usize].fields;
+        parts.extend(fields.iter().map(|f| self.g.layout(f.ty)));
+        let (size, _) = compound(&parts);
+        let cell = (size + GC_HEADER).next_multiple_of(16);
+        let info = format!("@class{}", class.0);
+        // Without optimizations, a call is smaller and as fast.
+        if cell > INLINE_CELL_MAX || !self.g.thread_locals || self.g.debug.is_some() {
+            let object = self.runtime_call("lynx_new", &[(C::Ptr, info)])?;
+            self.set(dst, &object.expect("an object"));
+            return Ok(());
+        }
+        self.g.declare(
+            "lynx_gc_cells",
+            &format!("@lynx_gc_cells = external thread_local global [{GC_CLASSES} x ptr]"),
+        );
+        self.intrinsic("llvm.expect.i1", "declare i1 @llvm.expect.i1(i1, i1)");
+        self.intrinsic(
+            "llvm.memset.p0.i64",
+            "declare void @llvm.memset.p0.i64(ptr, i8, i64, i1)",
+        );
+        let (list, header, none, expected) = (self.tmp(), self.tmp(), self.tmp(), self.tmp());
+        let (slow, fast, done) = (self.label(), self.label(), self.label());
+        let alias = self.g.alias("cells");
+        self.line(&format!(
+            "{list} = getelementptr [{GC_CLASSES} x ptr], ptr @lynx_gc_cells, i64 0, i64 {}",
+            cell / 16 - 1
+        ));
+        self.line(&format!("{header} = load ptr, ptr {list}{alias}"));
+        self.line(&format!("{none} = icmp eq ptr {header}, null"));
+        self.line(&format!(
+            "{expected} = call i1 @llvm.expect.i1(i1 {none}, i1 false)"
+        ));
+        self.line(&format!("br i1 {expected}, label %{slow}, label %{fast}"));
+        self.start(&fast);
+        let (object, next) = (self.tmp(), self.tmp());
+        self.line(&format!(
+            "{object} = getelementptr i8, ptr {header}, i64 {GC_HEADER}"
+        ));
+        self.line(&format!("{next} = load ptr, ptr {object}"));
+        self.line(&format!("store ptr {next}, ptr {list}{alias}"));
+        self.line(&format!(
+            "call void @llvm.memset.p0.i64(ptr align 8 {object}, i8 0, i64 {size}, i1 false)"
+        ));
+        self.line(&format!("store ptr {info}, ptr {object}"));
+        // The collector may stop the thread anywhere, and sees the cell once it has its kind.
+        self.line("fence syncscope(\"singlethread\") seq_cst");
+        self.line(&format!("store i64 {GC_OBJECT}, ptr {header}"));
+        self.set(dst, &object);
+        self.line(&format!("br label %{done}"));
+        self.start(&slow);
+        let object = self.runtime_call("lynx_new", &[(C::Ptr, info)])?;
+        self.set(dst, &object.expect("an object"));
+        self.line(&format!("br label %{done}"));
+        self.start(&done);
+        Ok(())
+    }
+
     /// The collector's write barrier, before a pointer is stored into `object`: an old
     /// object that is not remembered yet (its header's byte `BARRIER_OFFSET` is set) goes
     /// into the remembered set first. Objects on the stack have a zeroed header room.
@@ -1148,7 +1305,8 @@ impl<'g, 'a> FnGen<'g, 'a> {
         self.line(&format!(
             "{byte} = getelementptr i8, ptr {object}, i64 {BARRIER_OFFSET}"
         ));
-        self.line(&format!("{flag} = load i8, ptr {byte}"));
+        let alias = self.g.alias("barrier");
+        self.line(&format!("{flag} = load i8, ptr {byte}{alias}"));
         self.line(&format!("{old} = icmp ne i8 {flag}, 0"));
         self.intrinsic("llvm.expect.i1", "declare i1 @llvm.expect.i1(i1, i1)");
         let expected = self.tmp();
@@ -1292,10 +1450,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
             .map(|d| d.subprogram_ref(id))
             .unwrap_or_default();
         let text = format!(
-            "define internal {} {}({}) #0{personality}{subprogram} {{\nentry:\n{}{}}}\n\n",
+            "define internal {} {}({}){} #0{personality}{subprogram} {{\nentry:\n{}{}}}\n\n",
             self.g.ty(f.ret),
             quote(&f.symbol),
             params.join(", "),
+            out_of_line(f),
             self.entry,
             self.body
         );
@@ -1546,18 +1705,10 @@ impl<'g, 'a> FnGen<'g, 'a> {
                         "{object} = getelementptr <{{ [2 x i64], %c{} }}>, ptr {slot}, i32 0, i32 1",
                         class.0
                     ));
-                    self.runtime_call(
-                        "lynx_init_object",
-                        &[
-                            (C::Ptr, object.clone()),
-                            (C::Ptr, format!("@class{}", class.0)),
-                        ],
-                    )?;
+                    self.line(&format!("store ptr @class{}, ptr {object}", class.0));
                     self.set(*dst, &object);
                 } else {
-                    let r =
-                        self.runtime_call("lynx_new", &[(C::Ptr, format!("@class{}", class.0))])?;
-                    self.set(*dst, &r.expect("an object"));
+                    self.new_object(*dst, *class)?;
                 }
             }
             Inst::GetField {
@@ -1574,7 +1725,8 @@ impl<'g, 'a> FnGen<'g, 'a> {
                     class.0,
                     field + 1
                 ));
-                self.line(&format!("{t} = load {fty}, ptr {p}"));
+                let alias = self.g.field_alias(*class, *field);
+                self.line(&format!("{t} = load {fty}, ptr {p}{alias}"));
                 self.set(*dst, &t);
             }
             Inst::PutField {
@@ -1595,7 +1747,8 @@ impl<'g, 'a> FnGen<'g, 'a> {
                     class.0,
                     field + 1
                 ));
-                self.line(&format!("store {fty} {v}, ptr {p}"));
+                let alias = self.g.field_alias(*class, *field);
+                self.line(&format!("store {fty} {v}, ptr {p}{alias}"));
             }
             Inst::CallVirtual {
                 dst, slot, args, ..
@@ -1745,7 +1898,8 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 let ety = self.g.ty(self.ty(*dst));
                 let p = self.element(*array, *index)?;
                 let t = self.tmp();
-                self.line(&format!("{t} = load {ety}, ptr {p}"));
+                let alias = self.g.alias("element");
+                self.line(&format!("{t} = load {ety}, ptr {p}{alias}"));
                 self.set(*dst, &t);
             }
             Inst::ArraySet { array, index, src } => {
@@ -1756,13 +1910,32 @@ impl<'g, 'a> FnGen<'g, 'a> {
                     self.barrier(&a)?;
                 }
                 let v = self.get(*src);
-                self.line(&format!("store {ety} {v}, ptr {p}"));
+                let alias = self.g.alias("element");
+                self.line(&format!("store {ety} {v}, ptr {p}{alias}"));
             }
             Inst::ArrayLength { dst, array } => {
                 let a = self.get(*array);
                 let t = self.tmp();
-                self.line(&format!("{t} = load i32, ptr {a}"));
+                let alias = self.g.alias("length");
+                self.line(&format!("{t} = load i32, ptr {a}{alias}"));
                 self.set(*dst, &t);
+            }
+            Inst::ArrayCopy {
+                args: [from, start, to, at, count],
+            } => {
+                let Type::Array(id) = self.ty(*from) else {
+                    unreachable!("validated: array")
+                };
+                let (size, _) = self.g.layout(self.g.p.element(id));
+                let args = [
+                    (C::Ptr, self.get(*from)),
+                    (C::I32, self.get(*start)),
+                    (C::Ptr, self.get(*to)),
+                    (C::I32, self.get(*at)),
+                    (C::I32, self.get(*count)),
+                    (C::I64, size.to_string()),
+                ];
+                self.runtime_call("lynx_array_copy", &args)?;
             }
             Inst::Null { dst } => match self.ty(*dst) {
                 Type::Option(id) => {
@@ -1920,7 +2093,8 @@ impl<'g, 'a> FnGen<'g, 'a> {
         });
         if checked {
             let (len, outside) = (self.tmp(), self.tmp());
-            self.line(&format!("{len} = load i32, ptr {a}"));
+            let alias = self.g.alias("length");
+            self.line(&format!("{len} = load i32, ptr {a}{alias}"));
             // Unsigned, so negative indexes are out of range too.
             self.line(&format!("{outside} = icmp uge i32 {i}, {len}"));
             self.fail_if(

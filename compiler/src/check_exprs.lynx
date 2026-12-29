@@ -1158,6 +1158,14 @@ export abstract class ExprsChecker extends DeclsChecker
         {
             return Intrinsic.UNCHECKED_VALUE;
         }
+        if (name == "copyArray")
+        {
+            return Intrinsic.COPY_ARRAY;
+        }
+        if (name == "clearElement")
+        {
+            return Intrinsic.CLEAR_ELEMENT;
+        }
         if (name == "typeName")
         {
             return Intrinsic.TYPE_NAME;
@@ -1314,7 +1322,13 @@ export abstract class ExprsChecker extends DeclsChecker
             integer inner = innerOf(ty);
             return inner >= 0 ? inner : ty;
         }
-        integer count = intrinsic == Intrinsic.STACK_TRACE ? 0 : 1;
+        integer count = switch (intrinsic)
+        {
+            case STACK_TRACE -> 0;
+            case COPY_ARRAY -> 5;
+            case CLEAR_ELEMENT -> 2;
+            default -> 1;
+        };
         if (args.size() != count)
         {
             error(

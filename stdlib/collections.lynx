@@ -17,7 +17,8 @@
  */
 export class List<T> implements Iterable<T>
 {
-    private T?[] items = new T?[8];
+    // Elements from `count` on are not set: they are never read.
+    private T[] items = new T[8];
     private integer count = 0;
 
     /**
@@ -54,7 +55,10 @@ export class List<T> implements Iterable<T>
      */
     public void add(T item)
     {
-        grow(count + 1);
+        if (count == items.length())
+        {
+            grow(count + 1);
+        }
         items[count] = item;
         count++;
     }
@@ -66,10 +70,10 @@ export class List<T> implements Iterable<T>
      */
     public void addAll(List<T> other)
     {
-        for (T item : other)
-        {
-            add(item);
-        }
+        integer added = other.count;
+        grow(count + added);
+        copyArray(other.items, 0, items, count, added);
+        count += added;
     }
 
     /**
@@ -86,16 +90,10 @@ export class List<T> implements Iterable<T>
     {
         if (index < 0 || index > count)
         {
-            throw new IndexOutOfBoundsException("index " + index
-                + " is out of range for a list of size " + count);
+            outOfRange(index);
         }
         grow(count + 1);
-        integer i = count;
-        while (i > index)
-        {
-            items[i] = items[i - 1];
-            i--;
-        }
+        copyArray(items, index, items, index + 1, count - index);
         items[index] = item;
         count++;
     }
@@ -110,7 +108,7 @@ export class List<T> implements Iterable<T>
     public T get(integer index)
     {
         check(index);
-        return uncheckedValue(items[index]);
+        return items[index];
     }
 
     /**
@@ -138,13 +136,10 @@ export class List<T> implements Iterable<T>
     public T removeAt(integer index)
     {
         check(index);
-        T removed = uncheckedValue(items[index]);
-        for (integer i = index; i < count - 1; i++)
-        {
-            items[i] = items[i + 1];
-        }
+        T removed = items[index];
         count--;
-        items[count] = null;
+        copyArray(items, index + 1, items, index, count - index);
+        clearElement(items, count);
         return removed;
     }
 
@@ -175,7 +170,7 @@ export class List<T> implements Iterable<T>
     {
         for (integer i = 0; i < count; i++)
         {
-            if (uncheckedValue(items[i]).equals(item))
+            if (items[i].equals(item))
             {
                 return i;
             }
@@ -199,7 +194,7 @@ export class List<T> implements Iterable<T>
      */
     public void clear()
     {
-        items = new T?[8];
+        items = new T[8];
         count = 0;
     }
 
@@ -287,7 +282,7 @@ export class List<T> implements Iterable<T>
             {
                 text = text + ", ";
             }
-            text = text + uncheckedValue(items[i]);
+            text = text + items[i];
         }
         return text + "]";
     }
@@ -296,9 +291,15 @@ export class List<T> implements Iterable<T>
     {
         if (index < 0 || index >= count)
         {
-            throw new IndexOutOfBoundsException("index " + index
-                + " is out of range for a list of size " + count);
+            outOfRange(index);
         }
+    }
+
+    // On its own, so that `check` is small enough to be inlined.
+    private void outOfRange(integer index)
+    {
+        throw new IndexOutOfBoundsException("index " + index
+            + " is out of range for a list of size " + count);
     }
 
     private void grow(integer needed)
@@ -312,11 +313,8 @@ export class List<T> implements Iterable<T>
         {
             capacity = capacity * 2;
         }
-        T?[] larger = new T?[capacity];
-        for (integer i = 0; i < count; i++)
-        {
-            larger[i] = items[i];
-        }
+        T[] larger = new T[capacity];
+        copyArray(items, 0, larger, 0, count);
         items = larger;
     }
 }
@@ -363,9 +361,10 @@ class ListIterator<T> implements Iterator<T>
 export class Map<K, V>
 {
     // Entries in the order they were added; removed ones are marked dead until the next
-    // rebuild. `table` maps hash slots to entry indexes (-1 for an empty slot).
-    private K?[] entryKeys = new K?[8];
-    private V?[] entryValues = new V?[8];
+    // rebuild. Those, and the places after the last entry, have no key or value to read.
+    // `table` maps hash slots to entry indexes (-1 for an empty slot).
+    private K[] entryKeys = new K[8];
+    private V[] entryValues = new V[8];
     private integer[] hashes = new integer[8];
     private boolean[] live = new boolean[8];
     private integer entries = 0;
@@ -457,7 +456,7 @@ export class Map<K, V>
         {
             return fallback;
         }
-        return uncheckedValue(entryValues[found]);
+        return entryValues[found];
     }
 
     /**
@@ -485,8 +484,8 @@ export class Map<K, V>
             return false;
         }
         live[found] = false;
-        entryKeys[found] = null;
-        entryValues[found] = null;
+        clearElement(entryKeys, found);
+        clearElement(entryValues, found);
         count--;
         return true;
     }
@@ -496,8 +495,8 @@ export class Map<K, V>
      */
     public void clear()
     {
-        entryKeys = new K?[8];
-        entryValues = new V?[8];
+        entryKeys = new K[8];
+        entryValues = new V[8];
         hashes = new integer[8];
         live = new boolean[8];
         entries = 0;
@@ -517,7 +516,7 @@ export class Map<K, V>
         {
             if (live[i])
             {
-                result.add(uncheckedValue(entryKeys[i]));
+                result.add(entryKeys[i]);
             }
         }
         return result;
@@ -535,7 +534,7 @@ export class Map<K, V>
         {
             if (live[i])
             {
-                result.add(uncheckedValue(entryValues[i]));
+                result.add(entryValues[i]);
             }
         }
         return result;
@@ -560,7 +559,7 @@ export class Map<K, V>
                     text = text + ", ";
                 }
                 first = false;
-                text = text + uncheckedValue(entryKeys[i]) + ": " + uncheckedValue(entryValues[i]);
+                text = text + entryKeys[i] + ": " + entryValues[i];
             }
         }
         return text + "}";
@@ -578,7 +577,7 @@ export class Map<K, V>
             {
                 return -1;
             }
-            if (live[entry] && hashes[entry] == hash && uncheckedValue(entryKeys[entry]).equals(key))
+            if (live[entry] && hashes[entry] == hash && entryKeys[entry].equals(key))
             {
                 return entry;
             }
@@ -600,13 +599,13 @@ export class Map<K, V>
     /** Copies the live entries into arrays with room for `capacity`, dropping dead ones. */
     private void rebuild(integer capacity)
     {
-        K?[] oldKeys = entryKeys;
-        V?[] oldValues = entryValues;
+        K[] oldKeys = entryKeys;
+        V[] oldValues = entryValues;
         integer[] oldHashes = hashes;
         boolean[] oldLive = live;
         integer oldEntries = entries;
-        entryKeys = new K?[capacity];
-        entryValues = new V?[capacity];
+        entryKeys = new K[capacity];
+        entryValues = new V[capacity];
         hashes = new integer[capacity];
         live = new boolean[capacity];
         integer size = 16;

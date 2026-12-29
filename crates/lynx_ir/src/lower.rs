@@ -2509,7 +2509,10 @@ impl<'a> Lowerer<'a> {
                 let Type::Array(array_id) = ty else {
                     unreachable!("an array type")
                 };
-                if matches!(self.program.element(array_id), Type::Str | Type::Struct(_)) {
+                // A library array of a type parameter stays zeroed (`Intrinsic::ClearElement`).
+                if !matches!(self.types.kind(element), TyKind::Param { .. })
+                    && matches!(self.program.element(array_id), Type::Str | Type::Struct(_))
+                {
                     let fill = self.default_of(element);
                     self.for_each_index(dst, |lowerer, index| {
                         lowerer.fb.emit(Inst::ArraySet {
@@ -3804,6 +3807,24 @@ impl<'a> Lowerer<'a> {
                     return Some(value);
                 }
                 Some(self.unwrap(value))
+            }
+            Resolution::Intrinsic(Intrinsic::CopyArray) => {
+                let values: Vec<LocalId> = args.iter().map(|&arg| self.value(arg)).collect();
+                self.fb.emit(Inst::ArrayCopy {
+                    args: values.try_into().expect("checked: five arguments"),
+                });
+                None
+            }
+            Resolution::Intrinsic(Intrinsic::ClearElement) => {
+                let array = self.value(args[0]);
+                let index = self.value(args[1]);
+                let Type::Array(id) = self.fb.locals[array.0 as usize].ty else {
+                    unreachable!("checked: an array")
+                };
+                // Locals start with their type's zero value, and nothing sets this one.
+                let src = self.temp(self.program.element(id));
+                self.fb.emit(Inst::ArraySet { array, index, src });
+                None
             }
             Resolution::Intrinsic(Intrinsic::StackTrace) => {
                 let dst = self.temp(Type::Str);
