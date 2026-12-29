@@ -1,0 +1,15 @@
+{
+  "since": "2026-12-29T18:38:00Z",
+  "ratio_to_c": {
+    "binarytrees": 0.48,
+    "collections": 1.42,
+    "fib": 0.91,
+    "mandelbrot": 1.0,
+    "maps": 0.6,
+    "objects": 0.51,
+    "oldheap": 1.12,
+    "sieve": 1.05,
+    "threads": 1.17
+  },
+  "limits": {}
+}

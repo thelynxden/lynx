@@ -1,6 +1,7 @@
 //! Repository automation, run with `cargo xtask <command>`.
 
 mod bench;
+mod bench_check;
 mod bootstrap;
 mod dist;
 
@@ -15,7 +16,8 @@ Commands:
   test-all   Run all Rust tests, then all Den (Go) tests
   bench      Run the benchmarks in tests/bench with the LLVM and C backends (T18.5);
              --compare adds their C, Rust, Go, and Java versions, --json PATH writes
-             the timings, --runs N sets the runs per program (T23.1)
+             the timings, --runs N sets the runs per program (T23.1); --base REV
+             fails when a benchmark is slower than with REV's compiler (T26.11)
   bootstrap  Build the compiler written in Lynx with the Rust compiler (stage 1), then
              with itself (stages 2 and 3), and check the stages produce the same IR
              and C for its own source (T24.3)

@@ -22,6 +22,7 @@ cargo xtask bench --compare                # also C, Rust, Go, and Java, where i
 cargo xtask bench --compare --json out.json
 cargo xtask bench --profile                # also where Lynx's time goes, and peak memory
 cargo xtask bench collections maps         # only these benchmarks
+cargo xtask bench --base main              # against the compiler of another commit
 ```
 
 Every program is built optimized (`lynxc build --release`, `cc -O2`, `rustc -C
@@ -29,3 +30,17 @@ opt-level=3`, `go build`, `javac`), run several times in turn, and timed by its 
 process start included: Java's includes starting the JVM. The LLVM build may not be more
 than 25% slower than the C build. CI runs the comparison on Linux for every commit and
 keeps the timings as the job's summary and as an artifact named `bench-<commit>`.
+
+## When CI says a benchmark got slower
+
+Nothing may get more than 10% slower (a few benchmarks that vary more have a higher limit).
+`baseline.json` holds each benchmark's time divided by C's, as the median of several CI runs.
+
+- **On a pull request,** a benchmark that looks slower than the baseline is built with the
+  compiler of the base commit too, and both are timed in turns on the same machine. Do the
+  same on yours with `cargo xtask bench --base main <benchmark>`.
+- **On `main`,** the median of the last five runs is compared with the baseline.
+
+When a benchmark becomes faster, or slower for a good reason, update its number to the median
+of the newest CI runs. When the change is not from one benchmark only, also set `since` to
+the time of the change: older runs then no longer count.
