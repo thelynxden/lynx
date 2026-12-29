@@ -81,9 +81,12 @@ _Static_assert(offsetof(gc_header, barrier) == 2, "the write barrier reads byte 
 #define GC_GRANULE ((size_t)1 << GC_GRANULE_SHIFT)
 #define GC_SMALL_MAX 32736
 #define GC_CLASSES 39
-/* Collections: a minor one after this many bytes (or a quarter of the live ones), a full
- * one when the live bytes pass twice what the last full one left, or this. */
+/* Collections: a minor one after gc_young bytes (or a quarter of the live ones), a full
+ * one when the live bytes pass twice what the last full one left, or GC_MIN_FULL.
+ * gc_young doubles while over a quarter of the new bytes survive, as marking them is then
+ * most of the work and waiting lets more of them die, and halves again when few do. */
 #define GC_MIN_YOUNG ((size_t)8 << 20)
+#define GC_MAX_YOUNG ((size_t)32 << 20)
 #define GC_MIN_FULL ((size_t)32 << 20)
 /* Freed regions of large objects kept for reuse, in bytes: a growing array asks for the
  * same sizes again and again, and the system's fresh pages cost far more than zeroing. */
@@ -220,6 +223,7 @@ static size_t gc_heap;
 static size_t gc_heap_peak;
 /* Marked bytes: what the last collection left. */
 static size_t gc_old;
+static size_t gc_young = GC_MIN_YOUNG;
 static uint8_t gc_epoch = 1;
 static size_t gc_full_at = GC_MIN_FULL;
 static int32_t gc_stress;
@@ -717,6 +721,7 @@ static GC_NOINLINE void gc_collect(bool full) {
     gc_self->top = (char *)&registers < &here ? (char *)&registers : &here;
     uint64_t start = gc_now();
     gc_stop_world();
+    size_t old_before = gc_old;
     for (gc_thread *t = gc_threads; t != NULL; t = t->next) {
         for (uint32_t i = 0; i < t->remembered_count; i++) {
             if (t->remembered[i] != NULL) gc_vec_push(&gc_remembered, t->remembered[i]);
@@ -749,6 +754,15 @@ static GC_NOINLINE void gc_collect(bool full) {
         /* Its barrier goes off when the thread runs again, so it stays remembered. */
         if (t->remembering != NULL) gc_vec_push(&gc_remembered, t->remembering);
     }
+    /* A collection that came early, for large objects or a stress test, says little. */
+    if (gc_allocated >= gc_young) {
+        size_t survived = gc_old > old_before ? gc_old - old_before : 0;
+        if (survived > gc_allocated / 4) {
+            if (gc_young < GC_MAX_YOUNG) gc_young *= 2;
+        } else if (survived < gc_allocated / 16 && gc_young > GC_MIN_YOUNG) {
+            gc_young /= 2;
+        }
+    }
     gc_allocated = 0;
     gc_large_allocated = 0;
     if (full) gc_full_at = gc_old * 2 > GC_MIN_FULL ? gc_old * 2 : GC_MIN_FULL;
@@ -761,7 +775,7 @@ static GC_NOINLINE void gc_collect(bool full) {
     if (pause > gc_pause_max) gc_pause_max = pause;
 }
 
-static size_t gc_budget(void) { return gc_old / 4 > GC_MIN_YOUNG ? gc_old / 4 : GC_MIN_YOUNG; }
+static size_t gc_budget(void) { return gc_old / 4 > gc_young ? gc_old / 4 : gc_young; }
 
 /* With the lock held: a block of class `cls` for this thread alone, which may have no free
  * cell once it is swept (a stale value on a stack can mark a dead object again). */
