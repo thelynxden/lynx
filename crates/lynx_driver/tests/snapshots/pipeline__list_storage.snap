@@ -561,6 +561,12 @@ fn main() -> void [lx_main__]
   %287: i32
   %288: i32
   %289: i64
+  %290: object
+  %291: object
+  %292: object
+  %293: object
+  %294: object
+  %295: object
 bb0:
   %1 = new List<integer>
   call List.new<integer>(%1)
@@ -674,7 +680,7 @@ bb15:
   %68 = %70
   goto bb17
 bb16:
-  %71 = call virtual #0(%67)
+  %71 = call List.toString<integer>(%67)
   %68 = %71
   goto bb17
 bb17:
@@ -686,7 +692,7 @@ bb17:
   %76 = new List<string?>
   call List.new<string?>(%76)
   %75 = %76
-  %78 = new List<Entry>
+  %78 = new stack List<Entry>
   call List.new<Entry>(%78)
   %77 = %78
   %80 = const 0
@@ -948,7 +954,7 @@ bb72:
   %206 = new List<integer>
   call List.new<integer>(%206)
   %205 = %206
-  %208 = new Map<integer, long>
+  %208 = new stack Map<integer, long>
   call Map.new<integer, long>(%208)
   %207 = %208
   %210 = const 0
@@ -1003,7 +1009,11 @@ bb80:
   %240 = sub.trap %238, %239
   %241 = call List.removeAt<integer>(%236, %240)
   %242 = %205
-  %244 = call Iterable#0(%242)
+  %290 = %242
+  %291 = %290
+  %292 = new stack ListIterator<integer>
+  call ListIterator.new<integer>(%292, %291)
+  %244 = %292
   goto bb91
 bb81:
   unreachable
@@ -1034,10 +1044,10 @@ bb89:
 bb90:
   unreachable
 bb91:
-  %245 = call Iterator#0(%244)
+  %245 = call ListIterator.hasNext<integer>(%244)
   branch %245, bb92, bb93
 bb92:
-  %246 = call Iterator#1(%244)
+  %246 = call ListIterator.next<integer>(%244)
   %243 = %246
   %247 = %198
   %248 = %243
@@ -1048,7 +1058,11 @@ bb92:
 bb93:
   %251 = %207
   %252 = call Map.keys<integer, long>(%251)
-  %254 = call Iterable#0(%252)
+  %293 = %252
+  %294 = %293
+  %295 = new stack ListIterator<integer>
+  call ListIterator.new<integer>(%295, %294)
+  %254 = %295
   goto bb97
 bb94:
   unreachable
@@ -1057,10 +1071,10 @@ bb95:
 bb96:
   unreachable
 bb97:
-  %255 = call Iterator#0(%254)
+  %255 = call ListIterator.hasNext<integer>(%254)
   branch %255, bb98, bb99
 bb98:
-  %256 = call Iterator#1(%254)
+  %256 = call ListIterator.next<integer>(%254)
   %253 = %256
   %257 = %198
   %258 = %207
@@ -1957,18 +1971,25 @@ fn List.filter<integer>(%0: object, %1: object) -> object [lxm2_4List_filter__C9
   %12: object
   %13: i32
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<integer>
   call List.new<integer>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<integer>
+  call ListIterator.new<integer>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<integer>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<integer>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -2640,18 +2661,25 @@ fn List.filter<Box>(%0: object, %1: object) -> object [lxm2_4List_filter__C9Pred
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Box>
   call List.new<Box>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Box>
+  call ListIterator.new<Box>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Box>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Box>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -3298,18 +3326,25 @@ fn List.filter<string?>(%0: object, %1: object) -> object [lxm2_4List_filter__C9
   %12: object
   %13: str?
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<string?>
   call List.new<string?>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<string?>
+  call ListIterator.new<string?>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<string?>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<string?>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -3912,18 +3947,25 @@ fn List.filter<Entry>(%0: object, %1: object) -> object [lxm2_4List_filter__C9Pr
   %12: object
   %13: Entry
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Entry>
   call List.new<Entry>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Entry>
+  call ListIterator.new<Entry>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Entry>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Entry>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -5978,18 +6020,25 @@ fn List.filter<long>(%0: object, %1: object) -> object [lxm2_4List_filter__C9Pre
   %12: object
   %13: i64
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<long>
   call List.new<long>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<long>
+  call ListIterator.new<long>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<long>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<long>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -7241,18 +7290,25 @@ fn List.filter<Box?>(%0: object, %1: object) -> object [lxm2_4List_filter__C9Pre
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Box?>
   call List.new<Box?>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Box?>
+  call ListIterator.new<Box?>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Box?>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Box?>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -8055,18 +8111,25 @@ fn List.filter<string>(%0: object, %1: object) -> object [lxm2_4List_filter__C9P
   %12: object
   %13: str
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<string>
   call List.new<string>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<string>
+  call ListIterator.new<string>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<string>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<string>(%6)
   %5 = %8
   %9 = %1
   %10 = %5

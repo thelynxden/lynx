@@ -276,7 +276,7 @@ export IrProgram prune(IrProgram program)
 }
 
 /** Whether running `f` can throw an exception, including the runtime's own errors. */
-boolean canThrow(IrFunction f)
+export boolean canThrow(IrFunction f)
 {
     for (IrBlock block : f.blocks)
     {

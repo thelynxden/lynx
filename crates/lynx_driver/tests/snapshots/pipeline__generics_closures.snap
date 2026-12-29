@@ -268,9 +268,9 @@ bb0:
   %32->value = %31
   %30 = %32
   %33 = %30
-  %34 = call Source#0(%33)
+  %34 = call Holder.next<double>(boxed)(%33)
   %35 = %30
-  %36 = call Source#1(%35)
+  %36 = call Source.twice<double>(%35)
   %37 = add %34, %36
   call println<double>(%37)
   %39 = new stack Stack<integer>

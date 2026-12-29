@@ -1947,6 +1947,8 @@ impl<'a> Lowerer<'a> {
 
     /// Calls interface method `method` on `receiver`, a value of the concrete type
     /// `receiver_ty`: through the method table for objects, directly for structs.
+    /// For a class it is a virtual call that names the class's own method, which the
+    /// optimizer can often make direct.
     fn call_method(
         &mut self,
         receiver: LocalId,
@@ -1975,6 +1977,13 @@ impl<'a> Lowerer<'a> {
                 func,
                 args: operands,
             });
+        } else if let Some((func, slot)) = self.class_method(receiver_ty, owner, slot, ret) {
+            self.fb.emit(Inst::CallVirtual {
+                dst,
+                slot,
+                args: operands,
+                method: Some(func),
+            });
         } else {
             let interface = self.ir_interface(owner);
             self.fb.emit(Inst::CallInterface {
@@ -1985,6 +1994,33 @@ impl<'a> Lowerer<'a> {
             });
         }
         dst
+    }
+
+    /// The method, and its slot in the method table, with which class `ty` implements a
+    /// method of `interface`. `None` when `ty` is no class, or has only the interface's own
+    /// default or an abstract method.
+    fn class_method(
+        &mut self,
+        ty: Ty,
+        interface: DefId,
+        slot: Option<u32>,
+        ret: Type,
+    ) -> Option<(FuncId, u32)> {
+        let TyKind::Class { id, .. } = self.types.kind(ty).clone() else {
+            return None;
+        };
+        let implementation = self.checked.defs[id as usize]
+            .itables
+            .iter()
+            .find(|(i, _)| *i == interface)
+            .and_then(|(_, slots)| slots[slot? as usize])?;
+        let sig = &self.checked.functions[implementation.0 as usize];
+        let (owner, slot) = (sig.owner?, sig.slot?);
+        if self.checked.defs[owner.0 as usize].kind != DefKind::Class {
+            return None;
+        }
+        let func = self.method_for(ty, implementation)?;
+        (self.program.functions[func.0 as usize].ret == ret).then_some((func, slot))
     }
 
     /// Jumps to `target` unless the current block already ended (after `return` or `break`).

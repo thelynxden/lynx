@@ -88,11 +88,15 @@ _Static_assert(offsetof(gc_header, barrier) == 2, "the write barrier reads byte 
 /* Freed regions of large objects kept for reuse, in bytes: a growing array asks for the
  * same sizes again and again, and the system's fresh pages cost far more than zeroing. */
 #define GC_LARGE_RESERVE ((size_t)16 << 20)
+/* A freed large region goes back to the system when it is still unused after this many full
+ * collections. Those are frequent in programs with little to trace, and new memory from the
+ * system costs a page fault for every 4 KiB. */
+#define GC_SPARE_AGE 8
 /* With fewer bytes than this to trace, collections are full, and also start after
  * GC_LARGE_YOUNG bytes of large objects: reusing memory that is still in the cache is worth
  * far more than the pause. */
 #define GC_CHEAP_TRACE ((size_t)1 << 20)
-#define GC_LARGE_YOUNG ((size_t)4 << 20)
+#define GC_LARGE_YOUNG ((size_t)2 << 20)
 /* Blocks come from arenas of this size, which Linux can back with one huge page. */
 #define GC_ARENA ((size_t)2 << 20)
 /* Old objects a thread remembers before it takes the lock to hand them over. */
@@ -667,10 +671,14 @@ static void gc_finish(bool full) {
         }
         link = &chunk->all;
     }
-    /* What nothing reused since the last full collection goes back to the system. */
-    while (full && gc_spare != NULL) {
-        gc_chunk *chunk = gc_spare;
-        gc_spare = chunk->next;
+    /* What nothing has reused for a while goes back to the system. */
+    for (gc_chunk **link = &gc_spare; full && *link != NULL;) {
+        gc_chunk *chunk = *link;
+        if (++chunk->marked < GC_SPARE_AGE) {
+            link = &chunk->next;
+            continue;
+        }
+        *link = chunk->next;
         gc_spare_bytes -= chunk->cell;
         gc_heap -= chunk->cell;
         gc_os_free(chunk, chunk->cell);
@@ -684,6 +692,7 @@ static void gc_finish(bool full) {
         *link = chunk->next;
         gc_map_set((char *)chunk, chunk->cell, NULL);
         if (chunk->cell <= GC_LARGE_RESERVE - gc_spare_bytes) {
+            chunk->marked = 0;
             chunk->next = gc_spare;
             gc_spare = chunk;
             gc_spare_bytes += chunk->cell;

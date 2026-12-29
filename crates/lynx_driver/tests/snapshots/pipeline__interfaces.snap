@@ -127,7 +127,7 @@ bb0:
   call Siren.new(%6)
   %5 = %6
   %7 = %5
-  %8 = call Named#1(%7)
+  %8 = call Siren.label(%7)
   call println<string>(%8)
   %9 = load Named.PREFIX
   %10 = str.length %9
@@ -151,7 +151,7 @@ bb0:
   %23 = %0
   %22 = %23
   %24 = %22
-  call Drawable#0(%24)
+  call Circle.draw(%24)
   %26 = %22
   %25 = %26
   %27 = %25
@@ -167,7 +167,7 @@ bb0:
   %36 = %14
   %35 = %36
   %37 = %35
-  %38 = call Named#0(%37)
+  %38 = call Square.getName(boxed)(%37)
   call println<string>(%38)
   return
 

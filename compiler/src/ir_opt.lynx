@@ -2,13 +2,17 @@
 //
 // - Devirtualization: a virtual or interface call that only one method can answer becomes
 //   a direct call.
+// - Makers: a call of a function that only creates an object and returns it, such as
+//   `iterator()`, is replaced by its body, so that escape analysis sees the object. Calls on
+//   a local that only ever holds new objects of one class then become direct too.
 // - Null checks: `CheckNull` and `IsNull` on a local that is never null are removed.
 // - Bounds checks: an array access whose index counts up from 0 and was just checked
 //   against the array's length by the loop condition needs no check.
 // - Escape analysis: a new object that never outlives the call can live on the stack.
 
 import { List, Map, Set } from "lynx:collections";
-import { BinOp, ConstKind, IrBlock, IrConst, IrFunction, IrProgram, IrTag, Inst, InstKind, TermKind, Terminator, T_I32, boolIrConst, irTag, operands, terminatorUses } from "./ir.lynx";
+import { BinOp, ConstKind, IrBlock, IrConst, IrFunction, IrProgram, IrTag, Inst, InstKind, LocalDecl, TermKind, Terminator, T_I32, boolIrConst, irTag, operands, terminatorUses } from "./ir.lynx";
+import { canThrow, prune } from "./ir_prune.lynx";
 
 /** Objects of classes with more fields than this stay on the heap. */
 final integer MAX_STACK_FIELDS = 16;
@@ -16,13 +20,18 @@ final integer MAX_STACK_FIELDS = 16;
 /**
  * Optimizes a program.
  *
- * @param program the pruned program
+ * @param pruned the pruned program
  * @return the same program, optimized
  */
-export IrProgram optimize(IrProgram program)
+export IrProgram optimize(IrProgram pruned)
 {
+    Optimizer calls = new Optimizer(pruned);
+    calls.devirtualize();
+    calls.inlineMakers();
+    calls.callExact();
+    // Functions whose every call was inlined.
+    IrProgram program = prune(pruned);
     Optimizer optimizer = new Optimizer(program);
-    optimizer.devirtualize();
     optimizer.removeNullChecks();
     optimizer.findInBounds();
     optimizer.findStackObjects();
@@ -48,6 +57,37 @@ class At
     {
         this.block = block;
         this.index = index;
+    }
+}
+
+/** A loop's blocks, and the locals that are live on entry to its header. */
+class Loop
+{
+    public Set<integer> blocks = new Set<integer>();
+    public Set<integer> live;
+
+    public Loop(Set<integer> live)
+    {
+        this.live = live;
+    }
+}
+
+/** A function that only creates an object and returns it, as it was before inlining. */
+class Maker
+{
+    public IrBlock body;
+    public List<integer> params;
+    /** The types of its locals. */
+    public List<integer> locals = new List<integer>();
+
+    public Maker(IrFunction function)
+    {
+        body = function.blocks.get(0).copy();
+        params = function.params;
+        for (LocalDecl local : function.locals)
+        {
+            locals.add(local.ty);
+        }
     }
 }
 
@@ -416,15 +456,20 @@ class Optimizer
                     // type argument does not fit this call (which then never runs).
                     if (fits(function, inst, target))
                     {
-                        Inst call = new Inst(InstKind.CALL);
-                        call.dst = inst.dst;
-                        call.func = target;
-                        call.args = inst.args;
-                        block.insts.set(i, call);
+                        block.insts.set(i, directCall(inst, target));
                     }
                 }
             }
         }
+    }
+
+    private Inst directCall(Inst inst, integer target)
+    {
+        Inst call = new Inst(InstKind.CALL);
+        call.dst = inst.dst;
+        call.func = target;
+        call.args = inst.args;
+        return call;
     }
 
     /** Whether `target` takes the call's arguments and returns what it expects. */
@@ -447,6 +492,268 @@ class Optimizer
             }
         }
         return true;
+    }
+
+    /** Whether nothing a function runs can throw, as far as direct calls show. */
+    private boolean quiet(integer func, integer depth)
+    {
+        IrFunction function = program.functions.get(func);
+        if (depth == 0 || function.blocks.isEmpty() || canThrow(function))
+        {
+            return false;
+        }
+        for (IrBlock block : function.blocks)
+        {
+            for (Inst inst : block.insts)
+            {
+                if (inst.kind == InstKind.CALL_VIRTUAL || inst.kind == InstKind.CALL_INTERFACE
+                    || inst.kind == InstKind.AWAIT
+                    || (inst.kind == InstKind.CALL && !quiet(inst.func, depth - 1)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether a function only creates an object, runs its constructor, and returns it. One
+     * that can throw does not count: its frame would be missing from the stack trace.
+     */
+    private boolean isMaker(integer func)
+    {
+        IrFunction function = program.functions.get(func);
+        if (function.blocks.isEmpty())
+        {
+            return false;
+        }
+        IrBlock entry = function.blocks.get(0);
+        integer value = entry.terminator.value;
+        if (entry.terminator.kind != TermKind.RETURN || value < 0)
+        {
+            return false;
+        }
+        boolean creates = false;
+        for (Inst inst : entry.insts)
+        {
+            if (inst.kind != InstKind.NEW && inst.kind != InstKind.COPY
+                && inst.kind != InstKind.CALL && inst.kind != InstKind.CONST
+                && inst.kind != InstKind.GET_FIELD)
+            {
+                return false;
+            }
+            creates = creates || (inst.kind == InstKind.NEW && inst.dst == value);
+        }
+        return creates && quiet(func, 5);
+    }
+
+    public void inlineMakers()
+    {
+        List<Maker?> makers = new List<Maker?>();
+        for (integer f = 0; f < program.functions.size(); f++)
+        {
+            Maker? maker = null;
+            if (isMaker(f))
+            {
+                maker = new Maker(program.functions.get(f));
+            }
+            makers.add(maker);
+        }
+        for (IrFunction function : program.functions)
+        {
+            for (IrBlock block : function.blocks)
+            {
+                List<Inst> insts = new List<Inst>();
+                for (Inst inst : block.insts)
+                {
+                    Maker? maker = inst.kind == InstKind.CALL ? makers.get(inst.func) : null;
+                    if (maker == null)
+                    {
+                        insts.add(inst);
+                    }
+                    else
+                    {
+                        inlineMaker(function, inst, maker, insts);
+                    }
+                }
+                block.insts = insts;
+            }
+        }
+    }
+
+    /** Adds a maker's body in place of a call; its locals become new ones of the caller. */
+    private void inlineMaker(IrFunction caller, Inst call, Maker maker, List<Inst> insts)
+    {
+        integer first = caller.locals.size();
+        for (integer ty : maker.locals)
+        {
+            caller.locals.add(new LocalDecl(ty, null));
+        }
+        for (integer i = 0; i < maker.params.size(); i++)
+        {
+            insts.add(copyInst(first + maker.params.get(i), call.args.get(i)));
+        }
+        for (Inst inst : maker.body.insts)
+        {
+            Inst made = inst.copy();
+            if (made.dst >= 0)
+            {
+                made.dst = first + made.dst;
+            }
+            if (made.kind == InstKind.COPY)
+            {
+                made.src = first + made.src;
+            }
+            if (made.kind == InstKind.GET_FIELD)
+            {
+                made.object = first + made.object;
+            }
+            for (integer i = 0; i < made.args.size(); i++)
+            {
+                made.args.set(i, first + made.args.get(i));
+            }
+            insts.add(made);
+        }
+        if (call.dst >= 0)
+        {
+            insts.add(copyInst(call.dst, first + maker.body.terminator.value));
+        }
+    }
+
+    private Inst copyInst(integer dst, integer src)
+    {
+        Inst inst = new Inst(InstKind.COPY);
+        inst.dst = dst;
+        inst.src = src;
+        return inst;
+    }
+
+    /** Locals that only ever hold new objects of one class, with that class. */
+    private Map<integer, integer> exactClasses(IrFunction function)
+    {
+        // Every instruction that sets a local; null for a parameter's own value.
+        Map<integer, List<Inst?>> sources = new Map<integer, List<Inst?>>();
+        for (integer param : function.params)
+        {
+            addSetter(sources, param, null);
+        }
+        for (IrBlock block : function.blocks)
+        {
+            for (Inst inst : block.insts)
+            {
+                for (integer def : defsOf(inst))
+                {
+                    addSetter(sources, def, inst);
+                }
+            }
+        }
+        Map<integer, integer> known = new Map<integer, integer>();
+        while (true)
+        {
+            integer before = known.size();
+            for (integer local : sources.keys())
+            {
+                List<Inst?> from = sources.get(local)!!;
+                integer first = classFrom(from.get(0), known);
+                boolean same = first >= 0;
+                for (Inst? inst : from)
+                {
+                    same = same && classFrom(inst, known) == first;
+                }
+                if (same)
+                {
+                    known.put(local, first);
+                }
+            }
+            if (known.size() == before)
+            {
+                return known;
+            }
+        }
+    }
+
+    private void addSetter(Map<integer, List<Inst?>> sources, integer local, Inst? inst)
+    {
+        List<Inst?>? list = sources.get(local);
+        if (list == null)
+        {
+            List<Inst?> made = new List<Inst?>();
+            made.add(inst);
+            sources.put(local, made);
+        }
+        else
+        {
+            list.add(inst);
+        }
+    }
+
+    /** The class of the new object an instruction gives, or -1. */
+    private integer classFrom(Inst? inst, Map<integer, integer> known)
+    {
+        if (inst == null)
+        {
+            return -1;
+        }
+        if (inst.kind == InstKind.NEW)
+        {
+            return inst.cls;
+        }
+        if (inst.kind == InstKind.COPY)
+        {
+            return known.get(inst.src) ?? -1;
+        }
+        return -1;
+    }
+
+    public void callExact()
+    {
+        for (IrFunction function : program.functions)
+        {
+            Map<integer, integer> known = exactClasses(function);
+            if (known.isEmpty())
+            {
+                continue;
+            }
+            for (IrBlock block : function.blocks)
+            {
+                for (integer i = 0; i < block.insts.size(); i++)
+                {
+                    Inst inst = block.insts.get(i);
+                    if ((inst.kind != InstKind.CALL_VIRTUAL && inst.kind != InstKind.CALL_INTERFACE)
+                        || inst.args.isEmpty())
+                    {
+                        continue;
+                    }
+                    integer c = known.get(inst.args.get(0)) ?? -1;
+                    if (c < 0)
+                    {
+                        continue;
+                    }
+                    integer target = targetIn(c, inst);
+                    if (target >= 0 && fits(function, inst, target))
+                    {
+                        block.insts.set(i, directCall(inst, target));
+                    }
+                }
+            }
+        }
+    }
+
+    /** The method a virtual or interface call runs on an object of a class, or -1. */
+    private integer targetIn(integer index, Inst inst)
+    {
+        var c = program.classes.get(index);
+        if (inst.kind == InstKind.CALL_VIRTUAL)
+        {
+            return inst.slot < c.vtable.size() ? c.vtable.get(inst.slot) : -1;
+        }
+        integer row = c.itableInterfaces.indexOf(inst.iface);
+        if (row < 0 || inst.slot >= c.itableSlots.get(row).size())
+        {
+            return -1;
+        }
+        return c.itableSlots.get(row).get(inst.slot);
     }
 
     /**
@@ -889,13 +1196,15 @@ class Optimizer
                 continue;
             }
             List<Inst> news = new List<Inst>();
-            for (IrBlock block : function.blocks)
+            List<integer> newBlocks = new List<integer>();
+            for (integer b = 0; b < function.blocks.size(); b++)
             {
-                for (Inst inst : block.insts)
+                for (Inst inst : function.blocks.get(b).insts)
                 {
                     if (inst.kind == InstKind.NEW)
                     {
                         news.add(inst);
+                        newBlocks.add(b);
                     }
                 }
             }
@@ -905,9 +1214,10 @@ class Optimizer
             }
             integer[] group = groupsOf.get(f);
             Set<integer> escaped = escaping(function, group, escapes);
-            Set<integer> around = liveAroundLoops(function);
-            for (Inst inst : news)
+            List<Loop> loops = liveAroundLoops(function);
+            for (integer n = 0; n < news.size(); n++)
             {
+                Inst inst = news.get(n);
                 integer g = group[inst.dst];
                 boolean small = program.classes.get(inst.cls).fields.size() <= MAX_STACK_FIELDS;
                 // A parameter in the group: the object may be the caller's.
@@ -916,11 +1226,18 @@ class Optimizer
                 {
                     hasParam = hasParam || group[p] == g;
                 }
-                // A variable of the group still holding last iteration's object.
+                // A variable of the group still holding last iteration's object, in a loop
+                // that creates another one.
                 boolean carried = false;
-                for (integer l = 0; l < function.locals.size(); l++)
+                for (Loop loop : loops)
                 {
-                    carried = carried || (group[l] == g && around.contains(l));
+                    if (loop.blocks.contains(newBlocks.get(n)))
+                    {
+                        for (integer l : loop.live)
+                        {
+                            carried = carried || group[l] == g;
+                        }
+                    }
                 }
                 if (small && !escaped.contains(g) && !hasParam && !carried)
                 {
@@ -931,10 +1248,10 @@ class Optimizer
     }
 
     /**
-     * Locals live on entry to a loop header: they may hold a value from the last time
-     * around. Exception handlers count as successors of every block.
+     * Each loop's blocks, and the locals live on entry to its header: they may hold a value
+     * from the last time around. Exception handlers count as successors of every block.
      */
-    private Set<integer> liveAroundLoops(IrFunction function)
+    private List<Loop> liveAroundLoops(IrFunction function)
     {
         integer blocks = function.blocks.size();
         List<integer> handlers = new List<integer>();
@@ -1003,8 +1320,9 @@ class Optimizer
                 break;
             }
         }
-        // Loop headers: targets of edges back to a block on the depth-first path.
-        Set<integer> headers = new Set<integer>();
+        // Loops: edges back to a block on the depth-first path, the header.
+        List<integer> edgesFrom = new List<integer>();
+        List<integer> headers = new List<integer>();
         integer[] state = new integer[blocks];
         List<integer> stackBlocks = new List<integer>();
         List<integer> stackNext = new List<integer>();
@@ -1031,6 +1349,7 @@ class Optimizer
                 }
                 else if (state[s] == 1)
                 {
+                    edgesFrom.add(b);
                     headers.add(s);
                 }
             }
@@ -1041,13 +1360,36 @@ class Optimizer
                 stackNext.removeAt(top);
             }
         }
-        Set<integer> out = new Set<integer>();
-        for (integer h : headers)
+        // A loop's blocks: those that reach the edge without passing the header.
+        List<List<integer>> pred = new List<List<integer>>();
+        for (integer b = 0; b < blocks; b++)
         {
-            for (integer l : liveIn.get(h))
+            pred.add(new List<integer>());
+        }
+        for (integer b = 0; b < blocks; b++)
+        {
+            for (integer s : succ.get(b))
             {
-                out.add(l);
+                pred.get(s).add(b);
             }
+        }
+        List<Loop> out = new List<Loop>();
+        for (integer e = 0; e < headers.size(); e++)
+        {
+            Loop loop = new Loop(liveIn.get(headers.get(e)));
+            loop.blocks.add(headers.get(e));
+            List<integer> work = new List<integer>();
+            work.add(edgesFrom.get(e));
+            while (!work.isEmpty())
+            {
+                integer b = work.removeAt(work.size() - 1);
+                if (!loop.blocks.contains(b))
+                {
+                    loop.blocks.add(b);
+                    work.addAll(pred.get(b));
+                }
+            }
+            out.add(loop);
         }
         return out;
     }

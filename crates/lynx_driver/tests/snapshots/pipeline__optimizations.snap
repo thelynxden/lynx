@@ -478,7 +478,7 @@ bb0:
   %24 = %23->value
   call println<integer>(%24)
   %26 = const 0
-  %27 = new Box
+  %27 = new stack Box
   call Box.new(%27, %26)
   %25 = %27
   %29 = const 0

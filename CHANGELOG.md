@@ -5,6 +5,7 @@ What changed for people who use Lynx. The [release pages](https://github.com/the
 ## Not released yet
 
 - Programs that allocate are faster, above all with several threads, and `List` and `Map` take less memory.
+- `for` loops over a `List` are up to 2.5 times as fast: they no longer allocate an iterator. The same goes for many iterators you write yourself.
 - `hashCode()` and `toString()` of plain objects number them in the order they are first asked for, not the order they were created.
 - Fixed: typing a closing quote or a `/` in the editor opened a list of suggestions.
 

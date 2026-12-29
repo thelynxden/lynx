@@ -486,14 +486,14 @@ bb0:
   %4 = %0
   %5 = const 2
   %6 = const 3
-  %7 = call IntegerOperation#0(%4, %5, %6)
+  %7 = call lambda#2.apply(%4, %5, %6)
   %8 = const " "
   %9 = to_string %7
   %10 = concat %9, %8
   %11 = %2
   %12 = const 2
   %13 = const 3
-  %14 = call IntegerOperation#0(%11, %12, %13)
+  %14 = call lambda#3.apply(%11, %12, %13)
   %15 = to_string %14
   %16 = concat %10, %15
   call println<string>(%16)
@@ -534,15 +534,15 @@ bb0:
   %49->calls = %44
   %48 = %49
   %50 = %48
-  call Runner#0(%50)
+  call lambda#4.run(%50)
   %51 = %48
-  call Runner#0(%51)
+  call lambda#4.run(%51)
   %52 = %44->value
   %53 = const 10
   %54 = mul.trap %52, %53
   %44->value = %54
   %55 = %48
-  call Runner#0(%55)
+  call lambda#4.run(%55)
   %56 = const "calls "
   %57 = %44->value
   %58 = to_string %57
@@ -641,7 +641,7 @@ bb12:
   %109->total = %106
   %108 = %109
   %110 = %108
-  call Runner#0(%110)
+  call lambda#10.run(%110)
   %111 = const "total "
   %112 = %106->value
   %113 = to_string %112
@@ -678,11 +678,11 @@ bb12:
   %135->uses = %136
   %134 = %135
   %137 = %134
-  %138 = call Named#0(%137)
+  %138 = call Named#12.name(%137)
   %139 = const ", "
   %140 = concat %138, %139
   %141 = %134
-  %142 = call Named#0(%141)
+  %142 = call Named#12.name(%141)
   %143 = concat %140, %142
   %144 = const ", created "
   %145 = concat %143, %144
@@ -737,7 +737,7 @@ bb18:
 bb19:
   call println<string>(%166)
   %170 = %163
-  call Runner#0(%170)
+  call lambda#14.run(%170)
   %171 = %161->value
   %173 = is_null %171
   branch %173, bb23, bb24
@@ -1121,9 +1121,9 @@ bb0:
   %3->total = %1
   %2 = %3
   %4 = %2
-  call Runner#0(%4)
+  call lambda#9.run(%4)
   %5 = %2
-  call Runner#0(%5)
+  call lambda#9.run(%5)
   return
 
 fn lambda#11.name(%0: object) -> str [lxc_11_name__]

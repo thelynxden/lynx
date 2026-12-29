@@ -201,7 +201,7 @@ pub fn prune(mut program: Program) -> Program {
 }
 
 /// Whether running `f` can throw an exception, including the runtime's own errors.
-fn can_throw(f: &Function) -> bool {
+pub(crate) fn can_throw(f: &Function) -> bool {
     f.blocks.iter().any(|block| {
         matches!(block.terminator, Terminator::Throw(_))
             || block.insts.iter().any(|inst| match inst {

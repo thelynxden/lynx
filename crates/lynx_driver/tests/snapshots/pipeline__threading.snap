@@ -383,6 +383,9 @@ fn main() -> void [lx_main__]
   %119: i32
   %120: str
   %121: str
+  %122: object
+  %123: object
+  %124: object
 bb0:
   %1 = const 0
   %2 = new AtomicLong
@@ -414,7 +417,11 @@ bb3:
   goto bb1
 bb4:
   %16 = %3
-  %18 = call List.iterator<Thread>(%16)
+  %122 = %16
+  %123 = %122
+  %124 = new stack ListIterator<Thread>
+  call ListIterator.new<Thread>(%124, %123)
+  %18 = %124
   goto bb9
 bb5:
   unreachable
@@ -449,7 +456,7 @@ bb15:
   %24 = %26
   goto bb17
 bb16:
-  %27 = call virtual #0(%23)
+  %27 = call AtomicLong.toString(%23)
   %24 = %27
   goto bb17
 bb17:
@@ -3632,12 +3639,19 @@ fn List.filter<Thread>(%0: object, %1: object) -> object [lxm2_4List_filter__C9P
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Thread>
   call List.new<Thread>(%3)
   %2 = %3
   %4 = %0
-  %6 = call List.iterator<Thread>(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Thread>
+  call ListIterator.new<Thread>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
   %7 = call ListIterator.hasNext<Thread>(%6)

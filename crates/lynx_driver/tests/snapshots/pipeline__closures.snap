@@ -284,7 +284,7 @@ bb0:
   %7.x = %6
   %0->value = %7
   %8 = %4
-  call Runner#0(%8)
+  call lambda#3.run(%8)
   %9 = %0->value
   %10 = call Point.printer(%9)
   call Runner#0(%10)
@@ -302,7 +302,7 @@ bb0:
   %18 = %19
   try bb2
   %20 = %18
-  call Runner#0(%20)
+  call lambda#4.run(%20)
   end_try
   goto bb1
 bb1:
@@ -403,7 +403,7 @@ bb20:
   %67->v = %58
   %66 = %67
   %68 = %66
-  call Runner#0(%68)
+  call lambda#7.run(%68)
   %69 = %52
   %70 = %55
   %71 = new lambda#8

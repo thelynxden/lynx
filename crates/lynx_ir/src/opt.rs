@@ -3,24 +3,32 @@
 //! - **Devirtualization:** a virtual or interface call that only one method can answer,
 //!   given every class in the program, becomes a direct call. `final` methods and classes
 //!   without overriding subclasses are the common case.
+//! - **Makers:** a call of a function that only creates an object and returns it, such as
+//!   `iterator()`, is replaced by its body, so that escape analysis sees the object. Calls
+//!   on a local that only ever holds new objects of one class then become direct too.
 //! - **Null checks:** `!!` (`CheckNull`) and `== null` (`IsNull`) on a local that is never
 //!   null (a new object, `this`, a copy of one) are removed.
 //! - **Bounds checks:** an array access whose index counts up from 0 and was just checked
 //!   against the array's length by the loop condition needs no check (`Facts::in_bounds`).
 //! - **Escape analysis:** a new object that is never stored anywhere, returned, thrown,
-//!   or passed where it could be kept, and that no variable still holds when a loop goes
-//!   around, can live on the stack (`Facts::stack`).
+//!   or passed where it could be kept, and that no variable still holds when the loop
+//!   that creates it goes around, can live on the stack (`Facts::stack`).
 
 use std::collections::{HashMap, HashSet};
 
 use crate::asyncs::{operands, terminator_uses};
 use crate::ir::*;
+use crate::prune::{can_throw, prune};
 
 /// Objects of classes with more fields than this stay on the heap: stack frames stay small.
 const MAX_STACK_FIELDS: usize = 16;
 
 pub fn optimize(mut program: Program) -> Program {
     devirtualize(&mut program);
+    inline_makers(&mut program);
+    call_exact(&mut program);
+    // Functions whose every call was inlined.
+    let mut program = prune(program);
     let non_null = non_null(&program);
     remove_null_checks(&mut program, &non_null);
     program.facts.in_bounds = in_bounds(&program);
@@ -106,6 +114,11 @@ fn devirtualize(program: &mut Program) {
             }
         }
     }
+    make_direct(program, changes);
+}
+
+/// Replaces calls, by function, block, and index, with direct ones.
+fn make_direct(program: &mut Program, changes: Vec<(usize, usize, usize, FuncId)>) {
     for (f, b, i, target) in changes {
         let inst = &mut program.functions[f].blocks[b].insts[i];
         let (Inst::CallVirtual { dst, args, .. } | Inst::CallInterface { dst, args, .. }) = inst
@@ -135,6 +148,218 @@ fn fits(program: &Program, caller: &Function, call: &Inst, target: FuncId) -> bo
             .zip(args)
             .skip(1)
             .all(|(p, a)| callee.local_type(*p) == caller.local_type(*a))
+}
+
+// Makers.
+
+/// Whether nothing `func` runs can throw, as far as direct calls show.
+fn quiet(program: &Program, func: FuncId, depth: usize) -> bool {
+    let function = &program.functions[func.0 as usize];
+    depth > 0
+        && !function.blocks.is_empty()
+        && !can_throw(function)
+        && function
+            .blocks
+            .iter()
+            .flat_map(|b| &b.insts)
+            .all(|inst| match inst {
+                Inst::Call { func, .. } => quiet(program, *func, depth - 1),
+                Inst::CallVirtual { .. } | Inst::CallInterface { .. } | Inst::Await { .. } => false,
+                _ => true,
+            })
+}
+
+/// Whether a function only creates an object, runs its constructor, and returns it. One
+/// that can throw does not count: its frame would be missing from the stack trace.
+fn is_maker(program: &Program, func: FuncId) -> bool {
+    let function = &program.functions[func.0 as usize];
+    let Some(entry) = function.blocks.first() else {
+        return false;
+    };
+    let Terminator::Return(Some(value)) = &entry.terminator else {
+        return false;
+    };
+    let creates = |inst: &Inst| matches!(inst, Inst::New { dst, .. } if dst == value);
+    entry.insts.iter().any(creates)
+        && entry.insts.iter().all(|inst| {
+            matches!(
+                inst,
+                Inst::New { .. }
+                    | Inst::Copy { .. }
+                    | Inst::Call { .. }
+                    | Inst::Const { .. }
+                    | Inst::GetField { .. }
+            )
+        })
+        && quiet(program, func, 5)
+}
+
+fn inline_makers(program: &mut Program) {
+    let makers: Vec<Option<Function>> = (0..program.functions.len())
+        .map(|f| is_maker(program, FuncId(f as u32)).then(|| program.functions[f].clone()))
+        .collect();
+    for function in &mut program.functions {
+        let locals = &mut function.locals;
+        for block in &mut function.blocks {
+            let mut index = 0;
+            while index < block.insts.len() {
+                let Inst::Call { dst, func, args } = &block.insts[index] else {
+                    index += 1;
+                    continue;
+                };
+                let Some(maker) = &makers[func.0 as usize] else {
+                    index += 1;
+                    continue;
+                };
+                // The maker's locals become new ones of the caller.
+                let first = locals.len() as u32;
+                let map = |l: &LocalId| LocalId(first + l.0);
+                locals.extend(maker.locals.iter().map(|l| LocalDecl {
+                    ty: l.ty,
+                    name: None,
+                }));
+                let mut body: Vec<Inst> = maker
+                    .params
+                    .iter()
+                    .zip(args)
+                    .map(|(param, arg)| Inst::Copy {
+                        dst: map(param),
+                        src: *arg,
+                    })
+                    .collect();
+                body.extend(maker.blocks[0].insts.iter().map(|inst| match inst {
+                    Inst::New { dst, class } => Inst::New {
+                        dst: map(dst),
+                        class: *class,
+                    },
+                    Inst::Copy { dst, src } => Inst::Copy {
+                        dst: map(dst),
+                        src: map(src),
+                    },
+                    Inst::Call { dst, func, args } => Inst::Call {
+                        dst: dst.as_ref().map(map),
+                        func: *func,
+                        args: args.iter().map(map).collect(),
+                    },
+                    Inst::Const { dst, value } => Inst::Const {
+                        dst: map(dst),
+                        value: value.clone(),
+                    },
+                    Inst::GetField {
+                        dst,
+                        object,
+                        class,
+                        field,
+                    } => Inst::GetField {
+                        dst: map(dst),
+                        object: map(object),
+                        class: *class,
+                        field: *field,
+                    },
+                    _ => unreachable!("checked by is_maker"),
+                }));
+                if let (Some(dst), Terminator::Return(Some(value))) =
+                    (dst, &maker.blocks[0].terminator)
+                {
+                    body.push(Inst::Copy {
+                        dst: *dst,
+                        src: map(value),
+                    });
+                }
+                let count = body.len();
+                block.insts.splice(index..=index, body);
+                if let Some(span) = block.spans.get(index).copied() {
+                    block
+                        .spans
+                        .splice(index..=index, std::iter::repeat_n(span, count));
+                }
+                index += count;
+            }
+        }
+    }
+}
+
+/// Locals that only ever hold new objects of one class, with that class.
+fn exact_classes(function: &Function) -> HashMap<LocalId, ClassId> {
+    enum Source {
+        New(ClassId),
+        Copy(LocalId),
+        Other,
+    }
+    let mut sources: HashMap<LocalId, Vec<Source>> = HashMap::new();
+    for param in &function.params {
+        sources.entry(*param).or_default().push(Source::Other);
+    }
+    for inst in function.blocks.iter().flat_map(|b| &b.insts) {
+        match inst {
+            Inst::New { dst, class } => sources.entry(*dst).or_default().push(Source::New(*class)),
+            Inst::Copy { dst, src } => sources.entry(*dst).or_default().push(Source::Copy(*src)),
+            _ => {
+                for def in operands(inst).1 {
+                    sources.entry(def).or_default().push(Source::Other);
+                }
+            }
+        }
+    }
+    let mut known: HashMap<LocalId, ClassId> = HashMap::new();
+    loop {
+        let before = known.len();
+        for (local, from) in &sources {
+            let class = |s: &Source| match s {
+                Source::New(class) => Some(*class),
+                Source::Copy(from) => known.get(from).copied(),
+                Source::Other => None,
+            };
+            let Some(first) = class(&from[0]) else {
+                continue;
+            };
+            if from.iter().all(|s| class(s) == Some(first)) {
+                known.insert(*local, first);
+            }
+        }
+        if known.len() == before {
+            return known;
+        }
+    }
+}
+
+fn call_exact(program: &mut Program) {
+    let mut changes = Vec::new();
+    for (f, function) in program.functions.iter().enumerate() {
+        let known = exact_classes(function);
+        if known.is_empty() {
+            continue;
+        }
+        for (b, block) in function.blocks.iter().enumerate() {
+            for (i, inst) in block.insts.iter().enumerate() {
+                let (Inst::CallVirtual { args, .. } | Inst::CallInterface { args, .. }) = inst
+                else {
+                    continue;
+                };
+                let Some(class) = args.first().and_then(|a| known.get(a)) else {
+                    continue;
+                };
+                let class = &program.classes[class.0 as usize];
+                let target = match inst {
+                    Inst::CallVirtual { slot, .. } => class.vtable.get(*slot as usize),
+                    Inst::CallInterface {
+                        interface, slot, ..
+                    } => class
+                        .itables
+                        .iter()
+                        .find(|(i, _)| i == interface)
+                        .and_then(|(_, methods)| methods.get(*slot as usize)),
+                    _ => None,
+                };
+                if let Some(target) = target.copied().flatten()
+                    && fits(program, function, inst, target)
+                {
+                    changes.push((f, b, i, target));
+                }
+            }
+        }
+    }
+    make_direct(program, changes);
 }
 
 // Null checks.
@@ -568,26 +793,28 @@ fn stack_objects(program: &Program) -> HashSet<(FuncId, LocalId)> {
         }
         let group = &groups[f];
         let escaped = escaping(program, &ancestors, function, group, &escapes);
-        let news: Vec<(LocalId, ClassId)> = function
-            .blocks
-            .iter()
-            .flat_map(|b| &b.insts)
-            .filter_map(|inst| match inst {
-                Inst::New { dst, class } => Some((*dst, *class)),
-                _ => None,
-            })
-            .collect();
+        let mut news: Vec<(usize, LocalId, ClassId)> = Vec::new();
+        for (b, block) in function.blocks.iter().enumerate() {
+            for inst in &block.insts {
+                if let Inst::New { dst, class } = inst {
+                    news.push((b, *dst, *class));
+                }
+            }
+        }
         if news.is_empty() {
             continue;
         }
-        let around = live_around_loops(function);
-        for (dst, class) in news {
+        let loops = live_around_loops(function);
+        for (b, dst, class) in news {
             let g = group[dst.0 as usize];
             let small = program.classes[class.0 as usize].fields.len() <= MAX_STACK_FIELDS;
             // A parameter in the group: the object may be the caller's.
             let has_param = function.params.iter().any(|p| group[p.0 as usize] == g);
-            // A variable of the group still holding last iteration's object.
-            let carried = (0..function.locals.len()).any(|l| group[l] == g && around.contains(&l));
+            // A variable of the group still holding last iteration's object, in a loop that
+            // creates another one.
+            let carried = loops
+                .iter()
+                .any(|(blocks, live)| blocks.contains(&b) && live.iter().any(|&l| group[l] == g));
             if small && !escaped.contains(&g) && !has_param && !carried {
                 out.insert((FuncId(f as u32), dst));
             }
@@ -596,9 +823,9 @@ fn stack_objects(program: &Program) -> HashSet<(FuncId, LocalId)> {
     out
 }
 
-/// Locals live on entry to a loop header: they may hold a value from the last time around.
-/// Exception handlers count as successors of every block.
-fn live_around_loops(function: &Function) -> HashSet<usize> {
+/// Each loop's blocks, and the locals live on entry to its header: they may hold a value
+/// from the last time around. Exception handlers count as successors of every block.
+fn live_around_loops(function: &Function) -> Vec<(HashSet<usize>, HashSet<usize>)> {
     let blocks = function.blocks.len();
     let handlers: Vec<usize> = function
         .blocks
@@ -645,8 +872,8 @@ fn live_around_loops(function: &Function) -> HashSet<usize> {
             break;
         }
     }
-    // Loop headers: targets of edges back to a block on the depth-first path.
-    let mut headers = HashSet::new();
+    // Loops: edges back to a block on the depth-first path, the header.
+    let mut edges = Vec::new();
     let mut state = vec![0u8; blocks]; // 0 new, 1 on the path, 2 done
     let mut stack = vec![(0usize, 0usize)];
     if blocks > 0 {
@@ -662,7 +889,7 @@ fn live_around_loops(function: &Function) -> HashSet<usize> {
                     stack.push((s, 0));
                 }
                 1 => {
-                    headers.insert(s);
+                    edges.push((b, s));
                 }
                 _ => {}
             }
@@ -671,8 +898,24 @@ fn live_around_loops(function: &Function) -> HashSet<usize> {
             stack.pop();
         }
     }
-    headers
-        .iter()
-        .flat_map(|&h| live_in[h].iter().copied())
+    // A loop's blocks: those that reach the edge without passing the header.
+    let mut pred: Vec<Vec<usize>> = vec![Vec::new(); blocks];
+    for (b, next) in succ.iter().enumerate() {
+        for &s in next {
+            pred[s].push(b);
+        }
+    }
+    edges
+        .into_iter()
+        .map(|(from, header)| {
+            let mut inside = HashSet::from([header]);
+            let mut work = vec![from];
+            while let Some(b) = work.pop() {
+                if inside.insert(b) {
+                    work.extend(&pred[b]);
+                }
+            }
+            (inside, live_in[header].clone())
+        })
         .collect()
 }
