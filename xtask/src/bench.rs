@@ -7,13 +7,16 @@
 //! also builds and runs the other languages whose toolchains are installed, `--json PATH`
 //! writes the timings, and `--runs N` changes how many runs each program gets. `--profile`
 //! (T26.1) splits each Lynx run into the collector's parts and reports every program's peak
-//! memory. Other arguments name the benchmarks to run, instead of all of them.
+//! memory. `--base REV` and `--history DIR` check that nothing got slower (T26.11,
+//! `bench_check`). Other arguments name the benchmarks to run, instead of all of them.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
+use crate::bench_check::{self, Baseline, Ratios};
 use crate::{has_command, repo_root, run};
 
 /// How much slower than the C backend the LLVM backend may be on any benchmark.
@@ -54,6 +57,8 @@ pub fn bench(args: &[String]) -> Result<(), String> {
     let mut only: Vec<String> = Vec::new();
     let mut json: Option<PathBuf> = None;
     let mut runs = 7usize;
+    let mut base: Option<String> = None;
+    let mut history: Option<PathBuf> = None;
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -66,6 +71,10 @@ pub fn bench(args: &[String]) -> Result<(), String> {
                     .ok_or("--runs needs a number")?
             }
             "--profile" => profile = true,
+            "--base" => base = Some(args.next().ok_or("--base needs a commit")?.clone()),
+            "--history" => {
+                history = Some(PathBuf::from(args.next().ok_or("--history needs a path")?))
+            }
             name if !name.starts_with('-') => only.push(name.to_string()),
             other => return Err(format!("unknown option `{other}`")),
         }
@@ -196,7 +205,6 @@ pub fn bench(args: &[String]) -> Result<(), String> {
         report.push((name.clone(), times, profile));
     }
     let unexplained = print_profiles(&report, &columns);
-    let _ = std::fs::remove_dir_all(&out);
     if let Some(path) = json {
         std::fs::write(&path, to_json(&report)).map_err(|e| format!("{}: {e}", path.display()))?;
         println!("wrote {}", path.display());
@@ -209,6 +217,9 @@ pub fn bench(args: &[String]) -> Result<(), String> {
             unexplained.join(", ")
         );
     }
+    let checked = check_speed(&report, &suite, &out, &lynxc, runs, base, history);
+    let _ = std::fs::remove_dir_all(&out);
+    checked?;
     if slow.is_empty() {
         Ok(())
     } else {
@@ -217,6 +228,92 @@ pub fn bench(args: &[String]) -> Result<(), String> {
             slow.join(", ")
         ))
     }
+}
+
+/// The checks of `bench_check` that were asked for.
+fn check_speed(
+    report: &[Row],
+    suite: &Path,
+    out: &Path,
+    lynxc: &Path,
+    runs: usize,
+    base: Option<String>,
+    history: Option<PathBuf>,
+) -> Result<(), String> {
+    if base.is_none() && history.is_none() {
+        return Ok(());
+    }
+    let baseline = Baseline::read(suite)?;
+    let mut now = Ratios::new();
+    for (name, times, _) in report {
+        if let Some((_, c)) = times.iter().find(|(variant, _)| *variant == "C") {
+            now.insert(name.clone(), times[0].1 / c);
+        }
+    }
+    if let Some(dir) = history {
+        bench_check::check_history(&baseline, &now, &dir)?;
+    }
+    let Some(base) = base else { return Ok(()) };
+    // Without C's times there is no ratio to compare first: every benchmark is timed.
+    let names: Vec<String> = if now.is_empty() {
+        report.iter().map(|(name, ..)| name.clone()).collect()
+    } else {
+        let slower = baseline.slower(&now);
+        slower.into_iter().map(|(name, _)| name).collect()
+    };
+    if names.is_empty() {
+        println!("no benchmark looks slower than tests/bench/baseline.json");
+        return Ok(());
+    }
+    println!(
+        "\ncomparing with the compiler of {base}: {}",
+        names.join(", ")
+    );
+    let old = bench_check::build_base(&repo_root(), &base)?;
+    let mut ratios = BTreeMap::new();
+    println!(
+        "{:<14} {:>12} {:>12} {:>12}",
+        "benchmark", "base", "now", "now / base"
+    );
+    for name in names {
+        let source = suite.join(&name).join("main.lynx");
+        let mut built = Vec::new();
+        for (compiler, which) in [(old.as_path(), "base"), (lynxc, "now")] {
+            let program = out
+                .join(&name)
+                .join(which)
+                .with_extension(std::env::consts::EXE_EXTENSION);
+            run(Command::new(compiler)
+                .args(["build", "--release", "--backend", "llvm", "-o"])
+                .arg(&program)
+                .arg(&source))?;
+            built.push(program);
+        }
+        let mut times = Vec::new();
+        for _ in 0..bench_check::RUNS {
+            let mut best = [f64::MAX; 2];
+            for _ in 0..runs {
+                for (program, best) in built.iter().zip(&mut best) {
+                    let start = std::time::Instant::now();
+                    let result = Command::new(program).output().map_err(|e| e.to_string())?;
+                    *best = best.min(start.elapsed().as_secs_f64() * 1000.0);
+                    if !result.status.success() {
+                        return Err(format!("{name} failed: {result:?}"));
+                    }
+                }
+            }
+            times.push(best);
+        }
+        let middle = |of: fn(&[f64; 2]) -> f64| bench_check::median(times.iter().map(of).collect());
+        println!(
+            "{name:<14} {:>12.1} {:>12.1} {:>12.2}",
+            middle(|t| t[0]),
+            middle(|t| t[1]),
+            middle(|t| t[1] / t[0])
+        );
+        ratios.insert(name, times.iter().map(|t| t[1] / t[0]).collect());
+    }
+    bench_check::check_base(&ratios)
 }
 
 /// Every variant of every benchmark, in the order of `names`. Benchmarks build at the same

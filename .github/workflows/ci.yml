@@ -35,6 +35,9 @@ jobs:
       matrix:
         os: ${{ fromJSON(needs.runners.outputs.os) }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: read # the benchmark results of earlier runs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,19 +151,41 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # T26.11: nothing may get more than 10% slower. A pull request's benchmarks that look
+      # slower than tests/bench/baseline.json are timed against the compiler of the commit
+      # it is based on; on main, the median of the last five runs is compared.
+      - name: Earlier benchmark results
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/bench-history.sh "$RUNNER_TEMP/bench-history"
       - name: Benchmarks
         if: runner.os == 'Linux'
         shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          cargo xtask bench --compare --profile --json bench.json | tee bench.txt
+          if [ -n "$BASE" ]; then
+            git fetch --quiet --depth 1 origin "$BASE"
+            check=(--base "$BASE")
+          else
+            check=(--history "$RUNNER_TEMP/bench-history")
+          fi
+          status=0
+          cargo xtask bench --compare --profile --json bench.json "${check[@]}" 2>&1 \
+            | tee bench.txt || status=$?
           {
             echo "### Benchmarks (ms, fastest of 7 runs)"
             echo '```'
             grep -A100 '^benchmark' bench.txt | grep -v '^wrote'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: runner.os == 'Linux'
+        # Also when a check failed: slow runs count in later medians.
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
         with:
           name: bench-${{ github.sha }}
           path: bench.json
