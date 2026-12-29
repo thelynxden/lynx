@@ -345,11 +345,12 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
         Inst::CheckCast { object, test } => {
             format!("check %{} is {}", object.0, test_name(program, *test))
         }
-        Inst::NewArray { dst, len } => format!(
-            "%{} = new {}[%{}]",
+        Inst::NewArray { dst, len, unset } => format!(
+            "%{} = new {}[%{}]{}",
             dst.0,
             program.type_name(array_element(program, f, *dst)),
-            len.0
+            len.0,
+            if *unset { " unset" } else { "" }
         ),
         Inst::ArrayGet { dst, array, index } => {
             format!("%{} = %{}[%{}]", dst.0, array.0, index.0)

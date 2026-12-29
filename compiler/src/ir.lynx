@@ -371,6 +371,8 @@ export class Inst
     public integer array = -1;
     public integer index = -1;
     public integer len = -1;
+    /** A new array whose elements the library sets before it reads them. */
+    public boolean unset = false;
     public integer task = -1;
     public integer overflowed = -1;
     public integer handler = -1;
@@ -412,6 +414,7 @@ export class Inst
         c.array = array;
         c.index = index;
         c.len = len;
+        c.unset = unset;
         c.task = task;
         c.overflowed = overflowed;
         c.handler = handler;

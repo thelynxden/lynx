@@ -817,14 +817,15 @@ export abstract class LowerExprs extends LowerBase
             Inst made = new Inst(InstKind.NEW_ARRAY);
             made.dst = dst;
             made.len = len;
+            integer element = types.kind(checked.exprTypes.get(id)!!).inner;
+            // Only the library makes arrays of a type parameter, and it sets each element
+            // before it reads it.
+            made.unset = types.kind(element).tag == TyTag.PARAM;
             fb.emit(made);
             // Zero is the default of numbers, booleans, and characters; strings and structs
             // get theirs stored.
-            integer element = types.kind(checked.exprTypes.get(id)!!).inner;
             integer elementIr = program.arrays.get(irId(ty));
-            // A library array of a type parameter stays zeroed (`Intrinsic.CLEAR_ELEMENT`).
-            if (types.kind(element).tag != TyTag.PARAM
-                && (elementIr == T_STR || irTag(elementIr) == IrTag.STRUCT))
+            if (!made.unset && (elementIr == T_STR || irTag(elementIr) == IrTag.STRUCT))
             {
                 integer fill = defaultOf(element);
                 forEachIndex(dst, index -> emitArraySet(dst, index, fill));

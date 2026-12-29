@@ -3136,7 +3136,7 @@ fn List.new<string>(%0: object) -> void [lxm3_4List_new____G_str]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -3638,7 +3638,7 @@ fn List.clear<string>(%0: object) -> void [lxm3_4List_clear____G_str]
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -3748,7 +3748,7 @@ fn List.new<Dependency>(%0: object) -> void [lxm3_4List_new____G_C10Dependency]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -4286,7 +4286,7 @@ fn List.clear<Dependency>(%0: object) -> void [lxm3_4List_clear____G_C10Dependen
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -4396,7 +4396,7 @@ fn List.new<TaskHandle>(%0: object) -> void [lxm3_4List_new____G_C10TaskHandle]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -4934,7 +4934,7 @@ fn List.clear<TaskHandle>(%0: object) -> void [lxm3_4List_clear____G_C10TaskHand
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -5284,7 +5284,7 @@ fn List.new<JsonValue>(%0: object) -> void [lxm3_4List_new____G_C9JsonValue]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -5822,7 +5822,7 @@ fn List.clear<JsonValue>(%0: object) -> void [lxm3_4List_clear____G_C9JsonValue]
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -5941,10 +5941,10 @@ fn Map.new<string, JsonValue>(%0: object) -> void [lxm3_3Map_new____G_str_C9Json
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new object[%3]
+  %4 = new object[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -6446,10 +6446,10 @@ fn Map.clear<string, JsonValue>(%0: object) -> void [lxm3_3Map_clear____G_str_C9
   %12: i32[]
 bb0:
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new object[%3]
+  %4 = new object[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -6842,10 +6842,10 @@ bb0:
   %11 = %0->entries
   %10 = %11
   %12 = %1
-  %13 = new str[%12]
+  %13 = new str[%12] unset
   %0->entryKeys = %13
   %14 = %1
-  %15 = new object[%14]
+  %15 = new object[%14] unset
   %0->entryValues = %15
   %16 = %1
   %17 = new i32[%16]
@@ -7209,7 +7209,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new object[%18]
+  %19 = new object[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0
@@ -7411,7 +7411,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new object[%18]
+  %19 = new object[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0
@@ -7613,7 +7613,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new object[%18]
+  %19 = new object[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0
@@ -7815,7 +7815,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new str[%18]
+  %19 = new str[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0

@@ -2498,21 +2498,21 @@ impl<'a> Lowerer<'a> {
                 let len = self.value(*len);
                 let ty = self.expr_type(id);
                 let dst = self.temp(ty);
-                self.fb.emit(Inst::NewArray { dst, len });
-                // Zero is the default of numbers, booleans, and characters; strings and
-                // structs get theirs stored.
                 let element = self.checked.expr_types[&id];
                 let element = match self.types.kind(element) {
                     TyKind::Array(e) => *e,
                     _ => unreachable!("checked: an array"),
                 };
+                // Only the library makes arrays of a type parameter, and it sets each
+                // element before it reads it.
+                let unset = matches!(self.types.kind(element), TyKind::Param { .. });
+                self.fb.emit(Inst::NewArray { dst, len, unset });
+                // Zero is the default of numbers, booleans, and characters; strings and
+                // structs get theirs stored.
                 let Type::Array(array_id) = ty else {
                     unreachable!("an array type")
                 };
-                // A library array of a type parameter stays zeroed (`Intrinsic::ClearElement`).
-                if !matches!(self.types.kind(element), TyKind::Param { .. })
-                    && matches!(self.program.element(array_id), Type::Str | Type::Struct(_))
-                {
+                if !unset && matches!(self.program.element(array_id), Type::Str | Type::Struct(_)) {
                     let fill = self.default_of(element);
                     self.for_each_index(dst, |lowerer, index| {
                         lowerer.fb.emit(Inst::ArraySet {
@@ -3742,7 +3742,11 @@ impl<'a> Lowerer<'a> {
     fn array_of(&mut self, ty: Type, values: Vec<LocalId>) -> LocalId {
         let len = self.constant(Type::I32, Const::Int(values.len() as i128));
         let dst = self.temp(ty);
-        self.fb.emit(Inst::NewArray { dst, len });
+        self.fb.emit(Inst::NewArray {
+            dst,
+            len,
+            unset: false,
+        });
         for (i, value) in values.into_iter().enumerate() {
             let index = self.constant(Type::I32, Const::Int(i as i128));
             self.fb.emit(Inst::ArraySet {

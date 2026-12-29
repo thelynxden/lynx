@@ -94,6 +94,34 @@ void main()
     println(map);
 
     outOfRange();
+
+    // Large arrays that take the memory of dead ones, which is not zeroed again.
+    long total = 0;
+    for (integer round = 0; round < 6; round++)
+    {
+        List<integer> large = new List<integer>();
+        Map<integer, long> squares = new Map<integer, long>();
+        for (integer i = 0; i < 20000; i++)
+        {
+            large.add(i + round);
+            if (i % 4 == 0)
+            {
+                squares.put(i, (i as long) * i);
+            }
+        }
+        large.insert(0, 7);
+        large.removeAt(large.size() - 1);
+        for (integer n : large)
+        {
+            total += n;
+        }
+        for (integer key : squares.keys())
+        {
+            total += squares.get(key)!! % 10;
+        }
+        println(large.size() + " " + large.first() + " " + large.last() + " " + squares.size());
+    }
+    println(total);
 }
 
 void outOfRange()

@@ -763,7 +763,7 @@ impl Machine<'_> {
                 locals[dst.0 as usize] = Value::Int(value);
                 locals[overflowed.0 as usize] = Value::Bool(!fit);
             }
-            Inst::NewArray { dst, len } => {
+            Inst::NewArray { dst, len, .. } => {
                 let Value::Int(len) = get(locals, *len) else {
                     unreachable!("validated: integer length")
                 };

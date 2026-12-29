@@ -1705,7 +1705,7 @@ fn List.new<integer>(%0: object) -> void [lxm2_4List_new____G_i32]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new i32[%1]
+  %2 = new i32[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -2209,7 +2209,7 @@ fn List.clear<integer>(%0: object) -> void [lxm2_4List_clear____G_i32]
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new i32[%1]
+  %2 = new i32[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -2398,7 +2398,7 @@ fn List.new<string?>(%0: object) -> void [lxm2_4List_new____G_Nstr]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new str?[%1]
+  %2 = new str?[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -2946,7 +2946,7 @@ fn List.clear<string?>(%0: object) -> void [lxm2_4List_clear____G_Nstr]
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new str?[%1]
+  %2 = new str?[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -3056,7 +3056,7 @@ fn List.new<string>(%0: object) -> void [lxm2_4List_new____G_str]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -3558,7 +3558,7 @@ fn List.clear<string>(%0: object) -> void [lxm2_4List_clear____G_str]
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -3748,10 +3748,10 @@ fn Map.new<string, integer>(%0: object) -> void [lxm2_3Map_new____G_str_i32]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new i32[%3]
+  %4 = new i32[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -4236,10 +4236,10 @@ fn Map.clear<string, integer>(%0: object) -> void [lxm2_3Map_clear____G_str_i32]
   %12: i32[]
 bb0:
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new i32[%3]
+  %4 = new i32[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -4446,10 +4446,10 @@ fn Map.new<integer, string>(%0: object) -> void [lxm2_3Map_new____G_i32_str]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new i32[%1]
+  %2 = new i32[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new str[%3]
+  %4 = new str[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -4934,10 +4934,10 @@ fn Map.clear<integer, string>(%0: object) -> void [lxm2_3Map_clear____G_i32_str]
   %12: i32[]
 bb0:
   %1 = const 8
-  %2 = new i32[%1]
+  %2 = new i32[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new str[%3]
+  %4 = new str[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -5116,10 +5116,10 @@ fn Map.new<Point, string>(%0: object) -> void [lxm2_3Map_new____G_S5Point_str]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new Point[%1]
+  %2 = new Point[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new str[%3]
+  %4 = new str[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -5604,10 +5604,10 @@ fn Map.clear<Point, string>(%0: object) -> void [lxm2_3Map_clear____G_S5Point_st
   %12: i32[]
 bb0:
   %1 = const 8
-  %2 = new Point[%1]
+  %2 = new Point[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new str[%3]
+  %4 = new str[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -5786,10 +5786,10 @@ fn Map.new<Key, integer>(%0: object) -> void [lxm2_3Map_new____G_C3Key_i32]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new i32[%3]
+  %4 = new i32[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -6390,10 +6390,10 @@ fn Map.clear<Key, integer>(%0: object) -> void [lxm2_3Map_clear____G_C3Key_i32]
   %12: i32[]
 bb0:
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new i32[%3]
+  %4 = new i32[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -7290,10 +7290,10 @@ fn Map.clear<string, boolean>(%0: object) -> void [lxm2_3Map_clear____G_str_bool
   %12: i32[]
 bb0:
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new bool[%3]
+  %4 = new bool[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -7390,7 +7390,7 @@ fn List.new<boolean>(%0: object) -> void [lxm2_4List_new____G_bool]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new bool[%1]
+  %2 = new bool[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -7894,7 +7894,7 @@ fn List.clear<boolean>(%0: object) -> void [lxm2_4List_clear____G_bool]
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new bool[%1]
+  %2 = new bool[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -8181,7 +8181,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new bool[%18]
+  %19 = new bool[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0
@@ -8429,10 +8429,10 @@ bb0:
   %11 = %0->entries
   %10 = %11
   %12 = %1
-  %13 = new str[%12]
+  %13 = new str[%12] unset
   %0->entryKeys = %13
   %14 = %1
-  %15 = new bool[%14]
+  %15 = new bool[%14] unset
   %0->entryValues = %15
   %16 = %1
   %17 = new i32[%16]
@@ -8628,10 +8628,10 @@ fn Map.new<string, boolean>(%0: object) -> void [lxm2_3Map_new____G_str_bool]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new str[%1]
+  %2 = new str[%1] unset
   %0->entryKeys = %2
   %3 = const 8
-  %4 = new bool[%3]
+  %4 = new bool[%3] unset
   %0->entryValues = %4
   %5 = const 8
   %6 = new i32[%5]
@@ -8655,7 +8655,7 @@ fn List.new<Key>(%0: object) -> void [lxm2_4List_new____G_C3Key]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -9193,7 +9193,7 @@ fn List.clear<Key>(%0: object) -> void [lxm2_4List_clear____G_C3Key]
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new object[%1]
+  %2 = new object[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -9480,7 +9480,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new object[%18]
+  %19 = new object[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0
@@ -9743,10 +9743,10 @@ bb0:
   %11 = %0->entries
   %10 = %11
   %12 = %1
-  %13 = new object[%12]
+  %13 = new object[%12] unset
   %0->entryKeys = %13
   %14 = %1
-  %15 = new i32[%14]
+  %15 = new i32[%14] unset
   %0->entryValues = %15
   %16 = %1
   %17 = new i32[%16]
@@ -9933,7 +9933,7 @@ fn List.new<Point>(%0: object) -> void [lxm2_4List_new____G_S5Point]
 bb0:
   call Object.new(%0)
   %1 = const 8
-  %2 = new Point[%1]
+  %2 = new Point[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -10437,7 +10437,7 @@ fn List.clear<Point>(%0: object) -> void [lxm2_4List_clear____G_S5Point]
   %3: i32
 bb0:
   %1 = const 8
-  %2 = new Point[%1]
+  %2 = new Point[%1] unset
   %0->items = %2
   %3 = const 0
   %0->count = %3
@@ -10758,7 +10758,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new Point[%18]
+  %19 = new Point[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0
@@ -11066,10 +11066,10 @@ bb0:
   %11 = %0->entries
   %10 = %11
   %12 = %1
-  %13 = new Point[%12]
+  %13 = new Point[%12] unset
   %0->entryKeys = %13
   %14 = %1
-  %15 = new str[%14]
+  %15 = new str[%14] unset
   %0->entryValues = %15
   %16 = %1
   %17 = new i32[%16]
@@ -11479,10 +11479,10 @@ bb0:
   %11 = %0->entries
   %10 = %11
   %12 = %1
-  %13 = new i32[%12]
+  %13 = new i32[%12] unset
   %0->entryKeys = %13
   %14 = %1
-  %15 = new str[%14]
+  %15 = new str[%14] unset
   %0->entryValues = %15
   %16 = %1
   %17 = new i32[%16]
@@ -11892,10 +11892,10 @@ bb0:
   %11 = %0->entries
   %10 = %11
   %12 = %1
-  %13 = new str[%12]
+  %13 = new str[%12] unset
   %0->entryKeys = %13
   %14 = %1
-  %15 = new i32[%14]
+  %15 = new i32[%14] unset
   %0->entryValues = %15
   %16 = %1
   %17 = new i32[%16]
@@ -12506,7 +12506,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new str[%18]
+  %19 = new str[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0
@@ -12708,7 +12708,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new str?[%18]
+  %19 = new str?[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0
@@ -12910,7 +12910,7 @@ bb9:
   goto bb8
 bb10:
   %18 = %6
-  %19 = new i32[%18]
+  %19 = new i32[%18] unset
   %17 = %19
   %20 = %0->items
   %21 = const 0

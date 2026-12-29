@@ -566,7 +566,7 @@ impl<'a> FnValidator<'a> {
                 self.expect(*object, Type::Object, "cast");
                 self.type_test(*test, block);
             }
-            Inst::NewArray { dst, len } => {
+            Inst::NewArray { dst, len, .. } => {
                 self.array_element(*dst, block);
                 self.expect(*len, Type::I32, "array length");
             }

@@ -105,6 +105,8 @@ typedef struct lynx_array {
 lynx_array *lynx_new_array(int32_t length, size_t element_size);
 /* The same, with the elements' pointers given: NULL when they hold none. */
 lynx_array *lynx_new_array_of(int32_t length, size_t element_size, const lynx_layout *layout);
+/* The same, for the library's collections: elements without pointers may hold anything. */
+lynx_array *lynx_new_array_unset(int32_t length, size_t element_size, const lynx_layout *layout);
 /* The write barrier's slow path (LLVM builds): `object` is old and about to have a pointer
  * stored into it. */
 void lynx_gc_remember(void *object);

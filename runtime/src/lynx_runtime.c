@@ -699,6 +699,22 @@ lynx_array *lynx_new_array_of(int32_t length, size_t element_size, const lynx_la
     return array;
 }
 
+lynx_array *lynx_new_array_unset(int32_t length, size_t element_size, const lynx_layout *layout) {
+#if defined(LYNX_GC)
+    if (length >= 0 && layout == NULL) {
+        size_t bytes = (size_t)length * element_size;
+        lynx_array *array =
+            (lynx_array *)gc_alloc(sizeof(lynx_array) + bytes, GC_ATOMIC, &gc_unset);
+        array->length = length;
+        array->layout = NULL;
+        /* Stress tests show up code that reads an element it did not set. */
+        if (gc_stress > 0) memset(LYNX_ARRAY_DATA(array), 0xA5, bytes);
+        return array;
+    }
+#endif
+    return lynx_new_array_of(length, element_size, layout);
+}
+
 void lynx_index_out_of_bounds(int32_t index, int32_t length) {
     char message[128];
     snprintf(message, sizeof message,
