@@ -1024,12 +1024,48 @@ export class Lowerer extends LowerExprs
                 return -1;
             }
             emitCall(dst, f, operands);
+            return dst;
         }
-        else
+        // For a class: a virtual call that names the class's own method, which the optimizer
+        // can often make direct.
+        integer implementation = classMethod(receiverTy, owner, sig.slot);
+        if (implementation >= 0)
         {
-            emitCallInterface(dst, irInterface(owner), sig.slot, operands);
+            integer f = methodFor(receiverTy, implementation);
+            if (f >= 0 && program.functions.get(f).ret == ret)
+            {
+                emitCallVirtual(dst, checked.functions.get(implementation).slot, operands, f);
+                return dst;
+            }
         }
+        emitCallInterface(dst, irInterface(owner), sig.slot, operands);
         return dst;
+    }
+
+    /**
+     * The method with which class `ty` implements a method of an interface, or -1 when `ty` is
+     * no class or has only the interface's own default.
+     */
+    private integer classMethod(integer ty, integer iface, integer slot)
+    {
+        TyKind kind = types.kind(ty);
+        if (kind.tag != TyTag.CLASS || slot < 0)
+        {
+            return -1;
+        }
+        TypeDef info = checked.defs.get(kind.id);
+        integer row = info.itableInterfaces.indexOf(iface);
+        integer implementation = row >= 0 ? info.itableMethods.get(row).get(slot) : -1;
+        if (implementation < 0)
+        {
+            return -1;
+        }
+        FnSig sig = checked.functions.get(implementation);
+        if (sig.slot < 0 || sig.owner < 0 || checked.defs.get(sig.owner).kind != DefKind.CLASS)
+        {
+            return -1;
+        }
+        return implementation;
     }
 
     private void localVar(VarDecl decl)

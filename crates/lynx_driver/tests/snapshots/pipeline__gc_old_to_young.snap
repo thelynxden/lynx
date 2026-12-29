@@ -408,6 +408,12 @@ fn main() -> void [lx_main__]
   %89: i32
   %90: i32
   %91: i64
+  %92: object
+  %93: object
+  %94: object
+  %95: object
+  %96: object
+  %97: object
 bb0:
   %1 = new List<Slot>
   call List.new<Slot>(%1)
@@ -473,7 +479,11 @@ bb11:
   goto bb9
 bb12:
   %29 = %14
-  %31 = call Iterable#0(%29)
+  %92 = %29
+  %93 = %92
+  %94 = new stack ListIterator<Thread>
+  call ListIterator.new<Thread>(%94, %93)
+  %31 = %94
   goto bb17
 bb13:
   unreachable
@@ -484,10 +494,10 @@ bb15:
 bb16:
   unreachable
 bb17:
-  %32 = call Iterator#0(%31)
+  %32 = call ListIterator.hasNext<Thread>(%31)
   branch %32, bb18, bb19
 bb18:
-  %33 = call Iterator#1(%31)
+  %33 = call ListIterator.next<Thread>(%31)
   %30 = %33
   %34 = %30
   call Thread.join(%34)
@@ -496,7 +506,11 @@ bb19:
   %36 = const 0
   %35 = %36
   %37 = %0
-  %39 = call Iterable#0(%37)
+  %95 = %37
+  %96 = %95
+  %97 = new stack ListIterator<Slot>
+  call ListIterator.new<Slot>(%97, %96)
+  %39 = %97
   goto bb23
 bb20:
   unreachable
@@ -505,10 +519,10 @@ bb21:
 bb22:
   unreachable
 bb23:
-  %40 = call Iterator#0(%39)
+  %40 = call ListIterator.hasNext<Slot>(%39)
   branch %40, bb24, bb25
 bb24:
-  %41 = call Iterator#1(%39)
+  %41 = call ListIterator.next<Slot>(%39)
   %38 = %41
   %42 = %35
   %43 = %38
@@ -1529,18 +1543,25 @@ fn List.filter<Slot>(%0: object, %1: object) -> object [lxm3_4List_filter__C9Pre
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Slot>
   call List.new<Slot>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Slot>
+  call ListIterator.new<Slot>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Slot>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Slot>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -2177,18 +2198,25 @@ fn List.filter<Thread>(%0: object, %1: object) -> object [lxm3_4List_filter__C9P
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Thread>
   call List.new<Thread>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Thread>
+  call ListIterator.new<Thread>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Thread>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Thread>(%6)
   %5 = %8
   %9 = %1
   %10 = %5

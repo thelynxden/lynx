@@ -4184,18 +4184,25 @@ fn List.filter<string>(%0: object, %1: object) -> object [lxm2_4List_filter__C9P
   %12: object
   %13: str
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<string>
   call List.new<string>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<string>
+  call ListIterator.new<string>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<string>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<string>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -4832,18 +4839,25 @@ fn List.filter<Task<void>>(%0: object, %1: object) -> object [lxm2_4List_filter_
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Task<void>>
   call List.new<Task<void>>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Task<void>>
+  call ListIterator.new<Task<void>>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Task<void>>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Task<void>>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -5801,18 +5815,25 @@ fn List.filter<Task<integer>>(%0: object, %1: object) -> object [lxm2_4List_filt
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Task<integer>>
   call List.new<Task<integer>>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Task<integer>>
+  call ListIterator.new<Task<integer>>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Task<integer>>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Task<integer>>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -6263,6 +6284,9 @@ fn main(%196: object) -> void [lx_main____resume]
   %252: bool
   %253: i32
   %254: bool
+  %255: object
+  %256: object
+  %257: object
 bb0:
   %226 = %196->state
   %227 = const 0
@@ -6422,7 +6446,11 @@ bb26:
   %177 = const 0
   %176 = %177
   %178 = %160
-  %180 = call Iterable#0(%178)
+  %255 = %178
+  %256 = %255
+  %257 = new ListIterator<Task<integer>>
+  call ListIterator.new<Task<integer>>(%257, %256)
+  %180 = %257
   goto bb31
 bb27:
   unreachable
@@ -7920,18 +7948,25 @@ fn List.filter<integer>(%0: object, %1: object) -> object [lxm2_4List_filter__C9
   %12: object
   %13: i32
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<integer>
   call List.new<integer>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<integer>
+  call ListIterator.new<integer>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<integer>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<integer>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -8020,6 +8055,9 @@ fn all<integer>(%12: object) -> void [lxm3_all__C4ListG_C4TaskG_i32_E_E__G_i32__
   %20: bool
   %21: i32
   %22: bool
+  %23: object
+  %24: object
+  %25: object
 bb0:
   %18 = %12->state
   %19 = const 0
@@ -8054,7 +8092,11 @@ bb8:
   call List.new<integer>(%2)
   %1 = %2
   %3 = %0
-  %5 = call Iterable#0(%3)
+  %23 = %3
+  %24 = %23
+  %25 = new ListIterator<Task<integer>>
+  call ListIterator.new<Task<integer>>(%25, %24)
+  %5 = %25
   goto bb1
 bb9:
   %14 = caught
@@ -9608,18 +9650,25 @@ fn List.filter<void>(%0: object, %1: object) -> object [lxm2_4List_filter__C9Pre
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<void>
   call List.new<void>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<void>
+  call ListIterator.new<void>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<void>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<void>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -9708,6 +9757,9 @@ fn all<void>(%12: object) -> void [lxm3_all__C4ListG_C4TaskG_C6__Void_E_E__G_C6_
   %20: bool
   %21: i32
   %22: bool
+  %23: object
+  %24: object
+  %25: object
 bb0:
   %18 = %12->state
   %19 = const 0
@@ -9742,7 +9794,11 @@ bb8:
   call List.new<void>(%2)
   %1 = %2
   %3 = %0
-  %5 = call Iterable#0(%3)
+  %23 = %3
+  %24 = %23
+  %25 = new ListIterator<Task<void>>
+  call ListIterator.new<Task<void>>(%25, %24)
+  %5 = %25
   goto bb1
 bb9:
   %14 = caught

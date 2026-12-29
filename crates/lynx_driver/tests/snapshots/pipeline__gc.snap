@@ -643,6 +643,15 @@ fn main() -> void [lx_main__]
   %317: i32
   %318: str
   %319: str
+  %320: object
+  %321: object
+  %322: object
+  %323: object
+  %324: object
+  %325: object
+  %326: object
+  %327: object
+  %328: object
 bb0:
   %1 = new List<Node>
   call List.new<Node>(%1)
@@ -703,7 +712,11 @@ bb12:
   %65 = const 0
   %64 = %65
   %66 = %0
-  %68 = call Iterable#0(%66)
+  %320 = %66
+  %321 = %320
+  %322 = new stack ListIterator<Node>
+  call ListIterator.new<Node>(%322, %321)
+  %68 = %322
   goto bb25
 bb13:
   unreachable
@@ -772,10 +785,10 @@ bb23:
 bb24:
   unreachable
 bb25:
-  %69 = call Iterator#0(%68)
+  %69 = call ListIterator.hasNext<Node>(%68)
   branch %69, bb26, bb27
 bb26:
-  %70 = call Iterator#1(%68)
+  %70 = call ListIterator.next<Node>(%68)
   %67 = %70
   %71 = %62
   %72 = %67
@@ -1219,7 +1232,11 @@ bb114:
   %297 = const 3000
   %298 = call garbage(%297)
   %299 = %267
-  %301 = call Iterable#0(%299)
+  %323 = %299
+  %324 = %323
+  %325 = new stack ListIterator<Thread>
+  call ListIterator.new<Thread>(%325, %324)
+  %301 = %325
   goto bb119
 bb115:
   unreachable
@@ -1230,10 +1247,10 @@ bb117:
 bb118:
   unreachable
 bb119:
-  %302 = call Iterator#0(%301)
+  %302 = call ListIterator.hasNext<Thread>(%301)
   branch %302, bb120, bb121
 bb120:
-  %303 = call Iterator#1(%301)
+  %303 = call ListIterator.next<Thread>(%301)
   %300 = %303
   %304 = %300
   call Thread.join(%304)
@@ -1242,7 +1259,11 @@ bb121:
   %306 = const 0
   %305 = %306
   %307 = %269
-  %309 = call Iterable#0(%307)
+  %326 = %307
+  %327 = %326
+  %328 = new stack ListIterator<Node>
+  call ListIterator.new<Node>(%328, %327)
+  %309 = %328
   goto bb125
 bb122:
   unreachable
@@ -1251,10 +1272,10 @@ bb123:
 bb124:
   unreachable
 bb125:
-  %310 = call Iterator#0(%309)
+  %310 = call ListIterator.hasNext<Node>(%309)
   branch %310, bb126, bb127
 bb126:
-  %311 = call Iterator#1(%309)
+  %311 = call ListIterator.next<Node>(%309)
   %308 = %311
   %312 = %305
   %313 = %308
@@ -2230,18 +2251,25 @@ fn List.filter<Node>(%0: object, %1: object) -> object [lxm3_4List_filter__C9Pre
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Node>
   call List.new<Node>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Node>
+  call ListIterator.new<Node>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Node>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Node>(%6)
   %5 = %8
   %9 = %1
   %10 = %5
@@ -2885,18 +2913,25 @@ fn List.filter<Thread>(%0: object, %1: object) -> object [lxm3_4List_filter__C9P
   %12: object
   %13: object
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<Thread>
   call List.new<Thread>(%3)
   %2 = %3
   %4 = %0
-  %6 = call Iterable#0(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<Thread>
+  call ListIterator.new<Thread>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
-  %7 = call Iterator#0(%6)
+  %7 = call ListIterator.hasNext<Thread>(%6)
   branch %7, bb2, bb3
 bb2:
-  %8 = call Iterator#1(%6)
+  %8 = call ListIterator.next<Thread>(%6)
   %5 = %8
   %9 = %1
   %10 = %5

@@ -1,0 +1,168 @@
+// T26.10: iterators, and other objects made by a function that only creates them, live on
+// the stack when nothing keeps them, and on the heap when a later round still uses them.
+import { List } from "lynx:collections";
+
+class Range implements Iterable<integer>
+{
+    private integer end;
+
+    public Range(integer end)
+    {
+        this.end = end;
+    }
+
+    @Override
+    public Iterator<integer> iterator()
+    {
+        return new RangeIterator(end);
+    }
+}
+
+class RangeIterator implements Iterator<integer>
+{
+    private integer at = 0;
+    private integer end;
+
+    public RangeIterator(integer end)
+    {
+        this.end = end;
+    }
+
+    @Override
+    public boolean hasNext()
+    {
+        return at < end;
+    }
+
+    @Override
+    public integer next()
+    {
+        at++;
+        return at - 1;
+    }
+}
+
+class Cell
+{
+    public integer value;
+
+    public Cell(integer value)
+    {
+        this.value = value;
+    }
+}
+
+class Picky
+{
+    public integer value;
+
+    public Picky(integer value)
+    {
+        if (value > 2)
+        {
+            throw new Exception("too big: " + value);
+        }
+        this.value = value;
+    }
+}
+
+Cell cell(integer value)
+{
+    return new Cell(value);
+}
+
+Picky picky(integer value)
+{
+    return new Picky(value);
+}
+
+// A new object each round, used by a loop inside the round.
+integer inner(integer rounds)
+{
+    integer sum = 0;
+    for (integer i = 0; i < rounds; i++)
+    {
+        Cell c = cell(i);
+        for (integer j = 0; j < 3; j++)
+        {
+            c.value = c.value + j;
+            sum += c.value;
+        }
+    }
+    return sum;
+}
+
+// The object of the round before is still used after the next one is made.
+string carried(integer rounds)
+{
+    string text = "";
+    Cell last = cell(100);
+    for (integer i = 0; i < rounds; i++)
+    {
+        Cell now = cell(i);
+        text = text + last.value + ">" + now.value + " ";
+        last = now;
+    }
+    return text + last.value;
+}
+
+// The same, one loop further in, and with the object made after its use.
+string carriedInside(integer rounds)
+{
+    string text = "";
+    for (integer i = 0; i < rounds; i++)
+    {
+        Cell last = cell(i * 10);
+        for (integer j = 0; j < 2; j++)
+        {
+            Cell before = last;
+            last = cell(i * 10 + j + 1);
+            text = text + before.value + "<" + last.value + " ";
+        }
+    }
+    return text;
+}
+
+void main()
+{
+    println(inner(4));
+    println(carried(3));
+    println(carriedInside(2));
+    integer sum = 0;
+    for (integer a : new Range(4))
+    {
+        for (integer b : new Range(a))
+        {
+            sum += a * 10 + b;
+        }
+    }
+    println(sum);
+    List<integer> numbers = new List<integer>();
+    for (integer n : new Range(5))
+    {
+        numbers.add(n * n);
+    }
+    for (integer n : numbers)
+    {
+        for (integer m : numbers)
+        {
+            if (m > n)
+            {
+                break;
+            }
+            sum += m;
+        }
+    }
+    println(sum);
+    try
+    {
+        for (integer i = 0; i < 5; i++)
+        {
+            println(picky(i).value);
+        }
+    }
+    catch (Exception e)
+    {
+        println(e.message);
+    }
+}

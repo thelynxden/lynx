@@ -523,7 +523,7 @@ bb41:
   %72 = to_string %70
   %73 = concat %72, %71
   %74 = %5
-  %75 = call Shape#0(%74)
+  %75 = call Square.area(boxed)(%74)
   %76 = to_string %75
   %77 = concat %73, %76
   call println<string>(%77)
@@ -553,7 +553,7 @@ bb47:
   %84 = %78
   %85 = const "a shape with area "
   %86 = %84
-  %87 = call Shape#0(%86)
+  %87 = call Circle.area(%86)
   %88 = to_string %87
   %89 = concat %85, %88
   call println<string>(%89)

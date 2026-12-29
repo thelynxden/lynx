@@ -1471,12 +1471,19 @@ fn List.filter<integer>(%0: object, %1: object) -> object [lxm2_4List_filter__C9
   %12: object
   %13: i32
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<integer>
   call List.new<integer>(%3)
   %2 = %3
   %4 = %0
-  %6 = call List.iterator<integer>(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<integer>
+  call ListIterator.new<integer>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
   %7 = call ListIterator.hasNext<integer>(%6)

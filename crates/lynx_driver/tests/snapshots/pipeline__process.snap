@@ -1237,12 +1237,19 @@ fn List.filter<string>(%0: object, %1: object) -> object [lxm5_4List_filter__C9P
   %12: object
   %13: str
   %14: object
+  %15: object
+  %16: object
+  %17: object
 bb0:
   %3 = new List<string>
   call List.new<string>(%3)
   %2 = %3
   %4 = %0
-  %6 = call List.iterator<string>(%4)
+  %15 = %4
+  %16 = %15
+  %17 = new stack ListIterator<string>
+  call ListIterator.new<string>(%17, %16)
+  %6 = %17
   goto bb1
 bb1:
   %7 = call ListIterator.hasNext<string>(%6)

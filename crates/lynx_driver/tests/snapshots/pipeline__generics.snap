@@ -428,6 +428,12 @@ fn main() -> void [lx_main__]
   %244: bool
   %245: str
   %246: str
+  %247: bool
+  %248: bool
+  %249: object
+  %250: i64
+  %251: i64
+  %252: object
 bb0:
   %1 = const 41
   %2 = new Box<integer>
@@ -435,7 +441,7 @@ bb0:
   %0 = %2
   %3 = %0
   %4 = %0
-  %5 = call virtual #3(%4)
+  %5 = call Box.get<integer>(%4)
   %6 = const 1
   %7 = add.trap %5, %6
   call Box.set<integer>(%3, %7)
@@ -448,7 +454,7 @@ bb0:
   call Box.new<double>(%13, %12)
   %11 = %13
   %14 = %0
-  %15 = call virtual #3(%14)
+  %15 = call Box.get<integer>(%14)
   %16 = const " "
   %17 = to_string %15
   %18 = concat %17, %16
@@ -469,10 +475,18 @@ bb0:
   %31 = call Box.map<string, integer>(%29, %30)
   call println<Box<integer>>(%31)
   %32 = const true
-  %33 = call Box.of<boolean>(%32)
+  %247 = %32
+  %248 = %247
+  %249 = new Box<boolean>
+  call Box.new<boolean>(%249, %248)
+  %33 = %249
   call println<Box<boolean>>(%33)
   %34 = const 5
-  %35 = call Box.of<long>(%34)
+  %250 = %34
+  %251 = %250
+  %252 = new Box<long>
+  call Box.new<long>(%252, %251)
+  %35 = %252
   call println<Box<long>>(%35)
   %37 = const 1
   %38 = new Box<integer>
@@ -511,7 +525,7 @@ bb0:
   %61 = %56
   %60 = %61
   %62 = %60
-  %63 = call virtual #3(%62)
+  %63 = call Counter.get(%62)
   call println<integer>(%63)
   %65 = const 1
   %66 = const "one"
@@ -1318,17 +1332,6 @@ bb0:
 bb1:
   unreachable
 
-fn Box.of<boolean>(%0: bool) -> object [lx_3Box_of__bool__G_bool]
-  %1: bool
-  %2: object
-bb0:
-  %1 = %0
-  %2 = new Box<boolean>
-  call Box.new<boolean>(%2, %1)
-  return %2
-bb1:
-  unreachable
-
 fn println<Box<boolean>>(%0: object) -> void [lxm0_println__C3BoxG_bool_E__G_C3BoxG_bool_E]
   %1: object
   %2: str
@@ -1355,17 +1358,6 @@ bb4:
 bb5:
   unreachable
 bb6:
-  unreachable
-
-fn Box.of<long>(%0: i64) -> object [lx_3Box_of__i64__G_i64]
-  %1: i64
-  %2: object
-bb0:
-  %1 = %0
-  %2 = new Box<long>
-  call Box.new<long>(%2, %1)
-  return %2
-bb1:
   unreachable
 
 fn println<Box<long>>(%0: object) -> void [lxm0_println__C3BoxG_i64_E__G_C3BoxG_i64_E]
