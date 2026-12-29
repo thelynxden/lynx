@@ -409,7 +409,7 @@ After T26.1 to T26.5, on one machine with Linux in WSL (generic x86-64 code, the
 | Benchmark | Lynx | C | Lynx / C |
 |---|---|---|---|
 | `binarytrees` | 136 ms | 210 ms | 0.65 |
-| `collections` | 19 ms | 6 ms | 3.0 |
+| `collections` | 16 ms | 6 ms | 2.5 |
 | `fib` | 46 ms | 23 ms | 2.0 |
 | `mandelbrot` | 209 ms | 218 ms | 0.96 |
 | `maps` | 31 ms | 55 ms | 0.57 |
@@ -423,7 +423,7 @@ After T26.1 to T26.5, on one machine with Linux in WSL (generic x86-64 code, the
 - [ ] **T26.2** `List` as fast as an array: an intrinsic array copy (`memmove`, with one write barrier for the whole array) for `grow`, `insert`, and `removeAt`; `add` inlined with growing kept out of line; and fields such as `items` and `count` kept in registers across a loop when nothing in it can change them. *Test:* IR snapshots; `collections` within 1.25 times the same program written with an array.
   - Built, CI has not run yet. `copyArray` in the library (`Inst::ArrayCopy`), `!tbaa` metadata, and functions that only throw or copy arrays kept out of line. The loop of `collections` takes 1.08 times as long as with an array written by hand (Windows).
 - [ ] **T26.3** Compact element storage: `List<integer>` and the other lists of non-null elements store plain elements, not `T?` with a presence flag. *Test:* `collections` uses at most 1.1 times C's peak memory; the language tests pass on both backends.
-  - Partly: `List` and `Map` store plain elements, and all tests pass. The memory target is not met: `collections` peaks at 11 MiB on Windows (46 before) and C at 5 MiB. The collector lets 4 MiB of large arrays pile up between collections.
+  - Partly: `List` and `Map` store plain elements, and all tests pass. The memory target is not met: `collections` peaks at 11 MiB on Windows (46 before) and C at 5 MiB. The collector lets 4 MiB of large arrays pile up between collections. Arrays of `List` and `Map` whose elements hold no pointers are not zeroed when they reuse memory.
 - [ ] **T26.4** Allocation inlined into compiled code: the size class is chosen at compile time, the fast path is a few instructions without a call, and fields the constructor always sets are not zeroed first. *Test:* IR snapshots; the allocation part of `binarytrees` at least halves.
   - Partly: inlined, in `new_object` of the LLVM backend. Objects no longer take a number from a counter all threads share (Specification §11.4), which made `threads` 7 times as fast. New objects are still zeroed completely, and halving the allocation part has not been shown.
 - [ ] **T26.5** Sweep when memory is needed instead of during the pause: after marking, each block is swept by the thread that next allocates from it. *Test:* the suite as `@llvm-gc`; the sweeping part of a pause is gone from `LYNX_GC_STATS`.

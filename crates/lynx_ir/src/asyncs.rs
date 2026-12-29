@@ -533,7 +533,7 @@ pub(crate) fn operands(inst: &Inst) -> (Vec<LocalId>, Vec<LocalId>) {
         | TypeName { dst, object } => (vec![*object], vec![*dst]),
         PutField { object, src, .. } => (vec![*object, *src], vec![]),
         CheckCast { object, .. } => (vec![*object], vec![]),
-        NewArray { dst, len } => (vec![*len], vec![*dst]),
+        NewArray { dst, len, .. } => (vec![*len], vec![*dst]),
         ArrayGet { dst, array, index } => (vec![*array, *index], vec![*dst]),
         ArraySet { array, index, src } => (vec![*array, *index, *src], vec![]),
         ArrayLength { dst, array } => (vec![*array], vec![*dst]),

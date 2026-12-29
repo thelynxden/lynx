@@ -705,7 +705,7 @@ fn instruction(program: &Program, f: &Function, inst: &Inst) -> String {
                 overflowed.0
             )
         }
-        Inst::NewArray { dst, len } => {
+        Inst::NewArray { dst, len, .. } => {
             let Type::Array(id) = ty(*dst) else {
                 unreachable!("validated: array")
             };

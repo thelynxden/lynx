@@ -555,7 +555,8 @@ string instruction(IrProgram program, IrFunction f, Inst inst)
         {
             integer ty = f.localType(inst.dst);
             integer element = irTag(ty) == IrTag.ARRAY ? program.arrays.get(irId(ty)) : ty;
-            return d + " = new " + program.typeName(element) + "[%" + inst.len + "]";
+            return d + " = new " + program.typeName(element) + "[%" + inst.len + "]"
+                + (inst.unset ? " unset" : "");
         }
         case ARRAY_GET ->
         {

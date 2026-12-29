@@ -31,6 +31,7 @@ const RUNTIME: &[(&str, C, &[C])] = &[
     ("lynx_new", C::Ptr, &[C::Ptr]),
     ("lynx_new_array", C::Ptr, &[C::I32, C::I64]),
     ("lynx_new_array_of", C::Ptr, &[C::I32, C::I64, C::Ptr]),
+    ("lynx_new_array_unset", C::Ptr, &[C::I32, C::I64, C::Ptr]),
     (
         "lynx_array_copy",
         C::Void,
@@ -1876,7 +1877,7 @@ impl<'g, 'a> FnGen<'g, 'a> {
                     }
                 }
             }
-            Inst::NewArray { dst, len } => {
+            Inst::NewArray { dst, len, unset } => {
                 let Type::Array(id) = self.ty(*dst) else {
                     unreachable!("validated: array")
                 };
@@ -1889,7 +1890,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
                 };
                 let n = self.get(*len);
                 let r = self.runtime_call(
-                    "lynx_new_array_of",
+                    if *unset {
+                        "lynx_new_array_unset"
+                    } else {
+                        "lynx_new_array_of"
+                    },
                     &[(C::I32, n), (C::I64, size.to_string()), (C::Ptr, layout)],
                 )?;
                 self.set(*dst, &r.expect("an array"));

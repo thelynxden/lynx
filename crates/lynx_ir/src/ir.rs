@@ -433,10 +433,12 @@ pub enum Inst {
         test: TypeTest,
     },
     /// A new array of `len` elements, each zero (the caller stores other defaults). A
-    /// negative length stops with `IndexOutOfBoundsException`.
+    /// negative length stops with `IndexOutOfBoundsException`. With `unset`, elements without
+    /// pointers may hold anything: the library sets each one before it reads it.
     NewArray {
         dst: LocalId,
         len: LocalId,
+        unset: bool,
     },
     /// `array[index]`, stopping with `IndexOutOfBoundsException` when out of range.
     ArrayGet {

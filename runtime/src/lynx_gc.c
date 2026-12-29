@@ -810,6 +810,9 @@ static void gc_collect_if_due(gc_thread *self) {
     }
 }
 
+/* As the layout of a GC_ATOMIC array: only the array's own fields need to be zeroed. */
+static const char gc_unset = 0;
+
 static void *gc_alloc_large(gc_thread *self, size_t total, int kind, const void *layout) {
     size_t region = (GC_CHUNK_HEAD + total + GC_GRANULE - 1) & ~(GC_GRANULE - 1);
     if (region < total) gc_out_of_memory();
@@ -819,7 +822,8 @@ static void *gc_alloc_large(gc_thread *self, size_t total, int kind, const void 
     if (chunk != NULL) {
         /* No one else knows the region now, so other threads need not wait for this. */
         GC_UNLOCK();
-        memset(chunk, 0, region);
+        memset(chunk, 0,
+               layout == &gc_unset ? GC_CHUNK_HEAD + sizeof(gc_header) + sizeof(lynx_array) : region);
         GC_LOCK();
     } else {
         /* Fresh memory from the system is zeroed already. */
