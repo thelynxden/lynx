@@ -219,6 +219,10 @@ static void *lynx_alloc_atomic(size_t size) {
 }
 
 void lynx_gc_remember(void *object) { (void)object; }
+void lynx_gc_store(void *object, void *value) {
+    (void)object;
+    (void)value;
+}
 
 /* Boehm scans the executable's data itself. */
 void lynx_gc_add_roots(void *start, int64_t size) {

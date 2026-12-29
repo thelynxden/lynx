@@ -110,6 +110,8 @@ lynx_array *lynx_new_array_unset(int32_t length, size_t element_size, const lynx
 /* The write barrier's slow path (LLVM builds): `object` is old and about to have a pointer
  * stored into it. */
 void lynx_gc_remember(void *object);
+/* The same, when the pointer is known: it does nothing when the collector need not know. */
+void lynx_gc_store(void *object, void *value);
 /* Memory outside the heap that holds pointers into it: the program's globals. */
 void lynx_gc_add_roots(void *start, int64_t size);
 LYNX_NORETURN void lynx_index_out_of_bounds(int32_t index, int32_t length);
