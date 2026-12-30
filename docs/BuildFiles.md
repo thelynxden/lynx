@@ -1,6 +1,6 @@
 # Build files: `project.lynxb`
 
-**A proposal** (Phase 28 in [TASKS.md](TASKS.md)): one build file, in a language of its own, instead of `lynx.yaml` and `lynx.build.lynx`. Settings read like HOCON, tasks like Gradle's Kotlin files, and the code in tasks is ordinary Lynx. Whole examples are in [examples/build-files](examples/build-files/README.md).
+The design of Phase 28 in [TASKS.md](TASKS.md): one build file, in a language of its own, instead of `lynx.yaml` and `lynx.build.lynx`. Settings read like HOCON, tasks like Gradle's Kotlin files, and the code in tasks is ordinary Lynx. Whole examples are in [examples/build-files](examples/build-files/README.md).
 
 ```
 import * as Files from "lynx:filesystem";
@@ -50,11 +50,11 @@ compiler.optimization = release        // the same
 | The environment | `env("BUILD_NUMBER") ?? "local"` |
 
 - `let image = "..."` names a value of the file's own.
-- A later setting replaces an earlier one, and `+=` adds to a list. A block that comes twice is merged.
+- A later setting replaces an earlier one, and `+=` adds to a list. A block that comes twice is merged. Only a dependency cannot be set twice.
 - An unknown setting is an error that names the line and the nearest known one.
 - Comments are `//` and `/* */`.
 
-The settings are those of `lynx.yaml` (Specification §24.1), in lowercase: `Compiler.DebugSymbols` would be `compiler.debugSymbols`.
+The settings are those of `lynx.yaml` (Specification §24.1), in lowercase: `Build.DebugSymbols` is `build.debugSymbols`. The grammar and the exact rules are in Specification §24.3.
 
 ## Dependencies
 
@@ -105,7 +105,7 @@ task generateBlocks {
 
 ## What Den reads without running anything
 
-`project`, `dependencies`, and `source` hold fixed values only: text, lists, and other fixed settings. They cannot use `env`, `let`, `when`, profiles, or included files. So Den reads them without compiling or running code, and:
+`project`, `dependencies`, `source`, and `output.type` hold fixed values only: text, lists, and other fixed settings. They cannot use `env` or `let`, or be set in a `when`, a profile, or an included file. So Den reads them without compiling or running code, and:
 
 - `den add`, `remove`, and `update` can edit the file, and keep its comments and layout,
 - a project with tasks can be published, and used as a dependency,
@@ -131,6 +131,5 @@ A project whose file has no `run`, `import`, or `env` needs no compilation at al
 
 ## To decide
 
-1. The other name that came up, `project.lynxbuild`: this proposal uses the shorter `.lynxb`.
-2. How long the old files keep working: one release is proposed.
-3. Whether tasks get parameters, such as `den task image --tag beta`. Not in the first version.
+1. How long the old files keep working: one release is proposed.
+2. Whether tasks get parameters, such as `den task image --tag beta`. Not in the first version.

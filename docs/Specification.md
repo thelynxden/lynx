@@ -1535,6 +1535,60 @@ LynxBuildInformation build(LynxBuildContext ctx)
 
 `BuildTask` is a functional interface with one method, `void run(BuildTaskContext task)`, so a task can be a lambda or an anonymous class. A build file sees the build API, the `lynx:build` module ([StandardLibrary.md](StandardLibrary.md)), without importing it; Den runs every task, each after the tasks it `dependsOn`, before it compiles the project.
 
+### 24.3 `project.lynxb` (planned)
+
+One build file that replaces §24.1 and §24.2 (Phase 28; the reasons are in [BuildFiles.md](BuildFiles.md)). Den's parser for it exists, but no command uses it yet.
+
+```
+file       = { statement } ;
+statement  = setting | block | let | include | import | when | profile | task ;
+setting    = path ( "=" | "+=" ) value ;
+block      = path "{" { setting | block } "}" ;
+let        = "let" name "=" value ;
+include    = "include" text ;
+import     = an import of §19, with its ";" ;
+when       = "when" condition "{" { setting | block | when } "}" ;
+profile    = "profile" name "{" { setting | block | when } "}" ;
+task       = "task" name "{" { setting | "run" "{" Lynx code "}" } "}" ;
+
+condition  = both { "||" both } ;
+both       = comparison { "&&" comparison } ;
+comparison = value ( "==" | "!=" ) value ;
+
+value      = text | number | "true" | "false" | path | list | env | source ;
+list       = "[" [ value { separator value } [ separator ] ] "]" ;
+separator  = "," | a line break ;
+env        = "env" "(" text ")" [ "??" value ] ;
+source     = "path" "(" value ")"
+           | "git" "(" value "," ( "tag" | "commit" ) "=" value ")" ;
+path       = name { "." name } ;
+name       = a letter or "_", then letters, digits, "_", and "-" ;
+```
+
+- **Lines:** a statement ends with its line, or before the `}` of its block. A list, and the arguments of `git` and `path`, can continue on the next line. Comments are `//` and `/* */`. The file is UTF-8.
+- **Text** is in `"` on one line, with the escape sequences of §3.5 and `\$`, or in `"""` over several. There, a line break after the opening quotes, the line of the closing ones, and the indentation that all lines share are not part of it. `${value}` puts a value into the text.
+- **Order:** settings apply from top to bottom, and a later one replaces an earlier one. `+=` adds to a list. A setting or `let` can be used only after it is set; settings with a default have it from the start. A `let` name has one value.
+- **Names without quotes** are choices (`release`), `let` names, or settings. Text always needs quotes.
+- **`include`** applies the statements of another file, relative to the including one, in its place. An included file has no tasks and no imports.
+- **`when`** compares text; `os` is `windows`, `macos`, or `linux`, and `arch` is `x86_64` or `aarch64`. Comparing them with anything else is an error, as is an unknown setting, also in a `when` or a profile that does not apply.
+- **`profile`:** the settings of the profile that a build chooses apply after everything else.
+- **`env`** is the value of an environment variable. Without `??`, one that is not set is an error.
+
+**The settings** are those of §24.1 with the same defaults, and names that start with a lowercase letter: `Build.DebugSymbols` is `build.debugSymbols`. Choices are lowercase: `debug`, `release`, `native`, `global`, `project`, `executable`, `library`. A dependency is `dependencies.<name>`, with a version as text, `path(...)`, or `git(...)`; unlike other settings, it cannot be set twice.
+
+**The fixed part** is `project`, `dependencies`, `source`, and `output.type`. Den, and projects that depend on this one, read it without evaluating the rest. It can use fixed settings, but not `env` or `let`, and it cannot be in a `when`, a profile, or an included file.
+
+**Tasks** have these settings, and `run` with Lynx code:
+
+| Setting | Meaning |
+|---|---|
+| `description` | What the task does, for lists of tasks |
+| `before = build` | Runs the task in every build, before the compiler |
+| `after = [name, ...]` | The tasks to finish first, without quotes; `build` is the project's own build |
+| `inputs`, `outputs` | Files relative to the project: the task is skipped while no input has changed and every output exists |
+
+A task needs `run` or `after`, and cannot be called `build`.
+
 ## 25. Storage, Den, and project layout
 
 Storage modes, Den commands, and caching are described in [Architecture.md](Architecture.md). A typical project:
