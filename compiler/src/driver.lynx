@@ -213,6 +213,12 @@ export class Driver
                 args.add("-std=c11");
                 args.add("-w");
                 args.add("-D_CRT_SECURE_NO_WARNINGS");
+                if (windows && Files.fileName(cc).contains("clang"))
+                {
+                    // Like MSVC, Clang makes `volatile` atomic on Windows, and calls a library
+                    // that is not there for larger structs. GCC does not know the option.
+                    args.add("-fno-ms-volatile");
+                }
                 if (release)
                 {
                     args.add("-O2");

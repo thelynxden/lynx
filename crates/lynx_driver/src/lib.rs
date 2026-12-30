@@ -1365,10 +1365,13 @@ fn has_thread_locals(options: &BuildOptions) -> bool {
     let Ok(compiler) = find_c_compiler_for(options.target.as_deref()) else {
         return true;
     };
-    compiler.flavor == Flavor::Msvc
-        || Path::new(&compiler.program)
-            .file_stem()
-            .is_some_and(|stem| stem.to_string_lossy().contains("clang"))
+    compiler.flavor == Flavor::Msvc || is_clang(&compiler)
+}
+
+fn is_clang(compiler: &CCompiler) -> bool {
+    Path::new(&compiler.program)
+        .file_stem()
+        .is_some_and(|stem| stem.to_string_lossy().contains("clang"))
         || compiler
             .command()
             .arg("--version")
@@ -1507,6 +1510,11 @@ pub fn build_executable(
     match compiler.flavor {
         Flavor::Gnu => {
             command.args(["-std=c11", "-w", "-D_CRT_SECURE_NO_WARNINGS"]);
+            if cfg!(windows) && is_clang(&compiler) {
+                // Like MSVC, Clang makes `volatile` atomic on Windows, and calls a library
+                // that is not there for larger structs. GCC does not know the option.
+                command.arg("-fno-ms-volatile");
+            }
             command.args(match mode {
                 Mode::Debug => ["-O0", "-g"],
                 Mode::Release => ["-O2", "-DNDEBUG"],
