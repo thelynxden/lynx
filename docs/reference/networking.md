@@ -280,6 +280,119 @@ async Task<void> main()
 one two
 ```
 
+## TcpStream.readBytes
+
+Like [read](/std/networking/TcpStream.read), for binary data: what has arrived, up to a limit. An empty array means that the other side has closed the connection.
+
+```java
+import { TcpListener, TcpStream } from "lynx:networking";
+
+async Task<void> serve(TcpListener listener)
+{
+    try (TcpStream client = await listener.accept())
+    {
+        ubyte[] data = [1, 2, 3];
+        await client.writeBytes(data);
+    }
+}
+
+async Task<void> main()
+{
+    try (TcpListener listener = TcpListener.listen("127.0.0.1", 0))
+    {
+        Task<void> serving = serve(listener);
+        try (TcpStream stream = await TcpStream.connect("127.0.0.1", listener.port()))
+        {
+            integer total = 0;
+            while (true)
+            {
+                ubyte[] part = await stream.readBytes(4096);
+                if (part.length() == 0)
+                {
+                    break;
+                }
+                total += part.length();
+            }
+            println(total);
+        }
+        await serving;
+    }
+}
+```
+
+```output
+3
+```
+
+## TcpStream.readExactly
+
+For protocols that say how long a message is: waits until that many bytes have arrived. When the length comes from the other side, check it first, because the array is made before the data arrives.
+
+```java
+import { TcpListener, TcpStream } from "lynx:networking";
+
+async Task<void> serve(TcpListener listener)
+{
+    try (TcpStream client = await listener.accept())
+    {
+        ubyte[] message = [2, 104, 105];
+        await client.writeBytes(message);
+    }
+}
+
+async Task<void> main()
+{
+    try (TcpListener listener = TcpListener.listen("127.0.0.1", 0))
+    {
+        Task<void> serving = serve(listener);
+        try (TcpStream stream = await TcpStream.connect("127.0.0.1", listener.port()))
+        {
+            ubyte[] length = await stream.readExactly(1);
+            println(await stream.readExactly(length[0] as integer));
+        }
+        await serving;
+    }
+}
+```
+
+```output
+[104, 105]
+```
+
+## TcpStream.writeBytes
+
+Sends a `ubyte[]`. It is copied right away, so the array can be used again without waiting.
+
+```java
+import { TcpListener, TcpStream } from "lynx:networking";
+
+async Task<void> serve(TcpListener listener)
+{
+    try (TcpStream client = await listener.accept())
+    {
+        println(await client.readExactly(4));
+    }
+}
+
+async Task<void> main()
+{
+    try (TcpListener listener = TcpListener.listen("127.0.0.1", 0))
+    {
+        Task<void> serving = serve(listener);
+        try (TcpStream stream = await TcpStream.connect("127.0.0.1", listener.port()))
+        {
+            ubyte[] data = [222, 173, 190, 239];
+            await stream.writeBytes(data);
+        }
+        await serving;
+    }
+}
+```
+
+```output
+[222, 173, 190, 239]
+```
+
 ## TcpStream.write
 
 It finishes when the system has taken all the data, which does not mean that the other side has read it.

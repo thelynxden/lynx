@@ -1,0 +1,214 @@
+// Binary data: numbers and text in a ByteBuffer, in files, and over TCP.
+import { ByteBuffer, DataException, toBytes, toText } from "lynx:bytes";
+import * as Files from "lynx:filesystem";
+import { TcpListener, TcpStream, NetworkException } from "lynx:networking";
+
+string hex(ubyte[] bytes)
+{
+    string digits = "0123456789abcdef";
+    string text = "";
+    for (ubyte b : bytes)
+    {
+        integer high = (b >> 4) as integer;
+        integer low = (b & 15) as integer;
+        text = text + digits.substring(high, high + 1) + digits.substring(low, low + 1);
+    }
+    return text;
+}
+
+void numbers()
+{
+    ByteBuffer buffer = new ByteBuffer();
+    buffer.writeByte(-1);
+    buffer.writeByte(200);
+    buffer.writeBoolean(true);
+    buffer.writeShort(-2);
+    buffer.writeShort(65534);
+    buffer.writeInteger(-123456789);
+    buffer.writeLong(-1234567890123456789);
+    buffer.writeFloat(-0.15625f);
+    buffer.writeDouble(3.141592653589793);
+    println(buffer.size() + " " + hex(buffer.toBytes()));
+    println(buffer.readByte() + " " + buffer.readUbyte() + " " + buffer.readBoolean());
+    println(buffer.readShort() + " " + buffer.readUshort() + " " + buffer.readInteger());
+    println(buffer.readLong() + " " + buffer.readFloat() + " " + buffer.readDouble());
+    println(buffer.isEmpty());
+}
+
+void variableNumbers()
+{
+    // The examples of Minecraft's protocol documentation.
+    integer[] integers = [0, 1, 127, 128, 255, 25565, 2097151, 2147483647, -1, -2147483648];
+    for (integer value : integers)
+    {
+        ByteBuffer buffer = new ByteBuffer();
+        buffer.writeVarInteger(value);
+        println(value + " " + hex(buffer.toBytes()) + " " + buffer.readVarInteger());
+    }
+    long[] longs = [2147483647, 9223372036854775807, -1, -9223372036854775807];
+    for (long value : longs)
+    {
+        ByteBuffer buffer = new ByteBuffer();
+        buffer.writeVarLong(value);
+        println(value + " " + hex(buffer.toBytes()) + " " + buffer.readVarLong());
+    }
+}
+
+void refused(string what, Action action)
+{
+    try
+    {
+        action.run();
+        println(what + ": not refused");
+    }
+    catch (DataException e)
+    {
+        println(what + ": " + e.message);
+    }
+}
+
+void wrongData()
+{
+    ubyte[] three = [1, 2, 3];
+    ByteBuffer buffer = new ByteBuffer(three);
+    refused("integer", () ->
+    {
+        buffer.readInteger();
+    });
+    println(buffer.size() + " left");
+    refused("huge", () ->
+    {
+        buffer.readBytes(2147483647);
+    });
+    refused("negative", () ->
+    {
+        buffer.readText(-5);
+    });
+    ubyte[] unfinished = [128, 128];
+    ByteBuffer half = new ByteBuffer(unfinished);
+    refused("half", () ->
+    {
+        half.readVarInteger();
+    });
+    half.writeByte(1);
+    println(half.readVarInteger());
+    refused("endless", () ->
+    {
+        ubyte[] six = [255, 255, 255, 255, 255, 1];
+        new ByteBuffer(six).readVarInteger();
+    });
+    // A stray byte, an overlong form, a surrogate, a cut character, and one too high.
+    ubyte[][] texts = [[128], [192, 128], [237, 160, 128], [226, 130], [244, 144, 128, 128]];
+    for (ubyte[] text : texts)
+    {
+        refused(hex(text), () ->
+        {
+            toText(text);
+        });
+    }
+}
+
+void texts()
+{
+    string text = "é€😀 text";
+    ubyte[] bytes = toBytes(text);
+    println(hex(bytes) + " " + (toText(bytes) == text));
+    ByteBuffer buffer = new ByteBuffer();
+    buffer.writeVarInteger(bytes.length());
+    buffer.writeText(text);
+    println(buffer.readText(buffer.readVarInteger()));
+}
+
+// Written and read in turn, so that the buffer moves and grows.
+void stream()
+{
+    ByteBuffer buffer = new ByteBuffer();
+    long sum = 0;
+    integer next = 0;
+    for (integer round = 0; round < 300; round++)
+    {
+        for (integer i = 0; i < round % 40; i++)
+        {
+            buffer.writeInteger(next);
+            next++;
+        }
+        while (buffer.size() > 400)
+        {
+            sum += buffer.readInteger();
+        }
+    }
+    while (!buffer.isEmpty())
+    {
+        sum += buffer.readInteger();
+    }
+    println(next + " " + sum + " " + ((next as long) * (next - 1) / 2));
+}
+
+ubyte[] everyByte()
+{
+    ubyte[] all = new ubyte[256];
+    for (integer i = 0; i < 256; i++)
+    {
+        all[i] = i as ubyte;
+    }
+    return all;
+}
+
+void files()
+{
+    string dir = Files.tempDirectory();
+    string file = Files.join(dir, "data.bin");
+    Files.writeBytes(file, everyByte());
+    ubyte[] more = [0, 255];
+    Files.appendBytes(file, more);
+    ubyte[] back = Files.readBytes(file);
+    println(Files.size(file) + " " + (hex(back) == hex(everyByte()) + "00ff"));
+    try
+    {
+        Files.readBytes(Files.join(dir, "missing.bin"));
+    }
+    catch (Files.FileNotFoundException e)
+    {
+        println("missing");
+    }
+    Files.deleteRecursively(dir);
+}
+
+async Task<void> serve(TcpListener listener)
+{
+    TcpStream client = await listener.accept();
+    ubyte[] received = await client.readExactly(256);
+    // In two parts, and then an end that comes too early.
+    await client.writeBytes(received);
+    ubyte[] two = [1, 2];
+    await client.writeBytes(two);
+    client.close();
+}
+
+async Task<void> main()
+{
+    numbers();
+    variableNumbers();
+    wrongData();
+    texts();
+    stream();
+    files();
+
+    TcpListener listener = TcpListener.listen("127.0.0.1", 0);
+    Task<void> server = serve(listener);
+    TcpStream stream = await TcpStream.connect("127.0.0.1", listener.port());
+    await stream.writeBytes(everyByte());
+    println(hex(await stream.readExactly(256)) == hex(everyByte()));
+    try
+    {
+        await stream.readExactly(5);
+    }
+    catch (NetworkException e)
+    {
+        println(e.message);
+    }
+    println((await stream.readBytes(10)).length());
+    await server;
+    stream.close();
+    listener.close();
+}

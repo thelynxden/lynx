@@ -57,7 +57,7 @@ Methods every value has (Specification §4.5):
 
 Paths are strings with `/` between parts (Windows also accepts `\`).
 
-- Whole files: `read`, `readLines`, `write` (replaces), `append`.
+- Whole files: `read`, `readLines`, `write` (replaces), `append`; for binary data `readBytes`, `writeBytes`, `appendBytes`.
 - Information: `exists`, `isFile`, `isDirectory`, `size`.
 - Directories: `createDirectory`, `createDirectories`, `delete` (a file or an empty directory), `deleteRecursively`, `list` (sorted names), `tempDirectory` (creates a new one).
 - Paths: `join`, `fileName`, `parent`, `extension`.
@@ -105,10 +105,16 @@ For annotation processors (Specification §22.6), which run while a program comp
 
 - `run(program, arguments)`: runs a program with a `List<string>` of arguments and waits for it. The program shares standard input, output, and error, and is found on `PATH` when named without a directory; no shell is involved. Returns its exit code (on Linux and macOS, 128 plus the signal's number when a signal ended it). Throws `FileNotFoundException` when the program does not exist, `PermissionException` when it may not run, and `IOException` for other failures.
 
+## `lynx:bytes`
+
+- `toBytes(text)` and `toText(bytes)`: text as UTF-8 in a `ubyte[]`. `toText` throws `DataException` for bytes that are not valid UTF-8.
+- `ByteBuffer`: written at the end, read from the start, most significant byte first. `write` and `read` for `Byte`, `Boolean`, `Short`, `Integer`, `Long`, `Float`, `Double`, `VarInteger`, `VarLong`, `Bytes`, and `Text`, and `readUbyte` and `readUshort`; `size()` (bytes left to read), `isEmpty()`, `clear()`, and `toBytes()`.
+- A read that needs more bytes than are left throws `DataException` and reads nothing.
+
 ## `lynx:networking`
 
 - `TcpListener.listen(host, port)`, `port()`, `accept()`, `close()`.
-- `TcpStream.connect(host, port)`, `read(max)`, `readAll()`, `write(data)`, `close()`.
+- `TcpStream.connect(host, port)`, `read(max)`, `readAll()`, `write(data)`, `close()`; for binary data `readBytes(max)`, `readExactly(count)`, and `writeBytes(bytes)`.
 - `NetworkException`. Reads and writes are `async`; Specification §21.4.
 
 ## `lynx:http`

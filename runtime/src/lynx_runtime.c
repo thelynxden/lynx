@@ -1282,6 +1282,84 @@ static lynx_str read_all(FILE *file) {
     return result;
 }
 
+/* A ubyte[] with a copy of the bytes. */
+static lynx_array *new_bytes(const char *data, size_t length) {
+    if (length > INT32_MAX) lynx_fatal("Fatal error: more than 2147483647 bytes in one array");
+    lynx_array *array = lynx_new_array_of((int32_t)length, 1, NULL);
+    if (length > 0) memcpy(LYNX_ARRAY_DATA(array), data, length);
+    return array;
+}
+
+static lynx_str bytes_as_str(const lynx_array *bytes) {
+    return lynx_str_lit((const char *)LYNX_ARRAY_DATA(bytes), bytes->length);
+}
+
+lynx_array *lynx_bytes_from_text(lynx_str text) { return new_bytes(text.data, (size_t)text.len); }
+
+/* Whether bytes are UTF-8: no stray or missing continuation bytes, longer forms than needed,
+ * surrogates, or characters above U+10FFFF. */
+static bool is_utf8(const uint8_t *at, size_t length) {
+    const uint8_t *end = at + length;
+    while (at < end) {
+        uint8_t first = *at++;
+        if (first < 0x80) continue;
+        int more = first >= 0xF0 ? 3 : first >= 0xE0 ? 2 : 1;
+        if (first < 0xC2 || first > 0xF4 || end - at < more) return false;
+        uint8_t low = first == 0xE0 ? 0xA0 : first == 0xF0 ? 0x90 : 0x80;
+        uint8_t high = first == 0xED ? 0x9F : first == 0xF4 ? 0x8F : 0xBF;
+        if (at[0] < low || at[0] > high) return false;
+        for (int i = 1; i < more; i++) {
+            if ((at[i] & 0xC0) != 0x80) return false;
+        }
+        at += more;
+    }
+    return true;
+}
+
+lynx_str lynx_bytes_to_text(lynx_array *bytes, int32_t start, int32_t count) {
+    const char *data = (const char *)LYNX_ARRAY_DATA(bytes) + start;
+    if (!is_utf8((const uint8_t *)data, (size_t)count)) {
+        status_code = LYNX_STATUS_INVALID_FORMAT;
+        return lynx_str_lit("", 0);
+    }
+    status_ok();
+    /* A copy: the array may change. */
+    return lynx_str_copy(data, (size_t)count);
+}
+
+int32_t lynx_float_bits(float value) {
+    int32_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+
+float lynx_float_from_bits(int32_t bits) {
+    float value;
+    memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
+int64_t lynx_double_bits(double value) {
+    int64_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+
+double lynx_double_from_bits(int64_t bits) {
+    double value;
+    memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
+lynx_array *lynx_fs_read_bytes(lynx_str path) {
+    lynx_str content = lynx_fs_read(path);
+    return new_bytes(content.data, (size_t)content.len);
+}
+
+void lynx_fs_write_bytes(lynx_str path, lynx_array *bytes, bool append) {
+    lynx_fs_write(path, bytes_as_str(bytes), append);
+}
+
 lynx_str lynx_fs_read(lynx_str path) {
     FILE *file = open_file(path, MODE("rb"));
     if (file == NULL) {
@@ -2133,6 +2211,17 @@ lynx_str lynx_net_data(int64_t op_id) {
     lynx_io_op *op = (lynx_io_op *)(intptr_t)op_id;
     if (op->kind != LYNX_IO_RECEIVE || op->status != LYNX_STATUS_OK) return lynx_str_lit("", 0);
     return lynx_str_copy(op->buffer, (size_t)op->result);
+}
+
+lynx_array *lynx_net_data_bytes(int64_t op_id) {
+    lynx_io_op *op = (lynx_io_op *)(intptr_t)op_id;
+    bool received = op->kind == LYNX_IO_RECEIVE && op->status == LYNX_STATUS_OK;
+    return new_bytes(op->buffer, received ? (size_t)op->result : 0);
+}
+
+/* The operation has its own copy of the bytes. */
+int64_t lynx_net_send_bytes(int64_t socket_id, lynx_array *bytes) {
+    return lynx_net_send(socket_id, bytes_as_str(bytes));
 }
 
 /* A finished operation's result, with its status; frees the operation. */

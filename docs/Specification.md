@@ -1287,7 +1287,7 @@ Threads share every object. The rules for sharing:
 
 ### 21.4 Networking
 
-lynx:networking has TCP connections: `TcpListener.listen(host, port)` (port 0 picks one; `port()` tells which), `accept()`, `TcpStream.connect(host, port)`, `read(max)` (`""` once the other side has closed), `readAll()`, and `write(data)`. Reads and writes are asynchronous and run on the thread's event loop; failures throw `NetworkException`. Data is strings of bytes, and a read may end inside a multi-byte character that the next read completes. A socket belongs to the thread that made it.
+lynx:networking has TCP connections: `TcpListener.listen(host, port)` (port 0 picks one; `port()` tells which), `accept()`, `TcpStream.connect(host, port)`, `read(max)` (`""` once the other side has closed), `readAll()`, and `write(data)`. Reads and writes are asynchronous and run on the thread's event loop; failures throw `NetworkException`. Text is read and written as strings, and a read may end inside a multi-byte character that the next read completes; binary data is `ubyte[]`, with `readBytes(max)`, `readExactly(count)`, and `writeBytes(bytes)`. A socket belongs to the thread that made it.
 
 ### 21.5 HTTP
 

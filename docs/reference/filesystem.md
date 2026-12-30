@@ -148,6 +148,66 @@ deleteRecursively(dir);
 20
 ```
 
+## readBytes
+
+The whole file as raw bytes, for files that are not text. [ByteBuffer](/std/bytes/ByteBuffer) reads numbers and text from them.
+
+```java
+import { readBytes, writeBytes, deleteRecursively, join, tempDirectory } from "lynx:filesystem";
+
+string dir = tempDirectory();
+string file = join(dir, "level.dat");
+ubyte[] data = [10, 0, 255];
+writeBytes(file, data);
+println(readBytes(file));
+deleteRecursively(dir);
+```
+
+```output
+[10, 0, 255]
+```
+
+## writeBytes
+
+Replaces the whole file, like [write](/std/filesystem/write).
+
+```java
+import { ByteBuffer } from "lynx:bytes";
+import { size, writeBytes, deleteRecursively, join, tempDirectory } from "lynx:filesystem";
+
+string dir = tempDirectory();
+string file = join(dir, "score.bin");
+ByteBuffer buffer = new ByteBuffer();
+buffer.writeLong(125000);
+writeBytes(file, buffer.toBytes());
+println(size(file));
+deleteRecursively(dir);
+```
+
+```output
+8
+```
+
+## appendBytes
+
+Adds to the end of the file, like [append](/std/filesystem/append).
+
+```java
+import { appendBytes, readBytes, deleteRecursively, join, tempDirectory } from "lynx:filesystem";
+
+string dir = tempDirectory();
+string file = join(dir, "log.bin");
+ubyte[] entry = [1, 2];
+appendBytes(file, entry);
+appendBytes(file, entry);
+println(readBytes(file));
+deleteRecursively(dir);
+```
+
+```output
+[1, 2, 1, 2]
+```
+
 ## append
 
 Each call opens and closes the file. For many small pieces, keep a [File](/std/filesystem/File) open.

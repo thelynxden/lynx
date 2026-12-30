@@ -1,0 +1,514 @@
+// lynx:bytes: binary data, for network protocols and file formats.
+//
+// Raw data is a `ubyte[]`. A `ByteBuffer` writes and reads numbers in it, with the most
+// significant byte first ("network order").
+
+native integer lynx_status();
+native ubyte[] lynx_bytes_from_text(string text);
+native string lynx_bytes_to_text(ubyte[] bytes, integer start, integer count);
+native integer lynx_float_bits(float value);
+native float lynx_float_from_bits(integer bits);
+native long lynx_double_bits(double value);
+native double lynx_double_from_bits(long bits);
+
+/**
+ * Data that ends too early or is not what it should be, such as a text that is not UTF-8.
+ */
+export class DataException extends Exception
+{
+    /**
+     * Creates the exception.
+     *
+     * @param message what is wrong with the data
+     */
+    public DataException(string message)
+    {
+        super(message);
+    }
+}
+
+/**
+ * Returns the bytes of a text, in UTF-8.
+ *
+ * @param text the text
+ * @return its bytes, in a new array
+ */
+export ubyte[] toBytes(string text)
+{
+    return lynx_bytes_from_text(text);
+}
+
+/**
+ * Returns the text that bytes in UTF-8 stand for.
+ *
+ * @param bytes the bytes
+ * @return the text
+ * @throws DataException when the bytes are not valid UTF-8
+ */
+export string toText(ubyte[] bytes)
+{
+    return textAt(bytes, 0, bytes.length());
+}
+
+string textAt(ubyte[] bytes, integer start, integer count)
+{
+    string text = lynx_bytes_to_text(bytes, start, count);
+    if (lynx_status() != 0)
+    {
+        throw new DataException("the text is not valid UTF-8");
+    }
+    return text;
+}
+
+/**
+ * Bytes that are written at the end and read from the start.
+ *
+ * Numbers have their most significant byte first. A read that needs more bytes than are left
+ * throws a {@link DataException} and reads nothing, so that it can be tried again once more
+ * data has been written.
+ *
+ * @example
+ * ByteBuffer packet = new ByteBuffer();
+ * packet.writeVarInteger(300);
+ * packet.writeDouble(1.5);
+ * println(packet.size()); // 10
+ * println(packet.readVarInteger()); // 300
+ * println(packet.readDouble()); // 1.5
+ */
+export class ByteBuffer
+{
+    private ubyte[] data;
+    // The bytes from `start` to before `end` are written and not read yet.
+    private integer start = 0;
+    private integer end = 0;
+
+    /**
+     * Creates an empty buffer.
+     */
+    public ByteBuffer()
+    {
+        data = new ubyte[64];
+    }
+
+    /**
+     * Creates a buffer to read bytes from.
+     *
+     * @param bytes the bytes, which the buffer copies
+     */
+    public ByteBuffer(ubyte[] bytes)
+    {
+        data = new ubyte[64];
+        writeBytes(bytes);
+    }
+
+    /**
+     * Returns the number of bytes that are not read yet.
+     *
+     * @return the number of bytes
+     */
+    public integer size()
+    {
+        return end - start;
+    }
+
+    /**
+     * Returns whether every byte has been read.
+     *
+     * @return whether {@link ByteBuffer.size} is 0
+     */
+    public boolean isEmpty()
+    {
+        return start == end;
+    }
+
+    /**
+     * Removes every byte.
+     */
+    public void clear()
+    {
+        start = 0;
+        end = 0;
+    }
+
+    /**
+     * Returns the bytes that are not read yet, and leaves them in the buffer.
+     *
+     * @return a new array of the bytes
+     */
+    public ubyte[] toBytes()
+    {
+        ubyte[] bytes = new ubyte[size()];
+        copyArray(data, start, bytes, 0, size());
+        return bytes;
+    }
+
+    /**
+     * Writes the lowest 8 bits of a number.
+     *
+     * @param value the number
+     */
+    public void writeByte(integer value)
+    {
+        reserve(1);
+        data[end] = value as ubyte;
+        end++;
+    }
+
+    /**
+     * Writes a `boolean` as one byte, 1 or 0.
+     *
+     * @param value the value
+     */
+    public void writeBoolean(boolean value)
+    {
+        writeByte(value ? 1 : 0);
+    }
+
+    /**
+     * Writes the lowest 16 bits of a number, as two bytes.
+     *
+     * @param value the number
+     */
+    public void writeShort(integer value)
+    {
+        writeByte(value >> 8);
+        writeByte(value);
+    }
+
+    /**
+     * Writes an `integer` as four bytes.
+     *
+     * @param value the number
+     */
+    public void writeInteger(integer value)
+    {
+        writeShort(value >> 16);
+        writeShort(value);
+    }
+
+    /**
+     * Writes a `long` as eight bytes.
+     *
+     * @param value the number
+     */
+    public void writeLong(long value)
+    {
+        writeInteger((value >> 32) as integer);
+        writeInteger(value as integer);
+    }
+
+    /**
+     * Writes a `float` as four bytes (IEEE 754).
+     *
+     * @param value the number
+     */
+    public void writeFloat(float value)
+    {
+        writeInteger(lynx_float_bits(value));
+    }
+
+    /**
+     * Writes a `double` as eight bytes (IEEE 754).
+     *
+     * @param value the number
+     */
+    public void writeDouble(double value)
+    {
+        writeLong(lynx_double_bits(value));
+    }
+
+    /**
+     * Writes an `integer` in one to five bytes: seven bits in each, the lowest first, and
+     * the highest bit set in all but the last. Small numbers take fewer bytes, and negative
+     * ones take five.
+     *
+     * @param value the number
+     */
+    public void writeVarInteger(integer value)
+    {
+        uinteger rest = value as uinteger;
+        while (rest > 127)
+        {
+            writeByte((rest as integer) | 128);
+            rest = rest >> 7;
+        }
+        writeByte(rest as integer);
+    }
+
+    /**
+     * Writes a `long` in one to ten bytes, like {@link ByteBuffer.writeVarInteger}.
+     *
+     * @param value the number
+     */
+    public void writeVarLong(long value)
+    {
+        ulong rest = value as ulong;
+        while (rest > 127)
+        {
+            writeByte((rest as integer) | 128);
+            rest = rest >> 7;
+        }
+        writeByte(rest as integer);
+    }
+
+    /**
+     * Writes every byte of an array.
+     *
+     * @param bytes the bytes
+     */
+    public void writeBytes(ubyte[] bytes)
+    {
+        reserve(bytes.length());
+        copyArray(bytes, 0, data, end, bytes.length());
+        end += bytes.length();
+    }
+
+    /**
+     * Writes a text in UTF-8, without its length.
+     *
+     * @param text the text
+     */
+    public void writeText(string text)
+    {
+        writeBytes(lynx_bytes_from_text(text));
+    }
+
+    /**
+     * Reads a byte as a number from -128 to 127.
+     *
+     * @return the number
+     * @throws DataException when no byte is left
+     */
+    public byte readByte()
+    {
+        return readUbyte() as byte;
+    }
+
+    /**
+     * Reads a byte as a number from 0 to 255.
+     *
+     * @return the number
+     * @throws DataException when no byte is left
+     */
+    public ubyte readUbyte()
+    {
+        return data[take(1)];
+    }
+
+    /**
+     * Reads a byte as a `boolean`.
+     *
+     * @return `false` for 0, and `true` for anything else
+     * @throws DataException when no byte is left
+     */
+    public boolean readBoolean()
+    {
+        return readUbyte() != 0;
+    }
+
+    /**
+     * Reads two bytes as a number from -32768 to 32767.
+     *
+     * @return the number
+     * @throws DataException when fewer than two bytes are left
+     */
+    public short readShort()
+    {
+        return bits(take(2), 2) as short;
+    }
+
+    /**
+     * Reads two bytes as a number from 0 to 65535.
+     *
+     * @return the number
+     * @throws DataException when fewer than two bytes are left
+     */
+    public ushort readUshort()
+    {
+        return bits(take(2), 2) as ushort;
+    }
+
+    /**
+     * Reads four bytes as an `integer`.
+     *
+     * @return the number
+     * @throws DataException when fewer than four bytes are left
+     */
+    public integer readInteger()
+    {
+        return bits(take(4), 4) as integer;
+    }
+
+    /**
+     * Reads eight bytes as a `long`.
+     *
+     * @return the number
+     * @throws DataException when fewer than eight bytes are left
+     */
+    public long readLong()
+    {
+        return bits(take(8), 8);
+    }
+
+    /**
+     * Reads four bytes as a `float` (IEEE 754).
+     *
+     * @return the number
+     * @throws DataException when fewer than four bytes are left
+     */
+    public float readFloat()
+    {
+        return lynx_float_from_bits(readInteger());
+    }
+
+    /**
+     * Reads eight bytes as a `double` (IEEE 754).
+     *
+     * @return the number
+     * @throws DataException when fewer than eight bytes are left
+     */
+    public double readDouble()
+    {
+        return lynx_double_from_bits(readLong());
+    }
+
+    /**
+     * Reads an `integer` that {@link ByteBuffer.writeVarInteger} wrote.
+     *
+     * @return the number
+     * @throws DataException when the number ends too early, or is longer than five bytes
+     */
+    public integer readVarInteger()
+    {
+        return readVariable(5) as integer;
+    }
+
+    /**
+     * Reads a `long` that {@link ByteBuffer.writeVarLong} wrote.
+     *
+     * @return the number
+     * @throws DataException when the number ends too early, or is longer than ten bytes
+     */
+    public long readVarLong()
+    {
+        return readVariable(10);
+    }
+
+    /**
+     * Reads a number of bytes.
+     *
+     * @param count how many
+     * @return a new array of the bytes
+     * @throws DataException when fewer are left, or `count` is negative
+     */
+    public ubyte[] readBytes(integer count)
+    {
+        integer at = take(count);
+        ubyte[] bytes = new ubyte[count];
+        copyArray(data, at, bytes, 0, count);
+        return bytes;
+    }
+
+    /**
+     * Reads a text in UTF-8.
+     *
+     * @param count its length in bytes
+     * @return the text
+     * @throws DataException when fewer bytes are left, `count` is negative, or the bytes are
+     * not valid UTF-8
+     */
+    public string readText(integer count)
+    {
+        need(count);
+        string text = textAt(data, start, count);
+        start += count;
+        return text;
+    }
+
+    // Lengths often come from the data itself, so a wrong one must not reserve memory.
+    private void need(integer count)
+    {
+        if (count < 0)
+        {
+            throw new DataException("a length of " + count + " is negative");
+        }
+        if (count > size())
+        {
+            throw new DataException(count + " bytes are needed, and " + size() + " are left");
+        }
+    }
+
+    /** Moves past the next bytes, and returns where they start. */
+    private integer take(integer count)
+    {
+        need(count);
+        integer at = start;
+        start += count;
+        return at;
+    }
+
+    private long bits(integer at, integer count)
+    {
+        long value = 0;
+        for (integer i = at; i < at + count; i++)
+        {
+            value = (value << 8) | (data[i] as long);
+        }
+        return value;
+    }
+
+    private long readVariable(integer most)
+    {
+        long value = 0;
+        for (integer i = 0; i < most; i++)
+        {
+            need(i + 1);
+            long part = data[start + i] as long;
+            value = value | ((part & 127) << (7 * i));
+            if (part < 128)
+            {
+                start += i + 1;
+                return value;
+            }
+        }
+        throw new DataException("a variable-length number is longer than " + most + " bytes");
+    }
+
+    /** Makes room for more bytes at the end, first where bytes have been read. */
+    private void reserve(integer more)
+    {
+        if (more <= data.length() - end)
+        {
+            return;
+        }
+        integer unread = size();
+        long needed = (unread as long) + more;
+        ubyte[] target = data;
+        // Moving what is unread is worth it only when that frees at least half.
+        if (needed > data.length() / 2)
+        {
+            long capacity = data.length();
+            while (capacity < needed)
+            {
+                capacity = capacity * 2;
+            }
+            if (capacity == data.length())
+            {
+                capacity = capacity * 2;
+            }
+            if (capacity > 2147483647)
+            {
+                capacity = 2147483647;
+            }
+            if (needed > capacity)
+            {
+                throw new DataException("a buffer cannot hold more than 2147483647 bytes");
+            }
+            target = new ubyte[capacity as integer];
+        }
+        copyArray(data, start, target, 0, unread);
+        data = target;
+        start = 0;
+        end = unread;
+    }
+}

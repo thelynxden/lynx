@@ -215,8 +215,10 @@ int64_t lynx_net_accept(int64_t listener);
 int64_t lynx_net_connect(lynx_str host, int32_t port);
 int64_t lynx_net_receive(int64_t socket, int32_t max);
 int64_t lynx_net_send(int64_t socket, lynx_str data);
+int64_t lynx_net_send_bytes(int64_t socket, lynx_array *bytes);
 int64_t lynx_net_poll(int64_t timeout);
 lynx_str lynx_net_data(int64_t op);
+lynx_array *lynx_net_data_bytes(int64_t op);
 int64_t lynx_net_finish(int64_t op);
 void lynx_net_close(int64_t socket);
 
@@ -393,6 +395,15 @@ int64_t lynx_fs_size(lynx_str path);
 void lynx_fs_create_directory(lynx_str path);
 void lynx_fs_delete(lynx_str path);
 lynx_array *lynx_fs_list(lynx_str path);
+lynx_array *lynx_fs_read_bytes(lynx_str path);
+void lynx_fs_write_bytes(lynx_str path, lynx_array *bytes, bool append);
+/* Binary data (lynx:bytes): ubyte[] and text, and the bits of floating-point numbers. */
+lynx_array *lynx_bytes_from_text(lynx_str text);
+lynx_str lynx_bytes_to_text(lynx_array *bytes, int32_t start, int32_t count);
+int32_t lynx_float_bits(float value);
+float lynx_float_from_bits(int32_t bits);
+int64_t lynx_double_bits(double value);
+double lynx_double_from_bits(int64_t bits);
 lynx_str lynx_fs_temp_directory(void);
 /* Runs a program with the arguments, sharing standard input, output, and error, and returns
  * its exit code; -1 with a status when it cannot be started (lynx:process). */

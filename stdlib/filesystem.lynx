@@ -5,6 +5,8 @@ native integer lynx_status();
 native string lynx_status_message();
 native string lynx_fs_read(string path);
 native void lynx_fs_write(string path, string text, boolean append);
+native ubyte[] lynx_fs_read_bytes(string path);
+native void lynx_fs_write_bytes(string path, ubyte[] bytes, boolean append);
 native boolean lynx_fs_exists(string path);
 native boolean lynx_fs_is_directory(string path);
 native long lynx_fs_size(string path);
@@ -120,6 +122,22 @@ export string read(string path)
 }
 
 /**
+ * Reads the whole content of a file, as bytes.
+ *
+ * @param path the file
+ * @return the bytes
+ * @throws FileNotFoundException when the file does not exist
+ * @throws PermissionException when reading it is not permitted
+ * @throws IOException when reading fails for another reason
+ */
+export ubyte[] readBytes(string path)
+{
+    ubyte[] bytes = lynx_fs_read_bytes(path);
+    check("read", path);
+    return bytes;
+}
+
+/**
  * Reads the lines of a file, without their line breaks.
  *
  * A line break at the very end does not start another line, and an empty file has no
@@ -187,6 +205,36 @@ export void write(string path, string text)
 export void append(string path, string text)
 {
     lynx_fs_write(path, text, true);
+    check("write", path);
+}
+
+/**
+ * Replaces a file's content with bytes, creating the file if needed.
+ *
+ * @param path the file
+ * @param bytes the new content
+ * @throws FileNotFoundException when the file's directory does not exist
+ * @throws PermissionException when writing it is not permitted
+ * @throws IOException when writing fails for another reason
+ */
+export void writeBytes(string path, ubyte[] bytes)
+{
+    lynx_fs_write_bytes(path, bytes, false);
+    check("write", path);
+}
+
+/**
+ * Adds bytes to the end of a file, creating the file if needed.
+ *
+ * @param path the file
+ * @param bytes the bytes to add
+ * @throws FileNotFoundException when the file's directory does not exist
+ * @throws PermissionException when writing it is not permitted
+ * @throws IOException when writing fails for another reason
+ */
+export void appendBytes(string path, ubyte[] bytes)
+{
+    lynx_fs_write_bytes(path, bytes, true);
     check("write", path);
 }
 

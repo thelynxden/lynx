@@ -1269,6 +1269,703 @@
         "constants": [],
         "doc": {
           "deprecated": null,
+          "description": "Data that ends too early or is not what it should be, such as a text that is not UTF-8.",
+          "examples": [],
+          "params": [],
+          "returns": null,
+          "see": [],
+          "since": null,
+          "throws": []
+        },
+        "kind": "class",
+        "members": [
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Creates the exception.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "message",
+                  "text": "what is wrong with the data"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "constructor",
+            "name": "DataException",
+            "signature": "public DataException(string message)"
+          }
+        ],
+        "name": "DataException",
+        "signature": "export class DataException extends Exception"
+      },
+      {
+        "constants": [],
+        "doc": {
+          "deprecated": null,
+          "description": "Returns the bytes of a text, in UTF-8.",
+          "examples": [],
+          "params": [
+            {
+              "name": "text",
+              "text": "the text"
+            }
+          ],
+          "returns": "its bytes, in a new array",
+          "see": [],
+          "since": null,
+          "throws": []
+        },
+        "kind": "function",
+        "members": [],
+        "name": "toBytes",
+        "signature": "export ubyte[] toBytes(string text)"
+      },
+      {
+        "constants": [],
+        "doc": {
+          "deprecated": null,
+          "description": "Returns the text that bytes in UTF-8 stand for.",
+          "examples": [],
+          "params": [
+            {
+              "name": "bytes",
+              "text": "the bytes"
+            }
+          ],
+          "returns": "the text",
+          "see": [],
+          "since": null,
+          "throws": [
+            {
+              "text": "when the bytes are not valid UTF-8",
+              "type": "DataException"
+            }
+          ]
+        },
+        "kind": "function",
+        "members": [],
+        "name": "toText",
+        "signature": "export string toText(ubyte[] bytes)"
+      },
+      {
+        "constants": [],
+        "doc": {
+          "deprecated": null,
+          "description": "Bytes that are written at the end and read from the start.\n\nNumbers have their most significant byte first. A read that needs more bytes than are left\nthrows a {@link DataException} and reads nothing, so that it can be tried again once more\ndata has been written.",
+          "examples": [
+            "ByteBuffer packet = new ByteBuffer();\npacket.writeVarInteger(300);\npacket.writeDouble(1.5);\nprintln(packet.size()); // 10\nprintln(packet.readVarInteger()); // 300\nprintln(packet.readDouble()); // 1.5"
+          ],
+          "params": [],
+          "returns": null,
+          "see": [],
+          "since": null,
+          "throws": []
+        },
+        "kind": "class",
+        "members": [
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Creates an empty buffer.",
+              "examples": [],
+              "params": [],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "constructor",
+            "name": "ByteBuffer",
+            "signature": "public ByteBuffer()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Creates a buffer to read bytes from.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "bytes",
+                  "text": "the bytes, which the buffer copies"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "constructor",
+            "name": "ByteBuffer",
+            "signature": "public ByteBuffer(ubyte[] bytes)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Returns the number of bytes that are not read yet.",
+              "examples": [],
+              "params": [],
+              "returns": "the number of bytes",
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "size",
+            "signature": "public integer size()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Returns whether every byte has been read.",
+              "examples": [],
+              "params": [],
+              "returns": "whether {@link ByteBuffer.size} is 0",
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "isEmpty",
+            "signature": "public boolean isEmpty()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Removes every byte.",
+              "examples": [],
+              "params": [],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "clear",
+            "signature": "public void clear()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Returns the bytes that are not read yet, and leaves them in the buffer.",
+              "examples": [],
+              "params": [],
+              "returns": "a new array of the bytes",
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "toBytes",
+            "signature": "public ubyte[] toBytes()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes the lowest 8 bits of a number.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "value",
+                  "text": "the number"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeByte",
+            "signature": "public void writeByte(integer value)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes a `boolean` as one byte, 1 or 0.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "value",
+                  "text": "the value"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeBoolean",
+            "signature": "public void writeBoolean(boolean value)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes the lowest 16 bits of a number, as two bytes.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "value",
+                  "text": "the number"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeShort",
+            "signature": "public void writeShort(integer value)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes an `integer` as four bytes.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "value",
+                  "text": "the number"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeInteger",
+            "signature": "public void writeInteger(integer value)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes a `long` as eight bytes.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "value",
+                  "text": "the number"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeLong",
+            "signature": "public void writeLong(long value)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes a `float` as four bytes (IEEE 754).",
+              "examples": [],
+              "params": [
+                {
+                  "name": "value",
+                  "text": "the number"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeFloat",
+            "signature": "public void writeFloat(float value)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes a `double` as eight bytes (IEEE 754).",
+              "examples": [],
+              "params": [
+                {
+                  "name": "value",
+                  "text": "the number"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeDouble",
+            "signature": "public void writeDouble(double value)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes an `integer` in one to five bytes: seven bits in each, the lowest first, and\nthe highest bit set in all but the last. Small numbers take fewer bytes, and negative\nones take five.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "value",
+                  "text": "the number"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeVarInteger",
+            "signature": "public void writeVarInteger(integer value)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes a `long` in one to ten bytes, like {@link ByteBuffer.writeVarInteger}.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "value",
+                  "text": "the number"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeVarLong",
+            "signature": "public void writeVarLong(long value)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes every byte of an array.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "bytes",
+                  "text": "the bytes"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeBytes",
+            "signature": "public void writeBytes(ubyte[] bytes)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Writes a text in UTF-8, without its length.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "text",
+                  "text": "the text"
+                }
+              ],
+              "returns": null,
+              "see": [],
+              "since": null,
+              "throws": []
+            },
+            "kind": "method",
+            "name": "writeText",
+            "signature": "public void writeText(string text)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads a byte as a number from -128 to 127.",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when no byte is left",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readByte",
+            "signature": "public byte readByte()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads a byte as a number from 0 to 255.",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when no byte is left",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readUbyte",
+            "signature": "public ubyte readUbyte()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads a byte as a `boolean`.",
+              "examples": [],
+              "params": [],
+              "returns": "`false` for 0, and `true` for anything else",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when no byte is left",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readBoolean",
+            "signature": "public boolean readBoolean()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads two bytes as a number from -32768 to 32767.",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when fewer than two bytes are left",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readShort",
+            "signature": "public short readShort()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads two bytes as a number from 0 to 65535.",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when fewer than two bytes are left",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readUshort",
+            "signature": "public ushort readUshort()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads four bytes as an `integer`.",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when fewer than four bytes are left",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readInteger",
+            "signature": "public integer readInteger()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads eight bytes as a `long`.",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when fewer than eight bytes are left",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readLong",
+            "signature": "public long readLong()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads four bytes as a `float` (IEEE 754).",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when fewer than four bytes are left",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readFloat",
+            "signature": "public float readFloat()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads eight bytes as a `double` (IEEE 754).",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when fewer than eight bytes are left",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readDouble",
+            "signature": "public double readDouble()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads an `integer` that {@link ByteBuffer.writeVarInteger} wrote.",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when the number ends too early, or is longer than five bytes",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readVarInteger",
+            "signature": "public integer readVarInteger()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads a `long` that {@link ByteBuffer.writeVarLong} wrote.",
+              "examples": [],
+              "params": [],
+              "returns": "the number",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when the number ends too early, or is longer than ten bytes",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readVarLong",
+            "signature": "public long readVarLong()"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads a number of bytes.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "count",
+                  "text": "how many"
+                }
+              ],
+              "returns": "a new array of the bytes",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when fewer are left, or `count` is negative",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readBytes",
+            "signature": "public ubyte[] readBytes(integer count)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads a text in UTF-8.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "count",
+                  "text": "its length in bytes"
+                }
+              ],
+              "returns": "the text",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when fewer bytes are left, `count` is negative, or the bytes are\nnot valid UTF-8",
+                  "type": "DataException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readText",
+            "signature": "public string readText(integer count)"
+          }
+        ],
+        "name": "ByteBuffer",
+        "signature": "export class ByteBuffer"
+      }
+    ],
+    "name": "lynx:bytes"
+  },
+  {
+    "entries": [
+      {
+        "constants": [],
+        "doc": {
+          "deprecated": null,
           "description": "A list that grows as needed and keeps its elements in order.\n\nIndexes start at 0. Lists work with for-each.",
           "examples": [
             "List<string> names = new List<>();\nnames.add(\"Ada\");\nnames.add(\"Grace\");\nprintln(names.get(1)); // Grace"
@@ -5172,6 +5869,41 @@
         "constants": [],
         "doc": {
           "deprecated": null,
+          "description": "Reads the whole content of a file, as bytes.",
+          "examples": [],
+          "params": [
+            {
+              "name": "path",
+              "text": "the file"
+            }
+          ],
+          "returns": "the bytes",
+          "see": [],
+          "since": null,
+          "throws": [
+            {
+              "text": "when the file does not exist",
+              "type": "FileNotFoundException"
+            },
+            {
+              "text": "when reading it is not permitted",
+              "type": "PermissionException"
+            },
+            {
+              "text": "when reading fails for another reason",
+              "type": "IOException"
+            }
+          ]
+        },
+        "kind": "function",
+        "members": [],
+        "name": "readBytes",
+        "signature": "export ubyte[] readBytes(string path)"
+      },
+      {
+        "constants": [],
+        "doc": {
+          "deprecated": null,
           "description": "Reads the lines of a file, without their line breaks.\n\nA line break at the very end does not start another line, and an empty file has no\nlines.",
           "examples": [],
           "params": [
@@ -5280,6 +6012,84 @@
         "members": [],
         "name": "append",
         "signature": "export void append(string path, string text)"
+      },
+      {
+        "constants": [],
+        "doc": {
+          "deprecated": null,
+          "description": "Replaces a file's content with bytes, creating the file if needed.",
+          "examples": [],
+          "params": [
+            {
+              "name": "path",
+              "text": "the file"
+            },
+            {
+              "name": "bytes",
+              "text": "the new content"
+            }
+          ],
+          "returns": null,
+          "see": [],
+          "since": null,
+          "throws": [
+            {
+              "text": "when the file's directory does not exist",
+              "type": "FileNotFoundException"
+            },
+            {
+              "text": "when writing it is not permitted",
+              "type": "PermissionException"
+            },
+            {
+              "text": "when writing fails for another reason",
+              "type": "IOException"
+            }
+          ]
+        },
+        "kind": "function",
+        "members": [],
+        "name": "writeBytes",
+        "signature": "export void writeBytes(string path, ubyte[] bytes)"
+      },
+      {
+        "constants": [],
+        "doc": {
+          "deprecated": null,
+          "description": "Adds bytes to the end of a file, creating the file if needed.",
+          "examples": [],
+          "params": [
+            {
+              "name": "path",
+              "text": "the file"
+            },
+            {
+              "name": "bytes",
+              "text": "the bytes to add"
+            }
+          ],
+          "returns": null,
+          "see": [],
+          "since": null,
+          "throws": [
+            {
+              "text": "when the file's directory does not exist",
+              "type": "FileNotFoundException"
+            },
+            {
+              "text": "when writing it is not permitted",
+              "type": "PermissionException"
+            },
+            {
+              "text": "when writing fails for another reason",
+              "type": "IOException"
+            }
+          ]
+        },
+        "kind": "function",
+        "members": [],
+        "name": "appendBytes",
+        "signature": "export void appendBytes(string path, ubyte[] bytes)"
       },
       {
         "constants": [],
@@ -8029,7 +8839,7 @@
         "constants": [],
         "doc": {
           "deprecated": null,
-          "description": "A TCP connection.\n\nData is read and written as strings of bytes; a read can end inside a character that the\nnext read completes.",
+          "description": "A TCP connection.\n\nBinary data is read and written with {@link TcpStream.readBytes},\n{@link TcpStream.readExactly}, and {@link TcpStream.writeBytes}. The other methods are for\ntext; a read can end inside a character that the next read completes.",
           "examples": [],
           "params": [],
           "returns": null,
@@ -8157,6 +8967,81 @@
             "kind": "method",
             "name": "write",
             "signature": "public async Task<void> write(string data)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads up to `max` bytes of binary data, as soon as some arrive.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "max",
+                  "text": "the most bytes to read"
+                }
+              ],
+              "returns": "the bytes read; none when the other side has closed the connection",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when reading fails",
+                  "type": "NetworkException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readBytes",
+            "signature": "public async Task<ubyte[]> readBytes(integer max)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Reads exactly `count` bytes of binary data, waiting until all have arrived.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "count",
+                  "text": "how many bytes to read"
+                }
+              ],
+              "returns": "the bytes",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when reading fails, or the other side closes the connection\nfirst",
+                  "type": "NetworkException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "readExactly",
+            "signature": "public async Task<ubyte[]> readExactly(integer count)"
+          },
+          {
+            "doc": {
+              "deprecated": null,
+              "description": "Sends binary data.",
+              "examples": [],
+              "params": [
+                {
+                  "name": "bytes",
+                  "text": "the bytes, which may be changed once this returns"
+                }
+              ],
+              "returns": "a task that finishes once the data is sent",
+              "see": [],
+              "since": null,
+              "throws": [
+                {
+                  "text": "when sending fails",
+                  "type": "NetworkException"
+                }
+              ]
+            },
+            "kind": "method",
+            "name": "writeBytes",
+            "signature": "public async Task<void> writeBytes(ubyte[] bytes)"
           },
           {
             "doc": {
