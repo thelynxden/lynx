@@ -453,6 +453,14 @@ pub struct TestInfo {
 /// What the names of modules that only have tests end with. They need not be imported.
 pub const TEST_FILE_SUFFIX: &str = "_test.lynx";
 
+/// Den's project files; a directory with one of them is a project of its own.
+pub const PROJECT_FILES: [&str; 2] = ["project.lynxb", "lynx.yaml"];
+
+/// Whether `dir` is a Den project.
+pub fn is_project(dir: &Path) -> bool {
+    PROJECT_FILES.iter().any(|name| dir.join(name).is_file())
+}
+
 /// The project's test modules: files named `*_test.lynx` in the entry's directory and below,
 /// relative to it and with `/`, in order. Directories that are hidden, or that are projects of
 /// their own, are left out.
@@ -466,7 +474,7 @@ fn test_files(entry: &Path) -> std::io::Result<Vec<String>> {
             // Links are not followed, so a link to a parent directory does no harm
             let kind = item.file_type()?;
             if kind.is_dir() {
-                if !name.starts_with('.') && !item.path().join("lynx.yaml").exists() {
+                if !name.starts_with('.') && !is_project(&item.path()) {
                     visit(&item.path(), &format!("{prefix}{name}/"), out)?;
                 }
             } else if name.ends_with(TEST_FILE_SUFFIX) {

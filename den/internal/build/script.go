@@ -167,6 +167,17 @@ func order(tasks []config.Task) ([]config.Task, error) {
 // runTasks runs the build file's tasks in dependency order, each as its own run of the
 // build file's program; the first failure stops the build.
 func (b *Builder) runTasks() error {
+	if b.Project.File != nil {
+		for _, task := range b.Project.File.Tasks {
+			if task.BeforeBuild {
+				return &config.Error{
+					File: filepath.Join(b.Project.Dir, config.LynxbName), Line: task.Line, Column: task.Column,
+					Message: fmt.Sprintf("Den cannot run the tasks of a build file yet, and task `%s` belongs to every build", task.Name),
+				}
+			}
+		}
+		return nil
+	}
 	tasks, err := order(b.Project.Tasks)
 	if err != nil {
 		return err

@@ -119,7 +119,12 @@ func open(cmd *cobra.Command) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := project.Find(dir)
+	// Only the commands that build have the flag.
+	profile := ""
+	if flag := cmd.Flags().Lookup("profile"); flag != nil {
+		profile = flag.Value.String()
+	}
+	p, err := project.Find(dir, profile)
 	if err != nil {
 		return nil, err
 	}
@@ -162,13 +167,21 @@ func (s *session) builder(cmd *cobra.Command, version string, release bool) (*bu
 }
 
 // openYAML is `open` for the commands that edit or publish lynx.yaml, which a project
-// configured by a build file does not use.
+// configured by a build file does not use. (They learn project.lynxb in T28.6.)
 func openYAML(cmd *cobra.Command) (*session, error) {
 	s, err := open(cmd)
+	if err == nil && s.project.File != nil {
+		return nil, fmt.Errorf("`den %s` does not work with %s yet", cmd.Name(), config.LynxbName)
+	}
 	if err == nil && s.project.Script != "" {
 		return nil, fmt.Errorf("%s configures this project; `den %s` works with lynx.yaml, so make the change in the build file", project.BuildScript, cmd.Name())
 	}
 	return s, err
+}
+
+// profileFlag adds --profile, which `open` reads.
+func profileFlag(cmd *cobra.Command) {
+	cmd.Flags().String("profile", "", "apply this profile of project.lynxb")
 }
 
 func buildCommand(version string) *cobra.Command {
@@ -190,7 +203,8 @@ func buildCommand(version string) *cobra.Command {
 			return err
 		},
 	}
-	cmd.Flags().BoolVar(&release, "release", false, "build with Release optimization, whatever lynx.yaml says")
+	cmd.Flags().BoolVar(&release, "release", false, "build with Release optimization, whatever the project says")
+	profileFlag(cmd)
 	return cmd
 }
 
@@ -347,6 +361,7 @@ func runCommand(version string) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&release, "release", false, "build with Release optimization")
+	profileFlag(cmd)
 	return cmd
 }
 
@@ -399,6 +414,7 @@ func testCommand(version string) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&release, "release", false, "build the tests with Release optimization")
+	profileFlag(cmd)
 	cmd.Flags().BoolVar(&list, "list", false, "print the tests and where they are as JSON, for editors, and run nothing")
 	return cmd
 }
@@ -425,7 +441,7 @@ func printTests(out io.Writer, p *project.Project, tests []build.Test) error {
 }
 
 func cleanCommand(version string) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "clean",
 		Short: "Delete the build output and cached build data",
 		Args:  cobra.NoArgs,
@@ -448,6 +464,9 @@ func cleanCommand(version string) *cobra.Command {
 			return nil
 		},
 	}
+	// A profile can have an output directory of its own.
+	profileFlag(cmd)
+	return cmd
 }
 
 // editConfig changes lynx.yaml, then resolves the dependencies again; when that fails,
