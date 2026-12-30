@@ -93,6 +93,8 @@ macro_rules! error {
 }
 
 #[derive(Subcommand)]
+// One value for the whole run: its size does not matter.
+#[allow(clippy::large_enum_variant)]
 enum Command {
     /// Compile a program to a native executable
     #[command(group = clap::ArgGroup::new("input").required(true).args(["file", "plan"]))]
@@ -139,11 +141,15 @@ enum Command {
         test_filter: Option<String>,
         /// The file is a build file (`lynx.build.lynx`): build the program Den runs it as,
         /// which prints its configuration as JSON or runs one of its tasks
-        #[arg(long, conflicts_with_all = ["plan", "test"])]
+        #[arg(long, conflicts_with_all = ["plan", "test"], group = "build_file")]
         build_script: bool,
+        /// Read the text of the entry module from this file, for Den, which makes a module
+        /// from the tasks of `project.lynxb`; the module keeps its name and place
+        #[arg(long, value_name = "PATH", conflicts_with_all = ["plan", "test"], group = "build_file")]
+        source: Option<PathBuf>,
         /// Write the paths of the build file and every file it imports to this file, one
         /// per line, for Den to know when to build it again
-        #[arg(long, value_name = "PATH", requires = "build_script")]
+        #[arg(long, value_name = "PATH", requires = "build_file")]
         dep_file: Option<PathBuf>,
         /// How to print diagnostics
         #[arg(long, value_enum, default_value_t = MessageFormat::Human)]
@@ -387,6 +393,7 @@ fn run(command: Command) -> ExitCode {
             test,
             test_filter,
             build_script,
+            source,
             dep_file,
             message_format,
         } => {
@@ -429,8 +436,17 @@ fn run(command: Command) -> ExitCode {
                     test_filter.as_deref(),
                 );
             }
-            if build_script {
-                let compiled = lynx_driver::build_script_front_end(&entry, mode);
+            if build_script || source.is_some() {
+                let compiled = match source {
+                    Some(source) => match std::fs::read(&source) {
+                        Ok(text) => lynx_driver::front_end_from(&entry, text, &packages, mode),
+                        Err(error) => {
+                            error!("cannot read {}: {error}", source.display());
+                            return ExitCode::from(1);
+                        }
+                    },
+                    None => lynx_driver::build_script_front_end(&entry, mode),
+                };
                 if let Some(dep_file) = dep_file {
                     let files: String = compiled
                         .sources

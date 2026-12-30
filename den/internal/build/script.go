@@ -34,13 +34,13 @@ func (b *Builder) Configure() error {
 	depFile := filepath.Join(dir, "build-script.deps")
 	keyFile := filepath.Join(dir, "build-script.key")
 	old, _ := os.ReadFile(keyFile)
-	if key, err := b.scriptKey(depFile); err != nil || string(old) != key || !isFile(program) {
+	if key, err := b.scriptKey(depFile, ""); err != nil || string(old) != key || !isFile(program) {
 		fmt.Fprintln(b.Stdout, style.Out.Status("Compiling", name))
 		os.Remove(keyFile)
 		if err := b.lynxc("build", "--build-script", p.Script, "-o", program, "--dep-file", depFile, "--message-format", "json"); err != nil {
 			return err
 		}
-		key, err := b.scriptKey(depFile)
+		key, err := b.scriptKey(depFile, "")
 		if err != nil {
 			return err
 		}
@@ -48,7 +48,7 @@ func (b *Builder) Configure() error {
 			return err
 		}
 	}
-	if err := b.announce(name); err != nil {
+	if err := b.announce("Den runs " + name + ", a program, to configure this project; it"); err != nil {
 		return err
 	}
 	var stdout bytes.Buffer
@@ -75,8 +75,9 @@ func (b *Builder) Configure() error {
 	return nil
 }
 
-// announce says, the first time a project's build file runs, that it is code Den runs.
-func (b *Builder) announce(name string) error {
+// announce says, the first time code of a project's build file runs, that it is code, with
+// `what` it is.
+func (b *Builder) announce(what string) error {
 	dir, err := b.Storage.Dir("metadata", storage.ProjectKey(b.Project.Dir))
 	if err != nil {
 		return err
@@ -85,13 +86,13 @@ func (b *Builder) announce(name string) error {
 	if isFile(marker) {
 		return nil
 	}
-	fmt.Fprintf(b.Stderr, "%s Den runs %s, a program, to configure this project; it can do anything you can, so build only projects you trust\n", style.Err.Yellow("note:"), name)
+	fmt.Fprintf(b.Stderr, "%s %s can do anything you can, so build only projects you trust\n", style.Err.Yellow("note:"), what)
 	return os.WriteFile(marker, nil, 0o644)
 }
 
 // scriptKey covers what the build file's program is made from: the compiler, the
-// environment it reads, and the files lynxc listed in `depFile`.
-func (b *Builder) scriptKey(depFile string) (string, error) {
+// environment it reads, and the files lynxc listed in `depFile`, besides `except`.
+func (b *Builder) scriptKey(depFile, except string) (string, error) {
 	files, err := os.ReadFile(depFile)
 	if err != nil {
 		return "", err
@@ -103,6 +104,9 @@ func (b *Builder) scriptKey(depFile string) (string, error) {
 	}
 	scanner := bufio.NewScanner(bytes.NewReader(files))
 	for scanner.Scan() {
+		if scanner.Text() == except {
+			continue
+		}
 		data, err := os.ReadFile(scanner.Text())
 		if err != nil {
 			return "", err
@@ -168,15 +172,7 @@ func order(tasks []config.Task) ([]config.Task, error) {
 // build file's program; the first failure stops the build.
 func (b *Builder) runTasks() error {
 	if b.Project.File != nil {
-		for _, task := range b.Project.File.Tasks {
-			if task.BeforeBuild {
-				return &config.Error{
-					File: filepath.Join(b.Project.Dir, config.LynxbName), Line: task.Line, Column: task.Column,
-					Message: fmt.Sprintf("Den cannot run the tasks of a build file yet, and task `%s` belongs to every build", task.Name),
-				}
-			}
-		}
-		return nil
+		return b.runBefore("build")
 	}
 	tasks, err := order(b.Project.Tasks)
 	if err != nil {

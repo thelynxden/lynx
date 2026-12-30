@@ -1,5 +1,5 @@
 // A larger project: it generates code from data, and has tasks of its own.
-import { blockModule } from "./build/blocks.lynx";
+import { blockModule } from "./tools/blocks.lynx";
 import * as Files from "lynx:filesystem";
 import * as Process from "lynx:process";
 import { List } from "lynx:collections";

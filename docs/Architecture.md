@@ -433,6 +433,14 @@ Build scripts run arbitrary code, so they need a trust model. The first time a p
 
 **Open:** task inputs and outputs for incremental builds, cancellation, logging, and asynchronous tasks.
 
+### 8.4 `project.lynxb`
+
+Den evaluates the settings of a `project.lynxb` itself (Specification §24.3), without the compiler. Only its tasks are compiled:
+
+- **The module.** Den writes one Lynx module with the file's imports, its `let` names, a function for each `run` block, and a `main` that calls the one it is asked for. Everything stands on the line it has in the build file, so `lynxc build project.lynxb --source <module>` reports errors at the right line; Den corrects the column where a line starts differently.
+- **Values.** The program reads the `let` values from environment variables that Den sets when it runs a task. So a changed value needs no new program, and a value from `env`, which can be a secret, is in no file.
+- **Caching.** The program is built again when its module, a module it imports, or the compiler changes, not when a setting does. A task with `inputs` or `outputs` is skipped while its program, the values, and the contents of its inputs are the same, and its outputs exist.
+
 ## 9. Caching and reproducibility
 
 Cache keys account for every input that affects output:

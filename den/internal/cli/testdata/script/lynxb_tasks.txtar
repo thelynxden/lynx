@@ -1,0 +1,223 @@
+[!lynxc] skip 'lynxc is not built'
+
+# A task with `before = build` runs in every build, here to generate a module.
+cd app
+exec den run
+stdout 'Compiling the tasks of project.lynxb'
+stderr 'note: The tasks of project.lynxb are programs; they can do anything you can'
+stdout 'Running task generate\ngenerating 2 names \(local\)'
+stdout 'one two'
+
+# It is skipped while nothing changed, and its program is cached.
+exec den build
+! stdout 'Compiling'
+! stdout 'Running'
+! stderr .
+stdout 'Task generate is up to date'
+stdout 'app 1.0.0 is up to date'
+
+# A changed input, a missing output, and a changed value run it again.
+cp ../three.txt data/names.txt
+exec den run
+stdout 'Running task generate\ngenerating 3 names \(local\)'
+stdout 'one two three'
+rm src/generated/names.lynx
+exec den build
+stdout 'Running task generate'
+env LABEL=ünï-çødé
+exec den build
+stdout 'generating 3 names \(ünï-çødé\)'
+! stdout 'Compiling the tasks'
+
+# Values are in no file of Den: they can be secrets.
+env LABEL=very-secret-token
+exec den task generate
+stdout 'very-secret-token'
+! exec findtext very-secret-token $LYNX_HOME
+
+# A setting that has nothing to do with the tasks does not build them again; a module
+# they import does.
+cp ../release.lynxb settings.lynxb
+exec den build
+stdout 'Compiling app 1.0.0 \(release\)'
+! stdout 'Compiling the tasks'
+cp ../words2.lynx tools/words.lynx
+exec den build
+stdout 'Compiling the tasks'
+stdout 'Running task generate'
+
+# `den task` runs a task after what it needs, each once, and the build can be in between.
+exec den task all
+stdout 'Task generate is up to date\napp 1.0.0 is up to date\nRunning task package\npackaging app, 8, true, 5000000000, a\+b, 0\nRunning task sign\nsigning'
+exec den tasks
+stdout '^generate +Writes the names \(in every build\)$'
+stdout '^package +Packs the program$'
+stdout '^sign$'
+! exec den task packge
+stderr 'project.lynxb has no task `packge`; did you mean `package`\?'
+
+# A failing task stops what comes after it, and runs again the next time.
+! exec den task afterwards
+stdout 'Running task fails'
+stderr 'something is wrong'
+stderr 'error: task `fails` failed'
+! stdout 'never'
+! exec den task forgets
+stderr 'task `forgets` finished without writing "nothing.txt"'
+! exec den task lost
+stderr 'task `lost` has the input "gone.txt", which does not exist'
+
+# Errors in a task's code point into the build file, also on the line of the `run`.
+cd ../wrong
+! exec den build
+stderr 'project.lynxb:8:11: unknown type'
+stderr 'project.lynxb:10:30: this does not match'
+stderr 'project.lynxb:14:21: not found'
+! stdout 'Compiling wrong'
+
+# `den clean` would delete a module in the output directory.
+cd ../inside
+! exec den build
+stderr 'the tasks import build/tool.lynx, but `den clean` deletes build/'
+
+# A project without one has no tasks to name.
+cd ../old
+! exec den tasks
+stderr 'only a project with project.lynxb has tasks'
+
+-- three.txt --
+one
+two
+three
+-- release.lynxb --
+let shared = "a+b"
+compiler.optimization = release
+-- app/settings.lynxb --
+let shared = "a+b"
+-- words2.lynx --
+export string joined(string[] words)
+{
+    string text = "";
+    for (string word : words)
+    {
+        text = text + (text == "" ? "" : " ") + word;
+    }
+    return text;
+}
+// changed
+-- app/tools/words.lynx --
+export string joined(string[] words)
+{
+    string text = "";
+    for (string word : words)
+    {
+        text = text + (text == "" ? "" : " ") + word;
+    }
+    return text;
+}
+-- app/data/names.txt --
+one
+two
+-- app/project.lynxb --
+import { joined } from "./tools/words.lynx";
+import * as Files from "lynx:filesystem";
+
+project {
+    name = "app"
+    version = "1.0.0"
+}
+
+let label = env("LABEL") ?? "local"
+let title = project.name
+
+task generate {
+    description = "Writes the names"
+    before = build
+    inputs = ["data"]
+    outputs = ["src/generated/names.lynx"]
+
+    run {
+        string[] names = Files.readLines("data/names.txt");
+        println("generating " + names.length() + " names (" + label + ")");
+        Files.createDirectories("src/generated");
+        Files.write("src/generated/names.lynx", "export final string NAMES = \"" + joined(names) + "\";\n");
+    }
+}
+
+let level = 08
+let on = true
+let big = 5000000000
+let parts = ["a", "b"]
+let none = []
+task package {
+    description = "Packs the program"
+    after = [build]
+    run {
+        println("packaging " + title + ", " + level + ", " + on + ", " + big + ", " + parts[0] + "+" + parts[1] + ", " + none.length());
+    }
+}
+task sign { after = [package, generate]
+    run { println("signing"); } }
+task all { after = [sign, package] }
+
+task fails { run { throw new Exception("something is wrong"); } }
+task afterwards {
+    after = [fails]
+    run { println("never"); }
+}
+task forgets {
+    outputs = ["nothing.txt"]
+    run { }
+}
+task lost {
+    inputs = ["gone.txt"]
+    run { }
+}
+
+include "settings.lynxb"
+-- app/src/main.lynx --
+import { NAMES } from "./generated/names.lynx";
+
+void main()
+{
+    println(NAMES);
+}
+-- wrong/project.lynxb --
+import * as Files from "lynx:filesystem";
+project {
+    name = "wrong"
+    version = "1.0.0"
+}
+task one {
+    before = build
+    run { int x = 1; }
+}
+task two { run { integer y = "text"; } }
+task three {
+    run {
+        // The third
+        println(1 + missing);
+    }
+}
+-- wrong/src/main.lynx --
+void main()
+{
+}
+-- inside/project.lynxb --
+import { tool } from "./build/tool.lynx";
+project {
+    name = "inside"
+    version = "1.0.0"
+}
+task one {
+    before = build
+    run { tool(); }
+}
+-- inside/build/tool.lynx --
+export void tool()
+{
+}
+-- old/lynx.yaml --
+Project:
+  Name: old
+  Version: 1.0.0

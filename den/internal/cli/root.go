@@ -48,6 +48,8 @@ func NewRootCommand(version string) *cobra.Command {
 		runCommand(version),
 		testCommand(version),
 		cleanCommand(version),
+		taskCommand(version),
+		tasksCommand(),
 		addCommand(),
 		removeCommand(),
 		updateCommand(),
@@ -206,6 +208,66 @@ func buildCommand(version string) *cobra.Command {
 	cmd.Flags().BoolVar(&release, "release", false, "build with Release optimization, whatever the project says")
 	profileFlag(cmd)
 	return cmd
+}
+
+func taskCommand(version string) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "task <name>",
+		Short: "Run a task of project.lynxb, after the tasks it needs",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			if s.project.File == nil {
+				return errNoTasks
+			}
+			b, err := s.builder(cmd, version, false)
+			if err != nil {
+				return err
+			}
+			return b.RunTask(args[0])
+		},
+	}
+	profileFlag(cmd)
+	return cmd
+}
+
+var errNoTasks = fmt.Errorf("only a project with %s has tasks to run by name", config.LynxbName)
+
+func tasksCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "tasks",
+		Short: "List the tasks of project.lynxb",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			if s.project.File == nil {
+				return errNoTasks
+			}
+			out := cmd.OutOrStdout()
+			tasks := s.project.File.Tasks
+			if len(tasks) == 0 {
+				fmt.Fprintln(out, "This project has no tasks")
+			}
+			width := 0
+			for _, task := range tasks {
+				width = max(width, len(task.Name))
+			}
+			for _, task := range tasks {
+				line := fmt.Sprintf("%-*s  %s", width, task.Name, task.Description)
+				if task.BeforeBuild {
+					line += " (in every build)"
+				}
+				fmt.Fprintln(out, strings.TrimRight(line, " "))
+			}
+			return nil
+		},
+	}
 }
 
 func docCommand(version string) *cobra.Command {
