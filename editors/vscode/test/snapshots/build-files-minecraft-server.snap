@@ -1,0 +1,338 @@
+> // A larger project: it generates code from data, and has tasks of its own.
+  "// A larger project: it generates code from data, and has tasks of its own." comment.line.double-slash.lynxb
+> import { blockModule } from "./tools/blocks.lynx";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "blockModule" variable.other.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "./tools/blocks.lynx" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> import * as Files from "lynx:filesystem";
+  "import" keyword.control.import.lynx
+  "*" keyword.operator.arithmetic.lynx
+  "as" keyword.operator.type.lynx
+  "Files" entity.name.type.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:filesystem" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> import * as Process from "lynx:process";
+  "import" keyword.control.import.lynx
+  "*" keyword.operator.arithmetic.lynx
+  "as" keyword.operator.type.lynx
+  "Process" entity.name.type.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:process" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> import { List } from "lynx:collections";
+  "import" keyword.control.import.lynx
+  "{" punctuation.section.braces.lynx
+  "List" entity.name.type.lynx
+  "}" punctuation.section.braces.lynx
+  "from" keyword.control.import.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "lynx:collections" string.quoted.double.lynx
+  "\"" string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ";" punctuation.terminator.lynx
+> 
+> project {
+  "project" entity.name.section.lynxb
+  " {" 
+>     name = "minecraft-server"
+  "name" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "minecraft-server" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     version = "0.1.0"
+  "version" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "0.1.0" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     license = "MIT"
+  "license" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "MIT" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+> }
+  "}" 
+> 
+> dependencies {
+  "dependencies" entity.name.section.lynxb
+  " {" 
+>     nbt = "0.3.0"
+  "nbt" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "0.3.0" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+> }
+  "}" 
+> 
+> // A value to use again below.
+  "// A value to use again below." comment.line.double-slash.lynxb
+> let image = "minecraft-server:${project.version}"
+  "let" keyword.control.lynxb
+  "image" variable.other.constant.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "minecraft-server:" string.quoted.double.lynxb
+  "${" string.quoted.double.lynxb meta.interpolation.lynxb punctuation.section.interpolation.begin.lynxb
+  "project.version" string.quoted.double.lynxb meta.interpolation.lynxb variable.other.constant.lynxb
+  "}" string.quoted.double.lynxb meta.interpolation.lynxb punctuation.section.interpolation.end.lynxb
+  "\"" string.quoted.double.lynxb
+> 
+> // The build number that CI gives, or "local".
+  "// The build number that CI gives, or \"local\"." comment.line.double-slash.lynxb
+> let buildNumber = env("BUILD_NUMBER") ?? "local"
+  "let" keyword.control.lynxb
+  "buildNumber" variable.other.constant.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "env" support.function.lynxb
+  "(" 
+  "\"" string.quoted.double.lynxb
+  "BUILD_NUMBER" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  ") " 
+  "??" keyword.operator.lynxb
+  "\"" string.quoted.double.lynxb
+  "local" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+> 
+> // Runs before the compiler, but only when an input has changed or an output is missing.
+  "// Runs before the compiler, but only when an input has changed or an output is missing." comment.line.double-slash.lynxb
+> task generateBlocks {
+  "task" keyword.control.lynxb
+  "generateBlocks" entity.name.function.lynxb
+  " {" 
+>     description = "Writes src/generated/blocks.lynx from data/blocks.txt"
+  "description" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "Writes src/generated/blocks.lynx from data/blocks.txt" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     before = build
+  "before" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "build" variable.other.constant.lynxb
+>     inputs = ["data/blocks.txt"]
+  "inputs" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  " [" 
+  "\"" string.quoted.double.lynxb
+  "data/blocks.txt" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  "]" 
+>     outputs = ["src/generated/blocks.lynx"]
+  "outputs" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  " [" 
+  "\"" string.quoted.double.lynxb
+  "src/generated/blocks.lynx" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  "]" 
+> 
+>     run {
+  "run" keyword.control.lynxb
+  "{" punctuation.section.block.begin.lynxb
+>         // From here to the closing brace it is ordinary Lynx.
+  "//" meta.embedded.block.lynx comment.line.double-slash.lynx punctuation.definition.comment.lynx
+  " From here to the closing brace it is ordinary Lynx." meta.embedded.block.lynx comment.line.double-slash.lynx
+>         string[] names = Files.readLines("data/blocks.txt");
+  "string" meta.embedded.block.lynx storage.type.primitive.lynx
+  "[" meta.embedded.block.lynx punctuation.section.brackets.lynx
+  "]" meta.embedded.block.lynx punctuation.section.brackets.lynx
+  "names" meta.embedded.block.lynx variable.other.lynx
+  "=" meta.embedded.block.lynx keyword.operator.assignment.lynx
+  "Files" meta.embedded.block.lynx entity.name.type.lynx
+  "." meta.embedded.block.lynx punctuation.accessor.lynx
+  "readLines" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "data/blocks.txt" meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>         Files.createDirectories("src/generated");
+  "Files" meta.embedded.block.lynx entity.name.type.lynx
+  "." meta.embedded.block.lynx punctuation.accessor.lynx
+  "createDirectories" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "src/generated" meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>         Files.write("src/generated/blocks.lynx", blockModule(names));
+  "Files" meta.embedded.block.lynx entity.name.type.lynx
+  "." meta.embedded.block.lynx punctuation.accessor.lynx
+  "write" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "src/generated/blocks.lynx" meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," meta.embedded.block.lynx punctuation.separator.comma.lynx
+  "blockModule" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "names" meta.embedded.block.lynx variable.other.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>         println("Generated " + names.length() + " blocks (build " + buildNumber + ")");
+  "println" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "Generated " meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" meta.embedded.block.lynx keyword.operator.arithmetic.lynx
+  "names" meta.embedded.block.lynx variable.other.lynx
+  "." meta.embedded.block.lynx punctuation.accessor.lynx
+  "length" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "+" meta.embedded.block.lynx keyword.operator.arithmetic.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  " blocks (build " meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "+" meta.embedded.block.lynx keyword.operator.arithmetic.lynx
+  "buildNumber" meta.embedded.block.lynx variable.other.lynx
+  "+" meta.embedded.block.lynx keyword.operator.arithmetic.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  ")" meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>     }
+  "}" punctuation.section.block.end.lynxb
+> }
+  "}" 
+> 
+> // Runs only when asked for: `den task image`
+  "// Runs only when asked for: `den task image`" comment.line.double-slash.lynxb
+> task image {
+  "task" keyword.control.lynxb
+  "image" entity.name.function.lynxb
+  " {" 
+>     description = "Builds a Docker image of the server"
+  "description" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "Builds a Docker image of the server" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     after = [build]
+  "after" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  " [" 
+  "build" variable.other.constant.lynxb
+  "]" 
+> 
+>     run {
+  "run" keyword.control.lynxb
+  "{" punctuation.section.block.begin.lynxb
+>         List<string> arguments = new List<string>();
+  "List" meta.embedded.block.lynx entity.name.type.lynx
+  "<" meta.embedded.block.lynx keyword.operator.comparison.lynx
+  "string" meta.embedded.block.lynx storage.type.primitive.lynx
+  ">" meta.embedded.block.lynx keyword.operator.comparison.lynx
+  "arguments" meta.embedded.block.lynx variable.other.lynx
+  "=" meta.embedded.block.lynx keyword.operator.assignment.lynx
+  "new" meta.embedded.block.lynx keyword.operator.new.lynx
+  "List" meta.embedded.block.lynx entity.name.type.lynx
+  "<" meta.embedded.block.lynx keyword.operator.comparison.lynx
+  "string" meta.embedded.block.lynx storage.type.primitive.lynx
+  ">" meta.embedded.block.lynx keyword.operator.comparison.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>         arguments.add("build");
+  "arguments" meta.embedded.block.lynx variable.other.lynx
+  "." meta.embedded.block.lynx punctuation.accessor.lynx
+  "add" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "build" meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>         arguments.add("--tag");
+  "arguments" meta.embedded.block.lynx variable.other.lynx
+  "." meta.embedded.block.lynx punctuation.accessor.lynx
+  "add" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "--tag" meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>         arguments.add(image);
+  "arguments" meta.embedded.block.lynx variable.other.lynx
+  "." meta.embedded.block.lynx punctuation.accessor.lynx
+  "add" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "image" meta.embedded.block.lynx variable.other.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>         arguments.add(".");
+  "arguments" meta.embedded.block.lynx variable.other.lynx
+  "." meta.embedded.block.lynx punctuation.accessor.lynx
+  "add" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "." meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>         if (Process.run("docker", arguments) != 0)
+  "if" meta.embedded.block.lynx keyword.control.flow.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "Process" meta.embedded.block.lynx entity.name.type.lynx
+  "." meta.embedded.block.lynx punctuation.accessor.lynx
+  "run" meta.embedded.block.lynx entity.name.function.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "docker" meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  "," meta.embedded.block.lynx punctuation.separator.comma.lynx
+  "arguments" meta.embedded.block.lynx variable.other.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "!=" meta.embedded.block.lynx keyword.operator.comparison.lynx
+  "0" meta.embedded.block.lynx constant.numeric.decimal.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+>         {
+  "{" meta.embedded.block.lynx punctuation.section.block.begin.lynx
+>             throw new Exception("docker build failed");
+  "throw" meta.embedded.block.lynx keyword.control.flow.lynx
+  "new" meta.embedded.block.lynx keyword.operator.new.lynx
+  "Exception" meta.embedded.block.lynx entity.name.type.lynx
+  "(" meta.embedded.block.lynx punctuation.section.parens.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.begin.lynx
+  "docker build failed" meta.embedded.block.lynx string.quoted.double.lynx
+  "\"" meta.embedded.block.lynx string.quoted.double.lynx punctuation.definition.string.end.lynx
+  ")" meta.embedded.block.lynx punctuation.section.parens.lynx
+  ";" meta.embedded.block.lynx punctuation.terminator.lynx
+>         }
+  "}" meta.embedded.block.lynx punctuation.section.block.end.lynx
+>     }
+  "}" punctuation.section.block.end.lynxb
+> }
+  "}" 
+> 
+> profile release {
+  "profile" keyword.control.lynxb
+  "release" entity.name.function.lynxb
+  " {" 
+>     compiler.optimization = release
+  "compiler.optimization" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "release" variable.other.constant.lynxb
+> }
+  "}" 
+> 

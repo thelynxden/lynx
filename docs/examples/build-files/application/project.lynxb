@@ -10,8 +10,8 @@ project {
 }
 
 dependencies {
-    http-tools = "1.4.0"                      // from the registry: this version or a newer 1.x
-    colors = path("../colors")                // a directory next to this one
+    http-tools = "1.4.0"       // from the registry: this version or a newer 1.x
+    colors = path("../colors") // a directory next to this one
     charts = git("https://github.com/example/charts", tag = "v0.9.2")
 }
 

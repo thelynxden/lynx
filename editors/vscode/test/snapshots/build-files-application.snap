@@ -1,0 +1,123 @@
+> // An application with every kind of dependency, a shared file, and profiles.
+  "// An application with every kind of dependency, a shared file, and profiles." comment.line.double-slash.lynxb
+> 
+> // Settings of another file. What this file sets wins over them.
+  "// Settings of another file. What this file sets wins over them." comment.line.double-slash.lynxb
+> include "../shared.lynxb"
+  "include" keyword.control.lynxb
+  "\"" string.quoted.double.lynxb
+  "../shared.lynxb" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+> 
+> project {
+  "project" entity.name.section.lynxb
+  " {" 
+>     name = "weather"
+  "name" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "weather" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     version = "2.1.0"
+  "version" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "2.1.0" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     description = "Shows tomorrow's weather in the terminal"
+  "description" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "Shows tomorrow's weather in the terminal" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+> }
+  "}" 
+> 
+> dependencies {
+  "dependencies" entity.name.section.lynxb
+  " {" 
+>     http-tools = "1.4.0"       // from the registry: this version or a newer 1.x
+  "http-tools" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "1.4.0" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  "// from the registry: this version or a newer 1.x" comment.line.double-slash.lynxb
+>     colors = path("../colors") // a directory next to this one
+  "colors" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "path" support.function.lynxb
+  "(" 
+  "\"" string.quoted.double.lynxb
+  "../colors" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  ") " 
+  "// a directory next to this one" comment.line.double-slash.lynxb
+>     charts = git("https://github.com/example/charts", tag = "v0.9.2")
+  "charts" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "git" support.function.lynxb
+  "(" 
+  "\"" string.quoted.double.lynxb
+  "https://github.com/example/charts" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  "," punctuation.separator.lynxb
+  "tag" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "v0.9.2" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  ")" 
+> }
+  "}" 
+> 
+> // A block and dots mean the same: `compiler { output = "out/" }`.
+  "// A block and dots mean the same: `compiler { output = \"out/\" }`." comment.line.double-slash.lynxb
+> compiler.output = "out/"
+  "compiler.output" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "out/" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+> 
+> // `den build --profile release`
+  "// `den build --profile release`" comment.line.double-slash.lynxb
+> profile release {
+  "profile" keyword.control.lynxb
+  "release" entity.name.function.lynxb
+  " {" 
+>     compiler.optimization = release
+  "compiler.optimization" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "release" variable.other.constant.lynxb
+>     output.name = "weather-${project.version}"
+  "output.name" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "weather-" string.quoted.double.lynxb
+  "${" string.quoted.double.lynxb meta.interpolation.lynxb punctuation.section.interpolation.begin.lynxb
+  "project.version" string.quoted.double.lynxb meta.interpolation.lynxb variable.other.constant.lynxb
+  "}" string.quoted.double.lynxb meta.interpolation.lynxb punctuation.section.interpolation.end.lynxb
+  "\"" string.quoted.double.lynxb
+> }
+  "}" 
+> 
+> // Settings for one operating system.
+  "// Settings for one operating system." comment.line.double-slash.lynxb
+> when os == "windows" {
+  "when" keyword.control.lynxb
+  "os" support.variable.lynxb
+  "==" keyword.operator.lynxb
+  "\"" string.quoted.double.lynxb
+  "windows" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  " {" 
+>     output.name = "Weather"
+  "output.name" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "Weather" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+> }
+  "}" 
+> 

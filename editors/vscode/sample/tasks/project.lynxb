@@ -1,0 +1,25 @@
+// A project with a build file of its own language: try completing a setting, breaking one,
+// or running the task.
+import * as Files from "lynx:filesystem";
+
+project {
+    name = "tasks"
+    version = "1.0.0"
+}
+
+let greeting = "Hello from a task"
+
+task greet {
+    description = "Writes a greeting"
+    outputs = ["out/greeting.txt"]
+
+    run {
+        Files.createDirectories("out");
+        Files.write("out/greeting.txt", greeting);
+        println(greeting);
+    }
+}
+
+profile release {
+    compiler.optimization = release
+}

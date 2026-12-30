@@ -51,6 +51,8 @@ func NewRootCommand(version string) *cobra.Command {
 		taskCommand(version),
 		tasksCommand(),
 		migrateCommand(version),
+		fmtCommand(version),
+		editorCommand(version),
 		addCommand(),
 		removeCommand(),
 		updateCommand(),

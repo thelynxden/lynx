@@ -40,6 +40,7 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:lynx",
+    "onLanguage:lynxb",
     "onDebugResolve:lynx",
     "onDebugInitialConfigurations",
     "onTaskType:den",
@@ -62,6 +63,20 @@
           "light": "./images/lynx-file.png",
           "dark": "./images/lynx-file.png"
         }
+      },
+      {
+        "id": "lynxb",
+        "aliases": [
+          "Lynx build file"
+        ],
+        "extensions": [
+          ".lynxb"
+        ],
+        "configuration": "./lynxb-language-configuration.json",
+        "icon": {
+          "light": "./images/lynx-file.png",
+          "dark": "./images/lynx-file.png"
+        }
       }
     ],
     "grammars": [
@@ -69,6 +84,14 @@
         "language": "lynx",
         "scopeName": "source.lynx",
         "path": "./syntaxes/lynx.tmLanguage.json"
+      },
+      {
+        "language": "lynxb",
+        "scopeName": "source.lynxb",
+        "path": "./syntaxes/lynxb.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.lynx": "lynx"
+        }
       }
     ],
     "configuration": {

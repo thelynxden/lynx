@@ -1,6 +1,6 @@
 const assert = require("assert");
 const { test } = require("node:test");
-const { nameProblem, packageProblem, parseDifference, parseResults, parseTests } = require("../den");
+const { byteOffset, nameProblem, packageProblem, parseDifference, parseEditor, parseResults, parseTests } = require("../den");
 
 test("tests are listed", () => {
   assert.deepStrictEqual(parseTests('{"version":1,"tests":[{"name":"a","file":"/x.lynx","line":2}]}')[0].line, 2);
@@ -28,4 +28,10 @@ test("names are checked before Den sees them", () => {
   for (const bad of ["", "Hello", "../x", "a b", "--library"]) assert.ok(nameProblem(bad), bad);
   for (const good of ["text", "text@0.1.0", "x@1.0.0-rc.1"]) assert.strictEqual(packageProblem(good), undefined);
   for (const bad of ["--path", "text@latest", "a;b", "text@"]) assert.ok(packageProblem(bad), bad);
+});
+
+test("den editor's answers are read, and offsets are bytes", () => {
+  assert.deepStrictEqual(parseEditor('{"version":1,"problems":[],"tasks":[]}').tasks, []);
+  assert.throws(() => parseEditor('{"version":2}'));
+  assert.strictEqual(byteOffset("é😀x", 3), 6);
 });

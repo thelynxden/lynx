@@ -502,7 +502,7 @@ A language for build files that replaces both `lynx.yaml` and `lynx.build.lynx`:
 - [ ] **T28.5** Tasks: `lynxc` compiles the imports and `run` blocks of a build file, with errors at their place in `project.lynxb`; `den task <name>` and `den tasks`; `before`, `after`, and skipping by `inputs` and `outputs`. *Test:* order, cycles, a failing task, and a task that runs again only after its input changes. The `minecraft-server` example builds.
 - [x] **T28.6** `den new` writes `project.lynxb`, and `den add`, `remove`, `update`, and `publish` work with it, keeping comments and layout. *Test:* the end-to-end tests of Den, with the new file.
 - [x] **T28.7** `den migrate`, and a message with that command when Den finds an old file. *Test:* every `lynx.yaml` in the repository migrates to a file with the same configuration.
-- [ ] **T28.8** `lynxc fmt` formats build files, and the editor has colors, completion of settings and versions, errors while typing, and "run task" above each task. *Test:* formatter snapshots and recorded sessions.
+- [x] **T28.8** `den fmt` formats build files, and the editor has colors, completion of settings and versions, errors while typing, and "run task" above each task. *Test:* a table of formatted text and of suggestions, a fuzz test, grammar snapshots, and an integration test in VS Code. *Done:* Den answers the editor (`den editor`), since it has the parser; code inside `run` has colors and errors, but no completion.
 - [ ] **T28.9** The build plan, the registry, the documentation, the website, and the example projects use the new file; the old ones are removed one release later. *Test:* no test or page mentions `lynx.yaml` except `den migrate`.
 
 ## Design decisions to make along the way

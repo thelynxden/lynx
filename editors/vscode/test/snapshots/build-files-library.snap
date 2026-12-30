@@ -1,0 +1,61 @@
+> // A package for den.lynxlang.dev.
+  "// A package for den.lynxlang.dev." comment.line.double-slash.lynxb
+> project {
+  "project" entity.name.section.lynxb
+  " {" 
+>     name = "nbt"
+  "name" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "nbt" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     version = "0.3.0"
+  "version" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "0.3.0" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     description = "Reads and writes Minecraft's NBT files"
+  "description" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "Reads and writes Minecraft's NBT files" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     license = "MIT"
+  "license" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "MIT" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     repository = "https://github.com/example/nbt"
+  "repository" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "https://github.com/example/nbt" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     keywords = ["minecraft", "nbt"]
+  "keywords" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  " [" 
+  "\"" string.quoted.double.lynxb
+  "minecraft" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  "," punctuation.separator.lynxb
+  "\"" string.quoted.double.lynxb
+  "nbt" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+  "]" 
+> }
+  "}" 
+> 
+> source.entry = "src/nbt.lynx"
+  "source.entry" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "src/nbt.lynx" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+> output.type = library
+  "output.type" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "library" variable.other.constant.lynxb
+> 
