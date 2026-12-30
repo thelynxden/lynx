@@ -12,19 +12,21 @@ import (
 	"testing"
 )
 
+const publicRegistry = "https://den.lynxlang.dev/registry"
+
 func TestDefaultRegistryAndTokens(t *testing.T) {
 	t.Setenv("LYNX_HOME", t.TempDir())
 	t.Setenv("LYNX_REGISTRY", "")
 	t.Setenv("LYNX_REGISTRY_TOKEN", "")
 	client, err := FromEnvironment()
-	if err != nil || client.Base != Default || client.Token != "" {
+	if err != nil || client.Base != publicRegistry || client.Token != "" {
 		t.Fatalf("got %+v, %v", client, err)
 	}
 	credentials, err := OpenCredentials()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := credentials.Set(Default+"/", "mine"); err != nil {
+	if err := credentials.Set(publicRegistry+"/", "mine"); err != nil {
 		t.Fatal(err)
 	}
 	if client, _ = FromEnvironment(); client.Token != "mine" {
@@ -44,7 +46,7 @@ func TestDefaultRegistryAndTokens(t *testing.T) {
 		t.Fatal("LYNX_REGISTRY_TOKEN comes first")
 	}
 	t.Setenv("LYNX_REGISTRY_TOKEN", "")
-	if err := credentials.Set(Default, ""); err != nil {
+	if err := credentials.Set(publicRegistry, ""); err != nil {
 		t.Fatal(err)
 	}
 	if client, _ = FromEnvironment(); client.Token != "" {

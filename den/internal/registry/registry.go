@@ -22,6 +22,8 @@ import (
 	"time"
 
 	"golang.org/x/mod/semver"
+
+	"github.com/thelynxden/lynx/den/internal/settings"
 )
 
 // Index is `<name>/index.json`.
@@ -54,16 +56,15 @@ type Client struct {
 	HTTP  *http.Client
 }
 
-// Default is the public registry.
-const Default = "https://den.lynxlang.dev/registry"
-
-// FromEnvironment is the registry in LYNX_REGISTRY, or the public one. Its token is
+// FromEnvironment is the registry in LYNX_REGISTRY, or else in the setting `registry`
+// (`den config`), which is the public one by default. Its token is
 // LYNX_REGISTRY_TOKEN, or else the one `den login` saved for this registry.
 func FromEnvironment() (*Client, error) {
-	c := &Client{Base: os.Getenv("LYNX_REGISTRY"), Token: os.Getenv("LYNX_REGISTRY_TOKEN"), HTTP: &http.Client{Timeout: 60 * time.Second}}
-	if c.Base == "" {
-		c.Base = Default
+	base, err := settings.Value("registry")
+	if err != nil {
+		return nil, err
 	}
+	c := &Client{Base: base, Token: os.Getenv("LYNX_REGISTRY_TOKEN"), HTTP: &http.Client{Timeout: 60 * time.Second}}
 	if c.Token == "" && c.directory() == "" {
 		credentials, err := OpenCredentials()
 		if err != nil {

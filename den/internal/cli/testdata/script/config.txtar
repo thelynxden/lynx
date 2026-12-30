@@ -1,0 +1,89 @@
+# Without a file, every setting has its default.
+exec den config
+stdout 'color = auto  \(the default\)'
+stdout 'registry = https://den.lynxlang.dev/registry  \(the default\)'
+stdout 'In .*config.lynxb'
+exec den config registry
+stdout '^https://den.lynxlang.dev/registry$'
+
+# Changing one writes the file; comments and settings of a newer Den stay.
+exec den config color never
+stdout 'Set color to never'
+cmp $LYNX_HOME/config.lynxb first.lynxb
+cp mine.lynxb $LYNX_HOME/config.lynxb
+exec den config color always
+exec den config registry file://$WORK/registry
+stdout 'registry'
+exec den config registry
+stdout 'registry$'
+exec den config registry --unset
+stdout 'to https://den.lynxlang.dev/registry'
+cmp $LYNX_HOME/config.lynxb changed.lynxb
+
+# The settings work: color is on although this is no terminal, and --color comes first.
+! exec den build
+stderr '\x1b\['
+! exec den build --color never
+! stderr '\x1b\['
+exec den config color --unset
+
+# The registry is used, and an environment variable comes first.
+exec den config registry file://$WORK/registry
+cd greeting
+exec den publish
+cd ../app
+! exec den add nothing
+stderr 'the registry has no package `nothing`'
+exec den add greeting
+stdout 'Added greeting 1.0.0'
+env LYNX_REGISTRY=file://$WORK/other
+exec den config
+stdout 'other  \(LYNX_REGISTRY\)'
+exec den config registry https://example.com/lynx
+stderr 'note: the environment variable LYNX_REGISTRY is set and comes first'
+env LYNX_REGISTRY=
+
+# Mistakes.
+! exec den config colr never
+stderr 'Den has no setting `colr`; did you mean `color`\?'
+! exec den config color nevr
+stderr '`color` must be `auto`, `always`, or `never`, not `nevr`; did you mean `never`\?'
+! exec den config registry example.com
+stderr 'must be an address such as https://'
+! exec den config registry https://me:secret@example.com
+stderr 'without a password'
+! exec den config --unset
+stderr 'needs the name of a setting'
+cp ../broken.lynxb $LYNX_HOME/config.lynxb
+! exec den config
+stderr 'config.lynxb:2:9: `color` must be'
+
+-- first.lynxb --
+color = never
+-- mine.lynxb --
+// Mine
+color = never // at night
+
+future-setting = words
+-- changed.lynxb --
+// Mine
+color = always // at night
+
+future-setting = words
+-- broken.lynxb --
+// Mine
+color = sometimes
+-- registry/README --
+A registry in a directory
+-- greeting/project.lynxb --
+project {
+    name = "greeting"
+    version = "1.0.0"
+}
+output.type = library
+-- greeting/src/main.lynx --
+-- app/project.lynxb --
+project {
+    name = "app"
+    version = "1.0.0"
+}
