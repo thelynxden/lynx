@@ -2,14 +2,14 @@
 
 What changed for people who use Lynx. The [release pages](https://github.com/thelynxden/lynx/releases) have the files.
 
-## Not released yet
+## 0.1.3 (30 December 2026)
 
+- Fixed: on macOS, a program with several threads could freeze when a garbage collection stopped them. Every earlier release has this problem.
+- Fixed: on Windows, the C backend could not build a program that copies a struct with a nullable field in a function with `try`.
+- Much shorter garbage collection pauses with large heaps: with 1 GiB of objects, the longest one went from about 390 to 6 ms on Windows. Most of the work now happens in the background while the program runs.
 - Programs that allocate are faster, above all with several threads, and `List` and `Map` take less memory.
 - `for` loops over a `List` are up to 2.5 times as fast: they no longer allocate an iterator. The same goes for many iterators you write yourself.
-- Much shorter garbage collection pauses with large heaps: with 1 GiB of objects, the longest one went from about 390 to 6 ms on Windows. Most of the work now happens in the background while the program runs.
-- Fixed: on macOS, a program with several threads could freeze when a garbage collection stopped them. Release 0.1.2 has this problem too.
 - Binary data: `lynx:bytes` has a `ByteBuffer` for numbers, text, and variable-length integers, and TCP connections and files read and write `ubyte[]`.
-- Fixed: on Windows, the C backend could not build a program that copies a struct with a nullable field in a function with `try`.
 - `hashCode()` and `toString()` of plain objects number them in the order they are first asked for, not the order they were created.
 - Fixed: typing a closing quote or a `/` in the editor opened a list of suggestions.
 

@@ -8,7 +8,7 @@ import (
 )
 
 // version is replaced at release time with -ldflags "-X main.version=..." (task T21.2).
-var version = "0.1.2"
+var version = "0.1.3"
 
 func main() {
 	os.Exit(lynxup.Execute(version))
