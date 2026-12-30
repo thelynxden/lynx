@@ -1,6 +1,8 @@
 # Changelog
 
-## Not released yet
+## 0.3.0
+
+For Lynx 0.1.4.
 
 - `project.lynxb` has colors, errors while typing, suggestions with the versions of packages, formatting, and "Run task" above each task. This needs Lynx 0.1.4.
 - Projects with `project.lynxb` are recognized, for tests, debugging, and Den's tasks.
