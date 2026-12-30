@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,6 +19,7 @@ import (
 	"github.com/thelynxden/lynx/den/internal/config"
 	"github.com/thelynxden/lynx/den/internal/storage"
 	"github.com/thelynxden/lynx/den/internal/style"
+	"github.com/thelynxden/lynx/den/internal/toolchain"
 )
 
 // The tasks of a project.lynxb (Architecture §8.4). Their code, the file's imports, and
@@ -220,6 +222,35 @@ func (b *Builder) program() (*taskProgram, error) {
 	}
 	b.tasks = p
 	return p, nil
+}
+
+// CheckTasks finds errors in the code of a build file's tasks, for editors: `file` was read
+// from a text for `path` that may not be saved.
+func CheckTasks(compiler *toolchain.Compiler, path string, file *config.BuildFile) ([]Diagnostic, error) {
+	p := newTaskProgram(path, file)
+	dir, err := os.MkdirTemp("", "den-editor-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	source := filepath.Join(dir, "tasks.lynx")
+	if err := os.WriteFile(source, []byte(p.text.String()), 0o600); err != nil {
+		return nil, err
+	}
+	// Exit code 1 means that there are errors, which are in the output.
+	output, err := exec.Command(compiler.Path, "check", path, "--source", source, "--message-format", "json").Output()
+	if err != nil && exitError(err) != ErrCompile {
+		return nil, exitError(err)
+	}
+	var found []Diagnostic
+	for line := range strings.Lines(string(output)) {
+		var d Diagnostic
+		if json.Unmarshal([]byte(line), &d) == nil && d.Severity != "" {
+			p.place(&d)
+			found = append(found, d)
+		}
+	}
+	return found, nil
 }
 
 // checkImports makes sure that no module of the tasks is in the output directory, which

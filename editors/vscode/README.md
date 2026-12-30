@@ -9,7 +9,7 @@ Support for [Lynx](https://lynxlang.dev), the null-safe language that compiles t
 - **Rename** in the whole project, with overriding methods.
 - **Tests** in the Testing view, and a link to run each one.
 - **Running and debugging**: links above `main`, buttons in the title bar, or F5. Breakpoints, stepping, the call stack, and variables work on Lynx source lines.
-- **Den**: create a project, add a package, and run `den build` and other commands as tasks, with clickable errors. `lynx.yaml` is checked and completed if you have the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml).
+- **Den**: create a project, add a package, and run `den build` and other commands as tasks, with clickable errors. `project.lynxb` has colors, errors while you type, suggestions, formatting, and "Run task" above each task (with Lynx 0.1.4 or newer). The older `lynx.yaml` is checked and completed if you have the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml).
 - **Highlighting**, formatting, snippets, folding, and hints for types and parameters.
 
 ## Referenceable Lynx
@@ -23,7 +23,7 @@ Go to definition (F12) on something from a package or the standard library opens
 
 ## How debugging works
 
-A Lynx program is a native executable. To debug one, the extension builds it in debug mode with the LLVM backend (`lynxc build --backend llvm`), whose debug information maps the machine code to Lynx source lines and variables: DWARF, or CodeView in a PDB file on Windows. It then starts the native debugger on it. In a Den project (a `lynx.yaml` above the file), it debugs the project's program, with the packages from `den metadata`. The executables go into the extension's storage, not into your project.
+A Lynx program is a native executable. To debug one, the extension builds it in debug mode with the LLVM backend (`lynxc build --backend llvm`), whose debug information maps the machine code to Lynx source lines and variables: DWARF, or CodeView in a PDB file on Windows. It then starts the native debugger on it. In a Den project (a `project.lynxb` or `lynx.yaml` above the file), it debugs the project's program, with the packages from `den metadata`. The executables go into the extension's storage, not into your project.
 
 A `launch.json` configuration:
 

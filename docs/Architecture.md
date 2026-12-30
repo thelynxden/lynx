@@ -441,6 +441,8 @@ Den evaluates the settings of a `project.lynxb` itself (Specification §24.3), w
 - **Values.** The program reads the `let` values from environment variables that Den sets when it runs a task. So a changed value needs no new program, and a value from `env`, which can be a secret, is in no file.
 - **Caching.** The program is built again when its module, a module it imports, or the compiler changes, not when a setting does. A task with `inputs` or `outputs` is skipped while its program, the values, and the contents of its inputs are the same, and its outputs exist.
 
+- **Editors.** Den has the only parser of these files, so editors ask it: `den editor <file>` reads a text from standard input, saved or not, and prints JSON (version 1) with its problems and tasks. With `--complete OFFSET` it lists what can be written there, with `--format` it formats the text, and with `--code` it has `lynxc check --source` check the tasks' code too.
+
 ## 9. Caching and reproducibility
 
 Cache keys account for every input that affects output:

@@ -1,0 +1,85 @@
+[!lynxc] skip 'lynxc is not built'
+
+# Editors ask about the text they have, saved or not.
+cd app
+stdin ../typo.lynxb
+exec den editor project.lynxb
+stdout '"message":"unknown setting `compiler.optimise`.*","file":".*project.lynxb","line":5,"column":1'
+stdin project.lynxb
+exec den editor project.lynxb
+stdout '"problems":\[\],"tasks":\[\{"name":"hello","line":6,"column":1\}\]'
+
+# Values of profiles are checked too, and the code of tasks when it is asked for.
+stdin ../profile.lynxb
+exec den editor project.lynxb
+stdout '"message":"`compiler.optimization` must be `debug` or `release`, not `fast`","file":".*","line":7,"column":29'
+stdin ../code.lynxb
+exec den editor project.lynxb
+stdout '"problems":\[\]'
+stdin ../code.lynxb
+exec den editor project.lynxb --code
+stdout '"message":"cannot find `missing` in this scope: not found","file":".*project.lynxb","line":8,"column":17'
+stdin project.lynxb
+exec den editor project.lynxb --code
+stdout '"problems":\[\]'
+
+# Suggestions, with versions from the registry.
+env LYNX_REGISTRY=file://$WORK/registry
+stdin ../complete.lynxb
+exec den editor project.lynxb --complete 23
+stdout '"suggestions":\[\{"label":"1.1.0","kind":"version"\},\{"label":"1.0.0","kind":"version"\}\]'
+
+# den fmt formats the build file and the sources.
+! exec den fmt --check
+stderr 'project.lynxb is not formatted'
+stdout 'main.lynx'
+exec den fmt
+cmp project.lynxb ../formatted.lynxb
+exec den fmt --check
+
+-- typo.lynxb --
+project {
+    name = "app"
+    version = "1.0.0"
+}
+compiler.optimise = release
+-- profile.lynxb --
+project {
+    name = "app"
+    version = "1.0.0"
+}
+profile a { }
+profile quick {
+    compiler.optimization = fast
+}
+-- code.lynxb --
+project {
+    name = "app"
+    version = "1.0.0"
+}
+task hello {
+    run {
+        // é
+        println(missing);
+    }
+}
+-- complete.lynxb --
+dependencies { json = "" }
+-- registry/json/index.json --
+{"name": "json", "versions": [{"version": "1.0.0", "sha256": "", "dependencies": []}, {"version": "1.1.0", "sha256": "", "dependencies": []}]}
+-- app/project.lynxb --
+project {
+    name="app"
+    version = "1.0.0"
+}
+
+task hello { run { println("hi"); } }
+-- formatted.lynxb --
+project {
+    name = "app"
+    version = "1.0.0"
+}
+
+task hello { run { println("hi"); } }
+-- app/src/main.lynx --
+void main() { println("unformatted"); }

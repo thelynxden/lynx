@@ -19,6 +19,8 @@ const LynxbName = "project.lynxb"
 type BuildFile struct {
 	Config *Config
 	Tasks  []FileTask
+	// Profiles are the names of the profiles, in the file's order.
+	Profiles []string
 	// Imports are the `import`s, for the code of the tasks.
 	Imports []Code
 	// Lets are the `let` values, which the code of the tasks can use.
@@ -64,6 +66,9 @@ var (
 	systems       = map[string]string{"windows": "windows", "darwin": "macos", "linux": "linux"}
 	architectures = map[string]string{"amd64": "x86_64", "arm64": "aarch64"}
 )
+
+// platformNames are what `os` and `arch` can be.
+var platformNames = map[string][]string{"os": {"windows", "macos", "linux"}, "arch": {"x86_64", "aarch64"}}
 
 // HostOptions are the options for a build on and for this computer.
 func HostOptions(profile string) BuildOptions {
@@ -255,6 +260,9 @@ func (e *evaluator) run(file string, statements []any) {
 		case profileStatement:
 			e.checkNames(file, s.body)
 			e.profiles = append(e.profiles, s)
+			if !slices.Contains(e.file.Profiles, s.name) {
+				e.file.Profiles = append(e.file.Profiles, s.name)
+			}
 			e.profileFiles = append(e.profileFiles, file)
 		case taskStatement:
 			if included {
@@ -582,7 +590,7 @@ func (e *evaluator) holds(file string, c *condition) bool {
 		if !ok {
 			continue
 		}
-		names := map[string][]string{"os": {"windows", "macos", "linux"}, "arch": {"x86_64", "aarch64"}}[name.name]
+		names := platformNames[name.name]
 		if text, ok := e.value(file, side[1], false).(string); ok && names != nil && !slices.Contains(names, text) {
 			fail(file, side[1].pos(), "`%s` is %s, never %q", name.name, orList(names), text)
 		}

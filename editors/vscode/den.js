@@ -8,6 +8,18 @@ function parseTests(json) {
   return listed.tests;
 }
 
+/** What `den editor` answers about a build file. */
+function parseEditor(json) {
+  const answer = JSON.parse(json);
+  if (answer.version !== 1) throw new Error(`den answers editors as version ${answer.version}, which is not known here`);
+  return answer;
+}
+
+/** An offset in `text`, in UTF-16 units, as Den counts: in bytes of UTF-8. */
+function byteOffset(text, offset) {
+  return Buffer.byteLength(text.slice(0, offset), "utf8");
+}
+
 /** Results in the output of a test run, by the test's name: a failure's text, or null. */
 function parseResults(output) {
   const results = new Map();
@@ -43,4 +55,4 @@ function packageProblem(text) {
   return "Type a package's name, such as text, or text@0.1.0.";
 }
 
-module.exports = { parseTests, parseResults, parseDifference, nameProblem, packageProblem };
+module.exports = { byteOffset, parseEditor, parseTests, parseResults, parseDifference, nameProblem, packageProblem };

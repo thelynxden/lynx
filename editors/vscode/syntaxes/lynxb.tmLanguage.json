@@ -1,0 +1,133 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Lynx build file",
+  "scopeName": "source.lynxb",
+  "patterns": [{ "include": "#statement" }],
+  "repository": {
+    "statement": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#import" },
+        { "include": "#run" },
+        { "include": "#declaration" },
+        { "include": "#include" },
+        { "include": "#block" },
+        { "include": "#setting" },
+        { "include": "#value" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.lynxb", "match": "//.*$" },
+        { "name": "comment.block.lynxb", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "import": {
+      "begin": "^\\s*(?=import\\s*[A-Za-z_{*])",
+      "end": "(?<=;)",
+      "patterns": [{ "include": "source.lynx" }]
+    },
+    "run": {
+      "begin": "(?:^|(?<=\\{))\\s*(run)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.lynxb" },
+        "2": { "name": "punctuation.section.block.begin.lynxb" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.block.end.lynxb" } },
+      "contentName": "meta.embedded.block.lynx",
+      "patterns": [{ "include": "#code" }]
+    },
+    "code": {
+      "patterns": [
+        {
+          "begin": "\\{",
+          "beginCaptures": { "0": { "name": "punctuation.section.block.begin.lynx" } },
+          "end": "\\}",
+          "endCaptures": { "0": { "name": "punctuation.section.block.end.lynx" } },
+          "patterns": [{ "include": "#code" }]
+        },
+        { "include": "source.lynx" }
+      ]
+    },
+    "declaration": {
+      "patterns": [
+        {
+          "match": "(?:^|(?<=\\{))\\s*(task|profile)\\s+([A-Za-z_][\\w-]*)",
+          "captures": {
+            "1": { "name": "keyword.control.lynxb" },
+            "2": { "name": "entity.name.function.lynxb" }
+          }
+        },
+        {
+          "match": "^\\s*(let)\\s+([A-Za-z_][\\w-]*)\\s*(=)",
+          "captures": {
+            "1": { "name": "keyword.control.lynxb" },
+            "2": { "name": "variable.other.constant.lynxb" },
+            "3": { "name": "keyword.operator.assignment.lynxb" }
+          }
+        },
+        {
+          "match": "(?:^|(?<=\\{))\\s*(when)(?=\\s+[A-Za-z_\"])",
+          "captures": { "1": { "name": "keyword.control.lynxb" } }
+        }
+      ]
+    },
+    "include": {
+      "match": "^\\s*(include)(?=\\s*\")",
+      "captures": { "1": { "name": "keyword.control.lynxb" } }
+    },
+    "block": {
+      "match": "(?:^|(?<=\\{))\\s*([A-Za-z_][\\w-]*(?:\\.[A-Za-z_][\\w-]*)*)(?=\\s*\\{)",
+      "captures": { "1": { "name": "entity.name.section.lynxb" } }
+    },
+    "setting": {
+      "match": "([A-Za-z_][\\w-]*(?:\\.[A-Za-z_][\\w-]*)*)\\s*(\\+=|=(?!=))",
+      "captures": {
+        "1": { "name": "variable.other.property.lynxb" },
+        "2": { "name": "keyword.operator.assignment.lynxb" }
+      }
+    },
+    "value": {
+      "patterns": [
+        { "include": "#text" },
+        { "name": "constant.language.boolean.lynxb", "match": "\\b(true|false)\\b" },
+        { "name": "constant.numeric.lynxb", "match": "\\b[0-9]+\\b" },
+        { "name": "support.function.lynxb", "match": "\\b(env|path|git)(?=\\s*\\()" },
+        { "name": "support.variable.lynxb", "match": "\\b(os|arch)\\b" },
+        { "name": "keyword.operator.lynxb", "match": "==|!=|&&|\\|\\||\\?\\?" },
+        { "name": "variable.other.constant.lynxb", "match": "[A-Za-z_][\\w-]*(?:\\.[A-Za-z_][\\w-]*)*" },
+        { "name": "punctuation.separator.lynxb", "match": "," }
+      ]
+    },
+    "text": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.lynxb",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [{ "include": "#inText" }]
+        },
+        {
+          "name": "string.quoted.double.lynxb",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [{ "include": "#inText" }]
+        }
+      ]
+    },
+    "inText": {
+      "patterns": [
+        { "name": "constant.character.escape.lynxb", "match": "\\\\(?:[nrt0\\\\'\"$]|u\\{[0-9A-Fa-f]{1,6}\\})" },
+        {
+          "name": "meta.interpolation.lynxb",
+          "begin": "\\$\\{",
+          "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.lynxb" } },
+          "end": "\\}",
+          "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.lynxb" } },
+          "patterns": [{ "include": "#value" }]
+        }
+      ]
+    }
+  }
+}

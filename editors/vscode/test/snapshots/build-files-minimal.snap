@@ -1,0 +1,20 @@
+> // The smallest build file: everything else has a default.
+  "// The smallest build file: everything else has a default." comment.line.double-slash.lynxb
+> project {
+  "project" entity.name.section.lynxb
+  " {" 
+>     name = "hello"
+  "name" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "hello" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+>     version = "1.0.0"
+  "version" variable.other.property.lynxb
+  "=" keyword.operator.assignment.lynxb
+  "\"" string.quoted.double.lynxb
+  "1.0.0" string.quoted.double.lynxb
+  "\"" string.quoted.double.lynxb
+> }
+  "}" 
+> 

@@ -9,6 +9,7 @@ const { execFile } = require("child_process");
 const vscode = require("vscode");
 const { LanguageClient, TransportKind } = require("vscode-languageclient/node");
 const debug = require("./debug");
+const { createBuildFiles } = require("./buildfile");
 const { nameProblem, packageProblem } = require("./den");
 const { createTesting } = require("./testing");
 
@@ -305,7 +306,8 @@ async function activate(context) {
   status.name = "Lynx";
   status.command = { command: "lynx.restartServer", title: "Restart" };
   const testing = createTesting({ den: () => setting("den.path", "den"), output, run });
-  context.subscriptions.push(output, status, ...testing.subscriptions);
+  const buildFiles = createBuildFiles({ den: () => setting("den.path", "den"), output });
+  context.subscriptions.push(output, status, ...testing.subscriptions, ...buildFiles.subscriptions);
   context.subscriptions.push(
     vscode.debug.registerDebugConfigurationProvider("lynx", new LynxDebugProvider(context)),
     vscode.tasks.registerTaskProvider("den", new DenTasks()),

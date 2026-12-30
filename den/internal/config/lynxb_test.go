@@ -396,6 +396,14 @@ func FuzzBuildFile(f *testing.F) {
 		if (file == nil) == (err == nil) {
 			t.Fatalf("got %v and %v", file, err)
 		}
+		if formatted, err := FormatLynxb(path, data); err == nil {
+			if again, err := FormatLynxb(path, formatted); err != nil || string(again) != string(formatted) {
+				t.Fatalf("formatting twice differs: %v\n%q\n%q", err, formatted, again)
+			}
+		} else if strings.Contains(err.Error(), "a bug in Den") {
+			t.Fatal(err)
+		}
+		SuggestLynxb(string(data), len(data)/2, func(string) []string { return nil })
 		fixed, fixedErr := ParseFixed(path, data)
 		if err == nil && (fixedErr != nil || !reflect.DeepEqual(fixed.Project, file.Config.Project) || !reflect.DeepEqual(fixed.Dependencies, file.Config.Dependencies)) {
 			t.Fatalf("the fixed part differs: %+v, %v", fixed, fixedErr)

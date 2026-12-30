@@ -193,6 +193,9 @@ enum Command {
         /// A build plan written by Den, for its entry file and packages
         #[arg(long)]
         plan: Option<PathBuf>,
+        /// Read the text of the module from this file, as `build --source` does
+        #[arg(long, value_name = "PATH", conflicts_with_all = ["plan", "dump_types"])]
+        source: Option<PathBuf>,
         /// How to print diagnostics
         #[arg(long, value_enum, default_value_t = MessageFormat::Human)]
         message_format: MessageFormat,
@@ -595,8 +598,26 @@ fn run(command: Command) -> ExitCode {
             Err(code) => code,
         },
         Command::Check {
+            file: Some(file),
+            source: Some(source),
+            message_format,
+            ..
+        } => match std::fs::read(&source) {
+            Ok(text) => {
+                let compiled =
+                    lynx_driver::front_end_from(&file, text, &Packages::default(), Mode::Debug);
+                report(&compiled.diagnostics, &compiled.sources, message_format);
+                ExitCode::from(u8::from(compiled.program.is_none()))
+            }
+            Err(error) => {
+                error!("cannot read {}: {error}", source.display());
+                ExitCode::from(1)
+            }
+        },
+        Command::Check {
             file,
             plan,
+            source: _,
             message_format,
             dump_types,
         } => match input(file, plan) {

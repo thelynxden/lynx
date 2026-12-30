@@ -57,6 +57,56 @@ const tests = {
     await waitFor("the extension to activate", () => extension.isActive);
   },
 
+  async "build files have errors, suggestions, formatting, and tasks"() {
+    const document = await open(path.join("tasks", "project.lynxb"));
+    assert.strictEqual(document.languageId, "lynxb");
+    const editor = vscode.window.activeTextEditor;
+    const original = document.getText();
+    const lenses = await waitFor("the task's lens", async () => {
+      const found = await vscode.commands.executeCommand("vscode.executeCodeLensProvider", document.uri);
+      return found && found.length > 0 && found;
+    });
+    assert.strictEqual(lenses[0].range.start.line, at(document, "task greet").line);
+    assert.strictEqual(lenses[0].command.command, "lynx.runTask");
+    assert.deepStrictEqual(vscode.languages.getDiagnostics(document.uri), []);
+
+    // An unknown setting is an error at its place while typing, and goes away again.
+    const end = document.positionAt(original.length);
+    await editor.edit((edit) => edit.insert(end, "\ncompiler.optimise  =  release\n"));
+    const [problem] = await waitFor("an error in the build file", () => {
+      const found = vscode.languages.getDiagnostics(document.uri);
+      return found.length > 0 && found;
+    });
+    assert.match(problem.message, /unknown setting `compiler.optimise`/);
+    assert.strictEqual(document.getText(problem.range), "compiler.optimise");
+
+    const suggested = await vscode.commands.executeCommand("vscode.executeCompletionItemProvider", document.uri, at(document, "compiler.optimise", "compiler.".length));
+    const labels = suggested.items.map(label);
+    assert.ok(labels.includes("optimization") && labels.includes("output"), labels.join(" "));
+
+    await editor.edit((edit) => edit.replace(new vscode.Range(at(document, "optimise"), at(document, "optimise", 8)), "optimization"));
+    const edits = await vscode.commands.executeCommand("vscode.executeFormatDocumentProvider", document.uri, { tabSize: 4, insertSpaces: true });
+    const change = new vscode.WorkspaceEdit();
+    change.set(document.uri, edits);
+    await vscode.workspace.applyEdit(change);
+    assert.ok(document.getText().endsWith("\ncompiler.optimization = release\n"), document.getText().slice(-60));
+    await waitFor("the error to go away", () => vscode.languages.getDiagnostics(document.uri).length === 0);
+    await vscode.commands.executeCommand("workbench.action.files.revert");
+
+    // The lens runs the task.
+    const ended = new Promise((resolve) => {
+      const listener = vscode.tasks.onDidEndTaskProcess((event) => {
+        if (event.execution.task.name !== "task greet") return;
+        listener.dispose();
+        resolve(event.exitCode);
+      });
+    });
+    await vscode.commands.executeCommand("lynx.runTask", ...lenses[0].command.arguments);
+    assert.strictEqual(await ended, 0);
+    const written = await vscode.workspace.fs.readFile(vscode.Uri.file(path.join(sample, "tasks", "out", "greeting.txt")));
+    assert.strictEqual(Buffer.from(written).toString(), "Hello from a task");
+  },
+
   async "the language server reports errors as you type"() {
     const document = await untitled("void main()\n{\n    integer x = true;\n}\n");
     const diagnostics = await waitFor("a diagnostic", () => {
