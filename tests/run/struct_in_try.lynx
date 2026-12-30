@@ -1,0 +1,31 @@
+// Copies of structs with padding in functions with `try`, whose variables are `volatile` in
+// the C backend. On Windows, that needed a library that Clang does not have there.
+struct Entry
+{
+    string name;
+    integer? score;
+}
+
+Entry last(Entry given)
+{
+    Entry kept = given;
+    try
+    {
+        Entry copy = kept;
+        kept = Entry { name: "two", score: null };
+        println(copy);
+        throw new Exception("stop");
+    }
+    catch (Exception e)
+    {
+        println(e.message);
+        return kept;
+    }
+}
+
+void main()
+{
+    Entry one = Entry { name: "one", score: 1 };
+    println(last(one));
+    println(one);
+}

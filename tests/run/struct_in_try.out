@@ -1,0 +1,4 @@
+Entry { name: one, score: 1 }
+stop
+Entry { name: two, score: null }
+Entry { name: one, score: 1 }
