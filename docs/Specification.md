@@ -1602,12 +1602,18 @@ MyApplication/
 │   ├── main.lynx
 │   └── models/
 │       └── player.lynx
-├── lynx.yaml              # Optional declarative configuration
-├── lynx.build.lynx        # Optional programmatic build file
+├── project.lynxb          # The project file (§24.3)
 └── lynx.lock              # Resolved dependency lock information
 ```
 
-Neither configuration file is required if Den's defaults suffice.
+An older project has `lynx.yaml` or `lynx.build.lynx` instead of `project.lynxb`.
+
+**Den's own settings** belong to a user, not to a project. `den config` lists them, `den config <name>` prints one, `den config <name> <value>` changes it, and `den config <name> --unset` goes back to the default. They are in `config.lynxb` in Den's directory (`~/.lynx`, or `LYNX_HOME`), as lines such as `color = never`.
+
+| Setting | Meaning | Default | What comes first |
+|---|---|---|---|
+| `color` | `auto`, `always`, or `never` color output | `auto` | `--color` |
+| `registry` | Where packages come from and are published to: an `https://` address, or a directory as `file://` | `https://den.lynxlang.dev/registry` | `LYNX_REGISTRY` |
 
 ## 26. Open decisions
 

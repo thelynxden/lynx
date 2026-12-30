@@ -19,6 +19,7 @@ import (
 	"github.com/thelynxden/lynx/den/internal/deps"
 	"github.com/thelynxden/lynx/den/internal/project"
 	"github.com/thelynxden/lynx/den/internal/registry"
+	"github.com/thelynxden/lynx/den/internal/settings"
 	"github.com/thelynxden/lynx/den/internal/storage"
 	"github.com/thelynxden/lynx/den/internal/style"
 	"github.com/thelynxden/lynx/den/internal/toolchain"
@@ -41,7 +42,15 @@ func NewRootCommand(version string) *cobra.Command {
 		SilenceErrors: true,
 	}
 	color := root.PersistentFlags().String("color", "auto", "when to color output: auto, always, or never (auto honors NO_COLOR and CLICOLOR_FORCE)")
-	root.PersistentPreRunE = func(*cobra.Command, []string) error { return style.Configure(*color) }
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if !cmd.Flags().Changed("color") {
+			// A mistake in the file is shown by the commands that need more than colors.
+			if value, err := settings.Value("color"); err == nil {
+				*color = value
+			}
+		}
+		return style.Configure(*color)
+	}
 	root.AddCommand(
 		newCommand(),
 		buildCommand(version),
@@ -57,6 +66,7 @@ func NewRootCommand(version string) *cobra.Command {
 		removeCommand(),
 		updateCommand(),
 		publishCommand(),
+		configCommand(),
 		loginCommand(),
 		logoutCommand(),
 		whoamiCommand(),

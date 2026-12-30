@@ -112,7 +112,7 @@ den config unsafe-packages allow
 - **`allow`:** Den says that the package has unsafe code, and goes on.
 - A package that gets unsafe code in a later version counts as new.
 
-The setting is in Den's directory (`~/.lynx`), not in the project: it is about how careful a person wants to be. A project cannot turn the question off for others.
+It is one of Den's own settings (Specification §25), not one of the project: it is about how careful a person wants to be. A project cannot turn the question off for others.
 
 ## Decided
 

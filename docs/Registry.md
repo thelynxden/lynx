@@ -7,7 +7,7 @@ A registry is where Den finds and publishes packages. It is a tree of static fil
 
 ## 1. Choosing a registry
 
-Den uses the public registry, [den.lynxlang.dev](https://den.lynxlang.dev), at `https://den.lynxlang.dev/registry`. The `LYNX_REGISTRY` environment variable names another:
+Den uses the public registry, [den.lynxlang.dev](https://den.lynxlang.dev), at `https://den.lynxlang.dev/registry`. `den config registry <address>` chooses another for this user, and the `LYNX_REGISTRY` environment variable comes before that:
 
 | Value | Registry |
 |---|---|

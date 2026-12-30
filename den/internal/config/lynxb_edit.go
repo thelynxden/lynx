@@ -103,18 +103,23 @@ func removeLynxb(data []byte, name string) ([]byte, error) {
 	if existing == nil {
 		return nil, fmt.Errorf("%s has no dependency `%s`", LynxbName, name)
 	}
-	// The whole line with its comment, unless something else is on it.
+	return t.removeLine(*existing), nil
+}
+
+// removeLine removes a statement with its line and the comment behind it, or only the
+// statement when something else is on the line.
+func (t *lynxbText) removeLine(existing settingStatement) []byte {
 	start := strings.LastIndexByte(t.data[:existing.from], '\n') + 1
 	end := t.lineEnd(existing.to)
 	rest := strings.TrimSpace(t.data[existing.to:end])
 	alone := strings.TrimSpace(t.data[start:existing.from]) == "" && (rest == "" || strings.HasPrefix(rest, "//"))
 	if !alone {
-		return t.replace(existing.from, existing.to, ""), nil
+		return t.replace(existing.from, existing.to, "")
 	}
 	if i := strings.IndexByte(t.data[end:], '\n'); i >= 0 {
 		end += i + 1
 	}
-	return t.replace(start, end, ""), nil
+	return t.replace(start, end, "")
 }
 
 func setVersionLynxb(data []byte, name, version string) ([]byte, error) {
