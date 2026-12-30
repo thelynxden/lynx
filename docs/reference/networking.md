@@ -282,7 +282,7 @@ one two
 
 ## TcpStream.readBytes
 
-Like [read](/std/networking/TcpStream.read), for binary data: what has arrived, up to a limit. An empty array means that the other side has closed the connection.
+Like [read](/std/networking/TcpStream/read), for binary data: what has arrived, up to a limit. An empty array means that the other side has closed the connection.
 
 ```java
 import { TcpListener, TcpStream } from "lynx:networking";

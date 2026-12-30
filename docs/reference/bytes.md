@@ -338,7 +338,7 @@ println(buffer.toBytes());
 
 ## ByteBuffer.readByte
 
-One byte as a signed number. For 0 to 255, use [readUbyte](/std/bytes/ByteBuffer.readUbyte).
+One byte as a signed number. For 0 to 255, use [readUbyte](/std/bytes/ByteBuffer/readUbyte).
 
 ```java
 import { ByteBuffer } from "lynx:bytes";
@@ -453,7 +453,7 @@ println(buffer.readLong());
 
 ## ByteBuffer.readFloat
 
-Four bytes, as [writeFloat](/std/bytes/ByteBuffer.writeFloat) writes them.
+Four bytes, as [writeFloat](/std/bytes/ByteBuffer/writeFloat) writes them.
 
 ```java
 import { ByteBuffer } from "lynx:bytes";
@@ -469,7 +469,7 @@ println(buffer.readFloat());
 
 ## ByteBuffer.readDouble
 
-Eight bytes, as [writeDouble](/std/bytes/ByteBuffer.writeDouble) writes them.
+Eight bytes, as [writeDouble](/std/bytes/ByteBuffer/writeDouble) writes them.
 
 ```java
 import { ByteBuffer } from "lynx:bytes";
@@ -485,7 +485,7 @@ println(buffer.readDouble());
 
 ## ByteBuffer.readVarInteger
 
-Reads what [writeVarInteger](/std/bytes/ByteBuffer.writeVarInteger) writes. A number that goes on after five bytes throws a [DataException](/std/bytes/DataException).
+Reads what [writeVarInteger](/std/bytes/ByteBuffer/writeVarInteger) writes. A number that goes on after five bytes throws a [DataException](/std/bytes/DataException).
 
 ```java
 import { ByteBuffer } from "lynx:bytes";
@@ -503,7 +503,7 @@ println(buffer.readVarInteger());
 
 ## ByteBuffer.readVarLong
 
-Reads what [writeVarLong](/std/bytes/ByteBuffer.writeVarLong) writes.
+Reads what [writeVarLong](/std/bytes/ByteBuffer/writeVarLong) writes.
 
 ```java
 import { ByteBuffer } from "lynx:bytes";

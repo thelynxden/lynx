@@ -129,6 +129,36 @@ fn everything_public_is_explained() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// The website stops with an error at a link to a page it does not have:
+/// `/std/<module>/<Name>/<member>`.
+#[test]
+fn links_lead_to_pages() {
+    let mut problems = Vec::new();
+    let mut count = 0;
+    for path in modules() {
+        for link in read(&path).split("](/std/").skip(1) {
+            let link = &link[..link.find([')', '#']).unwrap_or(link.len())];
+            count += 1;
+            let mut parts = link.splitn(2, '/');
+            let module = directory().join(format!("{}.md", parts.next().unwrap()));
+            let found = module.is_file()
+                && parts.next().is_none_or(|name| {
+                    let heading = format!("## {}", name.replacen('/', ".", 1));
+                    !name.contains('.') && read(&module).lines().any(|line| line == heading)
+                });
+            if !found {
+                problems.push(format!("{}: /std/{link}", path.display()));
+            }
+        }
+    }
+    assert!(count > 0);
+    assert!(
+        problems.is_empty(),
+        "no such page:\n{}",
+        problems.join("\n")
+    );
+}
+
 /// An example, and where its output goes.
 struct Example {
     module: usize,
