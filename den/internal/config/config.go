@@ -106,14 +106,18 @@ type Output struct {
 	Name string
 }
 
-// Error is a problem in lynx.yaml, at a line.
+// Error is a problem in lynx.yaml or project.lynxb, at a line and, if known, a column.
 type Error struct {
 	File    string
 	Line    int
+	Column  int
 	Message string
 }
 
 func (e *Error) Error() string {
+	if e.Column > 0 {
+		return fmt.Sprintf("%s:%d:%d: %s", e.File, e.Line, e.Column, e.Message)
+	}
 	if e.Line > 0 {
 		return fmt.Sprintf("%s:%d: %s", e.File, e.Line, e.Message)
 	}
