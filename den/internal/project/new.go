@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/thelynxden/lynx/den/internal/config"
 )
@@ -18,29 +17,14 @@ func Create(dir, name string, library bool) error {
 	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
 		return fmt.Errorf("%s already exists and is not empty", dir)
 	}
-	kind := "Executable"
+	settings := "project {\n    name = \"" + name + "\"\n    version = \"0.1.0\"\n}\n"
 	source := "void main()\n{\n    println(\"Hello from " + name + "!\");\n}\n"
 	if library {
-		kind = "Library"
+		settings += "\noutput.type = library\n"
 		source = "// The module other projects import as \"" + name + "\".\n\nexport string greet(string who)\n{\n    return \"Hello, \" + who + \"!\";\n}\n"
 	}
 	files := map[string]string{
-		config.FileName: strings.Join([]string{
-			"Project:",
-			"  Name: " + name,
-			"  Version: 0.1.0",
-			"",
-			"Compiler:",
-			"  Optimization: Debug",
-			"  Output: build/",
-			"",
-			"Source:",
-			"  Entry: src/main.lynx",
-			"",
-			"Output:",
-			"  Type: " + kind,
-			"",
-		}, "\n"),
+		config.LynxbName:                  settings,
 		filepath.Join("src", "main.lynx"): source,
 		".gitignore":                      "build/\n.lynx/\n",
 	}

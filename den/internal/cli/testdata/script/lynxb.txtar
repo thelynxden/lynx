@@ -47,15 +47,10 @@ cd ../broken
 ! exec den build
 stderr 'project.lynxb:5:1: unknown setting `compiler.optimizaton`; did you mean `compiler.optimization`\?'
 
-# One project has one project file, and the commands that cannot change the file say so.
+# One project has one project file.
 cd ../both
 ! exec den build
 stderr 'has both project.lynxb and lynx.yaml'
-cd ../app
-! exec den add x@1.0.0
-stderr '`den add` does not work with project.lynxb yet'
-! exec den publish
-stderr '`den publish` does not work with project.lynxb yet'
 cd ../old
 ! exec den build --profile release
 stderr '--profile needs a project.lynxb'

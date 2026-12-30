@@ -10,11 +10,14 @@ const path = require("path");
 const CODELLDB = "vadimcn.vscode-lldb";
 const CPPTOOLS = "ms-vscode.cpptools";
 
-/** The Den project (the nearest directory with a lynx.yaml) that `file` is in, or null. */
+/** The files that make a directory a Den project. */
+const PROJECT_FILES = ["project.lynxb", "lynx.yaml"];
+
+/** The Den project (the nearest directory with one of them) that `file` is in, or null. */
 function findProject(file, exists) {
   let dir = path.dirname(path.resolve(file));
   for (;;) {
-    if (exists(path.join(dir, "lynx.yaml"))) return dir;
+    if (PROJECT_FILES.some((name) => exists(path.join(dir, name)))) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) return null;
     dir = parent;

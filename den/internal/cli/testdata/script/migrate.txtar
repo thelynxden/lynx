@@ -1,0 +1,83 @@
+[!lynxc] skip 'lynxc is not built'
+
+# Den says once that a project's lynx.yaml has a successor.
+cd app
+exec den build
+stderr 'note: project.lynxb replaces lynx.yaml.*`den migrate`'
+exec den build
+! stderr .
+
+# Migrating keeps the settings and comments, and nothing has to be built again but for the
+# changed file.
+exec den migrate
+stdout 'Migrated lynx.yaml to project.lynxb'
+cmp project.lynxb ../expected.lynxb
+! exists lynx.yaml
+exec den run
+stdout 'Compiling app 1.0.0 \(release\)'
+stdout 'Hello'
+exec den migrate
+stdout 'has project.lynxb already'
+
+# A file with errors stays.
+cd ../broken
+! exec den migrate
+stderr 'lynx.yaml:4: unknown key `Compilr`'
+exists lynx.yaml
+! exists project.lynxb
+
+# A build file's settings move; its tasks stop the build until their code has moved too.
+cd ../script
+exec den migrate
+stdout 'Migrated lynx.build.lynx to project.lynxb'
+stdout 'Move the code of its tasks from lynx.build.lynx.old'
+exists lynx.build.lynx.old
+! exists lynx.build.lynx
+grep 'name = "scripted"' project.lynxb
+! exec den build
+stderr 'the code of this task is still in lynx.build.lynx.old'
+stderr 'task `prepare` failed'
+
+-- app/lynx.yaml --
+# The application
+Project:
+  Name: app
+  Version: 1.0.0 # first
+
+Compiler:
+  Optimization: Release
+-- expected.lynxb --
+// The application
+project {
+    name = "app"
+    version = "1.0.0" // first
+}
+
+compiler {
+    optimization = release
+}
+-- app/src/main.lynx --
+void main()
+{
+    println("Hello");
+}
+-- broken/lynx.yaml --
+Project:
+  Name: broken
+  Version: 1.0.0
+Compilr:
+  Target: Native
+-- script/lynx.build.lynx --
+LynxBuildInformation build(LynxBuildContext ctx)
+{
+    ctx.project().setName("scripted").setVersion("1.0.0");
+    ctx.addTask("prepare", task ->
+    {
+        println("preparing");
+    });
+    return ctx.createInformation();
+}
+-- script/src/main.lynx --
+void main()
+{
+}

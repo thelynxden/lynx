@@ -2,6 +2,11 @@
 
 What changed for people who use Lynx. The [release pages](https://github.com/thelynxden/lynx/releases) have the files.
 
+## Not released yet
+
+- `project.lynxb` is new: one build file instead of `lynx.yaml` and `lynx.build.lynx`, with profiles, conditions, shared files, and tasks in Lynx ([how it looks](docs/BuildFiles.md)). `den new` creates it, and `den migrate` makes it from an older project's file.
+- `den task <name>` runs a task of `project.lynxb`, and `den tasks` lists them.
+
 ## 0.1.3 (30 December 2026)
 
 - Fixed: on macOS, a program with several threads could freeze when a garbage collection stopped them. Every earlier release has this problem.

@@ -1,0 +1,36 @@
+// first
+
+// about the project
+project { // behind the section
+    // above the name
+    name = "app" // behind the name
+    version = "1.0.0"
+    description = "a \"quoted\" \${text} \\ é\nsecond line"
+    // above an item
+    // behind an item
+    keywords = ["one", "two"]
+}
+
+storage {
+    mode = project
+}
+
+build {
+    clean = true
+    warnings = false
+}
+
+source {
+    directories = []
+}
+
+dependencies {
+    // above a dependency
+    a = "1.0.0" // why a; which a
+    b = path("../b")
+    c = git("https://example.com/c", commit = "abc")
+    // after all
+}
+// the end
+
+// the default

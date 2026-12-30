@@ -1535,9 +1535,9 @@ LynxBuildInformation build(LynxBuildContext ctx)
 
 `BuildTask` is a functional interface with one method, `void run(BuildTaskContext task)`, so a task can be a lambda or an anonymous class. A build file sees the build API, the `lynx:build` module ([StandardLibrary.md](StandardLibrary.md)), without importing it; Den runs every task, each after the tasks it `dependsOn`, before it compiles the project.
 
-### 24.3 `project.lynxb` (planned)
+### 24.3 `project.lynxb`
 
-One build file that replaces §24.1 and §24.2 (Phase 28; the reasons are in [BuildFiles.md](BuildFiles.md)). `den build`, `run`, `test`, `doc`, `metadata`, and `clean` use it, with `--profile` where they build, and dependencies can have it. `den task <name>` runs a task and `den tasks` lists them. `den new`, `add`, `remove`, `update`, and `publish` still work with `lynx.yaml` only. A directory with `project.lynxb` cannot have one of the other files.
+One build file that replaces §24.1 and §24.2, which Den still reads for now (Phase 28; the reasons are in [BuildFiles.md](BuildFiles.md)). `den build`, `run`, `test`, `doc`, `metadata`, and `clean` use it, with `--profile` where they build, and dependencies can have it. `den task <name>` runs a task and `den tasks` lists them. `den new` creates it, and `den add`, `remove`, and `update` change only the text of the dependency. `den migrate` makes it from the older files. `den publish` puts a `lynx.yaml` with the fixed part into the package instead of it, which registries and older versions of Den read. A directory with `project.lynxb` cannot have one of the other files.
 
 ```
 file       = { statement } ;

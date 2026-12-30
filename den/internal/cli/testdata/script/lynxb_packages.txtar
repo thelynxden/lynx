@@ -1,0 +1,108 @@
+[!lynxc] skip 'lynxc is not built'
+
+# A library with project.lynxb is published, with tasks and settings that need not exist
+# elsewhere, and another project adds it. Comments and layout stay.
+env LYNX_REGISTRY=file://$WORK/registry
+mkdir registry
+cd greeting
+exec den publish
+stdout 'Published greeting 1.0.0'
+cd ../app
+exec den add greeting
+stdout 'Added greeting 1.0.0'
+cmp project.lynxb ../added.lynxb
+exec den run
+stdout 'Hello, Lynx'
+! stdout 'Running task'
+! exists created.txt
+
+# The registry reads lynx.yaml, which Den writes from project.lynxb.
+exec findtext 'Written by `den publish` from project.lynxb' $LYNX_HOME/packages
+stdout 'greeting@1.0.0.lynx.yaml'
+! exec findtext 'task create' $LYNX_HOME/packages
+
+# A newer version, an edit of an entry, and its removal.
+cd ../greeting
+cp ../greeting2.lynxb project.lynxb
+exec den publish
+cd ../app
+exec den update
+stdout 'Updated greeting 1.0.0 -> 1.1.0'
+cmp project.lynxb ../updated.lynxb
+exec den add greeting --path ../greeting
+grep 'greeting = path\("../greeting"\)' project.lynxb
+exec den remove greeting
+stdout 'Removed greeting'
+! grep greeting project.lynxb
+! exec den remove greeting
+stderr 'project.lynxb has no dependency `greeting`'
+
+# When a package cannot be found, the file stays as it was.
+cp ../added.lynxb project.lynxb
+! exec den add nothing@1.0.0
+cmp project.lynxb ../added.lynxb
+! exec den publish
+stderr 'only libraries can be published: set `output.type = library` in project.lynxb'
+
+-- greeting/project.lynxb --
+project {
+    name = "greeting"
+    version = "1.0.0"
+}
+output.type = library
+when os == "windows" {
+    build.warnings = false
+}
+task create {
+    run { println("created"); }
+}
+-- greeting2.lynxb --
+project {
+    name = "greeting"
+    version = "1.1.0"
+}
+output.type = library
+-- greeting/src/main.lynx --
+export string greet(string who)
+{
+    return "Hello, " + who;
+}
+-- app/project.lynxb --
+// The application
+project {
+    name    = "app"
+    version = "1.0.0"
+}
+
+compiler.output = "out/" // not build/
+-- added.lynxb --
+// The application
+project {
+    name    = "app"
+    version = "1.0.0"
+}
+
+dependencies {
+    greeting = "1.0.0"
+}
+
+compiler.output = "out/" // not build/
+-- updated.lynxb --
+// The application
+project {
+    name    = "app"
+    version = "1.0.0"
+}
+
+dependencies {
+    greeting = "1.1.0"
+}
+
+compiler.output = "out/" // not build/
+-- app/src/main.lynx --
+import { greet } from "greeting";
+
+void main()
+{
+    println(greet("Lynx"));
+}

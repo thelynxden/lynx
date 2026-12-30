@@ -39,7 +39,7 @@ func source(t *testing.T) []byte {
 }
 
 func TestAddKeepsComments(t *testing.T) {
-	out, err := AddDependency(source(t), Dependency{Name: "json", Version: "2.1.0"})
+	out, err := YAML.Add(source(t), Dependency{Name: "json", Version: "2.1.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestAddKeepsComments(t *testing.T) {
 }
 
 func TestAddReplacesAnEntry(t *testing.T) {
-	out, err := AddDependency(source(t), Dependency{Name: "sqlite", Version: "1.4.0"})
+	out, err := YAML.Add(source(t), Dependency{Name: "sqlite", Version: "1.4.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestAddReplacesAnEntry(t *testing.T) {
 }
 
 func TestAddToAFileWithoutDependencies(t *testing.T) {
-	out, err := AddDependency([]byte("# Hello.\nProject:\n  Name: app\n  Version: 1.0.0\n"), Dependency{Name: "lib", Git: "https://example.com/lib.git", Tag: "v1.0.0"})
+	out, err := YAML.Add([]byte("# Hello.\nProject:\n  Name: app\n  Version: 1.0.0\n"), Dependency{Name: "lib", Git: "https://example.com/lib.git", Tag: "v1.0.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,23 +66,23 @@ func TestAddToAFileWithoutDependencies(t *testing.T) {
 }
 
 func TestRemoveKeepsComments(t *testing.T) {
-	out, err := RemoveDependency(source(t), "local")
+	out, err := YAML.Remove(source(t), "local")
 	if err != nil {
 		t.Fatal(err)
 	}
 	golden(t, "removed.yaml", out)
-	if _, err := RemoveDependency(source(t), "missing"); err == nil {
+	if _, err := YAML.Remove(source(t), "missing"); err == nil {
 		t.Error("removing a missing dependency must fail")
 	}
 }
 
 func TestSetVersion(t *testing.T) {
-	out, err := SetDependencyVersion(source(t), "sqlite", "1.9.0")
+	out, err := YAML.SetVersion(source(t), "sqlite", "1.9.0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	golden(t, "updated.yaml", out)
-	if _, err := SetDependencyVersion(source(t), "local", "2.0.0"); err == nil {
+	if _, err := YAML.SetVersion(source(t), "local", "2.0.0"); err == nil {
 		t.Error("a path dependency has no version to set")
 	}
 }

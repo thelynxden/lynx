@@ -70,6 +70,9 @@ type (
 		path  string
 		add   bool
 		value value
+		// from, valueFrom, and to are where the statement, its value, and what follows start
+		// in the file, for edits.
+		from, valueFrom, to int
 	}
 	letStatement struct {
 		at    position
@@ -123,17 +126,31 @@ type lynxbParser struct {
 	depth int
 	// line and column follow `at`; columns count characters.
 	line, column int
+	// blocks are the blocks outside of any `when`, profile, or task, for edits.
+	blocks []blockRange
+}
+
+// blockRange is where a block's content starts and where its `}` is.
+type blockRange struct {
+	path     string
+	from, to int
 }
 
 // parseLynxb reads a build file's statements. Errors are *Error, raised with panic in the
 // parser and recovered here.
 func parseLynxb(file string, data []byte) (statements []any, err error) {
+	_, statements, err = readLynxb(file, data)
+	return statements, err
+}
+
+// readLynxb is parseLynxb with the parser, which knows where the blocks are.
+func readLynxb(file string, data []byte) (p *lynxbParser, statements []any, err error) {
 	defer recoverError(&err)
-	p := &lynxbParser{file: file, data: strings.TrimPrefix(string(data), "\ufeff"), line: 1, column: 1}
+	p = &lynxbParser{file: file, data: strings.TrimPrefix(string(data), "\ufeff"), line: 1, column: 1}
 	if !utf8.ValidString(p.data) {
-		return nil, &Error{File: file, Message: "the file is not UTF-8 text"}
+		return nil, nil, &Error{File: file, Message: "the file is not UTF-8 text"}
 	}
-	return p.statements("", "", false), nil
+	return p, p.statements("", "", false), nil
 }
 
 func recoverError(err *error) {
@@ -336,9 +353,13 @@ func (p *lynxbParser) statements(prefix, inside string, block bool) []any {
 			topLevel("a task")
 			all = append(all, p.task(at))
 		case p.accept("{"):
+			from := p.at
 			all = append(all, p.statements(prefix+path+".", inside, true)...)
+			if inside == "" {
+				p.blocks = append(p.blocks, blockRange{prefix + path, from, p.at - 1})
+			}
 		default:
-			setting := p.setting(at, prefix+path)
+			setting := p.setting(at, start, prefix+path)
 			if inside != "" && isFixed(setting.path) {
 				p.fail(at, "`%s` cannot be set in %s: other tools read it without evaluating the build file", setting.path, inside)
 			}
@@ -348,12 +369,15 @@ func (p *lynxbParser) statements(prefix, inside string, block bool) []any {
 	}
 }
 
-func (p *lynxbParser) setting(at position, path string) settingStatement {
+func (p *lynxbParser) setting(at position, from int, path string) settingStatement {
 	add := p.accept("+=")
 	if !add && !p.accept("=") {
 		p.fail(p.pos(), "expected `=` or `{` after `%s`, found %s", path, p.found())
 	}
-	return settingStatement{at, path, add, p.value(true)}
+	p.space(false)
+	valueFrom := p.at
+	value := p.value(true)
+	return settingStatement{at, path, add, value, from, valueFrom, p.at}
 }
 
 // endOfStatement checks that a statement ends with its line or its block.
@@ -378,7 +402,7 @@ func (p *lynxbParser) task(at position) taskStatement {
 		if p.accept("}") {
 			return task
 		}
-		at := p.pos()
+		at, from := p.pos(), p.at
 		name := p.path("a setting of the task")
 		p.space(false)
 		if name == "run" && p.peek() == '{' {
@@ -387,7 +411,7 @@ func (p *lynxbParser) task(at position) taskStatement {
 			}
 			task.run = p.lynxBlock()
 		} else {
-			task.settings = append(task.settings, p.setting(at, name))
+			task.settings = append(task.settings, p.setting(at, from, name))
 		}
 		p.endOfStatement()
 	}

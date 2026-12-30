@@ -54,7 +54,7 @@ func publish(t *testing.T, registryDir, name, version string, deps ...registry.R
 		"lynx.yaml":     library(name, version, lines...),
 		"src/main.lynx": "export string version()\n{\n    return \"" + name + " " + version + "\";\n}\n",
 	})
-	archive, err := registry.Pack(dir, "build/")
+	archive, err := registry.Pack(dir, "build/", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

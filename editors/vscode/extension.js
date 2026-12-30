@@ -35,7 +35,7 @@ async function startLanguageServer() {
   // The setting, or lynx-lsp from the PATH, where the Lynx installers put it.
   const command = setting("server.path", "lynx-lsp");
   const server = { command, transport: TransportKind.stdio };
-  const files = vscode.workspace.createFileSystemWatcher("**/{*.lynx,lynx.yaml,lynx.lock}");
+  const files = vscode.workspace.createFileSystemWatcher("**/{*.lynx,*.lynxb,lynx.yaml,lynx.lock}");
   client = new LanguageClient(
     "lynx",
     "Lynx",
@@ -89,7 +89,7 @@ async function currentProject() {
   const editor = vscode.window.activeTextEditor;
   const near = editor && editor.document.uri.scheme === "file" && debug.findProject(editor.document.uri.fsPath, fs.existsSync);
   if (near) return near;
-  const files = await vscode.workspace.findFiles("**/lynx.yaml", "**/{node_modules,.lynx,build,target}/**", 50);
+  const files = await vscode.workspace.findFiles("**/{project.lynxb,lynx.yaml}", "**/{node_modules,.lynx,build,target}/**", 50);
   if (files.length === 1) return path.dirname(files[0].fsPath);
   const chosen = await vscode.window.showQuickPick(
     files.map((file) => ({ label: path.basename(path.dirname(file.fsPath)), description: vscode.workspace.asRelativePath(file), project: path.dirname(file.fsPath) })),
@@ -146,7 +146,7 @@ async function addPackage() {
 class DenTasks {
   async provideTasks() {
     const tasks = [];
-    for (const file of await vscode.workspace.findFiles("**/lynx.yaml", "**/{node_modules,.lynx,build,target}/**", 20)) {
+    for (const file of await vscode.workspace.findFiles("**/{project.lynxb,lynx.yaml}", "**/{node_modules,.lynx,build,target}/**", 20)) {
       const folder = vscode.workspace.getWorkspaceFolder(file);
       if (!folder) continue;
       const project = path.relative(folder.uri.fsPath, path.dirname(file.fsPath)).replace(/\\/g, "/");

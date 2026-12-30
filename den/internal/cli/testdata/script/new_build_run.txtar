@@ -3,7 +3,7 @@
 # den new makes a project that builds and runs.
 exec den new hello
 stdout 'Created application `hello`'
-exists hello/lynx.yaml hello/src/main.lynx hello/.gitignore
+exists hello/project.lynxb hello/src/main.lynx hello/.gitignore
 ! exec den new hello
 stderr 'not empty'
 

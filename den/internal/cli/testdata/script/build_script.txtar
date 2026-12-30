@@ -39,7 +39,7 @@ stdout 'Compiling ExampleApplication 3.0.0'
 
 # The commands that edit lynx.yaml say to change the build file instead.
 ! exec den add json --path ../json
-stderr 'lynx.build.lynx configures this project; `den add` works with lynx.yaml'
+stderr 'lynx.build.lynx configures this project; `den add` works with project.lynxb and lynx.yaml'
 
 # `den clean` removes the output directory the build file names.
 exec den clean

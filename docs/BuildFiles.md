@@ -125,7 +125,7 @@ A project whose file has no `run`, `import`, or `env` needs no compilation at al
 
 ## From the old files
 
-- `den migrate` writes `project.lynxb` from `lynx.yaml`, with its comments. For `lynx.build.lynx` it moves the settings, and marks tasks it cannot move.
+- `den migrate` writes `project.lynxb` from `lynx.yaml`, with its comments. For `lynx.build.lynx` it moves the settings, and writes a `task` for each task, whose code has to be moved by hand.
 - For one release, Den reads the old files and says how to migrate. After that it only explains.
 - Two of the three files in one project is an error.
 
