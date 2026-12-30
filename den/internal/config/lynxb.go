@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -20,7 +21,20 @@ type BuildFile struct {
 	Tasks  []FileTask
 	// Imports are the `import`s, for the code of the tasks.
 	Imports []Code
+	// Lets are the `let` values, which the code of the tasks can use.
+	Lets []Let
 }
+
+// Let is a `let` of a build file: a string, Number, bool, or []string.
+type Let struct {
+	Name  string
+	Value any
+	// Line and Column are 0 for one from an included file.
+	Line, Column int
+}
+
+// Number is a whole number, as its digits.
+type Number string
 
 // FileTask is a `task` of a build file.
 type FileTask struct {
@@ -222,7 +236,15 @@ func (e *evaluator) run(file string, statements []any) {
 			if s.name == "os" || s.name == "arch" {
 				fail(file, s.at, "`%s` is the build's own; use another name", s.name)
 			}
+			if strings.Contains(s.name, "-") || slices.Contains(lynxKeywords, s.name) {
+				fail(file, s.at, "`%s` cannot be a `let` name: tasks use it as a variable of Lynx", s.name)
+			}
 			e.lets[s.name] = e.value(file, s.value, false)
+			let := Let{Name: s.name, Value: e.lets[s.name]}
+			if !included {
+				let.Line, let.Column = s.at.line, s.at.column
+			}
+			e.file.Lets = append(e.file.Lets, let)
 		case includeStatement:
 			e.include(file, s)
 		case whenStatement:
@@ -453,7 +475,7 @@ func (e *evaluator) known(name string) bool {
 	return isLet || isSetting || name == "os" || name == "arch"
 }
 
-// value evaluates a value to a string, bool, or []string; a number is its digits. `fixed`
+// value evaluates a value to a string, Number, bool, or []string. `fixed`
 // allows only what is known without evaluating the build file.
 func (e *evaluator) value(file string, v value, fixed bool) any {
 	switch v := v.(type) {
@@ -477,7 +499,10 @@ func (e *evaluator) value(file string, v value, fixed bool) any {
 		}
 		return text.String()
 	case numberValue:
-		return v.text
+		if _, err := strconv.ParseInt(v.text, 10, 64); err != nil {
+			fail(file, v.at, "%s is too large", v.text)
+		}
+		return Number(v.text)
 	case boolValue:
 		return v.is
 	case listValue:
@@ -568,7 +593,7 @@ func (e *evaluator) holds(file string, c *condition) bool {
 	if _, ok := right.([]string); ok {
 		fail(file, c.right.pos(), "a list cannot be compared")
 	}
-	return (left == right) == (c.operator == "==")
+	return (fmt.Sprint(left) == fmt.Sprint(right)) == (c.operator == "==")
 }
 
 func (e *evaluator) task(file string, s taskStatement) {
@@ -654,12 +679,75 @@ func (e *evaluator) checkTasks(file string) {
 			switch {
 			case !slices.Contains(names, name):
 				fail(file, at, "task `%s` runs after `%s`, which is not a task%s", task.Name, name, suggestion(name, names))
-			case name == "build" && task.BeforeBuild:
-				fail(file, at, "task `%s` cannot run both before and after `build`", task.Name)
 			}
 		}
 	}
+	// Cycles, with the build in between: it runs after every task with `before = build`.
+	const visiting, done = 1, 2
+	state := map[string]int{}
+	var path []string
+	var visit func(name string)
+	visit = func(name string) {
+		if state[name] == done {
+			return
+		}
+		path = append(path, name)
+		if state[name] == visiting {
+			cycle := path[slices.Index(path, name):]
+			at := position{}
+			for _, task := range e.file.Tasks {
+				if slices.Contains(cycle, task.Name) {
+					at = position{task.Line, task.Column}
+					break
+				}
+			}
+			fail(file, at, "these tasks wait for each other: %s", strings.Join(cycle, " -> "))
+		}
+		state[name] = visiting
+		for _, next := range e.file.RunsAfter(name) {
+			visit(next)
+		}
+		path = path[:len(path)-1]
+		state[name] = done
+	}
+	for _, name := range names {
+		visit(name)
+	}
 }
+
+// RunsAfter are the names of the tasks that finish before the task `name`; for `build`,
+// those that belong to every build.
+func (f *BuildFile) RunsAfter(name string) []string {
+	var before []string
+	for _, task := range f.Tasks {
+		if task.Name == name {
+			return task.After
+		}
+		if task.BeforeBuild {
+			before = append(before, task.Name)
+		}
+	}
+	return before
+}
+
+// Task finds a task by its name.
+func (f *BuildFile) Task(name string) (FileTask, error) {
+	names := []string{}
+	for _, task := range f.Tasks {
+		if task.Name == name {
+			return task, nil
+		}
+		names = append(names, task.Name)
+	}
+	return FileTask{}, fmt.Errorf("%s has no task `%s`%s", LynxbName, name, suggestion(name, names))
+}
+
+// lynxKeywords are the reserved words of Specification §3.4, and its literals.
+var lynxKeywords = strings.Fields(`abstract annotation as async await boolean break byte case catch
+	character class continue default do double else enum export extends false final finally
+	float for if implements import integer interface is isize long native new null private
+	protected public return short static string struct super switch this throw true try ubyte
+	uinteger ulong ushort usize var void while`)
 
 // fill copies the values into the configuration.
 func (e *evaluator) fill() {

@@ -1537,7 +1537,7 @@ LynxBuildInformation build(LynxBuildContext ctx)
 
 ### 24.3 `project.lynxb` (planned)
 
-One build file that replaces §24.1 and §24.2 (Phase 28; the reasons are in [BuildFiles.md](BuildFiles.md)). `den build`, `run`, `test`, `doc`, `metadata`, and `clean` use it, with `--profile` where they build, and dependencies can have it. Den cannot run tasks yet, and `den new`, `add`, `remove`, `update`, and `publish` still work with `lynx.yaml` only. A directory with `project.lynxb` cannot have one of the other files.
+One build file that replaces §24.1 and §24.2 (Phase 28; the reasons are in [BuildFiles.md](BuildFiles.md)). `den build`, `run`, `test`, `doc`, `metadata`, and `clean` use it, with `--profile` where they build, and dependencies can have it. `den task <name>` runs a task and `den tasks` lists them. `den new`, `add`, `remove`, `update`, and `publish` still work with `lynx.yaml` only. A directory with `project.lynxb` cannot have one of the other files.
 
 ```
 file       = { statement } ;
@@ -1587,7 +1587,9 @@ name       = a letter or "_", then letters, digits, "_", and "-" ;
 | `after = [name, ...]` | The tasks to finish first, without quotes; `build` is the project's own build |
 | `inputs`, `outputs` | Files relative to the project: the task is skipped while no input has changed and every output exists |
 
-A task needs `run` or `after`, and cannot be called `build`.
+A task needs `run` or `after`, and cannot be called `build`. Tasks that wait for each other are an error. A task fails when its code throws, when an input does not exist, or when an output is missing afterwards; then what comes after it does not run.
+
+The code of `run` is the body of a function without a result. It sees what the file imports, and the `let` names as `final` variables: text is a `string`, a number an `integer` (or a `long` when it is larger), a list a `string[]`. Imports come before every `let` and task, and names that start with `__` are Den's. Tasks run in the project's directory.
 
 ## 25. Storage, Den, and project layout
 

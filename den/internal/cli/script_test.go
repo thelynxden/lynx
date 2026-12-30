@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"bytes"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,6 +16,26 @@ import (
 func TestMain(m *testing.M) {
 	testscript.Main(m, map[string]func(){
 		"den": func() { os.Exit(Execute("0.1.0")) },
+		// findtext <text> <directory>: succeeds when a file below the directory has the text.
+		"findtext": func() {
+			found := 1
+			err := filepath.WalkDir(os.Args[2], func(path string, entry fs.DirEntry, err error) error {
+				if err != nil || entry.IsDir() {
+					return err
+				}
+				data, err := os.ReadFile(path)
+				if bytes.Contains(data, []byte(os.Args[1])) {
+					fmt.Println(path)
+					found = 0
+				}
+				return err
+			})
+			if err != nil {
+				fmt.Println(err)
+				found = 0
+			}
+			os.Exit(found)
+		},
 	})
 }
 

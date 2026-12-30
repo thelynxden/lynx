@@ -648,6 +648,11 @@ pub fn build_runner_source(script: &Path) -> String {
     )
 }
 
+/// Compiles a program whose entry module has the content `text` instead of its file's.
+pub fn front_end_from(entry: &Path, text: Vec<u8>, packages: &Packages, mode: Mode) -> Compiled {
+    finish_front_end(load_program_from(entry, text, packages), mode)
+}
+
 /// Compiles a build file (`lynx.build.lynx`) into its program: the build file sees
 /// lynx:build's exports without importing them.
 pub fn build_script_front_end(script: &Path, mode: Mode) -> Compiled {

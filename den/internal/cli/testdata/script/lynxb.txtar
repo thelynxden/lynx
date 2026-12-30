@@ -42,11 +42,6 @@ stdout 'Removed moved/'
 ! exists ../greeting/created.txt
 ! exists created.txt
 
-# In the project itself, a task that belongs to every build is an error for now.
-cd ../tasks
-! exec den test
-stderr 'project.lynxb:5:1: Den cannot run the tasks of a build file yet, and task `create`'
-
 # Errors have their place.
 cd ../broken
 ! exec den build
@@ -131,15 +126,6 @@ task create {
 export string greet(string who)
 {
     return "Hello, " + who;
-}
--- tasks/project.lynxb --
-project {
-    name = "tasks"
-    version = "1.0.0"
-}
-task create {
-    before = build
-    run { }
 }
 -- broken/project.lynxb --
 project {

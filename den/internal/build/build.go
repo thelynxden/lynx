@@ -35,6 +35,10 @@ type Builder struct {
 	// prepared is set once the build file's tasks ran and the dependencies resolved.
 	prepared bool
 	packages []*deps.Package
+	// tasks is the program of project.lynxb's tasks, once it is compiled, and ran the tasks
+	// that ran or were up to date.
+	tasks *taskProgram
+	ran   map[string]bool
 	// Stdout gets progress; Stderr gets diagnostics.
 	Stdout, Stderr io.Writer
 }
@@ -351,6 +355,9 @@ func (b *Builder) lynxc(args ...string) error {
 		}
 		if d.Severity == "warning" && b.Project.Config != nil && !b.Project.Config.Build.Warnings {
 			continue
+		}
+		if b.tasks != nil {
+			b.tasks.place(&d)
 		}
 		fmt.Fprint(b.Stderr, d.Render(b.Project.Dir, style.Err))
 	}
