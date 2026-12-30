@@ -131,11 +131,12 @@ _Static_assert(offsetof(gc_header, barrier) == 2, "the write barrier reads byte 
 #define GC_NO_EPOCH 255
 /* Nanoseconds a pause should stay below; the same with less than GC_SMALL_HEAP live, where
  * collecting more often costs more than it gains; and of marking after which more threads
- * help. */
+ * help. In shorter pauses, helpers do more harm than good: they move objects into other
+ * cores' caches, from where the program has to fetch them back. */
 #define GC_PAUSE_GOAL 1500000
 #define GC_SMALL_PAUSE_GOAL 20000000
 #define GC_SMALL_HEAP ((size_t)64 << 20)
-#define GC_HELP_AFTER 300000
+#define GC_HELP_AFTER 3000000
 #define GC_MAX_THREADS 16
 
 static const uint16_t gc_class_size[GC_CLASSES] = {

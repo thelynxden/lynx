@@ -3,7 +3,7 @@
   "ratio_to_c": {
     "binarytrees": 0.51,
     "collections": 1.42,
-    "fib": 0.9,
+    "fib": 1.0,
     "mandelbrot": 1.0,
     "maps": 0.61,
     "objects": 0.54,
