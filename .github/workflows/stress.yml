@@ -1,0 +1,86 @@
+name: Stress
+
+# Errors in the garbage collector that depend on timing: thousands of runs every night.
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/stress.yml, xtask/src/stress.rs, runtime/src/lynx_gc.c]
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  # Linux and macOS run on Namespace runners while Namespace reports them working, and on
+  # GitHub-hosted runners otherwise (.github/scripts/pick-runners.sh). Windows always uses
+  # GitHub's runner.
+  runners:
+    name: Pick runners
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.pick.outputs.os }}
+      linux: ${{ steps.pick.outputs.linux }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+      - id: pick
+        env:
+          FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: bash .github/scripts/pick-runners.sh
+
+  stress:
+    name: Stress (${{ matrix.os }})
+    needs: runners
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.runners.outputs.os) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true # runtime/bdwgc, the garbage collector
+      - name: Install Rust toolchain from rust-toolchain.toml
+        shell: bash
+        run: |
+          # Self-hosted runners may not come with Rust: install rustup for the runner's user.
+          # It stays in ~/.cargo, so later runs skip this.
+          if ! command -v rustup >/dev/null 2>&1; then
+            if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+                | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
+            fi
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup show active-toolchain || rustup toolchain install
+      # LLVM for the LLVM backend (T18.1): downloaded from the llvm-<version> prerelease
+      # (llvm.yml), or built from source when that is missing, then cached; Namespace runners
+      # use the same cache. It is saved right after the build, so a later failing step does
+      # not lose it.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: llvm-cache
+        with:
+          path: ~/.lynx-llvm
+          key: llvm-23.1.7-src-${{ runner.os }}-${{ runner.arch }}
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        if: runner.os == 'Windows'
+      - name: Install LLVM
+        id: llvm
+        shell: bash
+        run: bash .github/scripts/install-llvm.sh
+      # After the toolchain step: the cache key includes the rustc version.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # The default cleanup deletes files that were already in ~/.cargo/bin, which on
+          # lynx-runner includes the rustup and cargo installed above.
+          cache-bin: "false"
+          save-if: "false"
+      - name: Stress the garbage collector for 10 minutes
+        run: cargo xtask stress --minutes 10

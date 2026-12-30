@@ -4,6 +4,7 @@ mod bench;
 mod bench_check;
 mod bootstrap;
 mod dist;
+mod stress;
 
 use std::env;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,8 @@ Commands:
   bootstrap  Build the compiler written in Lynx with the Rust compiler (stage 1), then
              with itself (stages 2 and 3), and check the stages produce the same IR
              and C for its own source (T24.3)
+  stress     Run programs that work the garbage collector hard, over and over, to find
+             errors that depend on timing; --minutes N sets how long (default 1)
   dist       Build a release of the toolchain for this machine, staged and archived
              in dist/ (--out DIR to choose), and check it (T21.1)
 ";
@@ -31,6 +34,7 @@ fn main() -> ExitCode {
         Some("test-all") => test_all(),
         Some("bench") => bench::bench(&args[1..]),
         Some("bootstrap") => bootstrap::bootstrap(),
+        Some("stress") => stress::stress(&args[1..]),
         Some("dist") => dist::dist(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
             print!("{USAGE}");
