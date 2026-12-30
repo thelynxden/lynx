@@ -107,6 +107,9 @@ const OBJECT_HEADER: u64 = 16;
 /// Where the write barrier finds an object's `barrier` byte: in the collector's header,
 /// just before the object (runtime/src/lynx_gc.c, `gc_header`).
 const BARRIER_OFFSET: i64 = -6;
+
+/// A byte of the header that the collector does not use: 1 for an object on the stack.
+const STACK_OFFSET: i64 = -1;
 /// Bytes of the collector's header (`sizeof(gc_header)`), and its first word for a new
 /// object: the kind `GC_OBJECT`, no mark, no barrier.
 const GC_HEADER: u64 = 8;
@@ -1315,24 +1318,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
     /// object that is not remembered yet (its header's byte `BARRIER_OFFSET` is set) goes
     /// into the remembered set first. With the stored value known, the runtime may see that
     /// the collector does not need that (`lynx_gc_store`). Objects on the stack have a zeroed header room.
+    ///
+    /// A collection can stop the thread between this and the store, and then finds the value
+    /// in a register or on the stack. So the value has to be loaded before the byte is read:
+    /// LLVM would swap two loads that do not depend on each other, and did on ARM64.
     fn barrier(&mut self, object: &str, value: &str, ty: Type) -> Result<()> {
-        let (byte, flag, old) = (self.tmp(), self.tmp(), self.tmp());
-        self.line(&format!(
-            "{byte} = getelementptr i8, ptr {object}, i64 {BARRIER_OFFSET}"
-        ));
-        let alias = self.g.alias("barrier");
-        self.line(&format!("{flag} = load i8, ptr {byte}{alias}"));
-        self.line(&format!("{old} = icmp ne i8 {flag}, 0"));
-        self.intrinsic("llvm.expect.i1", "declare i1 @llvm.expect.i1(i1, i1)");
-        let expected = self.tmp();
-        self.line(&format!(
-            "{expected} = call i1 @llvm.expect.i1(i1 {old}, i1 false)"
-        ));
-        let (remember, stored) = (self.label(), self.label());
-        self.line(&format!(
-            "br i1 {expected}, label %{remember}, label %{stored}"
-        ));
-        self.start(&remember);
         let pointer = match ty {
             Type::Object | Type::Array(_) => Some(value.to_string()),
             Type::Str => {
@@ -1342,6 +1332,44 @@ impl<'g, 'a> FnGen<'g, 'a> {
             }
             _ => None,
         };
+        // Where LLVM sees that the object is on the stack, this disappears with the rest of the
+        // barrier. Elsewhere `is.constant` is false, and nothing reads the byte.
+        let (mark, value_of, on_stack) = (self.tmp(), self.tmp(), self.tmp());
+        let alias = self.g.alias("stack");
+        self.line(&format!(
+            "{mark} = getelementptr i8, ptr {object}, i64 {STACK_OFFSET}"
+        ));
+        self.line(&format!("{value_of} = load i8, ptr {mark}{alias}"));
+        self.line(&format!("{on_stack} = icmp eq i8 {value_of}, 1"));
+        self.intrinsic("llvm.is.constant.i1", "declare i1 @llvm.is.constant.i1(i1)");
+        let (known, skip) = (self.tmp(), self.tmp());
+        self.line(&format!(
+            "{known} = call i1 @llvm.is.constant.i1(i1 {on_stack})"
+        ));
+        self.line(&format!("{skip} = and i1 {known}, {on_stack}"));
+        let (heap, remember, stored) = (self.label(), self.label(), self.label());
+        self.line(&format!("br i1 {skip}, label %{stored}, label %{heap}"));
+        self.start(&heap);
+        let (byte, flag, old) = (self.tmp(), self.tmp(), self.tmp());
+        self.line(&format!(
+            "{byte} = getelementptr i8, ptr {object}, i64 {BARRIER_OFFSET}"
+        ));
+        let alias = self.g.alias("barrier");
+        // An ordinary load for the processor. For LLVM it is one that no other load may cross,
+        // but that it can still remove for an object that stays on the stack.
+        self.line(&format!(
+            "{flag} = load atomic i8, ptr {byte} monotonic, align 1{alias}"
+        ));
+        self.line(&format!("{old} = icmp ne i8 {flag}, 0"));
+        self.intrinsic("llvm.expect.i1", "declare i1 @llvm.expect.i1(i1, i1)");
+        let expected = self.tmp();
+        self.line(&format!(
+            "{expected} = call i1 @llvm.expect.i1(i1 {old}, i1 false)"
+        ));
+        self.line(&format!(
+            "br i1 {expected}, label %{remember}, label %{stored}"
+        ));
+        self.start(&remember);
         let object = (C::Ptr, object.to_string());
         match pointer {
             Some(value) => self.runtime_call("lynx_gc_store", &[object, (C::Ptr, value)])?,
@@ -1735,6 +1763,11 @@ impl<'g, 'a> FnGen<'g, 'a> {
                         class.0
                     ));
                     self.line(&format!("store ptr @class{}, ptr {object}", class.0));
+                    let (mark, alias) = (self.tmp(), self.g.alias("stack"));
+                    self.line(&format!(
+                        "{mark} = getelementptr i8, ptr {object}, i64 {STACK_OFFSET}"
+                    ));
+                    self.line(&format!("store i8 1, ptr {mark}{alias}"));
                     self.set(*dst, &object);
                 } else {
                     self.new_object(*dst, *class)?;
