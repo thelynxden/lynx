@@ -44,3 +44,7 @@ Nothing may get more than 10% slower. `baseline.json` holds each benchmark's tim
 When a benchmark becomes faster, or slower for a good reason, update its number to the median
 of the newest CI runs. When the change is not from one benchmark only, also set `since` to
 the time of the change: older runs then no longer count.
+
+`fib` was 0.9 until release builds began to align functions. The same machine code takes 40 to
+45 ms on the CI machine, depending on where in a cache line it starts, and it had been lucky.
+Now it takes as long as in C, whatever code comes before it.

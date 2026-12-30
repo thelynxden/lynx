@@ -6,7 +6,7 @@ What changed for people who use Lynx. The [release pages](https://github.com/the
 
 - Programs that allocate are faster, above all with several threads, and `List` and `Map` take less memory.
 - `for` loops over a `List` are up to 2.5 times as fast: they no longer allocate an iterator. The same goes for many iterators you write yourself.
-- Much shorter garbage collection pauses with large heaps: with 1 GiB of objects, the longest one went from about 390 to 5 ms on Windows. Most of the work now happens in the background while the program runs.
+- Much shorter garbage collection pauses with large heaps: with 1 GiB of objects, the longest one went from about 390 to 6 ms on Windows. Most of the work now happens in the background while the program runs.
 - `hashCode()` and `toString()` of plain objects number them in the order they are first asked for, not the order they were created.
 - Fixed: typing a closing quote or a `/` in the editor opened a list of suggestions.
 
