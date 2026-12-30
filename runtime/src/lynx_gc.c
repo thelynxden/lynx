@@ -40,7 +40,8 @@
  *   conservatively, and the regions given to lynx_gc_add_roots (the program's globals, the
  *   runtime's list of starting threads).
  * - The collecting thread holds the heap lock and stops the others wherever they are
- *   (SuspendThread on Windows, a signal elsewhere), so compiled code needs no safepoints.
+ *   (SuspendThread on Windows, thread_suspend on macOS, a signal on Linux), so compiled
+ *   code needs no safepoints.
  *   A thread stopped in the middle of an allocation is safe: it allocates from blocks only
  *   it uses, which are not swept while it does. While the world is stopped, memory comes
  *   only from the operating system: a stopped thread may hold malloc's lock.
@@ -57,6 +58,9 @@
 #include <intrin.h>
 #endif
 #include <stddef.h>
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#endif
 #if !defined(_WIN32)
 #include <sched.h>
 #include <signal.h>
@@ -185,6 +189,27 @@ _Static_assert(GC_CHUNK_HEAD + 2 * GC_SMALL_MAX <= GC_GRANULE, "two of the large
 #pragma warning(push)
 #pragma warning(disable : 4324)
 #endif
+#if defined(__APPLE__)
+#if defined(__aarch64__)
+typedef arm_thread_state64_t gc_registers;
+#define GC_REGISTERS ARM_THREAD_STATE64
+#define GC_REGISTERS_COUNT ARM_THREAD_STATE64_COUNT
+#define GC_STACK_POINTER(registers) arm_thread_state64_get_sp(registers)
+#else
+typedef x86_thread_state64_t gc_registers;
+#define GC_REGISTERS x86_THREAD_STATE64
+#define GC_REGISTERS_COUNT x86_THREAD_STATE64_COUNT
+#define GC_STACK_POINTER(registers) (registers).__rsp
+#endif
+/* What a function may use below its stack pointer. */
+#define GC_RED_ZONE 128
+#endif
+
+/* Stopped threads' registers are copied, instead of being on their stacks. */
+#if defined(_WIN32) || defined(__APPLE__)
+#define GC_CONTEXT 1
+#endif
+
 typedef struct gc_thread {
     gc_chunk *current[GC_CLASSES];
     /* The stack's highest address that holds Lynx values, and its lowest while stopped. */
@@ -208,6 +233,9 @@ typedef struct gc_thread {
 #if defined(_WIN32)
     HANDLE handle;
     CONTEXT context;
+#elif defined(__APPLE__)
+    thread_act_t port;
+    gc_registers context;
 #else
     pthread_t id;
 #endif
@@ -226,10 +254,12 @@ typedef struct gc_vec {
 #if defined(_WIN32)
 static SRWLOCK gc_lock = SRWLOCK_INIT;
 #define GC_LOCK() AcquireSRWLockExclusive(&gc_lock)
+#define GC_TRY_LOCK() (TryAcquireSRWLockExclusive(&gc_lock) != 0)
 #define GC_UNLOCK() ReleaseSRWLockExclusive(&gc_lock)
 #else
 static pthread_mutex_t gc_lock = PTHREAD_MUTEX_INITIALIZER;
 #define GC_LOCK() pthread_mutex_lock(&gc_lock)
+#define GC_TRY_LOCK() (pthread_mutex_trylock(&gc_lock) == 0)
 #define GC_UNLOCK() pthread_mutex_unlock(&gc_lock)
 #endif
 
@@ -483,7 +513,11 @@ static gc_header *gc_find(uintptr_t pointer, gc_chunk **chunk_out) {
     return header;
 }
 
+static void gc_start_world(void);
+
 LYNX_NORETURN static void gc_lost(gc_header *header) {
+    /* A stopped thread may hold a lock that printing takes. */
+    gc_start_world();
     fprintf(stderr,
             "lynx gc: a collection left a live object unmarked (kind %d, mark %d, epoch %d, target "
             "%d); a pointer was stored without the write barrier\n",
@@ -860,7 +894,13 @@ static bool gc_drain(gc_pool *pool, uint64_t deadline) {
     GC_WORK_WAKE();
     gc_drain_as(w);
     /* Every helper that joined has left its last item: wait until it has its counts in. */
-    while (GC_READ(int, gc_joined) > 1) GC_RELAX();
+    for (bool waiting = true; waiting;) {
+        /* With the lock, so that everything the helpers wrote is seen here. */
+        GC_WORK_LOCK();
+        waiting = gc_joined > 1;
+        GC_WORK_UNLOCK();
+        if (waiting) GC_RELAX();
+    }
     w->shared = false;
     return !gc_drain_stop;
 }
@@ -907,7 +947,7 @@ static void gc_scan_roots(gc_worker *w, bool old_sets) {
     for (gc_thread *t = gc_threads; t != NULL; t = t->next) {
         /* The collecting thread's top is gc_collect's frame, its registers saved there. */
         gc_scan_range(w, t->top, t->bottom);
-#if defined(_WIN32)
+#if defined(GC_CONTEXT)
         if (t != gc_self) {
             gc_scan_range(w, (const char *)&t->context, (const char *)(&t->context + 1));
         }
@@ -922,7 +962,7 @@ static void gc_scan_roots(gc_worker *w, bool old_sets) {
     }
 }
 
-#if !defined(_WIN32)
+#if !defined(GC_CONTEXT)
 #define GC_SIG_SUSPEND SIGUSR1
 #define GC_SIG_RESTART SIGUSR2
 static int gc_stopping;
@@ -962,6 +1002,20 @@ static void gc_stop_world(void) {
         t->top = (char *)t->context.Rsp;
 #endif
     }
+#elif defined(__APPLE__)
+    /* Not pthread_kill: it takes a lock of the thread library, which a thread that is
+     * stopped already may hold, for example in pthread_join. */
+    for (gc_thread *t = gc_threads; t != NULL; t = t->next) {
+        if (t == gc_self) continue;
+        if (thread_suspend(t->port) != KERN_SUCCESS) lynx_fatal("Fatal error: cannot stop a thread");
+        mach_msg_type_number_t count = GC_REGISTERS_COUNT;
+        /* Returns once the thread has really stopped. */
+        if (thread_get_state(t->port, GC_REGISTERS, (thread_state_t)&t->context, &count) !=
+            KERN_SUCCESS) {
+            lynx_fatal("Fatal error: cannot stop a thread");
+        }
+        t->top = (char *)GC_STACK_POINTER(t->context) - GC_RED_ZONE;
+    }
 #else
     __atomic_store_n(&gc_acks, 0, __ATOMIC_SEQ_CST);
     __atomic_store_n(&gc_stopping, 1, __ATOMIC_SEQ_CST);
@@ -979,6 +1033,10 @@ static void gc_start_world(void) {
 #if defined(_WIN32)
     for (gc_thread *t = gc_threads; t != NULL; t = t->next) {
         if (t != gc_self) ResumeThread(t->handle);
+    }
+#elif defined(__APPLE__)
+    for (gc_thread *t = gc_threads; t != NULL; t = t->next) {
+        if (t != gc_self) thread_resume(t->port);
     }
 #else
     __atomic_store_n(&gc_acks, 0, __ATOMIC_SEQ_CST);
@@ -1039,7 +1097,7 @@ static void gc_check_range(const char *from, const char *to) {
 static void gc_check(void) {
     for (gc_thread *t = gc_threads; t != NULL; t = t->next) {
         gc_check_range(t->top, t->bottom);
-#if defined(_WIN32)
+#if defined(GC_CONTEXT)
         if (t != gc_self) gc_check_range((const char *)&t->context, (const char *)(&t->context + 1));
 #endif
         if (t->state != NULL) {
@@ -1128,11 +1186,24 @@ static void gc_make_available(gc_chunk *chunk) {
 
 /* After marking: the blocks that handed out cells since the last collection can be swept.
  * Those that a thread still allocates from wait for a later one. */
+/* For LYNX_GC_VERIFY. In a block that a thread allocates from, a dead new object looks like a
+ * live one until the block is swept. A stale value on a stack may point to it, and it to a
+ * cell that was freed and used again: the check would take that new object for a lost one.
+ * Without the check this is harmless: it only keeps some garbage. */
+static void gc_clear_dead(gc_chunk *chunk) {
+    if (chunk->unswept) return;
+    for (char *at = chunk->cells; at < chunk->end; at += chunk->cell) {
+        gc_header *header = (gc_header *)at;
+        if (header->mark == 0) header->kind = GC_FREE;
+    }
+}
+
 static void gc_finish_blocks(bool available) {
     size_t kept = 0;
     for (size_t i = 0; i < gc_dirty.count; i++) {
         gc_chunk *chunk = (gc_chunk *)gc_dirty.items[i];
         if (chunk->owned) {
+            if (gc_verify) gc_clear_dead(chunk);
             gc_dirty.items[kept++] = chunk;
             continue;
         }
@@ -1877,6 +1948,8 @@ static void gc_register_thread(void *bottom) {
                          0, FALSE, DUPLICATE_SAME_ACCESS)) {
         lynx_fatal("Fatal error: cannot register a thread");
     }
+#elif defined(__APPLE__)
+    t->port = pthread_mach_thread_np(pthread_self());
 #else
     t->id = pthread_self();
 #endif
@@ -1977,19 +2050,19 @@ static void gc_calibrate(void) {
     gc_start_time = gc_now();
 }
 
-#if defined(_WIN32)
+#if defined(GC_CONTEXT)
 /* Ending a process first ends its other threads. If one of them had stopped this thread for a
  * collection, nothing would ever let it run again. So no collection starts from here on: the
  * lock is never given back. Only a fatal error inside the collector exits with the lock held
  * already, which is why this stops trying after a second. */
 static void gc_exit(void) {
     uint64_t until = gc_now() + 1000000000u;
-    while (!TryAcquireSRWLockExclusive(&gc_lock) && gc_now() < until) SwitchToThread();
+    while (!GC_TRY_LOCK() && gc_now() < until) GC_RELAX();
 }
 #endif
 
 static void gc_init(void *bottom) {
-#if defined(_WIN32)
+#if defined(GC_CONTEXT)
     /* Registered first, so that it runs last: the others take the lock. */
     atexit(gc_exit);
 #endif
@@ -2022,7 +2095,7 @@ static void gc_init(void *bottom) {
         gc_profile = true;
         atexit(gc_print_profile);
     }
-#if !defined(_WIN32)
+#if !defined(GC_CONTEXT)
     struct sigaction action;
     memset(&action, 0, sizeof action);
     sigemptyset(&action.sa_mask);

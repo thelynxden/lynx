@@ -742,10 +742,17 @@ void lynx_array_copy(const lynx_array *from, int32_t start, lynx_array *to, int3
 #if defined(LYNX_GC)
     /* One write barrier for the whole array. */
     if (((gc_header *)to - 1)->barrier) lynx_gc_remember(to);
+    GC_COMPILER_FENCE();
 #endif
     memmove((char *)LYNX_ARRAY_DATA(to) + (size_t)at * element_size,
             (const char *)LYNX_ARRAY_DATA(from) + (size_t)start * element_size,
             (size_t)count * element_size);
+#if defined(LYNX_GC)
+    /* Again: a collection during the copy has forgotten the array, and has not seen what was
+     * copied after it. */
+    GC_COMPILER_FENCE();
+    if (GC_READ(uint8_t, ((gc_header *)to - 1)->barrier)) lynx_gc_remember(to);
+#endif
 }
 
 lynx_array *lynx_args(int argc, char **argv) {
