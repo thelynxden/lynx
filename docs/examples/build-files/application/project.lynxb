@@ -1,0 +1,30 @@
+// An application with every kind of dependency, a shared file, and profiles.
+
+// Settings of another file. What this file sets wins over them.
+include "../shared.lynxb"
+
+project {
+    name = "weather"
+    version = "2.1.0"
+    description = "Shows tomorrow's weather in the terminal"
+}
+
+dependencies {
+    http-tools = "1.4.0"                      // from the registry: this version or a newer 1.x
+    colors = path("../colors")                // a directory next to this one
+    charts = git("https://github.com/example/charts", tag = "v0.9.2")
+}
+
+// A block and dots mean the same: `compiler { output = "out/" }`.
+compiler.output = "out/"
+
+// `den build --profile release`
+profile release {
+    compiler.optimization = release
+    output.name = "weather-${project.version}"
+}
+
+// Settings for one operating system.
+when os == "windows" {
+    output.name = "Weather"
+}

@@ -1,0 +1,17 @@
+// Used by project.lynxb: an ordinary Lynx module, so it can be tested like any other.
+
+/**
+ * Makes a module with a constant for each block.
+ *
+ * @param names the names, such as `stone`
+ * @return the module's source
+ */
+export string blockModule(string[] names)
+{
+    string code = "// Generated from data/blocks.txt. Do not edit.\n";
+    for (integer id = 0; id < names.length(); id++)
+    {
+        code = code + "export final integer " + names[id].toUpperCase() + " = " + id + ";\n";
+    }
+    return code;
+}

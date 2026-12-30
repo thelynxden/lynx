@@ -1,0 +1,3 @@
+// Settings that several projects include.
+compiler.optimization = debug
+build.warnings = true

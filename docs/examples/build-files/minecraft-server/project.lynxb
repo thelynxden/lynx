@@ -1,0 +1,59 @@
+// A larger project: it generates code from data, and has tasks of its own.
+import { blockModule } from "./build/blocks.lynx";
+import * as Files from "lynx:filesystem";
+import * as Process from "lynx:process";
+import { List } from "lynx:collections";
+
+project {
+    name = "minecraft-server"
+    version = "0.1.0"
+    license = "MIT"
+}
+
+dependencies {
+    nbt = "0.3.0"
+}
+
+// A value to use again below.
+let image = "minecraft-server:${project.version}"
+
+// The build number that CI gives, or "local".
+let buildNumber = env("BUILD_NUMBER") ?? "local"
+
+// Runs before the compiler, but only when an input has changed or an output is missing.
+task generateBlocks {
+    description = "Writes src/generated/blocks.lynx from data/blocks.txt"
+    before = build
+    inputs = ["data/blocks.txt"]
+    outputs = ["src/generated/blocks.lynx"]
+
+    run {
+        // From here to the closing brace it is ordinary Lynx.
+        string[] names = Files.readLines("data/blocks.txt");
+        Files.createDirectories("src/generated");
+        Files.write("src/generated/blocks.lynx", blockModule(names));
+        println("Generated " + names.length() + " blocks (build " + buildNumber + ")");
+    }
+}
+
+// Runs only when asked for: `den task image`
+task image {
+    description = "Builds a Docker image of the server"
+    after = [build]
+
+    run {
+        List<string> arguments = new List<string>();
+        arguments.add("build");
+        arguments.add("--tag");
+        arguments.add(image);
+        arguments.add(".");
+        if (Process.run("docker", arguments) != 0)
+        {
+            throw new Exception("docker build failed");
+        }
+    }
+}
+
+profile release {
+    compiler.optimization = release
+}

@@ -1,0 +1,5 @@
+// The smallest build file: everything else has a default.
+project {
+    name = "hello"
+    version = "1.0.0"
+}

@@ -491,6 +491,20 @@ The syntax above is a proposal; T27.1 settles it. Two things are needed for unsa
 - [ ] **T27.9** Tools: the language server completes `unsafe`, shows pointer types, and marks unsafe code; a quick fix turns the option on; the docs get a "Low-level code" guide; and den.lynxlang.dev shows which packages use unsafe code. *Test:* recorded sessions, and a registry test.
 - [ ] **T27.10** The compiler written in Lynx (`compiler/src`) accepts the same code. *Test:* the bootstrap agrees, and the differential tests cover the new syntax.
 
+## Phase 28 — One build file: `project.lynxb`
+
+A language for build files that replaces both `lynx.yaml` and `lynx.build.lynx`: settings like HOCON, tasks like Gradle's Kotlin files, and ordinary Lynx inside a task. The design is in [BuildFiles.md](BuildFiles.md), and [examples/build-files](examples/build-files/README.md) shows whole files. It does not depend on Phases 26 and 27.
+
+- [ ] **T28.1** Settle the design with the examples, and write it in the specification (§24, instead of §24.1 and §24.2) with its grammar: values, blocks and merging, `let`, `include`, `profile`, `when`, `task`, and what the fixed part (`project`, `dependencies`, and `source`) may contain. *Test:* every example fits the grammar, and says the same as its `lynx.yaml` or `lynx.build.lynx`.
+- [ ] **T28.2** Parser and checker for the settings in Den, without the compiler: values, dots, `${...}`, lists, merging, and `include`, with every error at its line and column, and a suggestion for unknown names. *Test:* a table of files with their configuration or error; the settings of `lynx.yaml`'s tests give the same result; a fuzz test finds no crash.
+- [ ] **T28.3** The fixed part: Den reads `project`, `dependencies`, and `source` without running anything, and rejects `env`, `let`, and code in them. A dependency's tasks and code never run. *Test:* a dependency whose build file would create a file does not create it, for `den add`, `den build`, and publishing.
+- [ ] **T28.4** `profile` with `den build --profile`, `when` with `os` and `arch`, and `env` with `??`. *Test:* each on Windows, macOS, and Linux; what a build used is part of its cache key.
+- [ ] **T28.5** Tasks: `lynxc` compiles the imports and `run` blocks of a build file, with errors at their place in `project.lynxb`; `den task <name>` and `den tasks`; `before`, `after`, and skipping by `inputs` and `outputs`. *Test:* order, cycles, a failing task, and a task that runs again only after its input changes. The `minecraft-server` example builds.
+- [ ] **T28.6** `den new` writes `project.lynxb`, and `den add`, `remove`, `update`, and `publish` work with it, keeping comments and layout. *Test:* the end-to-end tests of Den, with the new file.
+- [ ] **T28.7** `den migrate`, and a message with that command when Den finds an old file. *Test:* every `lynx.yaml` in the repository migrates to a file with the same configuration.
+- [ ] **T28.8** `lynxc fmt` formats build files, and the editor has colors, completion of settings and versions, errors while typing, and "run task" above each task. *Test:* formatter snapshots and recorded sessions.
+- [ ] **T28.9** The build plan, the registry, the documentation, the website, and the example projects use the new file; the old ones are removed one release later. *Test:* no test or page mentions `lynx.yaml` except `den migrate`.
+
 ## Design decisions to make along the way
 
 Each must be settled, and the specification updated, before the task that needs it:
@@ -505,4 +519,5 @@ Each must be settled, and the specification updated, before the task that needs 
 | Enums with data and pattern matching | §14 | Optional; after Phase 16 |
 | String interpolation | §3.5 | Optional; any time after Phase 6 |
 | Moving objects: substrings and `native` arguments (Phase 26) | §9, §23 | T26.7 |
+| Build files: the name, how long the old files work, and parameters for tasks (Phase 28) | §24 | T28.2 |
 | Unsafe code: pointer syntax, what `&` applies to, and what is undefined behavior (Phase 27) | §9, §23 | T27.3 |

@@ -1,0 +1,12 @@
+// A package for den.lynxlang.dev.
+project {
+    name = "nbt"
+    version = "0.3.0"
+    description = "Reads and writes Minecraft's NBT files"
+    license = "MIT"
+    repository = "https://github.com/example/nbt"
+    keywords = ["minecraft", "nbt"]
+}
+
+source.entry = "src/nbt.lynx"
+output.type = library
