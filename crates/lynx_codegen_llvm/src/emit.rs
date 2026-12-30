@@ -217,6 +217,17 @@ impl<'a> Gen<'a> {
         self.alias(&format!("field {}.{field}", owner.0))
     }
 
+    /// Release builds start functions at a cache line. How fast a small function runs depends
+    /// on where in one it starts: 12% for `fib`, decided by the size of whatever code happens
+    /// to come before it.
+    fn function_alignment(&self) -> &'static str {
+        if self.debug.is_none() {
+            " align 64"
+        } else {
+            ""
+        }
+    }
+
     fn ty(&self, ty: Type) -> String {
         match ty {
             Type::Void => "void".into(),
@@ -679,8 +690,9 @@ impl<'a> Gen<'a> {
             fg.body.push_str("  ret i32 1\n");
         }
         let personality = fg.personality();
+        let align = fg.g.function_alignment();
         let text = format!(
-            "define i32 @lynx_program_main(i32 %argc, ptr %argv) #0{personality} {{\nentry:\n{}{}}}\n\n",
+            "define i32 @lynx_program_main(i32 %argc, ptr %argv) #0{align}{personality} {{\nentry:\n{}{}}}\n\n",
             fg.entry, fg.body
         );
         self.functions.push_str(&text);
@@ -1465,8 +1477,9 @@ impl<'g, 'a> FnGen<'g, 'a> {
             .as_ref()
             .map(|d| d.subprogram_ref(id))
             .unwrap_or_default();
+        let align = self.g.function_alignment();
         let text = format!(
-            "define internal {} {}({}){} #0{personality}{subprogram} {{\nentry:\n{}{}}}\n\n",
+            "define internal {} {}({}){} #0{align}{personality}{subprogram} {{\nentry:\n{}{}}}\n\n",
             self.g.ty(f.ret),
             quote(&f.symbol),
             params.join(", "),

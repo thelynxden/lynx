@@ -30,6 +30,8 @@ jobs:
   rust:
     name: Rust (${{ matrix.os }})
     needs: runners
+    # A program that hangs would hold the runner for six hours. Building LLVM takes longest.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

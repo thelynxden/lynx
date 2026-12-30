@@ -133,7 +133,7 @@ _Static_assert(offsetof(gc_header, barrier) == 2, "the write barrier reads byte 
  * collecting more often costs more than it gains; and of marking after which more threads
  * help. */
 #define GC_PAUSE_GOAL 1500000
-#define GC_SMALL_PAUSE_GOAL 10000000
+#define GC_SMALL_PAUSE_GOAL 20000000
 #define GC_SMALL_HEAP ((size_t)64 << 20)
 #define GC_HELP_AFTER 300000
 #define GC_MAX_THREADS 16
@@ -1976,7 +1976,22 @@ static void gc_calibrate(void) {
     gc_start_time = gc_now();
 }
 
+#if defined(_WIN32)
+/* Ending a process first ends its other threads. If one of them had stopped this thread for a
+ * collection, nothing would ever let it run again. So no collection starts from here on: the
+ * lock is never given back. Only a fatal error inside the collector exits with the lock held
+ * already, which is why this stops trying after a second. */
+static void gc_exit(void) {
+    uint64_t until = gc_now() + 1000000000u;
+    while (!TryAcquireSRWLockExclusive(&gc_lock) && gc_now() < until) SwitchToThread();
+}
+#endif
+
 static void gc_init(void *bottom) {
+#if defined(_WIN32)
+    /* Registered first, so that it runs last: the others take the lock. */
+    atexit(gc_exit);
+#endif
     for (size_t size = 0, c = 0; size <= GC_SMALL_MAX / 16; size++) {
         while (gc_class_size[c] < size * 16) c++;
         gc_class_of[size] = (uint8_t)c;
