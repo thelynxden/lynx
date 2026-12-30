@@ -1,0 +1,42 @@
+[!lynxc] skip 'lynxc is not built'
+
+# docs/examples/build-files/minecraft-server builds, with a stand-in for its package `nbt`.
+env LYNX_REGISTRY=file://$WORK/registry
+mkdir registry server/tools
+cd nbt
+exec den publish
+cd ../server
+cp $EXAMPLES/build-files/minecraft-server/project.lynxb project.lynxb
+cp $EXAMPLES/build-files/minecraft-server/tools/blocks.lynx tools/blocks.lynx
+exec den run
+stdout 'Running task generateBlocks\nGenerated 3 blocks \(build local\)'
+stdout 'stone is block 1'
+exec den build --profile release
+stdout 'Task generateBlocks is up to date'
+stdout 'Compiling minecraft-server 0.1.0 \(release\)'
+exec den tasks
+stdout '^image +Builds a Docker image of the server$'
+
+-- nbt/project.lynxb --
+project {
+    name = "nbt"
+    version = "0.3.0"
+}
+output.type = library
+-- nbt/src/main.lynx --
+export integer one()
+{
+    return 1;
+}
+-- server/data/blocks.txt --
+air
+stone
+grass_block
+-- server/src/main.lynx --
+import { one } from "nbt";
+import { STONE } from "./generated/blocks.lynx";
+
+void main()
+{
+    println("stone is block " + STONE * one());
+}
