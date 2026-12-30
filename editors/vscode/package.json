@@ -2,7 +2,7 @@
   "name": "lynxlang",
   "displayName": "Lynxlang Den Tools",
   "description": "Errors, completion, formatting, running and debugging for the Lynx programming language (lynxlang.dev)",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "thelynxden",
   "icon": "images/icon.png",
   "license": "MIT OR Apache-2.0",

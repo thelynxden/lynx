@@ -2,7 +2,7 @@
 
 ```
 hello/
-  lynx.yaml       what it is, and what it uses
+  project.lynxb   what it is, and what it uses
   src/main.lynx   where it starts
 ```
 

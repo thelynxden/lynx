@@ -2,7 +2,7 @@
 
 What changed for people who use Lynx. The [release pages](https://github.com/thelynxden/lynx/releases) have the files.
 
-## Not released yet
+## 0.1.4 (30 December 2026)
 
 - `project.lynxb` is new: one build file instead of `lynx.yaml` and `lynx.build.lynx`, with profiles, conditions, shared files, and tasks in Lynx ([how it looks](docs/BuildFiles.md)). `den new` creates it, and `den migrate` makes it from an older project's file.
 - `den task <name>` runs a task of `project.lynxb`, and `den tasks` lists them.
