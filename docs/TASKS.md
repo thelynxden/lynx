@@ -396,7 +396,29 @@ Compile-time code generation from annotations, designed in [AnnotationProcessors
 
 The goal: on Linux CI, every benchmark in `tests/bench` within 1.1 times the slower of C and Rust, and `binarytrees` faster than both. Builds on Phase 23. It does not depend on Phase 25's code, only comes after it.
 
-Where it stands, as the median of five CI runs in December 2026, before freed large regions were reused:
+**Where it stands** (medians of five CI runs on `main`, 30 December 2026, Lynx 0.1.4):
+
+| Benchmark | Lynx | C | Rust | Lynx / the slower of the two | Peak memory, Lynx and C |
+|---|---|---|---|---|---|
+| `binarytrees` | 68.9 ms | 129.6 ms | 139.3 ms | 0.49 | 52 and 9.4 MiB |
+| `collections` | 10.5 ms | 7.2 ms | 7.6 ms | **1.4** | 4.6 and 2.4 MiB |
+| `fib` | 45.8 ms | 45.3 ms | 45.7 ms | 1.0 | 2.3 and 1.5 MiB |
+| `mandelbrot` | 250.5 ms | 251.6 ms | 250.5 ms | 1.0 | 2.2 and 1.3 MiB |
+| `maps` | 19.6 ms | 30.4 ms | 67.3 ms | 0.29 | 9.3 and 7.3 MiB |
+| `objects` | 25.6 ms | 49.0 ms | 64.1 ms | 0.40 | 2.3 and 1.3 MiB |
+| `oldheap` | 28.9 ms | 24.2 ms | 24.2 ms | **1.2** | 42 and 15 MiB |
+| `sieve` | 125.9 ms | 119.3 ms | 117.6 ms | 1.06 | 52 and 49 MiB |
+| `threads` | 10.6 ms | 13.2 ms | 17.1 ms | 0.62 | 12 and 1.5 MiB |
+
+**What is left,** none of it urgent:
+
+- `collections` and `oldheap` miss the goal for time. Growing arrays in place is the next step for `collections`.
+- Memory (T26.3): programs with many objects use three to eight times as much as C.
+- The profile's parts do not add up for `binarytrees` (T26.1), which T26.4 would need to show its gain.
+- Pauses: up to about 6 ms while a large heap is filled, not 2 ms (T26.9), and marking is 1.9 times as fast with four threads, not 2.5 (T26.8).
+- T26.6 and T26.7, a collector that moves objects, are not planned: measured, it would not have helped these programs.
+
+Before this phase, as the median of five CI runs in December 2026:
 
 | Benchmark | Lynx | C | Rust | Java | What costs the time |
 |---|---|---|---|---|---|
@@ -421,35 +443,36 @@ After T26.1 to T26.5, on Linux CI (two runs of the pull request; the second also
 `collections` and `oldheap` still miss the goal. In `collections` the collector takes almost no time (0.6 of 15 ms): what is left is the program's own code and the runtime's array copies.
 
 - [ ] **T26.1** Measure first: `cargo xtask bench --profile` splits each Lynx run into allocation, marking, sweeping, and the program's own code, and reports peak memory beside C, Rust, Go, and Java. Add benchmarks for a long-lived heap with many old-to-young stores, for several threads allocating at once, and for `Map`. *Test:* the parts add up to the total within 5%; CI keeps the numbers per commit.
-  - Built, and CI passes. `LYNX_GC_PROFILE=1` counts the cells given out and multiplies them by a cost measured at startup, because an inlined allocation is too short to time. The parts were within 5% of the unprofiled time on a quiet machine; on a busy one they are not, so the command prints a note instead of failing. New benchmarks: `oldheap`, `threads`, and `maps`.
+  - Built, and CI passes. `LYNX_GC_PROFILE=1` counts the cells given out and multiplies them by a cost measured at startup, because an inlined allocation is too short to time. The parts were within 5% of the unprofiled time on a quiet machine. On CI they are for every benchmark except `binarytrees`, where the estimate for allocation is too high, so the command prints a note instead of failing. New benchmarks: `oldheap`, `threads`, and `maps`.
 - [x] **T26.2** `List` as fast as an array: an intrinsic array copy (`memmove`, with one write barrier for the whole array) for `grow`, `insert`, and `removeAt`; `add` inlined with growing kept out of line; and fields such as `items` and `count` kept in registers across a loop when nothing in it can change them. *Test:* IR snapshots; `collections` within 1.25 times the same program written with an array.
   - Built, and CI passes. `copyArray` in the library (`Inst::ArrayCopy`), `!tbaa` metadata, and functions that only throw or copy arrays kept out of line. The loop of `collections` takes 1.08 times as long as with an array written by hand (Windows).
 - [ ] **T26.3** Compact element storage: `List<integer>` and the other lists of non-null elements store plain elements, not `T?` with a presence flag. *Test:* `collections` uses at most 1.1 times C's peak memory; the language tests pass on both backends.
-  - Partly: `List` and `Map` store plain elements, and all tests pass. The memory target is not met: `collections` peaks at 11 MiB on Windows (46 before) and C at 5 MiB. The collector lets 2 MiB of large arrays pile up between collections. Arrays of `List` and `Map` whose elements hold no pointers are not zeroed when they reuse memory.
+  - Partly: `List` and `Map` store plain elements, and all tests pass. The memory target is not met: on Linux CI, `collections` peaks at 4.6 MiB and C at 2.4. Arrays of `List` and `Map` whose elements hold no pointers are not zeroed when they reuse memory.
 - [ ] **T26.4** Allocation inlined into compiled code: the size class is chosen at compile time, the fast path is a few instructions without a call, and fields the constructor always sets are not zeroed first. *Test:* IR snapshots; the allocation part of `binarytrees` at least halves.
   - Partly: inlined, in `new_object` of the LLVM backend. Objects no longer take a number from a counter all threads share (Specification §11.4), which made `threads` 7 times as fast. New objects are still zeroed completely, and halving the allocation part has not been shown.
 - [x] **T26.5** Sweep when memory is needed instead of during the pause: after marking, each block is swept by the thread that next allocates from it. *Test:* the suite as `@llvm-gc`; the sweeping part of a pause is gone from `LYNX_GC_STATS`.
   - Built, and CI passes. Freeing cells is out of the pause. Finding the blocks to sweep and giving empty ones back is still in it: 8 of 26 ms on `binarytrees`.
-- [ ] **T26.6** (Optional: T26.7 pins what a stack may point to instead.) Precise stacks: LLVM stack maps for compiled frames, with safepoint polls at loop back edges and calls, and handles for the runtime's own C frames. Conservative scanning stays available with `LYNX_GC_CONSERVATIVE=1`, to compare. *Test:* the suite as `@llvm-gc` with collections at every safepoint; polls cost at most 2% on `sieve` and `mandelbrot`.
+- [ ] **T26.6** (Not planned.) Precise stacks: LLVM stack maps for compiled frames, with safepoint polls at loop back edges and calls, and handles for the runtime's own C frames. Conservative scanning stays available with `LYNX_GC_CONSERVATIVE=1`, to compare. *Test:* the suite as `@llvm-gc` with collections at every safepoint; polls cost at most 2% on `sieve` and `mandelbrot`.
   - Checked with LLVM 23.1, not built: `rewrite-statepoints-for-gc` crashes on a function with a Windows `catchpad`. A hand-written `gc.statepoint` works there, also as an `invoke`, when the pointers a handler needs are in stack slots listed in `gc-live`. On Linux the pass works if the landing pad has type `token`.
-- [ ] **T26.7** A moving young generation: each thread allocates by advancing a pointer in its own nursery, and a minor collection copies the survivors into the old blocks, so dead objects cost nothing. Settles what happens to pointers into objects (substrings) and objects passed to `native` functions, which must not move: an object that a stack, a register, or runtime memory may point to is pinned, and stays where it is for that collection. *Test:* a verify mode that fills the old nursery with a pattern after each collection; `binarytrees` faster than C and Rust.
+- [ ] **T26.7** (Not planned.) A moving young generation: each thread allocates by advancing a pointer in its own nursery, and a minor collection copies the survivors into the old blocks, so dead objects cost nothing. Settles what happens to pointers into objects (substrings) and objects passed to `native` functions, which must not move: an object that a stack, a register, or runtime memory may point to is pinned, and stays where it is for that collection. *Test:* a verify mode that fills the old nursery with a pattern after each collection; `binarytrees` faster than C and Rust.
   - Not built, and measured first: `binarytrees` is already faster than C and Rust without it. In `oldheap` more than half of the new bytes survive each minor collection (4.5 of 8 MiB), so copying them would cost more than marking them. Waiting longer between collections while many objects survive (`gc_young`, 8 to 32 MiB) took `oldheap` from 100 to 64 ms on Linux instead, for 5 MiB more memory.
 - [ ] **T26.8** Marking on several threads, with work stealing, for full collections of large heaps. *Test:* the suite as `@llvm-gc` with four markers; a full collection of a 1 GiB heap at least 2.5 times as fast with four threads as with one.
   - Partly: built, and used by background cycles and longer pauses. With 1 GiB live and `LYNX_GC_CONCURRENT=0`, a full pause takes 152 ms with one thread and about 80 with four: 1.9 times as fast, not 2.5. Full collections of large heaps now run in the background, so this decides less than it did.
 - [ ] **T26.9** Short pauses: old objects are marked while the program runs, so only the roots are scanned in a pause. *Test:* the longest pause with a 1 GiB heap stays under 2 ms; `binarytrees` loses at most 5%.
   - Built, without a new barrier or safepoints (Architecture §6). With 1 GiB of small objects live, the longest pause went from 144 to about 6 ms on Linux, and from 387 to about 6 ms on Windows (release 0.1.2); 99% of the pauses on Linux were under about 3 ms. The longest ones are while the program builds the heap and every new object survives. So the 2 ms goal is not met for every pause. `binarytrees` is as fast as before. `tests/run/gc_concurrent.lynx` and `crates/lynxc/tests/gc.rs` move old objects between threads during cycles, and fail when marking the roots, scanning remembered objects, or looking at stored pointers is broken on purpose.
-- [ ] **T26.10** Escape analysis that follows objects into calls and fields, so more of them live on the stack or are replaced by their fields. *Test:* IR snapshots; `objects` allocates nothing on the heap and is within 1.1 times C.
+- [x] **T26.10** Escape analysis that follows objects into calls and fields, so more of them live on the stack or are replaced by their fields. *Test:* IR snapshots; `objects` allocates nothing on the heap and is within 1.1 times C.
   - Partly: a call of a function that only creates an object and returns it, such as `iterator()`, is replaced by its body, and calls on an object whose class is known are direct. The iterator of a `for` loop then lives on the stack, and iterating over a `List` is as fast as over C's array.
-- [ ] **T26.11** Hold the gain: CI fails when a benchmark's ratio to C, as the median of the last five runs, gets more than 10% worse. One run is not enough, because shared machines vary: `sieve` alone ranged from 97 to 136 ms. Update the numbers on lynxlang.dev. *Test:* a change that slows `List.add` down on purpose fails the check.
-  - Built: `cargo xtask bench --base REV` and `--history DIR` (`tests/bench/README.md`). One change to the plan: a pull request is compared with the base commit's compiler on the same machine, because the median of five runs would only move after the third slow run on `main`. With `List.add` slowed down, `collections` is 49% slower and the check fails. Left: the numbers on lynxlang.dev, which are medians of five runs on `main`.
+  - The test is met: `objects` creates ten million objects, allocates none of them on the heap, and takes 0.52 times as long as C. Objects that are stored in fields of others still go to the heap.
+- [x] **T26.11** Hold the gain: CI fails when a benchmark's ratio to C, as the median of the last five runs, gets more than 10% worse. One run is not enough, because shared machines vary: `sieve` alone ranged from 97 to 136 ms. Update the numbers on lynxlang.dev. *Test:* a change that slows `List.add` down on purpose fails the check.
+  - Built: `cargo xtask bench --base REV` and `--history DIR` (`tests/bench/README.md`). One change to the plan: a pull request is compared with the base commit's compiler on the same machine, because the median of five runs would only move after the third slow run on `main`. With `List.add` slowed down, `collections` is 49% slower and the check fails. lynxlang.dev shows the medians of five runs on `main` since 31 December 2026.
 
 ## Phase 27 — Low-level code
 
 Pointers, the address-of operator, and memory that the program allocates and frees itself, for C libraries, hot code, and data layouts that the garbage collector gets in the way of. Safe Lynx stays exactly as it is: all of this is off until the build file turns it on.
 
-```yaml
-Build:
-  AllowUnsafeOperations: true
+```
+// project.lynxb
+build.allowUnsafe = true
 ```
 
 ```java
@@ -478,15 +501,16 @@ void main()
 }
 ```
 
-The syntax above is a proposal; T27.1 settles it. Two things are needed for unsafe code, on purpose: the build option says that a project has it, and `unsafe` says where, so that a reader can find every place that can corrupt memory. The option covers the project's own code only: a package that uses unsafe code has the option in its own build file, and Den tells the user when adding one.
+[LowLevel.md](LowLevel.md) has the design and what was decided. Two things are needed for unsafe code, on purpose: the build option says that a project has it, and `unsafe` says where, so that a reader can find every place that can corrupt memory. The option covers the project's own code only: a package that uses unsafe code has the option in its own build file, and Den asks the user about it, or only says so (`den config unsafe-packages`).
 
-- [ ] **T27.1** Settle the design, and write it in the specification (a new chapter, with §9, §23, and §24.1): pointer types and `Pointer<void>`-like untyped ones, null pointers and `?`, what `&` can be applied to (locals, struct fields, array elements, and not objects), pointer arithmetic, conversions with `as`, what `unsafe` allows, and which mistakes are undefined behavior. `&` is also the bitwise operator, and `a * b;` can be read as a declaration, so the grammar says how both are told apart. *Test:* Grammar.md parses every example in the chapter.
-- [ ] **T27.2** `Build.AllowUnsafeOperations` in `lynx.yaml`, with its JSON schema, and `allowUnsafeOperations(boolean)` in `lynx.build.lynx`; Den passes it to `lynxc` in the build plan, per package; `lynxc --allow-unsafe` for single files. *Test:* unsafe code without the option is an error that names the option and the file to put it in; a dependency's option does not turn it on for the project, or the other way round.
+- [ ] **T27.1** Settle the design, and write it in the specification (a new chapter, with §9, §23, and §24.3): pointer types and `Pointer<void>`-like untyped ones, null pointers and `?`, what `&` can be applied to (locals, struct fields, array elements, and not objects), pointer arithmetic, conversions with `as`, what `unsafe` allows, and which mistakes are undefined behavior. `&` is also the bitwise operator, and `a * b;` can be read as a declaration, so the grammar says how both are told apart. *Test:* Grammar.md parses every example in the chapter.
+- [ ] **T27.2** `build.allowUnsafe` in `project.lynxb`, in the fixed part; Den passes it to `lynxc` in the build plan, per package; `lynxc --allow-unsafe` for single files. *Test:* unsafe code without the option is an error that names the option and the file to put it in; a dependency's option does not turn it on for the project, or the other way round.
+- [ ] **T27.2b** `den config unsafe-packages ask` and `allow`: Den asks before a project gets a package with unsafe code, and keeps the answer in `lynx.lock`. *Test:* `den add` with yes and no; a package that brings another one; a package that gets unsafe code in a new version; no question for what is in the lock file; an error where nobody can answer.
 - [ ] **T27.3** `unsafe` blocks and functions, pointer types, `&`, and `*` in the lexer, parser, printer, and type checker, with error codes and their explanations. Calling an `unsafe` function takes an `unsafe` block. *Test:* parser snapshots, formatter tests, and compile-fail tests for each rule.
 - [ ] **T27.4** Reading, writing, indexing, and pointer arithmetic in the IR and in both backends, with struct layouts as in C. A local whose address is taken stays in memory, and the optimizer does not assume that it knows its value. *Test:* the same programs print the same with the C and LLVM backends, in debug and release builds, and under AddressSanitizer.
 - [ ] **T27.5** `lynx:memory`: `allocate<T>(count)`, `allocateZeroed`, `reallocate`, `free`, `copy`, `move`, `set`, `compare`, `sizeOf<T>()`, `alignOf<T>()`, and `stackAllocate<T>(count)`. Only types without references into the collected heap can be stored in such memory, which the compiler checks. *Test:* each function; storing a `string` or an object in it is an error.
-- [ ] **T27.6** Pointers and the garbage collector: `pin (array) { ... }` keeps an array where it is while a pointer into it is used. The collector does not move objects today, but T26.7 will, so pinning comes first. *Test:* the suite as `@llvm-gc`, with pointers into pinned arrays across collections.
-- [ ] **T27.7** Pointers in `native` signatures: buffers, out parameters, C strings with conversions both ways, structs by pointer, function pointers for callbacks from C, and linking a library from the build file. *Test:* a program that uses a small C library (`qsort` with a Lynx callback, and SQLite) on Windows, macOS, and Linux.
+- [ ] **T27.6** Pointers and the garbage collector: `pin (array) { ... }` keeps an array where it is while a pointer into it is used. The collector does not move objects, and T26.7 is not planned; pinning keeps that possible and keeps the array alive. *Test:* the suite as `@llvm-gc`, with pointers into pinned arrays across collections.
+- [ ] **T27.7** Pointers in `native` signatures: buffers, out parameters, C strings with conversions both ways, structs by pointer, function pointers for callbacks from C, and linking a library from the build file. Until then the compiler accepts a `string` or an array in a `native` signature and passes Lynx's own object, against §23; whatever is not supported becomes an error. *Test:* a program that uses a small C library (`qsort` with a Lynx callback, and SQLite) on Windows, macOS, and Linux.
 - [ ] **T27.8** Finding mistakes: debug builds check null and misaligned pointers, fill freed memory with a pattern, and report blocks that were never freed or were freed twice, with the place that allocated them. Release builds check nothing. *Test:* a program with each mistake stops with a message that names the line.
 - [ ] **T27.9** Tools: the language server completes `unsafe`, shows pointer types, and marks unsafe code; a quick fix turns the option on; the docs get a "Low-level code" guide; and den.lynxlang.dev shows which packages use unsafe code. *Test:* recorded sessions, and a registry test.
 - [ ] **T27.10** The compiler written in Lynx (`compiler/src`) accepts the same code. *Test:* the bootstrap agrees, and the differential tests cover the new syntax.
@@ -495,15 +519,17 @@ The syntax above is a proposal; T27.1 settles it. Two things are needed for unsa
 
 A language for build files that replaces both `lynx.yaml` and `lynx.build.lynx`: settings like HOCON, tasks like Gradle's Kotlin files, and ordinary Lynx inside a task. The design is in [BuildFiles.md](BuildFiles.md), and [examples/build-files](examples/build-files/README.md) shows whole files. It does not depend on Phases 26 and 27.
 
-- [ ] **T28.1** Settle the design with the examples, and write it in the specification (§24.3, which replaces §24.1 and §24.2 when they go) with its grammar: values, blocks and merging, `let`, `include`, `profile`, `when`, `task`, and what the fixed part (`project`, `dependencies`, `source`, and `output.type`) may contain. *Test:* every example fits the grammar, and says the same as its `lynx.yaml` or `lynx.build.lynx`.
+- [x] **T28.1** Settle the design with the examples, and write it in the specification (§24.3, which replaces §24.1 and §24.2 when they go) with its grammar: values, blocks and merging, `let`, `include`, `profile`, `when`, `task`, and what the fixed part (`project`, `dependencies`, `source`, and `output.type`) may contain. *Test:* every example fits the grammar, and says the same as its `lynx.yaml` or `lynx.build.lynx`.
 - [x] **T28.2** Parser and checker for the settings in Den, without the compiler: values, dots, `${...}`, lists, merging, and `include`, with every error at its line and column, and a suggestion for unknown names. *Test:* a table of files with their configuration or error; the settings of `lynx.yaml`'s tests give the same result; a fuzz test finds no crash.
 - [x] **T28.3** The fixed part: Den reads `project`, `dependencies`, `source`, and `output.type` without running anything, and rejects `env`, `let`, and code in them. A dependency's tasks and code never run. *Test:* a dependency whose build file would create a file does not create it, for `den add`, `den build`, and publishing.
-- [ ] **T28.4** `profile` with `den build --profile`, `when` with `os` and `arch`, and `env` with `??`. *Test:* each on Windows, macOS, and Linux; what a build used is part of its cache key.
-- [ ] **T28.5** Tasks: `lynxc` compiles the imports and `run` blocks of a build file, with errors at their place in `project.lynxb`; `den task <name>` and `den tasks`; `before`, `after`, and skipping by `inputs` and `outputs`. *Test:* order, cycles, a failing task, and a task that runs again only after its input changes. The `minecraft-server` example builds.
+- [x] **T28.4** `profile` with `den build --profile`, `when` with `os` and `arch`, and `env` with `??`. *Test:* each on Windows, macOS, and Linux; what a build used is part of its cache key.
+- [x] **T28.5** Tasks: `lynxc` compiles the imports and `run` blocks of a build file, with errors at their place in `project.lynxb`; `den task <name>` and `den tasks`; `before`, `after`, and skipping by `inputs` and `outputs`. *Test:* order, cycles, a failing task, and a task that runs again only after its input changes. The `minecraft-server` example builds.
+  - The test uses a stand-in for the example's package `nbt`, which does not exist.
 - [x] **T28.6** `den new` writes `project.lynxb`, and `den add`, `remove`, `update`, and `publish` work with it, keeping comments and layout. *Test:* the end-to-end tests of Den, with the new file.
 - [x] **T28.7** `den migrate`, and a message with that command when Den finds an old file. *Test:* every `lynx.yaml` in the repository migrates to a file with the same configuration.
 - [x] **T28.8** `den fmt` formats build files, and the editor has colors, completion of settings and versions, errors while typing, and "run task" above each task. *Test:* a table of formatted text and of suggestions, a fuzz test, grammar snapshots, and an integration test in VS Code. *Done:* Den answers the editor (`den editor`), since it has the parser; code inside `run` has colors and errors, but no completion.
 - [ ] **T28.9** The build plan, the registry, the documentation, the website, and the example projects use the new file; the old ones are removed one release later. *Test:* no test or page mentions `lynx.yaml` except `den migrate`.
+  - Partly, since 0.1.4: the guides, the website, and new projects have the new file. Left: the sample project of the VS Code extension, the pages about publishing on den.lynxlang.dev, §24 of the specification, and removing the old files. Packages keep a `lynx.yaml` that Den writes, for older versions of Den.
 
 ## Design decisions to make along the way
 
@@ -518,6 +544,6 @@ Each must be settled, and the specification updated, before the task that needs 
 | Mutating struct methods | §13.3 | Optional: `lynx:collections` (T16.3) is built from classes and did not need them |
 | Enums with data and pattern matching | §14 | Optional; after Phase 16 |
 | String interpolation | §3.5 | Optional; any time after Phase 6 |
-| Moving objects: substrings and `native` arguments (Phase 26) | §9, §23 | T26.7 |
-| Build files: how long the old files work, and parameters for tasks (Phase 28) | §24 | T28.2 |
-| Unsafe code: pointer syntax, what `&` applies to, and what is undefined behavior (Phase 27) | §9, §23 | T27.3 |
+| Build files: how long the old files work (Phase 28) | §24 | T28.9 |
+| Parameters for tasks, such as `den task image --tag beta` | §24.3 | Optional |
+| ~~Unsafe code: pointer syntax, `pin`, C functions, and dependencies~~ (decided: [LowLevel.md](LowLevel.md)) | §9, §23 | T27.1 |
