@@ -1,0 +1,162 @@
+[!lynxc] skip 'lynxc is not built'
+
+# A project with project.lynxb builds, runs, and is up to date afterwards.
+cd app
+exec den run
+stdout 'Compiling app 1.0.0 \(debug\)'
+stdout 'HELLO, LYNX'
+exists out/app$exe
+exec den build
+stdout 'app 1.0.0 is up to date'
+
+# A profile applies its settings, from any directory in the project.
+cd src
+exec den build --profile release
+stdout 'Compiling app 1.0.0 \(release\)'
+stdout 'Finished out/app-1.0.0'
+cd ..
+! exec den build --profile relase
+stderr 'there is no profile `relase`; did you mean `release`\?'
+
+# Settings come from the environment and from an included file outside of the project.
+env APP_NAME=named
+exec den build
+stdout 'Finished out/named'
+env APP_NAME=
+cp ../moved.lynxb ../shared.lynxb
+exec den build
+stdout 'Finished moved/'
+
+# Tests and editors use it too. The library's directory is a project of its own.
+exec den test
+stdout 'PASS works'
+stdout '1 tests, 1 passed'
+exec den metadata
+stdout '"greeting": \{'
+
+exec den clean
+stdout 'Removed moved/'
+! exists moved
+
+# The dependency's tasks and code never ran, and what they need does not exist.
+! exists ../greeting/created.txt
+! exists created.txt
+
+# In the project itself, a task that belongs to every build is an error for now.
+cd ../tasks
+! exec den test
+stderr 'project.lynxb:5:1: Den cannot run the tasks of a build file yet, and task `create`'
+
+# Errors have their place.
+cd ../broken
+! exec den build
+stderr 'project.lynxb:5:1: unknown setting `compiler.optimizaton`; did you mean `compiler.optimization`\?'
+
+# One project has one project file, and the commands that cannot change the file say so.
+cd ../both
+! exec den build
+stderr 'has both project.lynxb and lynx.yaml'
+cd ../app
+! exec den add x@1.0.0
+stderr '`den add` does not work with project.lynxb yet'
+! exec den publish
+stderr '`den publish` does not work with project.lynxb yet'
+cd ../old
+! exec den build --profile release
+stderr '--profile needs a project.lynxb'
+
+-- shared.lynxb --
+compiler.output = "out/"
+-- moved.lynxb --
+compiler.output = "moved/"
+-- app/project.lynxb --
+include "../shared.lynxb"
+
+project {
+    name = "app"
+    version = "1.0.0"
+}
+
+dependencies {
+    greeting = path("../greeting")
+}
+
+when env("APP_NAME") ?? "" != "" {
+    output.name = env("APP_NAME")
+}
+
+profile release {
+    compiler.optimization = release
+    output.name = "app-${project.version}"
+}
+-- app/src/main.lynx --
+import { greet } from "greeting";
+
+void main()
+{
+    println(greet("Lynx").toUpperCase());
+}
+-- app/src/main_test.lynx --
+import { Test, assertEquals } from "lynx:testing";
+import { greet } from "greeting";
+
+@Test
+void works()
+{
+    assertEquals("Hello, you", greet("you"));
+}
+-- app/src/nested/project.lynxb --
+project {
+    name = "nested"
+    version = "1.0.0"
+}
+-- app/src/nested/other_test.lynx --
+this is not Lynx
+-- greeting/project.lynxb --
+import * as Files from "lynx:filesystem";
+include "missing.lynxb"
+project {
+    name = "greeting"
+    version = "1.0.0"
+}
+output.type = library
+let needed = env("NOT_SET_ANYWHERE")
+task create {
+    before = build
+    run {
+        Files.write("created.txt", "created");
+    }
+}
+-- greeting/src/main.lynx --
+export string greet(string who)
+{
+    return "Hello, " + who;
+}
+-- tasks/project.lynxb --
+project {
+    name = "tasks"
+    version = "1.0.0"
+}
+task create {
+    before = build
+    run { }
+}
+-- broken/project.lynxb --
+project {
+    name = "broken"
+    version = "1.0.0"
+}
+compiler.optimizaton = release
+-- both/project.lynxb --
+project {
+    name = "both"
+    version = "1.0.0"
+}
+-- both/lynx.yaml --
+Project:
+  Name: both
+  Version: 1.0.0
+-- old/lynx.yaml --
+Project:
+  Name: old
+  Version: 1.0.0

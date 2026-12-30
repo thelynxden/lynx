@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -136,6 +138,20 @@ func LoadBuildFile(path string, options BuildOptions) (*BuildFile, error) {
 	return ParseBuildFile(path, data, options)
 }
 
+// LoadPackage reads the configuration of a dependency in `dir`, from its project.lynxb or
+// its lynx.yaml, without evaluating or running anything.
+func LoadPackage(dir string) (*Config, error) {
+	path := filepath.Join(dir, LynxbName)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return Load(dir)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ParseFixed(path, data)
+}
+
 // ParseBuildFile evaluates the content of a build file; `path` names it in errors, and
 // included files are relative to it.
 func ParseBuildFile(path string, data []byte, options BuildOptions) (*BuildFile, error) {
@@ -256,6 +272,10 @@ func (e *evaluator) include(file string, s includeStatement) {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
+		// Without the path, which the message has as it is written.
+		if inner := new(fs.PathError); errors.As(err, &inner) {
+			err = inner.Err
+		}
 		fail(file, s.at, "cannot read %q: %v", s.path, err)
 	}
 	statements, err := parseLynxb(path, data)

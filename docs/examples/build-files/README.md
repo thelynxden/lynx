@@ -1,6 +1,6 @@
 # Build files
 
-How `project.lynxb` looks, as designed in [BuildFiles.md](../../BuildFiles.md). **Den's commands do not use these files yet** (Phase 28 in [TASKS.md](../../TASKS.md)).
+How `project.lynxb` looks, as designed in [BuildFiles.md](../../BuildFiles.md). **`den build`, `run`, and `test` work with these files, but tasks do not run yet** (Phase 28 in [TASKS.md](../../TASKS.md)).
 
 | Example | Shows |
 |---|---|

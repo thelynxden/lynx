@@ -24,4 +24,4 @@ stderr 'unknown command "frobnicate"'
 
 # Outside a project, project commands say how to start one.
 ! exec den build
-stderr 'no lynx.yaml'
+stderr 'no project.lynxb, lynx.yaml, or lynx.build.lynx'

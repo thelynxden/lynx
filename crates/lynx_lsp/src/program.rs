@@ -687,7 +687,7 @@ pub fn project_files(root: &Path, deep: bool) -> Vec<String> {
                 continue;
             };
             if kind.is_dir() {
-                let own_project = entry.path().join("lynx.yaml").is_file();
+                let own_project = lynx_driver::is_project(&entry.path());
                 if deep
                     && !name.starts_with('.')
                     && !own_project

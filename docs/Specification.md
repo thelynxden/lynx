@@ -1537,7 +1537,7 @@ LynxBuildInformation build(LynxBuildContext ctx)
 
 ### 24.3 `project.lynxb` (planned)
 
-One build file that replaces §24.1 and §24.2 (Phase 28; the reasons are in [BuildFiles.md](BuildFiles.md)). Den's parser for it exists, but no command uses it yet.
+One build file that replaces §24.1 and §24.2 (Phase 28; the reasons are in [BuildFiles.md](BuildFiles.md)). `den build`, `run`, `test`, `doc`, `metadata`, and `clean` use it, with `--profile` where they build, and dependencies can have it. Den cannot run tasks yet, and `den new`, `add`, `remove`, `update`, and `publish` still work with `lynx.yaml` only. A directory with `project.lynxb` cannot have one of the other files.
 
 ```
 file       = { statement } ;

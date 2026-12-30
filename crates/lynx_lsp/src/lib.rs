@@ -3,8 +3,8 @@
 //!
 //! Each change to an open file checks it again, and the open files that import it, with
 //! the text of open files as it is in the editor and the others read from disk. In a Den
-//! project (a `lynx.yaml` above the file), `den metadata` says where its packages are; it
-//! runs again when `lynx.yaml` or `lynx.lock` changes. Questions about a whole project,
+//! project (a `project.lynxb` or `lynx.yaml` above the file), `den metadata` says where its packages are; it
+//! runs again when that file or `lynx.lock` changes. Questions about a whole project,
 //! such as who uses a declaration, are answered from a program made of all its files.
 //!
 //! Declarations of packages and of the standard library are shown as Referenceable Lynx
@@ -311,7 +311,7 @@ struct Server {
     /// The folders the editor has open.
     folders: Vec<PathBuf>,
     packages: PackageSource,
-    /// Each Den project's packages, with the modification times of its `lynx.yaml` and
+    /// Each Den project's packages, with the modification times of its project file and
     /// `lynx.lock` when they were read.
     projects: HashMap<PathBuf, (Stamp, lynx_driver::Packages)>,
     /// The packages that the files below a package's directory can import.
@@ -338,14 +338,19 @@ fn stamp(project: &Path) -> Stamp {
             .and_then(|m| m.modified())
             .ok()
     };
-    (modified("lynx.yaml"), modified("lynx.lock"))
+    (
+        lynx_driver::PROJECT_FILES
+            .iter()
+            .find_map(|name| modified(name)),
+        modified("lynx.lock"),
+    )
 }
 
 /// The directory of the Den project `file` is in.
 fn den_project(file: &Path) -> Option<&Path> {
     file.ancestors()
         .skip(1)
-        .find(|dir| dir.join("lynx.yaml").is_file())
+        .find(|dir| lynx_driver::is_project(dir))
 }
 
 impl Server {

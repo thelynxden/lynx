@@ -261,7 +261,7 @@ func (r *Resolver) fetchLocal(dep config.Dependency, base, commit string) (*Pack
 
 // load reads a fetched package and checks that it is the package asked for.
 func (r *Resolver) load(name, dir string) (*Package, error) {
-	cfg, err := config.Load(dir)
+	cfg, err := config.LoadPackage(dir)
 	if err != nil {
 		return nil, fmt.Errorf("dependency `%s`: %w", name, err)
 	}
@@ -269,7 +269,7 @@ func (r *Resolver) load(name, dir string) (*Package, error) {
 		return nil, fmt.Errorf("dependency `%s` at %s is the package `%s`", name, dir, cfg.Project.Name)
 	}
 	if cfg.Output.Type != "Library" {
-		return nil, fmt.Errorf("dependency `%s` is not a library: its lynx.yaml needs `Output: Type: Library`", name)
+		return nil, fmt.Errorf("dependency `%s` is not a library: it needs `output.type = library` in project.lynxb, or `Output: Type: Library` in lynx.yaml", name)
 	}
 	return &Package{Name: name, Dir: dir, Config: cfg}, nil
 }

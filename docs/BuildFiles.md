@@ -78,7 +78,7 @@ when os == "windows" {
 }
 ```
 
-`den build --profile release` applies a profile's settings last. Conditions can use `os`, `arch`, and `env(...)`.
+`den build --profile release` applies a profile's settings last, as `den run`, `test`, and `clean` do. Conditions can use `os`, `arch`, and `env(...)`.
 
 ## Tasks
 
