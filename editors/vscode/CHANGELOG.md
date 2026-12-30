@@ -1,5 +1,9 @@
 # Changelog
 
+## Not released yet
+
+- Projects with `project.lynxb` are recognized, for tests, debugging, and Den's tasks.
+
 ## 0.2.1
 
 - Completing a call shows its parameters.

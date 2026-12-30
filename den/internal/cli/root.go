@@ -50,6 +50,7 @@ func NewRootCommand(version string) *cobra.Command {
 		cleanCommand(version),
 		taskCommand(version),
 		tasksCommand(),
+		migrateCommand(version),
 		addCommand(),
 		removeCommand(),
 		updateCommand(),
@@ -168,15 +169,12 @@ func (s *session) builder(cmd *cobra.Command, version string, release bool) (*bu
 	return b, nil
 }
 
-// openYAML is `open` for the commands that edit or publish lynx.yaml, which a project
-// configured by a build file does not use. (They learn project.lynxb in T28.6.)
-func openYAML(cmd *cobra.Command) (*session, error) {
+// openFixed is `open` for the commands that edit or publish the project file, which has to
+// be readable without running it.
+func openFixed(cmd *cobra.Command) (*session, error) {
 	s, err := open(cmd)
-	if err == nil && s.project.File != nil {
-		return nil, fmt.Errorf("`den %s` does not work with %s yet", cmd.Name(), config.LynxbName)
-	}
 	if err == nil && s.project.Script != "" {
-		return nil, fmt.Errorf("%s configures this project; `den %s` works with lynx.yaml, so make the change in the build file", project.BuildScript, cmd.Name())
+		return nil, fmt.Errorf("%s configures this project; `den %s` works with %s and lynx.yaml, so make the change in the build file", project.BuildScript, cmd.Name(), config.LynxbName)
 	}
 	return s, err
 }
@@ -199,6 +197,9 @@ func buildCommand(version string) *cobra.Command {
 			}
 			b, err := s.builder(cmd, version, release)
 			if err != nil {
+				return err
+			}
+			if err := suggestMigration(cmd, s); err != nil {
 				return err
 			}
 			_, _, err = b.Build()
@@ -268,6 +269,101 @@ func tasksCommand() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func migrateCommand(version string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "migrate",
+		Short: "Turn lynx.yaml or lynx.build.lynx into project.lynxb",
+		Long: "Turn the project's lynx.yaml or lynx.build.lynx into project.lynxb, with the same " +
+			"settings. Comments of lynx.yaml stay. The code of a lynx.build.lynx's tasks has to " +
+			"be moved by hand: the old file stays as lynx.build.lynx.old for that.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := open(cmd)
+			if err != nil {
+				return err
+			}
+			out := cmd.OutOrStdout()
+			p := s.project
+			if p.File != nil {
+				fmt.Fprintln(out, "This project has "+config.LynxbName+" already")
+				return nil
+			}
+			target := filepath.Join(p.Dir, config.LynxbName)
+			if p.Script == "" {
+				path := filepath.Join(p.Dir, config.FileName)
+				data, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				text, err := config.MigrateYAML(path, data)
+				if err != nil {
+					return err
+				}
+				if err := os.WriteFile(target, text, 0o644); err != nil {
+					return err
+				}
+				if err := os.Remove(path); err != nil {
+					return err
+				}
+				fmt.Fprintln(out, style.Out.Status("Migrated", config.FileName+" to "+config.LynxbName))
+				return nil
+			}
+			if ignored := filepath.Join(p.Dir, config.FileName); fileExists(ignored) {
+				return fmt.Errorf("this project also has a lynx.yaml, which Den ignores because of %s; delete it first", project.BuildScript)
+			}
+			old := project.BuildScript + ".old"
+			if fileExists(filepath.Join(p.Dir, old)) {
+				return fmt.Errorf("%s exists already; move it away first", old)
+			}
+			// Its settings are known once it ran.
+			if _, err := s.builder(cmd, version, false); err != nil {
+				return err
+			}
+			text, err := config.MigrateBuild(p.Config, p.Tasks, old)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(target, text, 0o644); err != nil {
+				return err
+			}
+			if err := os.Rename(p.Script, filepath.Join(p.Dir, old)); err != nil {
+				return err
+			}
+			fmt.Fprintln(out, style.Out.Status("Migrated", project.BuildScript+" to "+config.LynxbName))
+			if len(p.Tasks) > 0 {
+				fmt.Fprintf(out, "Move the code of its tasks from %s into the `run` blocks; until then, they stop the build\n", old)
+			}
+			return nil
+		},
+	}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// suggestMigration says, once for each project, that its file has a successor.
+func suggestMigration(cmd *cobra.Command, s *session) error {
+	if s.project.File != nil {
+		return nil
+	}
+	dir, err := s.storage.Dir("metadata", storage.ProjectKey(s.project.Dir))
+	if err != nil {
+		return err
+	}
+	marker := filepath.Join(dir, "migration-suggested")
+	if fileExists(marker) {
+		return nil
+	}
+	name := config.FileName
+	if s.project.Script != "" {
+		name = project.BuildScript
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "%s %s replaces %s, which a later version of Den will not read; `den migrate` turns one into the other\n", style.Err.Yellow("note:"), config.LynxbName, name)
+	return os.WriteFile(marker, nil, 0o644)
 }
 
 func docCommand(version string) *cobra.Command {
@@ -415,6 +511,9 @@ func runCommand(version string) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := suggestMigration(cmd, s); err != nil {
+				return err
+			}
 			path, _, err := b.Build()
 			if err != nil {
 				return err
@@ -531,19 +630,23 @@ func cleanCommand(version string) *cobra.Command {
 	return cmd
 }
 
-// editConfig changes lynx.yaml, then resolves the dependencies again; when that fails,
-// lynx.yaml is put back.
-func editConfig(s *session, change func([]byte) ([]byte, error)) error {
-	path := filepath.Join(s.project.Dir, config.FileName)
+// editConfig changes the project file, then resolves the dependencies again; when that
+// fails, the file is put back.
+func editConfig(s *session, change func(config.Format, []byte) ([]byte, error)) error {
+	format := config.YAML
+	if s.project.File != nil {
+		format = config.Lynxb
+	}
+	path := filepath.Join(s.project.Dir, format.Name)
 	before, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	after, err := change(before)
+	after, err := change(format, before)
 	if err != nil {
 		return err
 	}
-	cfg, err := config.Parse(path, after)
+	cfg, err := format.Parse(path, after)
 	if err != nil {
 		return err
 	}
@@ -568,7 +671,7 @@ func addCommand() *cobra.Command {
 		Short: "Add a dependency from the registry, a directory (--path), or git (--git)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := openYAML(cmd)
+			s, err := openFixed(cmd)
 			if err != nil {
 				return err
 			}
@@ -589,7 +692,7 @@ func addCommand() *cobra.Command {
 				}
 				dep.Version = latest
 			}
-			if err := editConfig(s, func(data []byte) ([]byte, error) { return config.AddDependency(data, dep) }); err != nil {
+			if err := editConfig(s, func(format config.Format, data []byte) ([]byte, error) { return format.Add(data, dep) }); err != nil {
 				return err
 			}
 			what := dep.Version
@@ -616,11 +719,11 @@ func removeCommand() *cobra.Command {
 		Short: "Remove a dependency",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := openYAML(cmd)
+			s, err := openFixed(cmd)
 			if err != nil {
 				return err
 			}
-			if err := editConfig(s, func(data []byte) ([]byte, error) { return config.RemoveDependency(data, args[0]) }); err != nil {
+			if err := editConfig(s, func(format config.Format, data []byte) ([]byte, error) { return format.Remove(data, args[0]) }); err != nil {
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), style.Out.Status("Removed", args[0]))
@@ -635,7 +738,7 @@ func updateCommand() *cobra.Command {
 		Short: "Move registry dependencies (or one) to their latest versions, and resolve again",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := openYAML(cmd)
+			s, err := openFixed(cmd)
 			if err != nil {
 				return err
 			}
@@ -645,7 +748,7 @@ func updateCommand() *cobra.Command {
 					found = found || dep.Name == args[0]
 				}
 				if !found {
-					return fmt.Errorf("lynx.yaml has no dependency `%s`", args[0])
+					return fmt.Errorf("the project has no dependency `%s`", args[0])
 				}
 			}
 			changes := map[string]string{}
@@ -665,10 +768,10 @@ func updateCommand() *cobra.Command {
 					changes[dep.Name] = latest
 				}
 			}
-			err = editConfig(s, func(data []byte) ([]byte, error) {
+			err = editConfig(s, func(format config.Format, data []byte) ([]byte, error) {
 				for name, version := range changes {
 					var err error
-					if data, err = config.SetDependencyVersion(data, name, version); err != nil {
+					if data, err = format.SetVersion(data, name, version); err != nil {
 						return nil, err
 					}
 				}
@@ -697,13 +800,13 @@ func publishCommand() *cobra.Command {
 		Short: "Publish this library to the registry (after `den login`)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			s, err := openYAML(cmd)
+			s, err := openFixed(cmd)
 			if err != nil {
 				return err
 			}
 			cfg := s.project.Config
 			if cfg.Output.Type != "Library" {
-				return fmt.Errorf("only libraries can be published: set `Output: Type: Library` in lynx.yaml")
+				return fmt.Errorf("only libraries can be published: set `output.type = library` in %s, or `Output: Type: Library` in lynx.yaml", config.LynxbName)
 			}
 			var requirements []registry.Requirement
 			for _, dep := range cfg.Dependencies {
@@ -716,7 +819,16 @@ func publishCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			archive, err := registry.Pack(s.project.Dir, cfg.Compiler.Output)
+			// The registry reads lynx.yaml, as every version of Den can.
+			var manifest map[string][]byte
+			if s.project.File != nil {
+				data, err := config.PackageYAML(cfg)
+				if err != nil {
+					return err
+				}
+				manifest = map[string][]byte{config.FileName: data, config.LynxbName: nil}
+			}
+			archive, err := registry.Pack(s.project.Dir, cfg.Compiler.Output, manifest)
 			if err != nil {
 				return err
 			}

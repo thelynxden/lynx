@@ -8,11 +8,11 @@ const { parseDifference, parseResults, parseTests } = require("./den");
 /** Shows the tests of every Den project in the workspace. `den` gives Den's command. */
 function createTesting({ den, output, run }) {
   const controller = vscode.tests.createTestController("lynx", "Lynx");
-  const watcher = vscode.workspace.createFileSystemWatcher("**/*.{lynx,yaml}");
+  const watcher = vscode.workspace.createFileSystemWatcher("**/*.{lynx,lynxb,yaml}");
   let timer;
 
   async function discover() {
-    const files = await vscode.workspace.findFiles("**/lynx.yaml", "**/{node_modules,.lynx,build,target}/**", 100);
+    const files = await vscode.workspace.findFiles("**/{project.lynxb,lynx.yaml}", "**/{node_modules,.lynx,build,target}/**", 100);
     const found = [];
     for (const file of files) {
       const project = path.dirname(file.fsPath);
@@ -124,7 +124,7 @@ function createTesting({ den, output, run }) {
       item = find();
     }
     if (!item) {
-      vscode.window.showErrorMessage(`Lynx: ${name} cannot run on its own. Tests run in Den projects, so there needs to be a lynx.yaml above the file.`);
+      vscode.window.showErrorMessage(`Lynx: ${name} cannot run on its own. Tests run in Den projects, so there needs to be a project.lynxb or lynx.yaml above the file.`);
       return;
     }
     const source = new vscode.CancellationTokenSource();

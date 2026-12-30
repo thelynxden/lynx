@@ -1,6 +1,6 @@
 # Build files
 
-How `project.lynxb` looks, as designed in [BuildFiles.md](../../BuildFiles.md). **Den builds projects with these files and runs their tasks, but `den new`, `add`, and `publish` do not know them yet** (Phase 28 in [TASKS.md](../../TASKS.md)).
+How `project.lynxb` looks, as designed in [BuildFiles.md](../../BuildFiles.md). `den new` creates such a file, and `den migrate` turns an older project's `lynx.yaml` into one (Phase 28 in [TASKS.md](../../TASKS.md)).
 
 | Example | Shows |
 |---|---|

@@ -29,10 +29,10 @@ exec den run
 stdout 'Compiling app'
 stdout 'HELLO, LYNX!!!'
 
-# A missing dependency directory is an error, and lynx.yaml stays as it was.
+# A missing dependency directory is an error, and project.lynxb stays as it was.
 ! exec den add missing --path ../nowhere
 stderr 'dependency `missing`'
-! grep missing lynx.yaml
+! grep missing project.lynxb
 -- greeting.lynx --
 import { greet as shout } from "shout";
 

@@ -95,11 +95,11 @@ func packageDir(t *testing.T) string {
 
 func TestArchivesAreDeterministicAndSkipNonSources(t *testing.T) {
 	dir := packageDir(t)
-	first, err := Pack(dir, "build/")
+	first, err := Pack(dir, "build/", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _ := Pack(dir, "build/")
+	second, _ := Pack(dir, "build/", nil)
 	if !bytes.Equal(first, second) {
 		t.Error("packing the same files twice gave different bytes")
 	}
@@ -117,7 +117,7 @@ func TestHTTPRegistry(t *testing.T) {
 	server := httptest.NewServer(newFake())
 	defer server.Close()
 	client := &Client{Base: server.URL, Token: "secret", HTTP: server.Client()}
-	archive, _ := Pack(packageDir(t), "build/")
+	archive, _ := Pack(packageDir(t), "build/", nil)
 	if err := client.Publish("tool", "1.0.0", archive, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestHTTPRegistry(t *testing.T) {
 func TestDirectoryRegistry(t *testing.T) {
 	dir := t.TempDir()
 	client := &Client{Base: "file://" + filepath.ToSlash(dir)}
-	archive, _ := Pack(packageDir(t), "build/")
+	archive, _ := Pack(packageDir(t), "build/", nil)
 	deps := []Requirement{{Name: "other", Version: "0.2.0"}}
 	for _, version := range []string{"1.10.0", "1.2.0"} {
 		if err := client.Publish("tool", version, archive, deps); err != nil {

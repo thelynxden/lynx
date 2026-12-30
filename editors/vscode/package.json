@@ -43,6 +43,7 @@
     "onDebugResolve:lynx",
     "onDebugInitialConfigurations",
     "onTaskType:den",
+    "workspaceContains:**/project.lynxb",
     "workspaceContains:**/lynx.yaml"
   ],
   "contributes": {
@@ -147,7 +148,7 @@
             "properties": {
               "program": {
                 "type": "string",
-                "description": "The .lynx file to debug. In a Den project (a lynx.yaml above it), the project's program is debugged.",
+                "description": "The .lynx file to debug. In a Den project (a project.lynxb or lynx.yaml above it), the project's program is debugged.",
                 "default": "${file}"
               },
               "args": {

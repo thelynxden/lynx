@@ -39,7 +39,7 @@ cd shapes
 mkdir src/round src/other
 cp ../circle_test.lynx src/round/circle_test.lynx
 cp ../broken.lynx src/other/broken_test.lynx
-cp lynx.yaml src/other/lynx.yaml
+cp project.lynxb src/other/project.lynxb
 exec den test
 stdout 'Running 1 test of shapes'
 stdout 'PASS circleIsRound'

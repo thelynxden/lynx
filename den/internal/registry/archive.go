@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -50,19 +51,29 @@ func Files(dir string, output string) ([]string, error) {
 }
 
 // Pack makes a gzip-compressed tar archive of a package directory. The same files give
-// the same bytes: entries are sorted and carry no times, owners, or permissions.
-func Pack(dir string, output string) ([]byte, error) {
+// the same bytes: entries are sorted and carry no times, owners, or permissions. Files in
+// `replaced` have this content instead, and are left out when it is nil.
+func Pack(dir string, output string, replaced map[string][]byte) ([]byte, error) {
 	files, err := Files(dir, output)
 	if err != nil {
 		return nil, err
 	}
+	files = slices.DeleteFunc(files, func(name string) bool { _, ok := replaced[name]; return ok })
+	for name, content := range replaced {
+		if content != nil {
+			files = append(files, name)
+		}
+	}
+	sort.Strings(files)
 	var buffer bytes.Buffer
 	zipped, _ := gzip.NewWriterLevel(&buffer, gzip.BestCompression)
 	archive := tar.NewWriter(zipped)
 	for _, name := range files {
-		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
-		if err != nil {
-			return nil, err
+		data, ok := replaced[name]
+		if !ok {
+			if data, err = os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
+				return nil, err
+			}
 		}
 		header := &tar.Header{Name: name, Mode: 0o644, Size: int64(len(data)), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
 		if err := archive.WriteHeader(header); err != nil {

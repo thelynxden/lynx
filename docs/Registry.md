@@ -60,7 +60,7 @@ An archive is a gzip-compressed tar of the package directory:
 - It holds regular files only, with `/`-separated relative paths, sorted by name.
 - It leaves out `.git/`, `.lynx/`, and the package's build output directory (`Compiler.Output`).
 - Entries have mode `0644` and no times, owners, or other metadata, so the same files always give the same bytes and the same hash.
-- `lynx.yaml` is at the root, with `Output: Type: Library`.
+- `lynx.yaml` is at the root, with `Output: Type: Library`. For a project with `project.lynxb`, Den writes it from that file's fixed part and leaves `project.lynxb` out.
 
 Den refuses archive entries with absolute paths, `..`, drive letters, or backslashes.
 

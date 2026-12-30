@@ -9,11 +9,28 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+// Format says how to read and edit one of the project files.
+type Format struct {
+	// Name is the file's name.
+	Name string
+	// Add adds a dependency, or replaces the one with its name.
+	Add func(data []byte, dep Dependency) ([]byte, error)
+	// Remove removes a dependency; it is an error when there is none.
+	Remove func(data []byte, name string) ([]byte, error)
+	// SetVersion changes the version of a registry dependency.
+	SetVersion func(data []byte, name, version string) ([]byte, error)
+	// Parse checks the content of the file at `path`.
+	Parse func(path string, data []byte) (*Config, error)
+}
+
+// YAML is lynx.yaml.
+var YAML = Format{FileName, addYAML, removeYAML, setVersionYAML, Parse}
+
 // Edits change a lynx.yaml through its YAML nodes, so comments, key order, and other
 // formatting choices survive (docs/TASKS.md T17.13).
 
-// AddDependency adds `dep` to `Dependencies`, or replaces the entry with its name.
-func AddDependency(data []byte, dep Dependency) ([]byte, error) {
+// addYAML adds `dep` to `Dependencies`, or replaces the entry with its name.
+func addYAML(data []byte, dep Dependency) ([]byte, error) {
 	return edit(data, func(root *yaml.Node) error {
 		list := child(root, "Dependencies")
 		if list == nil || isNull(list) {
@@ -48,8 +65,8 @@ func AddDependency(data []byte, dep Dependency) ([]byte, error) {
 	})
 }
 
-// RemoveDependency removes the entry for `name`; it is an error when there is none.
-func RemoveDependency(data []byte, name string) ([]byte, error) {
+// removeYAML removes the entry for `name`; it is an error when there is none.
+func removeYAML(data []byte, name string) ([]byte, error) {
 	return edit(data, func(root *yaml.Node) error {
 		list := child(root, "Dependencies")
 		if list != nil && list.Kind == yaml.SequenceNode {
@@ -64,8 +81,8 @@ func RemoveDependency(data []byte, name string) ([]byte, error) {
 	})
 }
 
-// SetDependencyVersion changes the `Version` of a registry dependency.
-func SetDependencyVersion(data []byte, name, version string) ([]byte, error) {
+// setVersionYAML changes the `Version` of a registry dependency.
+func setVersionYAML(data []byte, name, version string) ([]byte, error) {
 	return edit(data, func(root *yaml.Node) error {
 		list := child(root, "Dependencies")
 		if list != nil && list.Kind == yaml.SequenceNode {

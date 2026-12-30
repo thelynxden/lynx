@@ -5,11 +5,13 @@ const assert = require("node:assert");
 const path = require("path");
 const debug = require("../debug");
 
-test("a file's project is the nearest directory with a lynx.yaml", () => {
+test("a file's project is the nearest directory with a project file", () => {
   const root = path.resolve("/work/app");
-  const exists = (file) => file === path.join(root, "lynx.yaml");
-  assert.strictEqual(debug.findProject(path.join(root, "src", "main.lynx"), exists), root);
-  assert.strictEqual(debug.findProject(path.resolve("/other/main.lynx"), exists), null);
+  for (const name of ["project.lynxb", "lynx.yaml"]) {
+    const exists = (file) => file === path.join(root, name);
+    assert.strictEqual(debug.findProject(path.join(root, "src", "main.lynx"), exists), root);
+    assert.strictEqual(debug.findProject(path.resolve("/other/main.lynx"), exists), null);
+  }
 });
 
 test("a single file builds with the LLVM backend, a project from its plan", () => {

@@ -1,0 +1,16 @@
+// The project's configuration.
+project {
+    name = "app" // lowercase, used in imports
+    version = "1.0.0"
+}
+
+// Libraries this project uses.
+dependencies {
+    // The database driver.
+    sqlite = "1.0.0"
+    local = path("../local") // next to this project
+}
+
+build {
+    clean = true
+}

@@ -1,0 +1,34 @@
+project {
+    name = "App"
+    version = "1.0.0"
+    description = "Text"
+}
+
+compiler {
+    optimization = release
+    output = "out/"
+}
+
+dependencies {
+    a = "1.0.0"
+    b = path("../b")
+}
+
+// TODO: move the code of the task "make things" from lynx.build.lynx.old into `run`.
+task make-things {
+    before = build
+
+    run {
+        throw new Exception("the code of this task is still in lynx.build.lynx.old");
+    }
+}
+
+// TODO: move the code of the task "build" from lynx.build.lynx.old into `run`.
+task task-build {
+    before = build
+    after = [make-things]
+
+    run {
+        throw new Exception("the code of this task is still in lynx.build.lynx.old");
+    }
+}
