@@ -56,6 +56,16 @@ const SUPPORTED: &[&str] = &[
     "lynx_status",
     "lynx_status_message",
     "lynx_str_join",
+    "lynx_bytes_from_text",
+    "lynx_bytes_to_text",
+    "lynx_float_bits",
+    "lynx_float_from_bits",
+    "lynx_double_bits",
+    "lynx_double_from_bits",
+    "lynx_fs_read_bytes",
+    "lynx_fs_write_bytes",
+    "lynx_net_send_bytes",
+    "lynx_net_data_bytes",
     "lynx_parse_long",
     "lynx_parse_double",
     "lynx_format_fixed",
@@ -109,6 +119,12 @@ pub(crate) fn sandboxed(symbol: &str) -> bool {
             "lynx_status"
                 | "lynx_status_message"
                 | "lynx_str_join"
+                | "lynx_bytes_from_text"
+                | "lynx_bytes_to_text"
+                | "lynx_float_bits"
+                | "lynx_float_from_bits"
+                | "lynx_double_bits"
+                | "lynx_double_from_bits"
                 | "lynx_parse_long"
                 | "lynx_parse_double"
                 | "lynx_format_fixed"
@@ -344,6 +360,19 @@ fn float(value: &Value) -> f64 {
     }
 }
 
+/// The content of a `ubyte[]`.
+fn bytes(value: &Value) -> Vec<u8> {
+    match value {
+        Value::Array(elements) => elements.borrow().iter().map(|b| int(b) as u8).collect(),
+        other => unreachable!("validated: a byte array argument, found {other:?}"),
+    }
+}
+
+fn bytes_value(bytes: &[u8]) -> Value {
+    let elements = bytes.iter().map(|&b| Value::Int(i128::from(b))).collect();
+    Value::Array(Rc::new(RefCell::new(elements)))
+}
+
 fn string(s: &str) -> Value {
     Value::Str(Rc::from(s))
 }
@@ -489,7 +518,39 @@ impl Natives {
                     string("")
                 }
             },
-            "lynx_fs_write" => {
+            "lynx_bytes_from_text" => bytes_value(text(&args[0]).as_bytes()),
+            "lynx_bytes_to_text" => {
+                let (start, count) = (int(&args[1]) as usize, int(&args[2]) as usize);
+                match std::str::from_utf8(&bytes(&args[0])[start..start + count]) {
+                    Ok(valid) => {
+                        self.ok();
+                        string(valid)
+                    }
+                    Err(_) => {
+                        self.status = status::INVALID_FORMAT;
+                        string("")
+                    }
+                }
+            }
+            "lynx_float_bits" => Value::Int(i128::from((float(&args[0]) as f32).to_bits() as i32)),
+            "lynx_float_from_bits" => Value::Float(f64::from(f32::from_bits(int(&args[0]) as u32))),
+            "lynx_double_bits" => Value::Int(i128::from(float(&args[0]).to_bits() as i64)),
+            "lynx_double_from_bits" => Value::Float(f64::from_bits(int(&args[0]) as u64)),
+            "lynx_fs_read_bytes" => match fs::read(&*text(&args[0])) {
+                Ok(content) => {
+                    self.ok();
+                    bytes_value(&content)
+                }
+                Err(error) => {
+                    self.fail(&error);
+                    bytes_value(&[])
+                }
+            },
+            "lynx_fs_write" | "lynx_fs_write_bytes" => {
+                let content = match &args[1] {
+                    Value::Str(text) => text.as_bytes().to_vec(),
+                    array => bytes(array),
+                };
                 let append = matches!(args[2], Value::Bool(true));
                 let result = fs::OpenOptions::new()
                     .write(true)
@@ -497,7 +558,7 @@ impl Natives {
                     .append(append)
                     .truncate(!append)
                     .open(&*text(&args[0]))
-                    .and_then(|mut file| file.write_all(text(&args[1]).as_bytes()));
+                    .and_then(|mut file| file.write_all(&content));
                 match result {
                     Ok(()) => self.ok(),
                     Err(error) => self.fail(&error),
@@ -771,14 +832,22 @@ impl Natives {
                     self.net.start(OpKind::Receive(max), int(&args[0]) as i64),
                 ))
             }
-            "lynx_net_send" => {
+            "lynx_net_send" | "lynx_net_send_bytes" => {
                 self.ok();
-                let data = text(&args[1]).as_bytes().to_vec();
+                let data = match &args[1] {
+                    Value::Str(text) => text.as_bytes().to_vec(),
+                    array => bytes(array),
+                };
                 Value::Int(i128::from(
                     self.net.start(OpKind::Send(data), int(&args[0]) as i64),
                 ))
             }
             "lynx_net_poll" => Value::Int(i128::from(self.net.poll(int(&args[0]) as i64))),
+            "lynx_net_data_bytes" => {
+                let op = self.net.ops.get(&(int(&args[0]) as i64));
+                let received = op.filter(|op| op.error.is_none());
+                bytes_value(received.map_or(&[], |op| &op.data))
+            }
             "lynx_net_data" => {
                 let data = self
                     .net

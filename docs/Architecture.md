@@ -102,6 +102,7 @@ The standard library is written in Lynx, on top of a small set of compiler intri
 | `lynx:collections` | `List<T>`, `Map<K, V>`, `Set<T>`, and friends |
 | `lynx:strings` | String building, formatting, parsing |
 | `lynx:math` | `Math`, numeric helpers |
+| `lynx:bytes` | Binary data: `ByteBuffer`, and text as UTF-8 bytes |
 | `lynx:filesystem` | Files, directories, paths, `IOException` |
 | `lynx:networking` | Sockets and addresses |
 | `lynx:http` | HTTP client and server |

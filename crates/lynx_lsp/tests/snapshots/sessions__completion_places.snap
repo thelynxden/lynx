@@ -254,6 +254,16 @@ expression: recording
         "sortText": "012read"
       },
       {
+        "detail": "ubyte[] readBytes(string path)",
+        "documentation": {
+          "kind": "markdown",
+          "value": "Reads the whole content of a file, as bytes.\n\n**Parameters**\n- `path`: the file\n\n**Returns**\n- the bytes\n\n**Throws**\n- `FileNotFoundException`: when the file does not exist\n- `PermissionException`: when reading it is not permitted\n- `IOException`: when reading fails for another reason"
+        },
+        "kind": 3,
+        "label": "readBytes",
+        "sortText": "012readBytes"
+      },
+      {
         "detail": "string[] readLines(string path)",
         "documentation": {
           "kind": "markdown",

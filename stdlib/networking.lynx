@@ -3,7 +3,8 @@
 // Reads and writes are asynchronous: while one waits, the thread's other tasks run. The
 // platform's completion port (Windows), kqueue (macOS), or epoll (Linux) reports when
 // operations finish. A socket belongs to the thread that made it. Data is read and written
-// as strings of bytes; a read can end inside a character that the next read completes.
+// as bytes, or as text: a read of text can end inside a character that the next read
+// completes.
 
 native integer lynx_status();
 native string lynx_status_message();
@@ -13,7 +14,9 @@ native long lynx_net_accept(long listener);
 native long lynx_net_connect(string host, integer port);
 native long lynx_net_receive(long socket, integer max);
 native long lynx_net_send(long socket, string data);
+native long lynx_net_send_bytes(long socket, ubyte[] bytes);
 native string lynx_net_data(long op);
+native ubyte[] lynx_net_data_bytes(long op);
 native long lynx_net_finish(long op);
 native void lynx_net_close(long socket);
 
@@ -118,8 +121,9 @@ export class TcpListener implements Closeable
 /**
  * A TCP connection.
  *
- * Data is read and written as strings of bytes; a read can end inside a character that the
- * next read completes.
+ * Binary data is read and written with {@link TcpStream.readBytes},
+ * {@link TcpStream.readExactly}, and {@link TcpStream.writeBytes}. The other methods are for
+ * text; a read can end inside a character that the next read completes.
  */
 export class TcpStream implements Closeable
 {
@@ -198,6 +202,62 @@ export class TcpStream implements Closeable
     public async Task<void> write(string data)
     {
         await finished(lynx_net_send(socket, data));
+    }
+
+    /**
+     * Reads up to `max` bytes of binary data, as soon as some arrive.
+     *
+     * @param max the most bytes to read
+     * @return the bytes read; none when the other side has closed the connection
+     * @throws NetworkException when reading fails
+     */
+    public async Task<ubyte[]> readBytes(integer max)
+    {
+        long op = lynx_net_receive(socket, max);
+        check();
+        await __waitForIo(op);
+        ubyte[] bytes = lynx_net_data_bytes(op);
+        lynx_net_finish(op);
+        check();
+        return bytes;
+    }
+
+    /**
+     * Reads exactly `count` bytes of binary data, waiting until all have arrived.
+     *
+     * @param count how many bytes to read
+     * @return the bytes
+     * @throws NetworkException when reading fails, or the other side closes the connection
+     * first
+     */
+    public async Task<ubyte[]> readExactly(integer count)
+    {
+        ubyte[] all = new ubyte[count];
+        integer have = 0;
+        while (have < count)
+        {
+            ubyte[] part = await readBytes(count - have);
+            if (part.length() == 0)
+            {
+                throw new NetworkException("the connection was closed after " + have + " of "
+                    + count + " bytes");
+            }
+            copyArray(part, 0, all, have, part.length());
+            have += part.length();
+        }
+        return all;
+    }
+
+    /**
+     * Sends binary data.
+     *
+     * @param bytes the bytes, which may be changed once this returns
+     * @return a task that finishes once the data is sent
+     * @throws NetworkException when sending fails
+     */
+    public async Task<void> writeBytes(ubyte[] bytes)
+    {
+        await finished(lynx_net_send_bytes(socket, bytes));
     }
 
     /** Closes the connection. */

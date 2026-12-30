@@ -231,6 +231,25 @@ expression: recording
       {
         "detail": "standard library",
         "kind": 9,
+        "label": "lynx:bytes",
+        "sortText": "010lynx:bytes",
+        "textEdit": {
+          "newText": "lynx:bytes",
+          "range": {
+            "end": {
+              "character": 23,
+              "line": 0
+            },
+            "start": {
+              "character": 23,
+              "line": 0
+            }
+          }
+        }
+      },
+      {
+        "detail": "standard library",
+        "kind": 9,
         "label": "lynx:collections",
         "sortText": "010lynx:collections",
         "textEdit": {

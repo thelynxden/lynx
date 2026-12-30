@@ -1,0 +1,39 @@
+31 ffc801fffefffef8a432ebeeddef0b82167eebbe200000400921fb54442d18
+-1 200 true
+-2 65534 -123456789
+-1234567890123456789 -0.15625 3.141592653589793
+true
+0 00 0
+1 01 1
+127 7f 127
+128 8001 128
+255 ff01 255
+25565 ddc701 25565
+2097151 ffff7f 2097151
+2147483647 ffffffff07 2147483647
+-1 ffffffff0f -1
+-2147483648 8080808008 -2147483648
+2147483647 ffffffff07 2147483647
+9223372036854775807 ffffffffffffffff7f 9223372036854775807
+-1 ffffffffffffffffff01 -1
+-9223372036854775807 81808080808080808001 -9223372036854775807
+integer: 4 bytes are needed, and 3 are left
+3 left
+huge: 2147483647 bytes are needed, and 3 are left
+negative: a length of -5 is negative
+half: 3 bytes are needed, and 2 are left
+16384
+endless: a variable-length number is longer than 5 bytes
+80: the text is not valid UTF-8
+c080: the text is not valid UTF-8
+eda080: the text is not valid UTF-8
+e282: the text is not valid UTF-8
+f4908080: the text is not valid UTF-8
+c3a9e282acf09f98802074657874 true
+é€😀 text
+5650 15958425 15958425
+258 true
+missing
+true
+the connection was closed after 2 of 5 bytes
+0
